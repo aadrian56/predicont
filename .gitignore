@@ -1,0 +1,18 @@
+# Secretos
+.env
+
+# Entorno virtual y archivos temporales de Python
+.venv/
+__pycache__/
+*.pyc
+
+# Bases de datos locales y archivos generados
+db.sqlite3
+/staticfiles/
+/media/
+
+# Editores y sistema operativo
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
