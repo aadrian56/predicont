@@ -2,6 +2,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models
+from django.db.models import Q
 
 
 class TipoPeriodo(models.TextChoices):
@@ -148,6 +149,18 @@ class VentaHistorica(models.Model):
         ordering = ["numero_periodo"]
         verbose_name = "Venta histórica"
         verbose_name_plural = "Ventas históricas"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["producto", "numero_periodo"],
+                condition=Q(producto__isnull=False),
+                name="uniq_venta_producto_periodo",
+            ),
+            models.UniqueConstraint(
+                fields=["categoria", "numero_periodo"],
+                condition=Q(producto__isnull=True),
+                name="uniq_venta_categoria_sin_producto_periodo",
+            ),
+        ]
 
     def __str__(self):
         destino = self.producto.nombre if self.producto else self.categoria.nombre
@@ -179,13 +192,13 @@ class Proyeccion(models.Model):
     )
     fecha_calculo = models.DateTimeField(auto_now_add=True)
     n_periodos = models.PositiveIntegerField()
-    suma_x = models.FloatField()
-    suma_y = models.FloatField()
-    suma_x2 = models.FloatField()
-    suma_xy = models.FloatField()
-    a = models.FloatField()
-    b = models.FloatField()
-    r2 = models.FloatField()
+    suma_x = models.DecimalField(max_digits=18, decimal_places=6)
+    suma_y = models.DecimalField(max_digits=18, decimal_places=6)
+    suma_x2 = models.DecimalField(max_digits=18, decimal_places=6)
+    suma_xy = models.DecimalField(max_digits=18, decimal_places=6)
+    a = models.DecimalField(max_digits=18, decimal_places=8)
+    b = models.DecimalField(max_digits=18, decimal_places=8)
+    r2 = models.DecimalField(max_digits=7, decimal_places=6)
     confiabilidad = models.CharField(max_length=10, choices=Confiabilidad.choices)
     ecuacion = models.CharField(max_length=120)
     metodo_usado = models.CharField(max_length=10, choices=Metodo.choices)
