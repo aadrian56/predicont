@@ -11,7 +11,7 @@ Objetivo: construir solo esta tarea, tal como dice el plan aprobado, y dejar reg
 
 ## Pasos
 
-1. **Ubicar la tarea.** De `$ARGUMENTS` (por ejemplo TI-08.1) obtén la historia (HU-08) y abre `docs/historias/HU-08.md`. Si la tarea es TI-00.n (tarea común del sprint), no tiene ficha: indica que se registra directamente en `docs/ESTADO.md` y detente. Si no existe la ficha, el bloque de la tarea o el plan aprobado en la sección 5, indica qué paso falta (`/especificar` o `/planificar`) y detente. Si la tarea es de tipo "Otra" (diagrama, documentación, tablero), no se programa: registra en su bloque el resultado, dónde quedó la evidencia y la entrada de bitácora, y salta al paso 8.
+1. **Ubicar la tarea.** De `$ARGUMENTS` (por ejemplo TI-08.1) obtén la historia (HU-08) y abre `docs/historias/HU-08.md`. Si la tarea es TI-00.n (tarea común del sprint), no tiene ficha: indica que se registra directamente en `docs/ESTADO.md` y detente. Si no existe la ficha, el plan general aprobado en la sección 5 o el plan aprobado de esta tarea en su bloque, indica qué paso falta (`/especificar`, `/planificar HU-xx` o `/planificar $ARGUMENTS`) y detente. Si la tarea es de tipo "Otra" (diagrama, documentación, tablero), no se programa: registra en su bloque el resultado, dónde quedó la evidencia y la entrada de bitácora, y salta al paso 8.
 
 2. **Comprobar responsable y rama.** Confirma con `git branch --show-current` que la rama corresponde al programador responsable de la tarea. Si no coincide, pregunta antes de seguir. Si la rama está atrás de `develop`, sugiere actualizarla primero, porque la ficha con el plan aprobado llega a cada integrante a través de `develop`.
 
@@ -19,7 +19,7 @@ Objetivo: construir solo esta tarea, tal como dice el plan aprobado, y dejar reg
 
 4. **Revisar si es una vuelta por cambios pedidos.** Si la bitácora tiene comentarios de revisión de un pull request sin resolver, trabaja solo sobre esos puntos y anótalo así en la bitácora.
 
-5. **Decir qué se va a tocar.** Lista los archivos del plan de esta tarea. Si para terminar hace falta tocar un archivo que no está en el plan, detente, explica por qué y pide aprobación.
+5. **Decir qué se va a tocar.** Lista los archivos del plan de esta tarea. Respeta los acuerdos entre tareas de la sección 5. Si para terminar hace falta tocar un archivo que no está en el plan, detente, explica por qué y pide aprobación; si hace falta cambiar un acuerdo, anótalo como duda técnica en el ESTADO y avisa a la responsable de la historia.
 
 6. **Programar.** Sigue los pasos marcables del plan en orden y marca cada uno al terminarlo. Respeta todas las reglas de `CLAUDE.md`.
 

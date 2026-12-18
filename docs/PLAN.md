@@ -53,7 +53,7 @@ Flujo de datos: el contador ingresa los datos en `web`, que los guarda con los m
 
 ### 3.1 Ramas y pull requests
 
-Las ramas son `main` (versión estable), `develop` (integración) y una por integrante: `anthony`, `heidy` y `rosa`. Nadie sube directo a `main` ni a `develop`: todo entra a `develop` por pull request. El pull request lo aprueba el responsable del área (Heidy para web y base de datos, Rosa para API y app, Anthony para cálculo, integración y despliegue). Si el autor es el propio responsable del área, aprueba el Scrum Master; si el autor es Anthony, aprueba cualquiera de las dos. Nadie aprueba su propio código. Todo pull request que toque `docs/PLAN.md` o `CLAUDE.md` necesita además la aprobación de Anthony.
+Las ramas son `main` (versión estable), `develop` (integración) y una por integrante: `anthony`, `heidy` y `rosa`. Nadie sube directo a `main` ni a `develop`: todo entra a `develop` por pull request. Cada pull request lo aprueba una integrante distinta de la autora; nadie aprueba su propio código. Los que tocan `calculos/`, `docs/PLAN.md` o `CLAUDE.md` los aprueba Anthony; si el autor es Anthony, aprueba Heidy o Rosa, y él los une como administrador. El pull request con la ficha y el plan general de una historia lo aprueba una integrante que tenga tareas en esa historia.
 
 Antes de empezar una tarea, cada uno actualiza su rama con `develop`, porque por ahí llegan las fichas y los planes aprobados.
 
@@ -88,7 +88,7 @@ Una historia solo pasa a "Hecho" cuando cumple todo esto. Si falta algo, vuelve 
 | N.º | Criterio | Verifica |
 |---|---|---|
 | 1 | Cumple todos sus criterios de aceptación (mínimo 3) y el Product Owner la acepta en la Sprint Review | Product Owner |
-| 2 | El código está en `develop` mediante un pull request aprobado por el responsable del área o el Scrum Master, sin conflictos | Scrum Master |
+| 2 | El código está en `develop` mediante un pull request aprobado por una integrante distinta de la autora (Anthony si toca el cálculo o el PLAN), sin conflictos | Scrum Master |
 | 3 | Tiene pruebas automáticas que pasan: unitarias para el cálculo y funcionales para pantallas y endpoints | Desarrollador |
 | 4 | Los resultados coinciden con los casos de prueba de la sección 6 cuando aplica, con diferencia de 0 | Desarrollador |
 | 5 | Funciona para cualquier empresa: no tiene datos fijos del Excel en el código | Revisor del pull request |
@@ -97,9 +97,9 @@ Una historia solo pasa a "Hecho" cuando cumple todo esto. Si falta algo, vuelve 
 
 ### 3.8 Trabajo con la IA y las skills
 
-Los tres programan con la extensión de Claude Code en VS Code. Toda historia se trabaja con las skills, en este orden: `/especificar HU-xx` crea la ficha; `/planificar HU-xx` escribe el plan y espera aprobación, y la ficha con el plan se une a `develop` en un pull request corto; `/implementar TI-xx.n` programa una tarea a la vez; `/revisar HU-xx` comprueba la Definición de Hecho antes del pull request; `/cerrar HU-xx` completa la ficha y actualiza este plan dentro del pull request de la última tarea.
+Los tres programan con la extensión de Claude Code en VS Code. Toda historia se trabaja con las skills, en este orden: `/especificar HU-xx` crea la ficha; `/planificar HU-xx` escribe el plan general y los acuerdos entre tareas (los dos los hace la responsable de la historia); si la historia tiene tareas de más de una persona, la ficha se une a `develop` en un pull request corto; `/planificar TI-xx.n` lo hace quien programa cada tarea, porque nadie planifica el trabajo de otra persona; `/implementar TI-xx.n` programa una tarea a la vez; `/revisar HU-xx` comprueba la Definición de Hecho antes del pull request; `/cerrar HU-xx` completa la ficha y actualiza este plan dentro del pull request de la última tarea.
 
-La IA no inventa requisitos: si la especificación no alcanza, anota la duda en `docs/ESTADO.md` y se detiene. Quien entrega una tarea debe entender y poder explicar todo su código en la Sprint Review. Nunca se le pasa a la IA el contenido del `.env` ni contraseñas.
+La IA no inventa requisitos: si la especificación no alcanza, anota la duda en `docs/ESTADO.md` y se detiene. Las dudas de negocio (qué se calcula, qué espera el usuario) las responde el Product Owner; las técnicas (cómo se organiza el código) las decide el equipo. Anthony registra la respuesta en el PLAN con su origen, pero no decide solo. Quien entrega una tarea debe entender y poder explicar todo su código en la Sprint Review. Nunca se le pasa a la IA el contenido del `.env` ni contraseñas.
 
 ### 3.9 Quién edita cada archivo
 
@@ -108,6 +108,10 @@ La IA no inventa requisitos: si la especificación no alcanza, anota la duda en 
 ### 3.10 Estructura del repositorio
 
 La estructura de la sección 2 no se cambia: no se renombran, mueven ni borran las carpetas y apps existentes (`config`, `core`, `calculos`, `web`, `api`), ni se crean apps nuevas de Django sin aprobación de Anthony. Sí se agregan las carpetas previstas (`docs/`, `fixtures/`, `android/`, `.claude/`, `.github/`) y, dentro de cada app, lo normal de Django: `templates/`, `static/`, `tests/`, `urls.py`, `forms.py`, `serializers.py`. Si una historia necesita algo distinto, se anota como duda para Anthony.
+
+### 3.11 Sprint Planning
+
+Al inicio de cada sprint, los tres eligen las historias, las dividen en tareas de ingeniería y se reparten las historias y las tareas. Anthony solo registra lo acordado: las tareas en la sección 10 de este plan y los responsables en `docs/ESTADO.md`.
 
 ## 4. Modelo de datos
 
@@ -496,4 +500,5 @@ Trabajo previo que sirve como idea para las historias pendientes. No cuenta como
 | 18/12/2026 | Nuevas HU-28 a HU-32; HU-16 y HU-23 pasan a la reserva; refinamiento con Planning Poker | Equipo, refinamiento del backlog |
 | 18/12/2026 | Se agrega la entidad Presupuesto (el "escenario" de la guía), creada automáticamente con cada empresa | Equipo, diseño del modelo de datos |
 | 18/12/2026 | TI-08.2 se limita a CP-01, CP-02, CP-04 y CP-14 (sumatorias, a y b); R² en HU-11 y proyección en HU-09. Se aprueban los criterios de IT-01, la DoD con la subsección "Implementado", Retrofit para la app y el nombre de TI-04.2 | Equipo, revisión del plan |
+| 18/12/2026 | Planificación en dos niveles (plan general de la responsable y plan propio de cada tarea); aprobación de pull request por una integrante distinta de la autora (Anthony para cálculo y PLAN); dudas de negocio al PO y técnicas al equipo; reparto de tareas en la Sprint Planning; pull request de ficha solo si la historia tiene tareas de varias personas | Equipo, revisión del flujo |
 | 18/12/2026 | Flujo de trabajo basado en especificaciones con skills de Claude Code; inventario desde cero con TI-01.1 como único componente construido | Equipo |

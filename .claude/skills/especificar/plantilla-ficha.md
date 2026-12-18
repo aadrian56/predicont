@@ -35,9 +35,9 @@ Historias de las que depende, su estado y qué partes de esta historia quedan bl
 
 Dudas que surgieron, a quién se preguntaron, la respuesta y la fecha. Las que bloquean también van en `docs/ESTADO.md`.
 
-## 5. Plan técnico general
+## 5. Plan general y acuerdos entre tareas
 
-Lo llena `/planificar`: enfoque de la historia, archivos que se crean o modifican y decisiones con su motivo. Fecha y nombre de quien aprobó el plan.
+Lo llena la responsable de la historia con `/planificar HU-xx`: enfoque de la historia y acuerdos entre tareas (nombres de modelos, funciones, plantillas, URLs o endpoints que una tarea crea y otra usa, quién crea cada archivo compartido y orden entre tareas). No incluye cómo hará cada persona su tarea. Fecha y nombre de quien aprobó.
 
 ## 6. Tareas de ingeniería
 
@@ -57,7 +57,7 @@ Un bloque por tarea. Cada integrante escribe solo en el bloque de su tarea.
 | Rama | anthony / heidy / rosa |
 | Pruebas de aceptación relacionadas | PA-xx.1, PA-xx.2 |
 
-Descripción y plan de la tarea (lo llena `/planificar`): archivos, funciones o pantallas, y pruebas automáticas que se escribirán.
+Plan de la tarea (lo llena su programadora con `/planificar TI-xx.n`): archivos, funciones o pantallas, y pruebas automáticas que se escribirán. Aprobado por: nombre, dd/mm/aaaa.
 
 Lista de pasos (la marca `/implementar`):
 

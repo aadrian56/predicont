@@ -16,7 +16,7 @@ Predicont elabora el presupuesto de ventas de cualquier empresa: proyecta unidad
 
 ## Flujo obligatorio para una historia
 
-Una historia se trabaja siempre con las skills, en este orden: `/especificar HU-xx`, `/planificar HU-xx`, `/implementar TI-xx.n` (una vez por tarea), `/revisar HU-xx` y `/cerrar HU-xx`. No se escribe código de una historia sin ficha y sin plan aprobado. Se trabaja una sola historia y una sola tarea a la vez, y solo se tocan los archivos que el plan aprobado indica.
+Una historia se trabaja siempre con las skills, en este orden: `/especificar HU-xx` y `/planificar HU-xx` (los hace la responsable de la historia: ficha, enfoque y acuerdos entre tareas), `/planificar TI-xx.n` y `/implementar TI-xx.n` (los hace quien programa cada tarea: nadie planifica la tarea de otra persona), `/revisar` y `/cerrar HU-xx`. No se escribe código sin ficha, sin plan general aprobado y sin el plan aprobado de la tarea. Se trabaja una sola historia y una sola tarea a la vez, y solo se tocan los archivos que el plan aprobado indica.
 
 ## Qué archivos no se tocan
 
@@ -40,13 +40,13 @@ En Android: Kotlin, arquitectura MVVM, Android 8.0 (API 26) como mínimo. Androi
 
 ## Git
 
-Ninguna skill hace commit ni push. Al terminar una tarea, la skill propone el mensaje con el formato `TI-xx.n: descripción corta` y la persona hace el commit desde su propia cuenta, porque la nota individual cuenta los commits de cada uno. Cada integrante trabaja en su rama (`anthony`, `heidy`, `rosa`) y todo entra a `develop` por pull request aprobado por el responsable del área o por el Scrum Master.
+Ninguna skill hace commit ni push. Al terminar una tarea, la skill propone el mensaje con el formato `TI-xx.n: descripción corta` y la persona hace el commit desde su propia cuenta, porque la nota individual cuenta los commits de cada uno. Cada integrante trabaja en su rama (`anthony`, `heidy`, `rosa`) y todo entra a `develop` por pull request, aprobado por una integrante distinta de la autora. Los pull request que tocan `calculos/` o `docs/PLAN.md` los aprueba Anthony; si el autor es Anthony, aprueba Heidy o Rosa.
 
 Nunca se suben `.env`, contraseñas, tokens ni claves de firma (`*.jks`). Nunca se pide ni se muestra el contenido del `.env`.
 
 ## Cuando hay una duda
 
-Si la especificación no alcanza, si dos fuentes se contradicen o si el plan aprobado no cubre algo, la IA se detiene, anota la duda en `docs/ESTADO.md` con la historia, la fecha y quién pregunta, y espera. No toma decisiones de negocio por su cuenta.
+Si la especificación no alcanza, si dos fuentes se contradicen o si el plan aprobado no cubre algo, la IA se detiene, anota la duda en `docs/ESTADO.md` con la historia, la fecha, quién pregunta y para quién es, y espera. Las dudas de negocio las responde el Product Owner y las técnicas las decide el equipo; Anthony solo registra la respuesta en el PLAN. La IA no toma esas decisiones por su cuenta.
 
 ## Cómo responder
 

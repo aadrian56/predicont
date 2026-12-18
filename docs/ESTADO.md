@@ -2,13 +2,15 @@
 
 Este archivo lo editan los tres integrantes, y también las skills. Para que no haya conflictos al unir ramas, cada persona cambia solo las filas de sus historias y escribe solo en su propia subsección de dudas y de faltas. Nadie agrega filas al final de las tablas de avance: las historias ya están listadas y solo se actualizan sus columnas.
 
+Las historias de los Sprints 2 y 3 y de la reserva aparecen "Por asignar": su responsable y sus tareas se reparten entre los tres en la Sprint Planning de cada sprint.
+
 Estados de una historia: Pendiente, Especificada, Planificada, En progreso, En revisión, Hecha y "Pasa al Sprint n". Una historia solo está Hecha cuando cumple la Definición de Hecho (sección 3.7 del PLAN).
 
 ## 1. Sprint 1 (15/12 al 21/12/2026), 34 puntos
 
 | Historia | Nombre | Responsable | Puntos | Estado | Ficha | Pull requests | Fecha de cierre |
 |---|---|---|---|---|---|---|---|
-| IT-01 | Arquitectura, repositorio y base de datos | Anthony | 3 | En progreso (TI-01.1 hecha) | — | — | — |
+| IT-01 | Arquitectura, repositorio y base de datos | Anthony | 3 | Planificada (TI-01.1 hecha) | [IT-01](historias/IT-01.md) | — | — |
 | HU-02 | Registrar empresa | Heidy | 3 | Pendiente | — | — | — |
 | HU-03 | Registrar categorías y productos | Heidy | 5 | Pendiente | — | — | — |
 | HU-04 | Registrar historial de ventas | Rosa | 5 | Pendiente | — | — | — |

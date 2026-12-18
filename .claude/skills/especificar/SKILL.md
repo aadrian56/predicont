@@ -25,6 +25,6 @@ Objetivo: dejar escrita la ficha de la historia antes de planificar o programar,
 
 7. **Crear la ficha.** Copia la plantilla `plantilla-ficha.md` de esta skill en `docs/historias/$ARGUMENTS.md` y llena las secciones 0 a 4: control, especificación (copiada del PLAN, no resumida), lo que ya existe, dependencias y aclaraciones. En la sección 6 crea un bloque por cada tarea de ingeniería del PLAN, con sus datos de identificación, y deja vacíos el plan y la bitácora. En la sección 7 crea una prueba de aceptación (PA-xx.n) por cada criterio de aceptación, con el resultado esperado tomado del PLAN.
 
-8. **Registrar en el ESTADO.** En `docs/ESTADO.md`, cambia el estado de la historia a "Especificada" en tu fila. Si hubo dudas que bloquean, agrégalas en la subsección de dudas de quien pregunta, con el siguiente código libre (D-A, D-H o D-R más un número).
+8. **Registrar en el ESTADO.** En `docs/ESTADO.md`, cambia el estado de la historia a "Especificada" en tu fila. Si hubo dudas que bloquean, agrégalas en la subsección de dudas de quien pregunta, con el siguiente código libre (D-A, D-H o D-R más un número) y para quién es: las de negocio (qué se calcula o qué espera el usuario) son para el Product Owner; las técnicas (cómo se organiza el código), para el equipo.
 
 9. **Mostrar y detenerse.** Muestra un resumen corto: qué pide la historia, qué ya existe, qué depende de otras historias y qué dudas quedan. Si no hay dudas que bloqueen, indica que el siguiente paso es `/planificar $ARGUMENTS`. No hagas commit.
