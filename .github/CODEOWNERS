@@ -1,0 +1,5 @@
+# Archivos que necesitan la aprobación del Scrum Master en todo pull request
+/docs/PLAN.md   @aadrian56
+/CLAUDE.md      @aadrian56
+/.claude/       @aadrian56
+/.github/       @aadrian56

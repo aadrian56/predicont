@@ -1,6 +1,6 @@
 # Predicont
 
-Sistema de presupuesto de ventas del Grupo 3 (Computación Móvil y Presupuestos, ESPOCH Sede Morona Santiago). Calcula la proyección de ventas por mínimos cuadrados y el presupuesto de ventas por categorías y productos, para cualquier empresa. Tiene tres partes: Predicont Web (registro de datos, cálculo y revisión), Predicont API (servicio REST que consume la app) y Predicont Móvil (app Android de consulta, en otro repositorio).
+Sistema de presupuesto de ventas del Grupo 3 (Computación Móvil y Presupuestos, ESPOCH Sede Morona Santiago). Calcula la proyección de ventas por mínimos cuadrados y el presupuesto de ventas por categorías y productos, para cualquier empresa. Tiene tres partes: Predicont Web (registro de datos, cálculo y revisión), Predicont API (servicio REST que consume la app) y Predicont Móvil (app Android de consulta, en la carpeta `android/` de este repositorio).
 
 Equipo: Anthony Martínez (Scrum Master y desarrollador), Heidy Bacacela y Rosa Chimbolema (desarrolladoras).
 
@@ -8,12 +8,16 @@ Equipo: Anthony Martínez (Scrum Master y desarrollador), Heidy Bacacela y Rosa 
 
 ```
 predicont/
+├── CLAUDE.md    reglas para la IA
 ├── config/      configuración de Django (settings, urls)
 ├── core/        modelos: empresas, categorías, productos, historial, precios
 ├── calculos/    lógica en Python: mínimos cuadrados, proyección, participación
 ├── web/         vistas y plantillas de la página web
 ├── api/         API REST con Django REST Framework
-├── fixtures/    datos de prueba (Calzados Andinos), se agrega en el Sprint 1
+├── fixtures/    Caso 1 y Caso 2 para pruebas y demostraciones
+├── docs/        PLAN.md (especificación), ESTADO.md (avance) e historias/ (fichas)
+├── android/     app Android en Kotlin (Android Studio abre solo esta carpeta)
+├── .claude/     skills del flujo de trabajo de Claude Code
 ├── manage.py
 ├── requirements.txt
 └── .env.example
