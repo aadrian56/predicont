@@ -1,0 +1,122 @@
+# Predicont: estado del proyecto
+
+Este archivo lo editan los tres integrantes, y también las skills. Para que no haya conflictos al unir ramas, cada persona cambia solo las filas de sus historias y escribe solo en su propia subsección de dudas y de faltas. Nadie agrega filas al final de las tablas de avance: las historias ya están listadas y solo se actualizan sus columnas.
+
+Las historias de los Sprints 2 y 3 y de la reserva aparecen "Por asignar": su responsable y sus tareas se reparten entre los tres en la Sprint Planning de cada sprint.
+
+Estados de una historia: Pendiente, Especificada, Planificada, En progreso, En revisión, Hecha y "Pasa al Sprint n". Una historia solo está Hecha cuando cumple la Definición de Hecho (sección 3.7 del PLAN).
+
+## 1. Sprint 1 (15/12 al 21/12/2026), 34 puntos
+
+| Historia | Nombre | Responsable | Puntos | Estado | Ficha | Pull requests | Fecha de cierre |
+|---|---|---|---|---|---|---|---|
+| IT-01 | Arquitectura, repositorio y base de datos | Anthony | 3 | Planificada (TI-01.1 hecha) | [IT-01](historias/IT-01.md) | — | — |
+| HU-02 | Registrar empresa | Heidy | 3 | Pendiente | — | — | — |
+| HU-03 | Registrar categorías y productos | Heidy | 5 | Pendiente | — | — | — |
+| HU-04 | Registrar historial de ventas | Rosa | 5 | Pendiente | — | — | — |
+| HU-05 | Registrar precios | Heidy | 2 | Pendiente | — | — | — |
+| HU-08 | Calcular la recta por mínimos cuadrados | Anthony | 8 | Pendiente | — | — | — |
+| HU-09 | Proyectar los periodos siguientes | Anthony | 3 | Pendiente | — | — | — |
+| HU-12 | Calcular la participación | Anthony | 5 | Pendiente | — | — | — |
+
+Tareas comunes del sprint (no tienen ficha; se registran aquí):
+
+| Tarea | Nombre | Responsable | Estado | Resultado y evidencia |
+|---|---|---|---|---|
+| TI-00.1 | Prueba completa con los datos del Excel y correcciones | Rosa | Pendiente | — |
+| TI-00.2 | Actualizar el tablero y el documento, y preparar la Sprint Review | Anthony | Pendiente | — |
+
+## 2. Sprint 2 (22/12 al 29/12/2026), 37 puntos
+
+| Historia | Nombre | Responsable | Puntos | Estado | Ficha | Pull requests | Fecha de cierre |
+|---|---|---|---|---|---|---|---|
+| HU-13 | Distribuir las unidades proyectadas | Por asignar | 5 | Pendiente | — | — | — |
+| HU-14 | Calcular las ventas brutas | Por asignar | 3 | Pendiente | — | — | — |
+| HU-29 | Descuentos y ventas netas | Por asignar | 5 | Pendiente | — | — | — |
+| HU-30 | Ventas al contado y a crédito | Por asignar | 2 | Pendiente | — | — | — |
+| HU-15 | Resumen del presupuesto en la web | Por asignar | 8 | Pendiente | — | — | — |
+| HU-01 | Gestionar usuarios y roles | Por asignar | 3 | Pendiente | — | — | — |
+| HU-18 | Autenticación por token | Por asignar | 3 | Pendiente | — | — | — |
+| HU-19 | Endpoints de consulta | Por asignar | 8 | Pendiente | — | — | — |
+
+## 3. Sprint 3 (30/12/2026 al 07/01/2027), 33 puntos
+
+| Historia | Nombre | Responsable | Puntos | Estado | Ficha | Pull requests | Fecha de cierre |
+|---|---|---|---|---|---|---|---|
+| HU-20 | Iniciar y cerrar sesión en la app | Por asignar | 3 | Pendiente | — | — | — |
+| HU-21 | Resumen en la app | Por asignar | 5 | Pendiente | — | — | — |
+| HU-22 | Detalle por categoría y producto en la app | Por asignar | 3 | Pendiente | — | — | — |
+| HU-24 | Confiabilidad y cálculo en la app | Por asignar | 3 | Pendiente | — | — | — |
+| HU-10 | Gráfico de tendencia | Por asignar | 3 | Pendiente | — | — | — |
+| HU-28 | Registrar la disponibilidad | Por asignar | 3 | Pendiente | — | — | — |
+| HU-31 | Aviso de recálculo | Por asignar | 3 | Pendiente | — | — | — |
+| HU-11 | Indicador R² y confiabilidad | Por asignar | 2 | Pendiente | — | — | — |
+| IT-02 | Despliegue y APK | Por asignar | 8 | Pendiente | — | — | — |
+
+## 4. Reserva, 37 puntos
+
+| Historia | Nombre | Responsable | Puntos | Estado | Ficha | Pull requests | Fecha de cierre |
+|---|---|---|---|---|---|---|---|
+| HU-16 | Gráfico de participación en la web | Por asignar | 3 | Pendiente | — | — | — |
+| HU-23 | Gráficos en la app | Por asignar | 5 | Pendiente | — | — | — |
+| HU-25 | Manejo de errores y falta de conexión | Por asignar | 3 | Pendiente | — | — | — |
+| HU-17 | Exportar el resumen | Por asignar | 3 | Pendiente | — | — | — |
+| HU-26 | Desbloqueo con PIN o huella | Por asignar | 5 | Pendiente | — | — | — |
+| HU-07 | Importar historial con plantilla | Por asignar | 5 | Pendiente | — | — | — |
+| HU-27 | Historial de proyecciones y comparación con lo real | Por asignar | 5 | Pendiente | — | — | — |
+| HU-32 | Duplicar escenario | Por asignar | 8 | Pendiente | — | — | — |
+
+## 5. Burndown y velocidad
+
+No se lleva una tabla aparte: el burndown sale de las tablas de avance. Los puntos de una historia cuentan como terminados en su "Fecha de cierre", y solo si su estado es Hecha. Al cierre de cada sprint, Anthony arma el gráfico de puntos restantes por día y registra la velocidad aquí.
+
+| Sprint | Puntos planificados | Puntos terminados | Cumplimiento |
+|---|---|---|---|
+| Sprint 1 | 34 | — | — |
+| Sprint 2 | 37 | — | — |
+| Sprint 3 | 33 | — | — |
+
+## 6. Dudas
+
+Cada persona escribe solo en su subsección. Código: D-A, D-H o D-R (inicial de quien pregunta) más un número. Las respuestas oficiales que cambian la especificación las pasa Anthony al registro de decisiones del PLAN.
+
+### Dudas de Anthony
+
+| Código | Fecha | Historia | Pregunta | Para quién | Respuesta | Estado |
+|---|---|---|---|---|---|---|
+
+### Dudas de Heidy
+
+| Código | Fecha | Historia | Pregunta | Para quién | Respuesta | Estado |
+|---|---|---|---|---|---|---|
+
+### Dudas de Rosa
+
+| Código | Fecha | Historia | Pregunta | Para quién | Respuesta | Estado |
+|---|---|---|---|---|---|---|
+
+## 7. Registro de faltas
+
+Errores encontrados en código ya entregado o durante la revisión, para el análisis de faltas del informe de cierre. Cada persona escribe en la subsección de quien encontró la falta. Código: F-A, F-H o F-R más un número. La corrección se hace con una tarea de tipo "Corrección" en la historia en curso.
+
+### Faltas encontradas por Anthony
+
+| Código | Fecha | Encontrada en | Historia de origen | Descripción | Tarea que la corrige | Estado |
+|---|---|---|---|---|---|---|
+
+### Faltas encontradas por Heidy
+
+| Código | Fecha | Encontrada en | Historia de origen | Descripción | Tarea que la corrige | Estado |
+|---|---|---|---|---|---|---|
+
+### Faltas encontradas por Rosa
+
+| Código | Fecha | Encontrada en | Historia de origen | Descripción | Tarea que la corrige | Estado |
+|---|---|---|---|---|---|---|
+
+## 8. Tiempos de respuesta de la API
+
+Mediciones para el requisito RNF-03 (menos de 2 segundos en el 95 % de las peticiones). Se llenan desde el Sprint 2.
+
+| Fecha | Endpoint | Peticiones | Promedio (ms) | Percentil 95 (ms) | Entorno | Medido por |
+|---|---|---|---|---|---|---|
