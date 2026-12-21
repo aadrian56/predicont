@@ -1,4 +1,4 @@
-"""Pruebas funcionales de la plantilla base, el menú y el inicio de sesión (TI-01.3)."""
+"""Pruebas funcionales de la web: plantilla base, menú e inicio de sesión (TI-01.3) y pantalla de la recta (TI-08.3)."""
 
 import re
 from decimal import Decimal
@@ -10,17 +10,23 @@ from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 
 from core.models import (
+    Categoria,
     Empresa,
     ParticipacionManual,
     PeriodoHistorico,
     PrecioLinea,
     Presupuesto,
+    Producto,
     TipoPeriodo,
     VentaHistorica,
 )
-from core.servicios import MENSAJE_PRIMER_PRODUCTO, crear_categoria, crear_producto
+from core.servicios import (
+    MENSAJE_PRIMER_PRODUCTO,
+    crear_categoria,
+    crear_empresa,
+    crear_producto,
+)
 from web.forms import CategoriaForm, ParticipacionForm, PreciosForm, ProductoForm
-from core.servicios import crear_empresa
 
 CLAVE = 'clave-de-prueba-2026'
 
@@ -139,15 +145,16 @@ class PlantillaBaseYMenuTests(TestCase):
             self.assertContains(self.respuesta, opcion)
 
     def test_opciones_con_enlace_en_el_menu(self):
-        # HU-02 habilito "Empresas", HU-05 "Precios" y HU-12 "Participacion";
+        # HU-02 habilito "Empresas", HU-05 "Precios", TI-08.3 "Proyección" y HU-12 "Participacion";
         # las demas siguen como "Proximamente".
         enlaces = re.findall(r'<a [^>]*class="menu-opcion[^"]*"', self.html)
-        self.assertEqual(len(enlaces), 4)
+        self.assertEqual(len(enlaces), 5)
         self.assertIn('href="/"', enlaces[0])
         self.assertIn('href="/empresas/"', enlaces[1])
         self.assertIn('href="/precios/"', enlaces[2])
-        self.assertIn('href="/participacion/"', enlaces[3])
-        self.assertEqual(self.html.count('class="menu-opcion deshabilitada"'), 3)
+        self.assertIn('href="/proyeccion/"', enlaces[3])
+        self.assertIn('href="/participacion/"', enlaces[4])
+        self.assertEqual(self.html.count('class="menu-opcion deshabilitada"'), 2)
         self.assertNotIn('href="#"', self.html)
 
     def test_menu_muestra_usuario_y_cerrar_sesion(self):
@@ -158,6 +165,159 @@ class PlantillaBaseYMenuTests(TestCase):
     def test_usa_la_hoja_de_estilos_y_el_script_generales(self):
         self.assertContains(self.respuesta, 'web/css/estilos.css')
         self.assertContains(self.respuesta, 'web/js/principal.js')
+
+
+class PantallaRectaTests(TestCase):
+    """Pantalla del procedimiento de la recta (HU-08, TI-08.3).
+
+    Los datos de los casos del PLAN solo aparecen aquí, en las pruebas (regla 3.3).
+    """
+
+    CASO_1 = [850, 920, 980, 1080, 1170]
+    JUGO = [84, 92, 91, 102, 108, 112]
+    AGUA = [42, 46, 46, 51, 54, 57]
+    SNACKS = [84, 92, 91, 102, 108, 112]
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = crear_usuario()
+
+    def setUp(self):
+        self.client.force_login(self.usuario)
+
+    @staticmethod
+    def crear_empresa(nombre, lineas, etiqueta='P'):
+        """Crea una empresa con su presupuesto principal y el historial dado.
+
+        lineas es una lista de (categoria, producto o None, unidades por periodo).
+        """
+        empresa = Empresa.objects.create(nombre=nombre)
+        presupuesto = Presupuesto.objects.create(empresa=empresa)
+        categorias = {}
+        periodos = [
+            PeriodoHistorico.objects.create(
+                presupuesto=presupuesto, numero=x, etiqueta=f'{etiqueta}{x}'
+            )
+            for x in range(1, len(lineas[0][2]) + 1)
+        ]
+        for orden, (nombre_categoria, nombre_producto, unidades) in enumerate(lineas, 1):
+            if nombre_categoria not in categorias:
+                categorias[nombre_categoria] = Categoria.objects.create(
+                    empresa=empresa, nombre=nombre_categoria, orden=orden
+                )
+            categoria = categorias[nombre_categoria]
+            producto = (
+                Producto.objects.create(categoria=categoria, nombre=nombre_producto, orden=orden)
+                if nombre_producto else None
+            )
+            for periodo, valor in zip(periodos, unidades):
+                VentaHistorica.objects.create(
+                    periodo=periodo, categoria=categoria, producto=producto, unidades=valor
+                )
+        return empresa, presupuesto
+
+    def abrir(self, empresa):
+        return self.client.get(reverse('proyeccion'), {'empresa': empresa.id})
+
+    def test_url_acordada(self):
+        self.assertEqual(reverse('proyeccion'), '/proyeccion/')
+
+    def test_sin_sesion_redirige_al_login(self):
+        self.client.logout()
+        respuesta = self.client.get(reverse('proyeccion'))
+        self.assertRedirects(respuesta, '/login/?next=/proyeccion/')
+
+    def test_sin_empresa_muestra_la_lista(self):
+        empresa, _ = self.crear_empresa('Empresa Uno', [('Linea', None, self.CASO_1)])
+        respuesta = self.client.get(reverse('proyeccion'))
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertTemplateUsed(respuesta, 'web/proyeccion/recta.html')
+        self.assertTemplateUsed(respuesta, 'web/base.html')
+        self.assertContains(respuesta, 'Empresa Uno')
+        self.assertContains(respuesta, f'href="?empresa={empresa.id}"')
+
+    def test_sin_empresas_registradas(self):
+        respuesta = self.client.get(reverse('proyeccion'))
+        self.assertContains(respuesta, 'No hay empresas registradas')
+        self.assertContains(respuesta, f'href="{reverse("empresa_lista")}"')
+
+    def test_empresa_inexistente_da_404(self):
+        respuesta = self.client.get(reverse('proyeccion'), {'empresa': 999999})
+        self.assertEqual(respuesta.status_code, 404)
+
+    def test_empresa_no_numerica_da_404(self):
+        respuesta = self.client.get(reverse('proyeccion'), {'empresa': 'abc'})
+        self.assertEqual(respuesta.status_code, 404)
+
+    def test_empresa_sin_presupuesto_principal(self):
+        empresa = Empresa.objects.create(nombre='Sin presupuesto')
+        respuesta = self.abrir(empresa)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, 'no tiene un «Presupuesto principal»')
+        self.assertNotContains(respuesta, 'Ecuación')
+
+    def test_caso_1_procedimiento_completo(self):
+        # PA-08.1 y CP-01: X = 1 a 5, sumatorias, b = 80 y a = 760.
+        empresa, _ = self.crear_empresa('Empresa Caso 1', [('Linea', None, self.CASO_1)], 'Mes ')
+        respuesta = self.abrir(empresa)
+        self.assertEqual(respuesta.status_code, 200)
+        recta = respuesta.context['recta']
+        self.assertEqual(
+            (recta.n, recta.suma_x, recta.suma_y, recta.suma_x2, recta.suma_xy),
+            (5, 15, 5000, 55, 15800),
+        )
+        self.assertEqual([fila['x'] for fila in respuesta.context['filas']], [1, 2, 3, 4, 5])
+        self.assertContains(respuesta, 'Mes 1')
+        for texto in ['5 000', '15 800', '1 170', '80,0000', '760,0000',
+                      'Y = 760,0000 + 80,0000X',
+                      'Cada periodo se venden en promedio 80,0000 unidades más.']:
+            self.assertContains(respuesta, texto)
+        self.assertNotContains(respuesta, 'Valor de referencia')
+
+    def test_caso_2_suma_todas_las_lineas(self):
+        # PA-08.2, PA-08.4 y CP-02: Y es la suma de Jugo, Agua y Snacks.
+        empresa, _ = self.crear_empresa('Empresa Caso 2', [
+            ('Bebidas', 'Jugo', self.JUGO),
+            ('Bebidas', 'Agua', self.AGUA),
+            ('Snacks', None, self.SNACKS),
+        ], 'T')
+        respuesta = self.abrir(empresa)
+        self.assertEqual([fila['y'] for fila in respuesta.context['filas']],
+                         [210, 230, 228, 255, 270, 281])
+        for texto in ['1 474', '5 410', '14,3429', '195,4667', 'Y = 195,4667 + 14,3429X']:
+            self.assertContains(respuesta, texto)
+
+    def test_historial_constante(self):
+        # CP-14: b = 0 y a = 100.
+        empresa, _ = self.crear_empresa('Empresa constante', [('Linea', None, [100] * 5)])
+        respuesta = self.abrir(empresa)
+        self.assertContains(respuesta, 'Y = 100,0000 + 0,0000X')
+
+    def test_pendiente_negativa_usa_el_signo_menos(self):
+        empresa, _ = self.crear_empresa('Empresa baja', [('Linea', None, [500, 400, 300, 200, 100])])
+        respuesta = self.abrir(empresa)
+        self.assertContains(respuesta, 'Y = 600,0000 − 100,0000X')
+        self.assertContains(respuesta, '100,0000 unidades menos.')
+
+    def test_historial_insuficiente_bloquea_e_indica_el_motivo(self):
+        # PA-08.3 y CP-04: con 4 periodos no se muestran resultados.
+        empresa, _ = self.crear_empresa('Empresa corta', [('Linea', None, [10, 20, 30, 40])])
+        respuesta = self.abrir(empresa)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, 'Se necesitan al menos 5 periodos')
+        self.assertIsNone(respuesta.context['recta'])
+        self.assertNotContains(respuesta, 'Ecuación')
+
+    def test_valor_de_referencia_aparte(self):
+        # PA-08.5: la referencia se muestra aparte y no reemplaza a = 760.
+        empresa, presupuesto = self.crear_empresa('Empresa referencia', [('Linea', None, self.CASO_1)])
+        presupuesto.a_referencia = Decimal('766')
+        presupuesto.save()
+        respuesta = self.abrir(empresa)
+        self.assertContains(respuesta, 'Valor de referencia')
+        self.assertContains(respuesta, '766,0000')
+        self.assertContains(respuesta, 'Y = 760,0000 + 80,0000X')
+        self.assertEqual(respuesta.context['recta'].a, 760)
 
 
 class SinDatosDelExcelTests(SimpleTestCase):
