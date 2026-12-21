@@ -1,0 +1,100 @@
+{% extends "web/base.html" %}
+{% comment %}
+Categorías de una empresa con sus productos (HU-03, TI-03.2).
+Cada categoría tiene su propio formulario de producto (prefix "producto-<id>"),
+así los errores se muestran solo en la categoría que se envió.
+{% endcomment %}
+
+{% block titulo %}Categorías de {{ empresa.nombre }} | Predicont{% endblock %}
+
+{% block ruta %}Categorías y productos{% endblock %}
+
+{% block contenido %}
+
+<div class="encabezado-pagina">
+    <div>
+        <span class="antetitulo">Categorías y productos</span>
+        <h1 class="titulo-pagina">{{ empresa.nombre }}</h1>
+        <p class="descripcion-pagina">
+            Una categoría puede tener productos o venderse sola. El orden de esta lista es el que
+            usan la participación y la distribución de las unidades.
+        </p>
+    </div>
+    <a href="{% url 'categoria_empresas' %}" class="boton boton-secundario boton-pequeno">Cambiar de empresa</a>
+</div>
+
+<div class="tarjeta">
+    <h3>Agregar categoría</h3>
+    <form method="post" action="{% url 'categoria_crear' empresa.pk %}" novalidate>
+        {% csrf_token %}
+        {% if form_categoria.non_field_errors %}
+            <div class="aviso aviso-error" role="alert">
+                {% for error in form_categoria.non_field_errors %}{{ error }}{% endfor %}
+            </div>
+        {% endif %}
+        {% with campo=form_categoria.nombre %}
+            <div class="grupo-formulario">
+                <label for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+                {{ campo }}
+                {% for error in campo.errors %}<small class="error-campo">{{ error }}</small>{% endfor %}
+            </div>
+        {% endwith %}
+        <button type="submit" class="boton">Agregar categoría</button>
+    </form>
+</div>
+
+<hr class="separador">
+
+<h2 class="titulo-seccion">Categorías registradas</h2>
+
+{% if categorias %}
+    <div class="rejilla rejilla-2" style="margin-top: 16px;">
+        {% for fila in categorias %}
+            <article class="tarjeta">
+                <div class="tarjeta-cabecera">
+                    <h3>{{ fila.categoria.nombre }}</h3>
+                    {% if fila.productos %}
+                        <span class="insignia insignia-amarilla">{{ fila.productos|length }} producto{{ fila.productos|length|pluralize }}</span>
+                    {% else %}
+                        <span class="insignia insignia-gris">Sin productos</span>
+                    {% endif %}
+                </div>
+
+                {% if fila.productos %}
+                    <ul>
+                        {% for producto in fila.productos %}<li>{{ producto.nombre }}</li>{% endfor %}
+                    </ul>
+                {% else %}
+                    <p>Se vende como una sola línea.</p>
+                {% endif %}
+
+                <form method="post" action="{% url 'producto_crear' fila.categoria.pk %}" novalidate>
+                    {% csrf_token %}
+                    {% if fila.form.non_field_errors %}
+                        <div class="aviso aviso-error" role="alert">
+                            {% for error in fila.form.non_field_errors %}{{ error }}{% endfor %}
+                        </div>
+                    {% endif %}
+                    {% with campo=fila.form.nombre %}
+                        <div class="grupo-formulario">
+                            <label for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+                            {{ campo }}
+                            {% for error in campo.errors %}<small class="error-campo">{{ error }}</small>{% endfor %}
+                        </div>
+                    {% endwith %}
+                    <button type="submit" class="boton boton-secundario boton-pequeno">Agregar producto</button>
+                </form>
+            </article>
+        {% endfor %}
+    </div>
+{% else %}
+    <div class="aviso aviso-info">
+        <span class="aviso-icono" aria-hidden="true">i</span>
+        <div>
+            <strong>Esta empresa todavía no tiene categorías.</strong>
+            Agrega la primera con el formulario de arriba.
+        </div>
+    </div>
+{% endif %}
+
+{% endblock %}

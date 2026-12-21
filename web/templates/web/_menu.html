@@ -27,10 +27,14 @@ condición de "activa" con request.resolver_match.url_name.
         {% endif %}
             <span class="menu-icono" aria-hidden="true">E</span>Empresas
         </a>
-        {# HU-03 #}
-        <span class="menu-opcion deshabilitada" aria-disabled="true">
-            <span class="menu-icono" aria-hidden="true">C</span>Categorías y productos<small>Próximamente</small>
-        </span>
+        {# HU-03 (TI-03.2) #}
+        {% if actual == 'categoria_empresas' or actual == 'categoria_lista' or actual == 'categoria_crear' or actual == 'producto_crear' %}
+        <a href="{% url 'categoria_empresas' %}" class="menu-opcion activa" aria-current="page">
+        {% else %}
+        <a href="{% url 'categoria_empresas' %}" class="menu-opcion">
+        {% endif %}
+            <span class="menu-icono" aria-hidden="true">C</span>Categorías y productos
+        </a>
         {# HU-04 #}
         <span class="menu-opcion deshabilitada" aria-disabled="true">
             <span class="menu-icono" aria-hidden="true">H</span>Historial de ventas<small>Próximamente</small>
