@@ -6,8 +6,9 @@ no se copie. El cálculo no se hace aquí: se llama a calculos (regla 3.3).
 
 from decimal import ROUND_HALF_UP, Decimal
 
+from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Max, Sum
 
 from calculos.servicios import (
     CUATRO_DECIMALES,
@@ -18,11 +19,14 @@ from calculos.servicios import (
 )
 
 from .models import (
+    Categoria,
     DetalleProyeccion,
     Empresa,
     ParticipacionManual,
     PeriodoHistorico,
+    PrecioLinea,
     Presupuesto,
+    Producto,
     Proyeccion,
     VentaHistorica,
 )
@@ -288,3 +292,55 @@ def empresa_tiene_datos(empresa):
         PeriodoHistorico.objects.filter(presupuesto__empresa=empresa).exists()
         or Proyeccion.objects.filter(presupuesto__empresa=empresa).exists()
     )
+
+
+# Categorias y productos (HU-03, TI-03.1).
+
+MENSAJE_PRIMER_PRODUCTO = (
+    "No se puede agregar el primer producto a «{categoria}» porque ya tiene ventas "
+    "históricas, precio o participación manual registrados como categoría."
+)
+
+
+def categoria_tiene_datos_como_linea(categoria):
+    """Indica si la categoria tiene datos guardados como linea (con producto vacio).
+
+    Cuenta ventas historicas, precios y participacion manual de cualquier
+    presupuesto de la empresa (D-H5).
+    """
+    return (
+        VentaHistorica.objects.filter(categoria=categoria, producto__isnull=True).exists()
+        or PrecioLinea.objects.filter(categoria=categoria, producto__isnull=True).exists()
+        or ParticipacionManual.objects.filter(categoria=categoria, producto__isnull=True).exists()
+    )
+
+
+def _siguiente_orden(consulta):
+    mayor = consulta.aggregate(mayor=Max("orden"))["mayor"]
+    return (mayor or 0) + 1
+
+
+def crear_categoria(empresa, nombre):
+    """Crea la categoria al final de las de la empresa y la devuelve."""
+    return Categoria.objects.create(
+        empresa=empresa,
+        nombre=nombre.strip(),
+        orden=_siguiente_orden(empresa.categorias.all()),
+    )
+
+
+def crear_producto(categoria, nombre):
+    """Crea el producto al final de los de la categoria y lo devuelve.
+
+    Si es el primer producto y la categoria ya tiene datos como linea, lanza
+    ValidationError con MENSAJE_PRIMER_PRODUCTO y no guarda nada (D-H5).
+    """
+    with transaction.atomic():
+        productos = categoria.productos.all()
+        if not productos.exists() and categoria_tiene_datos_como_linea(categoria):
+            raise ValidationError(MENSAJE_PRIMER_PRODUCTO.format(categoria=categoria.nombre))
+        return Producto.objects.create(
+            categoria=categoria,
+            nombre=nombre.strip(),
+            orden=_siguiente_orden(productos),
+        )

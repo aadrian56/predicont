@@ -8,7 +8,9 @@ from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 
-from core.models import Empresa, PeriodoHistorico, Presupuesto, TipoPeriodo
+from core.models import Empresa, PeriodoHistorico, PrecioLinea, Presupuesto, TipoPeriodo
+from core.servicios import MENSAJE_PRIMER_PRODUCTO, crear_categoria, crear_producto
+from web.forms import CategoriaForm, ProductoForm
 from core.servicios import crear_empresa
 
 CLAVE = 'clave-de-prueba-2026'
@@ -364,3 +366,65 @@ class EmpresasValidacionTests(TestCase):
         self.empresa.refresh_from_db()
         self.assertEqual(self.empresa.tipo_periodo, 'MENSUAL')
         self.assertEqual(self.empresa.nombre, 'Ferreteria Sol Norte')
+
+
+class CategoriaProductoFormTests(TestCase):
+    """HU-03 (TI-03.1): formularios de categoria y producto."""
+
+    CATEGORIA_REPETIDA = 'Ya existe una categoría con ese nombre en esta empresa.'
+    PRODUCTO_REPETIDO = 'Ya existe un producto con ese nombre en esta categoría.'
+
+    def setUp(self):
+        self.empresa = crear_empresa('Ferreteria Sol', 'unidades', TipoPeriodo.MENSUAL)
+        self.otra_empresa = crear_empresa('Panaderia Luna', 'unidades', TipoPeriodo.MENSUAL)
+        self.bebidas = crear_categoria(self.empresa, 'Bebidas')
+        self.jugo = crear_producto(self.bebidas, 'Jugo')
+
+    def test_categoria_valida_quita_espacios(self):
+        form = CategoriaForm(self.empresa, data={'nombre': '  Snacks  '})
+        self.assertTrue(form.is_valid())
+        self.assertEqual(form.cleaned_data['nombre'], 'Snacks')
+
+    def test_categoria_repetida_con_mayusculas_o_espacios(self):
+        for nombre in ['Bebidas', 'bebidas', 'BEBIDAS', '  bebidas  ']:
+            with self.subTest(nombre=nombre):
+                form = CategoriaForm(self.empresa, data={'nombre': nombre})
+                self.assertFalse(form.is_valid())
+                self.assertEqual(form.errors['nombre'], [self.CATEGORIA_REPETIDA])
+
+    def test_mismo_nombre_de_categoria_en_otra_empresa_es_valido(self):
+        form = CategoriaForm(self.otra_empresa, data={'nombre': 'bebidas'})
+        self.assertTrue(form.is_valid())
+
+    def test_categoria_sin_nombre_no_es_valida(self):
+        form = CategoriaForm(self.empresa, data={'nombre': '   '})
+        self.assertFalse(form.is_valid())
+        self.assertIn('nombre', form.errors)
+
+    def test_producto_valido_y_con_prefijo(self):
+        form = ProductoForm(self.bebidas, data={'p1-nombre': ' Agua '}, prefix='p1')
+        self.assertTrue(form.is_valid())
+        self.assertEqual(form.cleaned_data['nombre'], 'Agua')
+
+    def test_producto_repetido_con_mayusculas_o_espacios(self):
+        for nombre in ['Jugo', 'JUGO', ' jugo ']:
+            with self.subTest(nombre=nombre):
+                form = ProductoForm(self.bebidas, data={'nombre': nombre})
+                self.assertFalse(form.is_valid())
+                self.assertEqual(form.errors['nombre'], [self.PRODUCTO_REPETIDO])
+
+    def test_mismo_nombre_de_producto_en_otra_categoria_es_valido(self):
+        snacks = crear_categoria(self.empresa, 'Snacks')
+        form = ProductoForm(snacks, data={'nombre': 'jugo'})
+        self.assertTrue(form.is_valid())
+
+    def test_primer_producto_de_categoria_con_datos_muestra_el_motivo(self):
+        snacks = crear_categoria(self.empresa, 'Snacks')
+        PrecioLinea.objects.create(
+            presupuesto=self.empresa.presupuestos.get(), categoria=snacks, precio='3.00'
+        )
+        form = ProductoForm(snacks, data={'nombre': 'Papas'})
+        self.assertFalse(form.is_valid())
+        self.assertEqual(
+            form.non_field_errors(), [MENSAJE_PRIMER_PRODUCTO.format(categoria='Snacks')]
+        )
