@@ -302,7 +302,17 @@ Tareas de ingeniería:
 
 #### Implementado
 
-Pendiente.
+Hecha el 21/12/2026. Pull request #10 (TI-02.1, TI-02.2 y revisión) y un pull request aparte para el cierre. Ficha: [HU-02](historias/HU-02.md).
+
+TI-02.1 (Heidy): `crear_empresa` en `core/servicios.py` (empresa con moneda USD y su "Presupuesto principal" en una sola transacción); `EmpresaForm` en `web/forms.py`; vistas `empresa_lista`, `empresa_crear` y `empresa_editar` en `web/views.py` con sus URLs en `web/urls.py` (`/empresas/`, `/empresas/nueva/` y `/empresas/<int:pk>/editar/`); plantillas `web/templates/web/empresas/lista.html` y `formulario.html`; enlace "Empresas" en `_menu.html`.
+
+TI-02.2 (Heidy): restricción `uniq_empresa_nombre_sin_mayusculas` sobre `Lower("nombre")` en `Empresa`, en la migración `core/migrations/0002_empresa_nombre_sin_mayusculas.py`; `empresa_tiene_datos` en `core/servicios.py`; en `EmpresaForm`, `clean_nombre` y `tipo_periodo` deshabilitado cuando la empresa tiene datos.
+
+Decisiones al construir:
+- D-H2 (provisional, por ratificar con el PO): el tipo de periodo no se cambia si la empresa tiene periodos históricos o proyecciones.
+- D-H3 (provisional, por ratificar con el PO): el nombre no se repite aunque cambien las mayúsculas o haya espacios al inicio o al final.
+- Las empresas se crean siempre con `crear_empresa`, para que ninguna quede sin su "Presupuesto principal".
+- No se eliminan empresas; hasta HU-01 cualquier usuario con sesión ve todas.
 
 ### HU-03 Registrar categorías y productos
 
@@ -489,10 +499,15 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Modelos del Sprint 1 en el admin de Django | Admin | `core/admin.py` | IT-01 (TI-01.2) | 20/12/2026 |
 | Diagrama entidad-relación | Documentación | `docs/diagrama_er_predicont.jpg` | IT-01 (TI-01.2) | 20/12/2026 |
 | Plantilla base (bloques `titulo` y `contenido`) | Plantilla | `web/templates/web/base.html` | IT-01 (TI-01.3) | 21/12/2026 |
-| Menú de la web | Plantilla | `web/templates/web/_menu.html` | IT-01 (TI-01.3) | 21/12/2026 |
+| Menú de la web ("Empresas" habilitada por HU-02) | Plantilla | `web/templates/web/_menu.html` | IT-01 (TI-01.3), HU-02 (TI-02.1) | 21/12/2026 |
 | Estilos y script del menú | Estático | `web/static/web/css/estilos.css`, `web/static/web/js/principal.js` | IT-01 (TI-01.3) | 21/12/2026 |
 | Inicio de sesión, cierre de sesión e inicio (URL `login`, `logout`, `inicio`) | Vista y plantilla | `web/urls.py`, `web/views.py`, `web/templates/web/login.html`, `web/templates/web/inicio.html` | IT-01 (TI-01.3) | 21/12/2026 |
 | Configuración de sesión (`LOGIN_URL`, `LOGIN_REDIRECT_URL`, `LOGOUT_REDIRECT_URL`) y rutas de la web | Configuración | `config/settings.py`, `config/urls.py` | IT-01 (TI-01.3) | 21/12/2026 |
+| Crear empresa con su "Presupuesto principal" (`crear_empresa`) | Servicio | `core/servicios.py` | HU-02 (TI-02.1) | 21/12/2026 |
+| Saber si una empresa tiene historial o proyecciones (`empresa_tiene_datos`) | Servicio | `core/servicios.py` | HU-02 (TI-02.2) | 21/12/2026 |
+| Formulario de empresa (`EmpresaForm`), con nombre sin repetir sin distinguir mayúsculas y tipo de periodo bloqueado con datos | Formulario | `web/forms.py` | HU-02 (TI-02.1 y TI-02.2) | 21/12/2026 |
+| Pantallas de empresas: lista, registrar y editar (URL `empresa_lista`, `empresa_crear`, `empresa_editar`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/empresas/lista.html`, `web/templates/web/empresas/formulario.html` | HU-02 (TI-02.1) | 21/12/2026 |
+| Nombre de empresa único sin distinguir mayúsculas (`uniq_empresa_nombre_sin_mayusculas`) | Modelo y migración | `core/models.py`, `core/migrations/0002_empresa_nombre_sin_mayusculas.py` | HU-02 (TI-02.2) | 21/12/2026 |
 
 ## 12. Material de referencia
 
