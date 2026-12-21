@@ -1,0 +1,72 @@
+{% extends "web/base.html" %}
+
+{% block titulo %}Precios de {{ empresa.nombre }} | Predicont{% endblock %}
+
+{% block ruta %}Precios{% endblock %}
+
+{% block contenido %}
+
+<div class="encabezado-pagina">
+    <div>
+        <span class="antetitulo">Datos de la empresa</span>
+        <h1 class="titulo-pagina">Precios de {{ empresa.nombre }}</h1>
+        <p class="descripcion-pagina">Precio unitario en {{ empresa.moneda }} de cada línea. Deja vacío un precio para quitarlo.</p>
+    </div>
+    <a href="{% url 'precio_empresas' %}" class="boton boton-secundario">Cambiar de empresa</a>
+</div>
+
+{% if not form.fields %}
+    <div class="aviso aviso-info">
+        <span class="aviso-icono" aria-hidden="true">i</span>
+        <div>
+            <strong>Esta empresa todavía no tiene categorías.</strong>
+            Registra sus categorías y productos para poder cargar los precios.
+        </div>
+    </div>
+{% else %}
+    {% if faltantes %}
+        <div class="aviso aviso-advertencia" role="status">
+            <span class="aviso-icono" aria-hidden="true">!</span>
+            <div>
+                <strong>Faltan precios. Sin ellos no se podrá calcular el presupuesto en dinero.</strong>
+                Líneas sin precio: {% for linea in faltantes %}{{ linea.nombre }}{% if not forloop.last %}, {% endif %}{% endfor %}.
+            </div>
+        </div>
+    {% endif %}
+
+    <form method="post" novalidate>
+        {% csrf_token %}
+
+        {% if form.non_field_errors %}
+            <div class="aviso aviso-error" role="alert">
+                {% for error in form.non_field_errors %}{{ error }}{% endfor %}
+            </div>
+        {% endif %}
+
+        <div class="tabla-contenedor">
+            <table class="tabla">
+                <thead>
+                    <tr>
+                        <th scope="col">Línea</th>
+                        <th scope="col">Precio ({{ empresa.moneda }})</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for campo in form %}
+                        <tr>
+                            <td><label for="{{ campo.id_for_label }}">{{ campo.label }}</label></td>
+                            <td>
+                                {{ campo }}
+                                {% for error in campo.errors %}<small class="error-campo">{{ error }}</small>{% endfor %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <button type="submit" class="boton">Guardar precios</button>
+    </form>
+{% endif %}
+
+{% endblock %}

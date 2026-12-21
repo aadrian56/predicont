@@ -36,9 +36,13 @@ condición de "activa" con request.resolver_match.url_name.
             <span class="menu-icono" aria-hidden="true">H</span>Historial de ventas<small>Próximamente</small>
         </span>
         {# HU-05 #}
-        <span class="menu-opcion deshabilitada" aria-disabled="true">
-            <span class="menu-icono" aria-hidden="true">$</span>Precios<small>Próximamente</small>
-        </span>
+        {% if actual == 'precio_empresas' or actual == 'precio_lista' %}
+        <a href="{% url 'precio_empresas' %}" class="menu-opcion activa" aria-current="page">
+        {% else %}
+        <a href="{% url 'precio_empresas' %}" class="menu-opcion">
+        {% endif %}
+            <span class="menu-icono" aria-hidden="true">$</span>Precios
+        </a>
 
         <p class="menu-titulo">Presupuesto de ventas</p>
         {# HU-08 (TI-08.3); HU-09 y HU-12 enlazan sus pantallas desde la de la recta #}

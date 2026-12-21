@@ -60,6 +60,13 @@ class Categoria(models.Model):
                 fields=["empresa", "nombre"],
                 name="uniq_categoria_empresa_nombre",
             ),
+            # HU-03 (D-H4): el nombre no se repite en la empresa aunque cambien las mayusculas.
+            models.UniqueConstraint(
+                Lower("nombre"),
+                "empresa",
+                name="uniq_categoria_empresa_nombre_sin_mayusculas",
+                violation_error_message="Ya existe una categoría con ese nombre en esta empresa.",
+            ),
         ]
 
     def __str__(self):
@@ -83,6 +90,13 @@ class Producto(models.Model):
             models.UniqueConstraint(
                 fields=["categoria", "nombre"],
                 name="uniq_producto_categoria_nombre",
+            ),
+            # HU-03 (D-H4): el nombre no se repite en la categoria aunque cambien las mayusculas.
+            models.UniqueConstraint(
+                Lower("nombre"),
+                "categoria",
+                name="uniq_producto_categoria_nombre_sin_mayusculas",
+                violation_error_message="Ya existe un producto con ese nombre en esta categoría.",
             ),
         ]
 
@@ -251,6 +265,12 @@ class PrecioLinea(models.Model):
                 fields=["presupuesto", "categoria"],
                 condition=Q(producto__isnull=True),
                 name="uniq_precio_presupuesto_categoria_sin_producto",
+            ),
+            # HU-05: la base de datos tampoco acepta precios de 0 o negativos.
+            models.CheckConstraint(
+                condition=Q(precio__gt=0),
+                name="precio_linea_mayor_que_cero",
+                violation_error_message="El precio debe ser mayor que 0.",
             ),
         ]
 

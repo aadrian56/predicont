@@ -13,12 +13,19 @@ from core.models import (
     Categoria,
     Empresa,
     PeriodoHistorico,
+    PrecioLinea,
     Presupuesto,
     Producto,
     TipoPeriodo,
     VentaHistorica,
 )
-from core.servicios import crear_empresa
+from core.servicios import (
+    MENSAJE_PRIMER_PRODUCTO,
+    crear_categoria,
+    crear_empresa,
+    crear_producto,
+)
+from web.forms import CategoriaForm, PreciosForm, ProductoForm
 
 CLAVE = 'clave-de-prueba-2026'
 
@@ -136,14 +143,15 @@ class PlantillaBaseYMenuTests(TestCase):
         ]:
             self.assertContains(self.respuesta, opcion)
 
-    def test_inicio_empresas_y_proyeccion_tienen_enlace_en_el_menu(self):
-        # HU-02 habilito "Empresas" y TI-08.3 "Proyección"; las demas siguen como "Proximamente".
+    def test_inicio_empresas_precios_y_proyeccion_tienen_enlace_en_el_menu(self):
+        # HU-02 habilito "Empresas", HU-05 "Precios" y TI-08.3 "Proyección"; las demas siguen como "Proximamente".
         enlaces = re.findall(r'<a [^>]*class="menu-opcion[^"]*"', self.html)
-        self.assertEqual(len(enlaces), 3)
+        self.assertEqual(len(enlaces), 4)
         self.assertIn('href="/"', enlaces[0])
         self.assertIn('href="/empresas/"', enlaces[1])
-        self.assertIn('href="/proyeccion/"', enlaces[2])
-        self.assertEqual(self.html.count('class="menu-opcion deshabilitada"'), 3)
+        self.assertIn('href="/precios/"', enlaces[2])
+        self.assertIn('href="/proyeccion/"', enlaces[3])
+        self.assertEqual(self.html.count('class="menu-opcion deshabilitada"'), 2)
         self.assertNotIn('href="#"', self.html)
 
     def test_menu_muestra_usuario_y_cerrar_sesion(self):
@@ -527,3 +535,183 @@ class EmpresasValidacionTests(TestCase):
         self.empresa.refresh_from_db()
         self.assertEqual(self.empresa.tipo_periodo, 'MENSUAL')
         self.assertEqual(self.empresa.nombre, 'Ferreteria Sol Norte')
+
+
+class CategoriaProductoFormTests(TestCase):
+    """HU-03 (TI-03.1): formularios de categoria y producto."""
+
+    CATEGORIA_REPETIDA = 'Ya existe una categoría con ese nombre en esta empresa.'
+    PRODUCTO_REPETIDO = 'Ya existe un producto con ese nombre en esta categoría.'
+
+    def setUp(self):
+        self.empresa = crear_empresa('Ferreteria Sol', 'unidades', TipoPeriodo.MENSUAL)
+        self.otra_empresa = crear_empresa('Panaderia Luna', 'unidades', TipoPeriodo.MENSUAL)
+        self.bebidas = crear_categoria(self.empresa, 'Bebidas')
+        self.jugo = crear_producto(self.bebidas, 'Jugo')
+
+    def test_categoria_valida_quita_espacios(self):
+        form = CategoriaForm(self.empresa, data={'nombre': '  Snacks  '})
+        self.assertTrue(form.is_valid())
+        self.assertEqual(form.cleaned_data['nombre'], 'Snacks')
+
+    def test_categoria_repetida_con_mayusculas_o_espacios(self):
+        for nombre in ['Bebidas', 'bebidas', 'BEBIDAS', '  bebidas  ']:
+            with self.subTest(nombre=nombre):
+                form = CategoriaForm(self.empresa, data={'nombre': nombre})
+                self.assertFalse(form.is_valid())
+                self.assertEqual(form.errors['nombre'], [self.CATEGORIA_REPETIDA])
+
+    def test_mismo_nombre_de_categoria_en_otra_empresa_es_valido(self):
+        form = CategoriaForm(self.otra_empresa, data={'nombre': 'bebidas'})
+        self.assertTrue(form.is_valid())
+
+    def test_categoria_sin_nombre_no_es_valida(self):
+        form = CategoriaForm(self.empresa, data={'nombre': '   '})
+        self.assertFalse(form.is_valid())
+        self.assertIn('nombre', form.errors)
+
+    def test_producto_valido_y_con_prefijo(self):
+        form = ProductoForm(self.bebidas, data={'p1-nombre': ' Agua '}, prefix='p1')
+        self.assertTrue(form.is_valid())
+        self.assertEqual(form.cleaned_data['nombre'], 'Agua')
+
+    def test_producto_repetido_con_mayusculas_o_espacios(self):
+        for nombre in ['Jugo', 'JUGO', ' jugo ']:
+            with self.subTest(nombre=nombre):
+                form = ProductoForm(self.bebidas, data={'nombre': nombre})
+                self.assertFalse(form.is_valid())
+                self.assertEqual(form.errors['nombre'], [self.PRODUCTO_REPETIDO])
+
+    def test_mismo_nombre_de_producto_en_otra_categoria_es_valido(self):
+        snacks = crear_categoria(self.empresa, 'Snacks')
+        form = ProductoForm(snacks, data={'nombre': 'jugo'})
+        self.assertTrue(form.is_valid())
+
+    def test_primer_producto_de_categoria_con_datos_muestra_el_motivo(self):
+        snacks = crear_categoria(self.empresa, 'Snacks')
+        PrecioLinea.objects.create(
+            presupuesto=self.empresa.presupuestos.get(), categoria=snacks, precio='3.00'
+        )
+        form = ProductoForm(snacks, data={'nombre': 'Papas'})
+        self.assertFalse(form.is_valid())
+        self.assertEqual(
+            form.non_field_errors(), [MENSAJE_PRIMER_PRODUCTO.format(categoria='Snacks')]
+        )
+
+
+class PreciosPantallaTests(TestCase):
+    """HU-05 (TI-05.1): pantalla de precios por linea."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = crear_usuario()
+
+    def setUp(self):
+        self.client.force_login(self.usuario)
+        self.empresa = crear_empresa('Ferreteria Sol', 'unidades', TipoPeriodo.MENSUAL)
+        self.presupuesto = self.empresa.presupuestos.get()
+        self.bebidas = crear_categoria(self.empresa, 'Bebidas')
+        self.jugo = crear_producto(self.bebidas, 'Jugo')
+        self.snacks = crear_categoria(self.empresa, 'Snacks')
+        self.url = reverse('precio_lista', args=[self.empresa.pk])
+        self.campo_jugo = f'precio_{self.bebidas.id}_{self.jugo.id}'
+        self.campo_snacks = f'precio_{self.snacks.id}_0'
+
+    def enviar(self, jugo='', snacks=''):
+        return self.client.post(self.url, {self.campo_jugo: jugo, self.campo_snacks: snacks})
+
+    def test_nombres_de_url(self):
+        self.assertEqual(reverse('precio_empresas'), '/precios/')
+        self.assertEqual(self.url, f'/empresas/{self.empresa.pk}/precios/')
+
+    def test_exige_sesion(self):
+        self.client.logout()
+        for url in (reverse('precio_empresas'), self.url):
+            with self.subTest(url=url):
+                respuesta = self.client.get(url)
+                self.assertRedirects(respuesta, f"{reverse('login')}?next={url}")
+
+    def test_elegir_empresa(self):
+        respuesta = self.client.get(reverse('precio_empresas'))
+        self.assertContains(respuesta, 'Ferreteria Sol')
+        self.assertContains(respuesta, f'href="{self.url}"')
+
+    def test_elegir_empresa_sin_empresas(self):
+        Empresa.objects.all().delete()
+        respuesta = self.client.get(reverse('precio_empresas'))
+        self.assertContains(respuesta, 'Todavía no hay empresas registradas.')
+        self.assertContains(respuesta, f'href="{reverse("empresa_crear")}"')
+
+    def test_muestra_las_lineas(self):
+        respuesta = self.client.get(self.url)
+        self.assertContains(respuesta, 'Bebidas / Jugo')
+        self.assertContains(respuesta, 'Snacks')
+        self.assertContains(respuesta, f'name="{self.campo_jugo}"')
+        self.assertNotContains(respuesta, f'name="precio_{self.bebidas.id}_0"')
+
+    def test_guarda_con_coma_y_con_punto(self):
+        respuesta = self.client.post(
+            self.url, {self.campo_jugo: '2,75', self.campo_snacks: '3.10'}, follow=True
+        )
+        self.assertRedirects(respuesta, self.url)
+        self.assertContains(respuesta, 'Precios guardados.')
+        self.assertEqual(
+            PrecioLinea.objects.get(producto=self.jugo).precio, Decimal('2.75')
+        )
+        self.assertEqual(
+            PrecioLinea.objects.get(categoria=self.snacks).precio, Decimal('3.10')
+        )
+        self.assertContains(respuesta, 'value="2,75"')
+
+    def test_rechaza_precios_invalidos(self):
+        casos = {
+            '0': 'El precio debe ser mayor que 0.',
+            '-1': 'El precio debe ser mayor que 0.',
+            '2,755': 'El precio admite como máximo 2 decimales.',
+            'abc': 'Escribe un número, por ejemplo 2,75.',
+        }
+        for valor, mensaje in casos.items():
+            with self.subTest(valor=valor):
+                respuesta = self.enviar(jugo=valor, snacks='1,00')
+                self.assertEqual(respuesta.status_code, 200)
+                self.assertContains(respuesta, mensaje)
+                self.assertEqual(PrecioLinea.objects.count(), 0)
+
+    def test_aviso_de_precios_faltantes(self):
+        respuesta = self.client.get(self.url)
+        self.assertContains(respuesta, 'Faltan precios.')
+        self.assertContains(respuesta, 'Líneas sin precio: Bebidas / Jugo, Snacks.')
+        self.enviar(jugo='2,75', snacks='3,10')
+        respuesta = self.client.get(self.url)
+        self.assertNotContains(respuesta, 'Faltan precios.')
+
+    def test_dejar_vacio_borra_el_precio(self):
+        self.enviar(jugo='2,75', snacks='3,10')
+        self.enviar(jugo='2,75', snacks='')
+        self.assertFalse(PrecioLinea.objects.filter(categoria=self.snacks).exists())
+        self.assertContains(self.client.get(self.url), 'Líneas sin precio: Snacks.')
+
+    def test_empresa_sin_categorias(self):
+        otra = crear_empresa('Panaderia Luna', 'unidades', TipoPeriodo.MENSUAL)
+        respuesta = self.client.get(reverse('precio_lista', args=[otra.pk]))
+        self.assertContains(respuesta, 'Esta empresa todavía no tiene categorías.')
+
+    def test_empresa_inexistente_da_404(self):
+        respuesta = self.client.get(reverse('precio_lista', args=[99999]))
+        self.assertEqual(respuesta.status_code, 404)
+
+    def test_menu_marca_precios_como_activa(self):
+        respuesta = self.client.get(self.url)
+        self.assertContains(
+            respuesta,
+            '<a href="/precios/" class="menu-opcion activa" aria-current="page">',
+            html=False,
+        )
+
+    def test_formulario_devuelve_las_claves_de_guardar_precios(self):
+        form = PreciosForm(
+            [{'categoria': self.snacks, 'producto': None, 'nombre': 'Snacks', 'precio': None}],
+            {self.campo_snacks: '1,50'},
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.precios(), {(self.snacks.id, None): Decimal('1.50')})

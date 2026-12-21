@@ -2,6 +2,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 
@@ -13,9 +14,15 @@ from calculos.servicios import (
     validar_historial,
 )
 from core.models import Empresa, Presupuesto
-from core.servicios import crear_empresa, obtener_historial
+from core.servicios import (
+    crear_empresa,
+    guardar_precios,
+    lineas_sin_precio,
+    obtener_historial,
+    obtener_precios,
+)
 
-from .forms import EmpresaForm
+from .forms import EmpresaForm, PreciosForm
 
 
 @login_required
@@ -142,3 +149,36 @@ def proyeccion(request):
         ),
     )
     return render(request, 'web/proyeccion/recta.html', contexto)
+
+
+# HU-05: precios
+
+
+@login_required
+def precio_empresas(request):
+    empresas = Empresa.objects.order_by('nombre')
+    return render(request, 'web/precios/empresas.html', {'empresas': empresas})
+
+
+@login_required
+def precio_lista(request, empresa_pk):
+    empresa = get_object_or_404(Empresa, pk=empresa_pk)
+    presupuesto = empresa.presupuestos.get(nombre='Presupuesto principal')
+    if request.method == 'POST':
+        form = PreciosForm(obtener_precios(presupuesto), request.POST)
+        if form.is_valid():
+            try:
+                guardar_precios(presupuesto, form.precios())
+            except ValidationError as error:
+                form.add_error(None, error)
+            else:
+                messages.success(request, 'Precios guardados.')
+                return redirect('precio_lista', empresa_pk=empresa.pk)
+    else:
+        form = PreciosForm(obtener_precios(presupuesto))
+    contexto = {
+        'empresa': empresa,
+        'form': form,
+        'faltantes': lineas_sin_precio(presupuesto),
+    }
+    return render(request, 'web/precios/lista.html', contexto)

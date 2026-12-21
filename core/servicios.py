@@ -6,8 +6,9 @@ no se copie. El cálculo no se hace aquí: se llama a calculos (regla 3.3).
 
 from decimal import ROUND_HALF_UP, Decimal
 
+from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Max, Sum
 
 from calculos.servicios import (
     CUATRO_DECIMALES,
@@ -18,11 +19,14 @@ from calculos.servicios import (
 )
 
 from .models import (
+    Categoria,
     DetalleProyeccion,
     Empresa,
     ParticipacionManual,
     PeriodoHistorico,
+    PrecioLinea,
     Presupuesto,
+    Producto,
     Proyeccion,
     VentaHistorica,
 )
@@ -331,3 +335,139 @@ def obtener_historial(presupuesto):
             for categoria_id, producto_id in claves
         ],
     }
+
+
+# Categorias y productos (HU-03, TI-03.1).
+
+MENSAJE_PRIMER_PRODUCTO = (
+    "No se puede agregar el primer producto a «{categoria}» porque ya tiene ventas "
+    "históricas, precio o participación manual registrados como categoría."
+)
+
+
+def categoria_tiene_datos_como_linea(categoria):
+    """Indica si la categoria tiene datos guardados como linea (con producto vacio).
+
+    Cuenta ventas historicas, precios y participacion manual de cualquier
+    presupuesto de la empresa (D-H5).
+    """
+    return (
+        VentaHistorica.objects.filter(categoria=categoria, producto__isnull=True).exists()
+        or PrecioLinea.objects.filter(categoria=categoria, producto__isnull=True).exists()
+        or ParticipacionManual.objects.filter(categoria=categoria, producto__isnull=True).exists()
+    )
+
+
+def _siguiente_orden(consulta):
+    mayor = consulta.aggregate(mayor=Max("orden"))["mayor"]
+    return (mayor or 0) + 1
+
+
+def crear_categoria(empresa, nombre):
+    """Crea la categoria al final de las de la empresa y la devuelve."""
+    return Categoria.objects.create(
+        empresa=empresa,
+        nombre=nombre.strip(),
+        orden=_siguiente_orden(empresa.categorias.all()),
+    )
+
+
+def crear_producto(categoria, nombre):
+    """Crea el producto al final de los de la categoria y lo devuelve.
+
+    Si es el primer producto y la categoria ya tiene datos como linea, lanza
+    ValidationError con MENSAJE_PRIMER_PRODUCTO y no guarda nada (D-H5).
+    """
+    with transaction.atomic():
+        productos = categoria.productos.all()
+        if not productos.exists() and categoria_tiene_datos_como_linea(categoria):
+            raise ValidationError(MENSAJE_PRIMER_PRODUCTO.format(categoria=categoria.nombre))
+        return Producto.objects.create(
+            categoria=categoria,
+            nombre=nombre.strip(),
+            orden=_siguiente_orden(productos),
+        )
+
+
+# Precios (HU-05, TI-05.1).
+
+DOS_DECIMALES = Decimal("0.01")
+
+
+def _lineas_con_precio(presupuesto):
+    """Lineas de la empresa en su orden, con el precio guardado en el presupuesto.
+
+    Devuelve una lista de diccionarios con categoria, producto (None si la linea
+    es la categoria), nombre y precio (Decimal, o None si no tiene). Una
+    categoria con productos no es linea: lo son sus productos.
+    """
+    precios = {
+        (fila.categoria_id, fila.producto_id): fila.precio
+        for fila in presupuesto.precios.all()
+    }
+    lineas = []
+    for categoria in presupuesto.empresa.categorias.prefetch_related("productos"):
+        productos = list(categoria.productos.all()) or [None]
+        for producto in productos:
+            clave = (categoria.id, producto.id if producto else None)
+            lineas.append(
+                {
+                    "categoria": categoria,
+                    "producto": producto,
+                    "nombre": _nombre_linea(categoria, producto),
+                    "precio": precios.get(clave),
+                }
+            )
+    return lineas
+
+
+def obtener_precios(presupuesto):
+    """Todas las lineas de la empresa con su precio (o None), en orden."""
+    return _lineas_con_precio(presupuesto)
+
+
+def lineas_sin_precio(presupuesto):
+    """Lineas que todavia no tienen precio, en orden.
+
+    HU-14 la usa para no calcular las ventas brutas si la lista no esta vacia (D-H6).
+    """
+    return [linea for linea in _lineas_con_precio(presupuesto) if linea["precio"] is None]
+
+
+def guardar_precios(presupuesto, precios):
+    """Guarda los precios de las lineas del presupuesto.
+
+    precios va de (categoria_id, producto_id o None) al precio (Decimal) o a
+    None para dejar la linea sin precio (borra el que tenia). Primero valida
+    todo: si una clave no es linea de la empresa, o un precio no es mayor que 0
+    o tiene mas de 2 decimales, lanza ValidationError y no cambia nada.
+    """
+    lineas = {
+        (linea["categoria"].id, linea["producto"].id if linea["producto"] else None): linea
+        for linea in _lineas_con_precio(presupuesto)
+    }
+    for clave, valor in precios.items():
+        if clave not in lineas:
+            raise ValidationError("Hay precios de líneas que no son de esta empresa.")
+        if valor is None:
+            continue
+        valor = Decimal(valor)
+        nombre = lineas[clave]["nombre"]
+        if valor <= 0:
+            raise ValidationError(f"El precio de «{nombre}» debe ser mayor que 0.")
+        if valor != valor.quantize(DOS_DECIMALES):
+            raise ValidationError(
+                f"El precio de «{nombre}» admite como máximo 2 decimales."
+            )
+
+    with transaction.atomic():
+        for (categoria_id, producto_id), valor in precios.items():
+            filtro = {
+                "presupuesto": presupuesto,
+                "categoria_id": categoria_id,
+                "producto_id": producto_id,
+            }
+            if valor is None:
+                PrecioLinea.objects.filter(**filtro).delete()
+            else:
+                PrecioLinea.objects.update_or_create(**filtro, defaults={"precio": Decimal(valor)})
