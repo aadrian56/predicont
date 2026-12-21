@@ -12,9 +12,12 @@ from django.db.models import Max, Sum
 
 from calculos.servicios import (
     CUATRO_DECIMALES,
+    MINIMO_PERIODOS,
+    HistorialInvalido,
     ParticipacionInvalida,
     calcular_participacion,
     proyeccion_valida,
+    validar_historial,
     validar_participacion_manual,
 )
 
@@ -471,3 +474,36 @@ def guardar_precios(presupuesto, precios):
                 PrecioLinea.objects.filter(**filtro).delete()
             else:
                 PrecioLinea.objects.update_or_create(**filtro, defaults={"precio": Decimal(valor)})
+
+
+# Historial de ventas (HU-04, TI-04.2).
+
+
+def aviso_historial(presupuesto):
+    """Aviso para la pantalla del historial, o None si ya se puede calcular la recta.
+
+    Con menos de MINIMO_PERIODOS el historial se guarda igual y solo se avisa
+    cuántos periodos faltan (respuesta provisional a D-R2); el cálculo lo
+    bloquea HU-08. Con 5 o más, los periodos deben ser 1, 2, ... n: si no lo
+    son (solo puede pasar con datos cargados desde el admin), se devuelve el
+    motivo de validar_historial, que es la única validación de periodos
+    (acuerdo de HU-08).
+    """
+    numeros = list(
+        presupuesto.periodos_historicos.order_by("numero").values_list("numero", flat=True)
+    )
+    faltan = MINIMO_PERIODOS - len(numeros)
+    if faltan > 0:
+        if faltan == 1:
+            cuantos = "Falta 1 periodo"
+        else:
+            cuantos = f"Faltan {faltan} periodos"
+        return (
+            f"{cuantos} para poder calcular la recta "
+            f"(se necesitan al menos {MINIMO_PERIODOS})."
+        )
+    try:
+        validar_historial(numeros)
+    except HistorialInvalido as error:
+        return str(error)
+    return None

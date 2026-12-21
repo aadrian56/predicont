@@ -1275,3 +1275,91 @@ class ProyeccionUnidadesTests(TestCase):
         empresa, presupuesto = self.caso_1()
         respuesta = self.client.get(reverse('proyeccion'), {'empresa': empresa.pk})
         self.assertContains(respuesta, f'href="/proyeccion/unidades/?empresa={empresa.pk}"')
+
+
+class PeriodoHistoricoFormTests(TestCase):
+    """HU-04 (TI-04.2): formulario de un periodo del historial.
+
+    Las líneas se arman a mano con el formato de lineas_venta (TI-04.1).
+    """
+
+    def setUp(self):
+        self.empresa = crear_empresa('Empresa Historial', 'unidades', TipoPeriodo.TRIMESTRAL)
+        self.bebidas = crear_categoria(self.empresa, 'Bebidas')
+        self.jugo = crear_producto(self.bebidas, 'Jugo')
+        self.agua = crear_producto(self.bebidas, 'Agua')
+        self.snacks = crear_categoria(self.empresa, 'Snacks')
+        self.lineas = [
+            {'categoria': self.bebidas, 'producto': self.jugo, 'nombre': 'Bebidas / Jugo'},
+            {'categoria': self.bebidas, 'producto': self.agua, 'nombre': 'Bebidas / Agua'},
+            {'categoria': self.snacks, 'producto': None, 'nombre': 'Snacks'},
+        ]
+        self.campo_jugo = f'unidades_{self.bebidas.id}_{self.jugo.id}'
+        self.campo_agua = f'unidades_{self.bebidas.id}_{self.agua.id}'
+        self.campo_snacks = f'unidades_{self.snacks.id}_0'
+
+    def datos(self, **cambios):
+        datos = {'etiqueta': 'T1', self.campo_jugo: '84', self.campo_agua: '42', self.campo_snacks: '84'}
+        datos.update(cambios)
+        return datos
+
+    def formulario(self, **cambios):
+        from web.forms import PeriodoHistoricoForm
+
+        return PeriodoHistoricoForm(self.lineas, data=self.datos(**cambios))
+
+    def test_un_campo_por_linea(self):
+        from web.forms import PeriodoHistoricoForm
+
+        form = PeriodoHistoricoForm(self.lineas)
+        self.assertEqual(
+            list(form.fields), ['etiqueta', self.campo_jugo, self.campo_agua, self.campo_snacks]
+        )
+        self.assertNotIn(f'unidades_{self.bebidas.id}_0', form.fields)
+        self.assertEqual(form.fields[self.campo_jugo].label, 'Bebidas / Jugo')
+        self.assertEqual(form.fields['etiqueta'].label, 'Etiqueta del periodo')
+        self.assertEqual(list(form.lineas_campos), [self.campo_jugo, self.campo_agua, self.campo_snacks])
+
+    def test_valido_con_cero_y_devuelve_las_unidades(self):
+        # Criterio 4: si una línea no vendió se registra 0.
+        form = self.formulario(**{self.campo_agua: '0'})
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.unidades(), {
+            (self.bebidas.id, self.jugo.id): 84,
+            (self.bebidas.id, self.agua.id): 0,
+            (self.snacks.id, None): 84,
+        })
+        self.assertTrue(all(type(valor) is int for valor in form.unidades().values()))
+
+    def test_rechaza_unidades_vacias(self):
+        # Criterio 3.
+        form = self.formulario(**{self.campo_snacks: ''})
+        self.assertFalse(form.is_valid())
+        self.assertEqual(form.errors[self.campo_snacks], ['Escribe las unidades; si no vendió, escribe 0.'])
+
+    def test_rechaza_unidades_negativas(self):
+        # Criterio 3.
+        form = self.formulario(**{self.campo_jugo: '-5'})
+        self.assertFalse(form.is_valid())
+        self.assertEqual(form.errors[self.campo_jugo], ['Las unidades no pueden ser negativas.'])
+
+    def test_rechaza_unidades_no_enteras(self):
+        for valor in ('12,5', '12.5', 'abc'):
+            with self.subTest(valor=valor):
+                form = self.formulario(**{self.campo_jugo: valor})
+                self.assertFalse(form.is_valid())
+                self.assertEqual(form.errors[self.campo_jugo], ['Escribe un número entero, por ejemplo 120.'])
+
+    def test_etiqueta_obligatoria_y_de_hasta_60(self):
+        form = self.formulario(etiqueta='')
+        self.assertFalse(form.is_valid())
+        self.assertEqual(form.errors['etiqueta'], ['Escribe la etiqueta del periodo.'])
+        self.assertFalse(self.formulario(etiqueta='x' * 61).is_valid())
+        self.assertTrue(self.formulario(etiqueta='x' * 60).is_valid())
+
+    def test_no_guarda_nada(self):
+        form = self.formulario()
+        self.assertTrue(form.is_valid())
+        form.unidades()
+        self.assertFalse(PeriodoHistorico.objects.exists())
+        self.assertFalse(VentaHistorica.objects.exists())

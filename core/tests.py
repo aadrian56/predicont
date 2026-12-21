@@ -818,3 +818,66 @@ class PruebaObtenerHistorial(TestCase):
         self.assertEqual(historial["numeros"], [])
         self.assertEqual(historial["etiquetas"], [])
         self.assertEqual(historial["lineas"], [[], [], []])
+
+
+# Historial de ventas (HU-04, TI-04.2).
+
+
+class PruebaAvisoHistorial(TestCase):
+    """aviso_historial avisa cuántos periodos faltan, sin impedir guardar (D-R2)."""
+
+    def setUp(self):
+        empresa = Empresa.objects.create(nombre="Empresa Aviso")
+        self.presupuesto = Presupuesto.objects.create(empresa=empresa)
+        self.otro = Presupuesto.objects.create(empresa=empresa, nombre="Otro")
+
+    def crear_periodos(self, numeros, presupuesto=None):
+        for numero in numeros:
+            PeriodoHistorico.objects.create(
+                presupuesto=presupuesto or self.presupuesto, numero=numero, etiqueta=f"P{numero}"
+            )
+
+    def test_sin_periodos(self):
+        from .servicios import aviso_historial
+
+        self.assertEqual(
+            aviso_historial(self.presupuesto),
+            "Faltan 5 periodos para poder calcular la recta (se necesitan al menos 5).",
+        )
+
+    def test_con_cuatro_periodos_falta_uno(self):
+        from .servicios import aviso_historial
+
+        self.crear_periodos([1, 2, 3, 4])
+        self.assertEqual(
+            aviso_historial(self.presupuesto),
+            "Falta 1 periodo para poder calcular la recta (se necesitan al menos 5).",
+        )
+
+    def test_con_cinco_o_mas_no_hay_aviso(self):
+        from .servicios import aviso_historial
+
+        self.crear_periodos([1, 2, 3, 4, 5])
+        self.assertIsNone(aviso_historial(self.presupuesto))
+        self.crear_periodos([6])
+        self.assertIsNone(aviso_historial(self.presupuesto))
+
+    def test_con_huecos_usa_el_mensaje_de_validar_historial(self):
+        from calculos.servicios import HistorialInvalido, validar_historial
+
+        from .servicios import aviso_historial
+
+        self.crear_periodos([1, 2, 4, 5, 6])
+        with self.assertRaises(HistorialInvalido) as contexto:
+            validar_historial([1, 2, 4, 5, 6])
+        self.assertEqual(aviso_historial(self.presupuesto), str(contexto.exception))
+
+    def test_los_periodos_de_otro_presupuesto_no_cuentan(self):
+        from .servicios import aviso_historial
+
+        self.crear_periodos([1, 2, 3, 4, 5], presupuesto=self.otro)
+        self.crear_periodos([1, 2])
+        self.assertEqual(
+            aviso_historial(self.presupuesto),
+            "Faltan 3 periodos para poder calcular la recta (se necesitan al menos 5).",
+        )
