@@ -26,6 +26,8 @@ urlpatterns = [
     path('categorias/<int:categoria_pk>/productos/nuevo/', views.producto_crear, name='producto_crear'),
     # HU-08, TI-08.3: procedimiento de la recta.
     path('proyeccion/', views.proyeccion, name='proyeccion'),
+    # HU-09, TI-09.2: proyeccion de unidades.
+    path('proyeccion/unidades/', views.proyeccion_unidades, name='proyeccion_unidades'),
     # HU-05: precios
     path('precios/', views.precio_empresas, name='precio_empresas'),
     path('empresas/<int:empresa_pk>/precios/', views.precio_lista, name='precio_lista'),

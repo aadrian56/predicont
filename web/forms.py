@@ -2,6 +2,7 @@ from decimal import Decimal
 
 from django import forms
 
+from calculos.servicios import HORIZONTE_MAXIMO, HORIZONTE_MINIMO
 from core.models import Empresa
 from core.servicios import (
     MENSAJE_PRIMER_PRODUCTO,
@@ -182,3 +183,25 @@ class ParticipacionForm(forms.Form):
             clave: (self.cleaned_data[campo] / CIEN).quantize(Decimal("0.0001"))
             for campo, clave in self._claves.items()
         }
+
+
+MENSAJE_HORIZONTE = (
+    f"El horizonte debe ser de {HORIZONTE_MINIMO} a {HORIZONTE_MAXIMO} periodos."
+)
+
+
+class HorizonteForm(forms.Form):
+    """Cuantos periodos se proyectan (HU-09)."""
+
+    horizonte = forms.IntegerField(
+        label="Periodos a proyectar",
+        min_value=HORIZONTE_MINIMO,
+        max_value=HORIZONTE_MAXIMO,
+        help_text=f"De {HORIZONTE_MINIMO} a {HORIZONTE_MAXIMO} periodos.",
+        error_messages={
+            "required": MENSAJE_HORIZONTE,
+            "invalid": MENSAJE_HORIZONTE,
+            "min_value": MENSAJE_HORIZONTE,
+            "max_value": MENSAJE_HORIZONTE,
+        },
+    )

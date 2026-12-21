@@ -126,6 +126,9 @@ Los valores llegan ya calculados por calculos.servicios y con formato desde la v
         <p>{{ interpretacion }}</p>
     </section>
 
+    {# HU-09 (TI-09.2) #}
+    <p><a class="boton" href="{% url 'proyeccion_unidades' %}?empresa={{ empresa.pk }}">Proyectar periodos</a></p>
+
     {% if a_referencia or b_referencia %}
     <hr class="separador">
     <section class="bloque-amarillo">

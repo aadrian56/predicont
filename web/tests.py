@@ -1104,3 +1104,174 @@ class CategoriasPantallaTests(TestCase):
                     respuesta,
                     f'<a href="{reverse("categoria_empresas")}" class="menu-opcion activa" aria-current="page">',
                 )
+
+
+class ProyeccionUnidadesTests(TestCase):
+    """HU-09 (TI-09.2): tabla de proyeccion de unidades en pantalla.
+
+    Los datos de los casos del PLAN solo aparecen aqui, en las pruebas (regla 3.3).
+    """
+
+    CASO_1 = [850, 920, 980, 1080, 1170]
+    JUGO = [84, 92, 91, 102, 108, 112]
+    AGUA = [42, 46, 46, 51, 54, 57]
+    SNACKS = [84, 92, 91, 102, 108, 112]
+    NEGATIVO = [500, 400, 300, 200, 100]
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = crear_usuario()
+
+    def setUp(self):
+        self.client.force_login(self.usuario)
+
+    def crear(self, nombre, lineas):
+        """lineas: lista de (categoria, producto o None, unidades por periodo)."""
+        empresa = crear_empresa(nombre, 'unidades', TipoPeriodo.MENSUAL)
+        presupuesto = empresa.presupuestos.get()
+        categorias, productos = {}, {}
+        periodos = [
+            PeriodoHistorico.objects.create(presupuesto=presupuesto, numero=x, etiqueta=f'M{x}')
+            for x in range(1, len(lineas[0][2]) + 1)
+        ]
+        for nombre_categoria, nombre_producto, unidades in lineas:
+            if nombre_categoria not in categorias:
+                categorias[nombre_categoria] = crear_categoria(empresa, nombre_categoria)
+            categoria = categorias[nombre_categoria]
+            producto = None
+            if nombre_producto:
+                producto = crear_producto(categoria, nombre_producto)
+            for periodo, valor in zip(periodos, unidades):
+                VentaHistorica.objects.create(
+                    periodo=periodo, categoria=categoria, producto=producto, unidades=valor
+                )
+        return empresa, presupuesto
+
+    def caso_1(self):
+        return self.crear('Empresa impar', [('Linea', None, self.CASO_1)])
+
+    def caso_2(self):
+        return self.crear('Empresa par', [
+            ('Bebidas', 'Jugo', self.JUGO),
+            ('Bebidas', 'Agua', self.AGUA),
+            ('Snacks', None, self.SNACKS),
+        ])
+
+    def url(self, empresa):
+        return f"{reverse('proyeccion_unidades')}?empresa={empresa.pk}"
+
+    def proyectar(self, empresa, horizonte, follow=True):
+        return self.client.post(self.url(empresa), {'horizonte': horizonte}, follow=follow)
+
+    def unidades_en_tabla(self, respuesta):
+        html = respuesta.content.decode()
+        cuerpo = html.split('<tbody>')[1].split('</tbody>')[0]
+        return [int(valor) for valor in re.findall(r'<td>(?:<strong[^>]*>)?(-?\d+)(?:</strong>)?</td>\s*</tr>', cuerpo)]
+
+    # Rutas y acceso
+
+    def test_url_acordada(self):
+        self.assertEqual(reverse('proyeccion_unidades'), '/proyeccion/unidades/')
+
+    def test_sin_sesion_redirige_al_login(self):
+        self.client.logout()
+        respuesta = self.client.get(reverse('proyeccion_unidades'))
+        self.assertRedirects(respuesta, '/login/?next=/proyeccion/unidades/')
+
+    def test_sin_empresa_redirige_a_la_recta(self):
+        respuesta = self.client.get(reverse('proyeccion_unidades'))
+        self.assertRedirects(respuesta, reverse('proyeccion'))
+
+    def test_empresa_inexistente_o_no_numerica_da_404(self):
+        for valor in ('99999', 'abc'):
+            with self.subTest(valor=valor):
+                respuesta = self.client.get(f"{reverse('proyeccion_unidades')}?empresa={valor}")
+                self.assertEqual(respuesta.status_code, 404)
+
+    def test_formulario_parte_del_horizonte_del_presupuesto(self):
+        empresa, presupuesto = self.caso_1()
+        respuesta = self.client.get(self.url(empresa))
+        self.assertContains(respuesta, 'name="horizonte" value="3"')
+        self.assertNotContains(respuesta, '<tbody>')
+
+    # CP-03 (criterios 1 y 2)
+
+    def test_cp_03_caso_1(self):
+        empresa, presupuesto = self.caso_1()
+        respuesta = self.proyectar(empresa, 3)
+        self.assertContains(respuesta, 'Proyección guardada.')
+        self.assertEqual(self.unidades_en_tabla(respuesta), [1240, 1320, 1400])
+        self.assertContains(respuesta, '<th>3960</th>')
+        self.assertContains(respuesta, 'Periodo 6')
+        proyeccion = presupuesto.proyecciones.get()
+        self.assertTrue(proyeccion.vigente)
+        self.assertEqual(proyeccion.detalles.count(), 3)
+        presupuesto.refresh_from_db()
+        self.assertEqual(presupuesto.horizonte, 3)
+
+    def test_cp_03_caso_2(self):
+        empresa, presupuesto = self.caso_2()
+        respuesta = self.proyectar(empresa, 4)
+        self.assertEqual(self.unidades_en_tabla(respuesta), [296, 310, 325, 339])
+        self.assertContains(respuesta, '<th>1270</th>')
+        respuesta = self.proyectar(empresa, 3)
+        self.assertEqual(self.unidades_en_tabla(respuesta), [296, 310, 325])
+
+    # Criterio 4
+
+    def test_horizonte_fuera_de_rango_no_proyecta(self):
+        empresa, presupuesto = self.caso_1()
+        for valor in ('0', '13', 'abc', ''):
+            with self.subTest(valor=valor):
+                respuesta = self.proyectar(empresa, valor)
+                self.assertContains(respuesta, 'El horizonte debe ser de 1 a 12 periodos.')
+                self.assertFalse(presupuesto.proyecciones.exists())
+
+    def test_horizonte_12_y_aviso_de_incertidumbre(self):
+        empresa, presupuesto = self.caso_1()
+        respuesta = self.proyectar(empresa, 12)
+        self.assertEqual(len(self.unidades_en_tabla(respuesta)), 12)
+        self.assertContains(respuesta, 'Mientras más lejana es la proyección, mayor es la incertidumbre.')
+
+    # CP-05 (criterio 5)
+
+    def test_cp_05_negativos_no_se_guardan(self):
+        empresa, presupuesto = self.crear('Empresa en baja', [('Linea', None, self.NEGATIVO)])
+        respuesta = self.proyectar(empresa, 3, follow=False)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(self.unidades_en_tabla(respuesta), [0, -100, -200])
+        self.assertContains(respuesta, 'no se guardó')
+        self.assertContains(respuesta, 'El periodo X = 7 da -100 unidades')
+        self.assertContains(respuesta, 'El periodo X = 8 da -200 unidades')
+        self.assertNotContains(respuesta, 'El periodo X = 6')
+        self.assertContains(respuesta, 'Mientras más lejana es la proyección')
+        self.assertFalse(presupuesto.proyecciones.exists())
+
+    # Proyeccion vigente
+
+    def test_get_muestra_la_vigente_y_la_anterior_deja_de_serlo(self):
+        empresa, presupuesto = self.caso_1()
+        self.proyectar(empresa, 3)
+        self.proyectar(empresa, 2)
+        respuesta = self.client.get(self.url(empresa))
+        self.assertContains(respuesta, 'Proyección vigente')
+        self.assertEqual(self.unidades_en_tabla(respuesta), [1240, 1320])
+        self.assertEqual(presupuesto.proyecciones.filter(vigente=True).count(), 1)
+        self.assertEqual(presupuesto.proyecciones.count(), 2)
+        self.assertNotContains(respuesta, 'No aplica')
+
+    # Historial invalido
+
+    def test_historial_invalido_no_proyecta(self):
+        empresa, presupuesto = self.crear('Empresa corta', [('Linea', None, [10, 20, 30])])
+        respuesta = self.proyectar(empresa, 3)
+        self.assertContains(respuesta, 'No se puede proyectar.')
+        self.assertNotContains(respuesta, 'name="horizonte"')
+        self.assertFalse(presupuesto.proyecciones.exists())
+
+    # Enlace desde la recta
+
+    def test_la_recta_enlaza_a_la_proyeccion(self):
+        empresa, presupuesto = self.caso_1()
+        respuesta = self.client.get(reverse('proyeccion'), {'empresa': empresa.pk})
+        self.assertContains(respuesta, f'href="/proyeccion/unidades/?empresa={empresa.pk}"')

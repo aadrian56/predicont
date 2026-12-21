@@ -9,10 +9,15 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from calculos.servicios import (
+    AVISO_INCERTIDUMBRE,
     HistorialInvalido,
+    HorizonteInvalido,
     ParticipacionInvalida,
+    advertencias_proyeccion,
     calcular_recta,
     interpretar_recta,
+    proyectar,
+    proyeccion_valida,
     serie_total,
     validar_historial,
 )
@@ -23,13 +28,21 @@ from core.servicios import (
     crear_producto,
     guardar_participacion_manual,
     guardar_precios,
+    guardar_proyeccion,
     lineas_sin_precio,
     obtener_historial,
     obtener_participacion,
     obtener_precios,
 )
 
-from .forms import CategoriaForm, EmpresaForm, ParticipacionForm, PreciosForm, ProductoForm
+from .forms import (
+    CategoriaForm,
+    EmpresaForm,
+    HorizonteForm,
+    ParticipacionForm,
+    PreciosForm,
+    ProductoForm,
+)
 
 
 @login_required
@@ -156,6 +169,89 @@ def proyeccion(request):
         ),
     )
     return render(request, 'web/proyeccion/recta.html', contexto)
+
+
+# HU-09, TI-09.2: proyeccion de unidades
+
+
+@login_required
+def proyeccion_unidades(request):
+    """Proyecta las unidades de 1 a 12 periodos y guarda la proyeccion si es valida.
+
+    El calculo lo hacen calculos (proyectar) y el guardado core
+    (guardar_proyeccion); aqui solo se leen los datos y se da formato.
+    """
+    id_empresa = request.GET.get('empresa')
+    if not id_empresa:
+        return redirect('proyeccion')
+    if not id_empresa.isdigit():
+        raise Http404('Empresa no encontrada.')
+    empresa = get_object_or_404(Empresa, pk=id_empresa)
+    presupuesto = get_object_or_404(empresa.presupuestos, nombre=PRESUPUESTO_PRINCIPAL)
+    url = f"{reverse('proyeccion_unidades')}?empresa={empresa.pk}"
+    contexto = {
+        'empresa': empresa,
+        'error': None,
+        'filas': [],
+        'total': None,
+        'advertencias': [],
+        'aviso_incertidumbre': AVISO_INCERTIDUMBRE,
+    }
+
+    # La recta se calcula igual que en la vista proyeccion (TI-08.3).
+    historial = obtener_historial(presupuesto)
+    try:
+        validar_historial(historial['numeros'])
+        recta = calcular_recta(serie_total(historial['lineas']))
+    except HistorialInvalido as error:
+        contexto['error'] = str(error)
+        contexto['form'] = HorizonteForm(initial={'horizonte': presupuesto.horizonte})
+        return render(request, 'web/proyeccion/unidades.html', contexto)
+
+    if request.method == 'POST':
+        form = HorizonteForm(request.POST)
+        if form.is_valid():
+            horizonte = form.cleaned_data['horizonte']
+            presupuesto.horizonte = horizonte
+            presupuesto.save(update_fields=['horizonte', 'actualizado_en'])
+            try:
+                valores = proyectar(recta.a, recta.b, recta.n, horizonte)
+            except HorizonteInvalido as error:
+                form.add_error('horizonte', str(error))
+            else:
+                if proyeccion_valida(valores):
+                    guardar_proyeccion(presupuesto, recta, valores, request.user)
+                    messages.success(request, 'Proyección guardada.')
+                    return redirect(url)
+                # Con negativos no se guarda: se muestran los valores tal cual.
+                contexto.update(
+                    filas=[
+                        {'etiqueta': v.etiqueta, 'x': v.numero, 'unidades': v.unidades,
+                         'negativo': v.unidades < 0}
+                        for v in valores
+                    ],
+                    total=sum(v.unidades for v in valores),
+                    advertencias=advertencias_proyeccion(valores),
+                )
+    else:
+        form = HorizonteForm(initial={'horizonte': presupuesto.horizonte})
+        vigente = presupuesto.proyecciones.filter(vigente=True).order_by('-fecha_calculo', '-id').first()
+        if vigente is not None:
+            detalles = vigente.detalles.filter(
+                categoria__isnull=True, producto__isnull=True
+            ).order_by('numero_periodo')
+            contexto.update(
+                filas=[
+                    {'etiqueta': d.etiqueta, 'x': d.numero_periodo, 'unidades': d.unidades,
+                     'negativo': False}
+                    for d in detalles
+                ],
+                total=sum(d.unidades for d in detalles),
+                vigente=vigente,
+            )
+
+    contexto['form'] = form
+    return render(request, 'web/proyeccion/unidades.html', contexto)
 
 
 # HU-05: precios
