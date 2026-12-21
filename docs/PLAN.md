@@ -381,7 +381,14 @@ Tareas de ingeniería:
 
 #### Implementado
 
-Pendiente.
+Hecha el 21/12/2026. Pull request #13 (TI-05.1, revisión y cierre). Ficha: [HU-05](historias/HU-05.md).
+
+TI-05.1 (Heidy): restricción `precio_linea_mayor_que_cero` en `PrecioLinea`, en la migración `core/migrations/0004_precio_mayor_que_cero.py`; `obtener_precios`, `lineas_sin_precio` y `guardar_precios` en `core/servicios.py`; `PreciosForm` en `web/forms.py`; vistas `precio_empresas` y `precio_lista` en `web/views.py` con sus URLs en `web/urls.py` (`/precios/` y `/empresas/<int:empresa_pk>/precios/`); plantillas `web/templates/web/precios/empresas.html` y `lista.html`; enlace "Precios" en `_menu.html`.
+
+Decisiones al construir:
+- D-H6 (provisional, por ratificar con el PO): sin precios se bloquea solo el cálculo en dinero (HU-14); la proyección de unidades no se bloquea. HU-05 deja `lineas_sin_precio` y el aviso de la pantalla; el bloqueo se comprueba en una PA de HU-14.
+- Un precio vacío borra el que había. Las líneas se identifican como `(categoria_id, producto_id o None)`, igual que en HU-12.
+- La pantalla usa el "Presupuesto principal" de la empresa.
 
 ### HU-08 Calcular la recta por mínimos cuadrados
 
@@ -499,7 +506,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Modelos del Sprint 1 en el admin de Django | Admin | `core/admin.py` | IT-01 (TI-01.2) | 20/12/2026 |
 | Diagrama entidad-relación | Documentación | `docs/diagrama_er_predicont.jpg` | IT-01 (TI-01.2) | 20/12/2026 |
 | Plantilla base (bloques `titulo` y `contenido`) | Plantilla | `web/templates/web/base.html` | IT-01 (TI-01.3) | 21/12/2026 |
-| Menú de la web ("Empresas" habilitada por HU-02) | Plantilla | `web/templates/web/_menu.html` | IT-01 (TI-01.3), HU-02 (TI-02.1) | 21/12/2026 |
+| Menú de la web ("Empresas" habilitada por HU-02 y "Precios" por HU-05) | Plantilla | `web/templates/web/_menu.html` | IT-01 (TI-01.3), HU-02 (TI-02.1), HU-05 (TI-05.1) | 21/12/2026 |
 | Estilos y script del menú | Estático | `web/static/web/css/estilos.css`, `web/static/web/js/principal.js` | IT-01 (TI-01.3) | 21/12/2026 |
 | Inicio de sesión, cierre de sesión e inicio (URL `login`, `logout`, `inicio`) | Vista y plantilla | `web/urls.py`, `web/views.py`, `web/templates/web/login.html`, `web/templates/web/inicio.html` | IT-01 (TI-01.3) | 21/12/2026 |
 | Configuración de sesión (`LOGIN_URL`, `LOGIN_REDIRECT_URL`, `LOGOUT_REDIRECT_URL`) y rutas de la web | Configuración | `config/settings.py`, `config/urls.py` | IT-01 (TI-01.3) | 21/12/2026 |
@@ -508,6 +515,11 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Formulario de empresa (`EmpresaForm`), con nombre sin repetir sin distinguir mayúsculas y tipo de periodo bloqueado con datos | Formulario | `web/forms.py` | HU-02 (TI-02.1 y TI-02.2) | 21/12/2026 |
 | Pantallas de empresas: lista, registrar y editar (URL `empresa_lista`, `empresa_crear`, `empresa_editar`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/empresas/lista.html`, `web/templates/web/empresas/formulario.html` | HU-02 (TI-02.1) | 21/12/2026 |
 | Nombre de empresa único sin distinguir mayúsculas (`uniq_empresa_nombre_sin_mayusculas`) | Modelo y migración | `core/models.py`, `core/migrations/0002_empresa_nombre_sin_mayusculas.py` | HU-02 (TI-02.2) | 21/12/2026 |
+| Precio mayor que 0 en la base de datos (`precio_linea_mayor_que_cero`) | Modelo y migración | `core/models.py`, `core/migrations/0004_precio_mayor_que_cero.py` | HU-05 (TI-05.1) | 21/12/2026 |
+| Precios de las líneas (`obtener_precios`, `guardar_precios`) | Servicio | `core/servicios.py` | HU-05 (TI-05.1) | 21/12/2026 |
+| Líneas sin precio, para bloquear el cálculo en dinero (`lineas_sin_precio`) | Servicio | `core/servicios.py` | HU-05 (TI-05.1) | 21/12/2026 |
+| Formulario de precios (`PreciosForm`), con coma decimal, mayor que 0 y 2 decimales | Formulario | `web/forms.py` | HU-05 (TI-05.1) | 21/12/2026 |
+| Pantallas de precios: elegir empresa y tabla de precios con aviso de faltantes (URL `precio_empresas`, `precio_lista`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/precios/empresas.html`, `web/templates/web/precios/lista.html` | HU-05 (TI-05.1) | 21/12/2026 |
 
 ## 12. Material de referencia
 
