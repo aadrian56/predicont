@@ -189,3 +189,93 @@ class PruebaEntradasInvalidas(SimpleTestCase):
     def test_rechaza_float(self):
         with self.assertRaises(TypeError):
             calcular_recta([850.0, 920, 980, 1080, 1170])
+
+
+# Pruebas de la participación (HU-12, TI-12.1). Paso 7 de la sección 5.
+
+
+def _participacion():
+    """Importa aquí para no tocar la línea de imports de HU-08."""
+    from calculos import servicios
+
+    return servicios
+
+
+class PruebaParticipacionCalculada(SimpleTestCase):
+    """Criterio 1 y CP-07: unidades de la línea ÷ unidades del grupo."""
+
+    def test_criterio_1(self):
+        s = _participacion()
+        self.assertEqual(
+            s.calcular_participacion([450, 350, 200]),
+            [Decimal("0.4500"), Decimal("0.3500"), Decimal("0.2000")],
+        )
+
+    def test_cp_07_categorias(self):
+        s = _participacion()
+        bebidas = sum(CASO_2_JUGO) + sum(CASO_2_AGUA)
+        snacks = sum(CASO_2_SNACKS)
+        self.assertEqual((bebidas, snacks), (885, 589))
+        self.assertEqual(
+            s.calcular_participacion([bebidas, snacks]),
+            [Decimal("0.6004"), Decimal("0.3996")],
+        )
+
+    def test_cp_07_productos_de_bebidas(self):
+        s = _participacion()
+        self.assertEqual(
+            s.calcular_participacion([sum(CASO_2_JUGO), sum(CASO_2_AGUA)]),
+            [Decimal("0.6655"), Decimal("0.3345")],
+        )
+
+    def test_la_ultima_recibe_el_remanente(self):
+        s = _participacion()
+        resultado = s.calcular_participacion([1, 1, 1])
+        self.assertEqual(
+            resultado, [Decimal("0.3333"), Decimal("0.3333"), Decimal("0.3334")]
+        )
+        self.assertEqual(sum(resultado), Decimal("1"))
+
+    def test_una_sola_linea(self):
+        s = _participacion()
+        self.assertEqual(s.calcular_participacion([589]), [Decimal("1.0000")])
+
+
+class PruebaParticipacionInvalida(SimpleTestCase):
+    """Casos en que la participación calculada no se puede obtener."""
+
+    def test_grupo_sin_ventas(self):
+        s = _participacion()
+        with self.assertRaises(s.ParticipacionInvalida) as contexto:
+            s.calcular_participacion([0, 0])
+        self.assertTrue(str(contexto.exception).strip())
+
+    def test_ultima_linea_negativa_por_redondeo(self):
+        # Seis líneas de 1/6 dan 0,1667 cada una, suman 1,0002 y la última
+        # quedaría en -0,0002.
+        s = _participacion()
+        with self.assertRaises(s.ParticipacionInvalida):
+            s.calcular_participacion([1, 1, 1, 1, 1, 1, 0])
+
+    def test_rechaza_float(self):
+        s = _participacion()
+        with self.assertRaises(TypeError):
+            s.calcular_participacion([450.0, 350, 200])
+
+
+class PruebaParticipacionManual(SimpleTestCase):
+    """CP-08: los porcentajes manuales de un grupo deben sumar 100 %."""
+
+    def test_cp_08_no_suma_cien(self):
+        s = _participacion()
+        with self.assertRaises(s.ParticipacionInvalida) as contexto:
+            s.validar_participacion_manual(
+                [Decimal("0.45"), Decimal("0.35"), Decimal("0.15")]
+            )
+        self.assertIn("100 %", str(contexto.exception))
+
+    def test_suma_cien(self):
+        s = _participacion()
+        s.validar_participacion_manual(
+            [Decimal("0.45"), Decimal("0.35"), Decimal("0.20")]
+        )
