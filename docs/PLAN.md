@@ -257,7 +257,7 @@ Tareas de ingeniería:
 
 | Tarea | Nombre | Tipo | Horas | Responsable | Fechas |
 |---|---|---|---|---|---|
-| TI-01.1 | Crear el proyecto Django, conectar PostgreSQL y el repositorio con ramas y README | Otra | 4 | Anthony | 15/12 |
+| TI-01.1 | Crear el proyecto Django, conectar PostgreSQL y el repositorio con ramas y README | Otra | 4 | Anthony | 13/12 |
 | TI-01.2 | Modelos del Sprint 1 según la sección 4 y diagrama entidad-relación | Desarrollo | 4 | Heidy | 15/12 |
 | TI-01.3 | Plantilla base de la web: menú, estilos e inicio de sesión | Desarrollo | 4 | Rosa | 15/12 |
 
