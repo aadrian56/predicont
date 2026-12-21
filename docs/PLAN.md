@@ -479,7 +479,19 @@ Tareas de ingeniería:
 
 #### Implementado
 
-Pendiente.
+Hecha el 21/12/2026. Pull requests #8 (TI-12.1), #16 (TI-12.2) y #20 (cierre). Ficha: [HU-12](historias/HU-12.md).
+
+TI-12.1 (Anthony): `ParticipacionInvalida`, `calcular_participacion` y `validar_participacion_manual` en `calculos/servicios.py`; `obtener_participacion` y `guardar_participacion_manual` en `core/servicios.py`; pruebas con CP-07, CP-08 y el criterio 1.
+
+TI-12.2 (Heidy): `ParticipacionForm` en `web/forms.py`; pantalla `participacion` (`/participacion/?empresa=<id>`, `web/templates/web/participacion/participacion.html`) con el procedimiento, el origen de cada valor, el formulario manual y el cambio de modo; opción "Participación" en el menú; pruebas en `web/tests.py`.
+
+Decisiones al construir:
+- Modo único por presupuesto.
+- La última línea del grupo es la de mayor `orden` (y luego `id`).
+- Un grupo en 0, o una última línea negativa, da un error con el motivo y se pide usar la participación manual.
+- La suma manual se valida exacta.
+- La participación calculada no se guarda; el reparto se guarda en HU-13.
+- Queda abierta D-A3.
 
 ### Tareas comunes del Sprint 1
 
@@ -517,7 +529,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Modelos del Sprint 1 en el admin de Django | Admin | `core/admin.py` | IT-01 (TI-01.2) | 20/12/2026 |
 | Diagrama entidad-relación | Documentación | `docs/diagrama_er_predicont.jpg` | IT-01 (TI-01.2) | 20/12/2026 |
 | Plantilla base (bloques `titulo` y `contenido`) | Plantilla | `web/templates/web/base.html` | IT-01 (TI-01.3) | 21/12/2026 |
-| Menú de la web ("Empresas" habilitada por HU-02, "Precios" por HU-05 y "Proyección" por HU-08) | Plantilla | `web/templates/web/_menu.html` | IT-01 (TI-01.3), HU-02 (TI-02.1), HU-05 (TI-05.1), HU-08 (TI-08.3) | 21/12/2026 |
+| Menú de la web ("Empresas" habilitada por HU-02, "Precios" por HU-05, "Proyección" por HU-08 y "Participación" agregada por HU-12) | Plantilla | `web/templates/web/_menu.html` | IT-01 (TI-01.3), HU-02 (TI-02.1), HU-05 (TI-05.1), HU-08 (TI-08.3), HU-12 (TI-12.2) | 21/12/2026 |
 | Estilos y script del menú | Estático | `web/static/web/css/estilos.css`, `web/static/web/js/principal.js` | IT-01 (TI-01.3) | 21/12/2026 |
 | Inicio de sesión, cierre de sesión e inicio (URL `login`, `logout`, `inicio`) | Vista y plantilla | `web/urls.py`, `web/views.py`, `web/templates/web/login.html`, `web/templates/web/inicio.html` | IT-01 (TI-01.3) | 21/12/2026 |
 | Configuración de sesión (`LOGIN_URL`, `LOGIN_REDIRECT_URL`, `LOGOUT_REDIRECT_URL`) y rutas de la web | Configuración | `config/settings.py`, `config/urls.py` | IT-01 (TI-01.3) | 21/12/2026 |
@@ -537,6 +549,12 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Interpretación de la pendiente (`interpretar_recta`) | Cálculo | `calculos/servicios.py` | HU-08 (TI-08.1) | 21/12/2026 |
 | Historial de un presupuesto por línea y periodo (`obtener_historial`) | Servicio | `core/servicios.py` | HU-08 (TI-08.3) | 21/12/2026 |
 | Pantalla del procedimiento de la recta (URL `proyeccion`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/proyeccion/recta.html` | HU-08 (TI-08.3) | 21/12/2026 |
+| Participación calculada de un grupo (`ParticipacionInvalida`, `calcular_participacion`) | Cálculo | `calculos/servicios.py` | HU-12 (TI-12.1) | 21/12/2026 |
+| Validación de la participación manual (`validar_participacion_manual`) | Cálculo | `calculos/servicios.py` | HU-12 (TI-12.1) | 21/12/2026 |
+| Participación de un presupuesto, calculada o manual (`obtener_participacion`) | Servicio | `core/servicios.py` | HU-12 (TI-12.1) | 21/12/2026 |
+| Guardado de la participación manual (`guardar_participacion_manual`) | Servicio | `core/servicios.py` | HU-12 (TI-12.1) | 21/12/2026 |
+| Formulario de participación manual (`ParticipacionForm`) | Formulario | `web/forms.py` | HU-12 (TI-12.2) | 21/12/2026 |
+| Pantalla de participación (URL `participacion`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/participacion/participacion.html` | HU-12 (TI-12.2) | 21/12/2026 |
 
 ## 12. Material de referencia
 
