@@ -263,3 +263,251 @@ class CrearEmpresaTests(TestCase):
             crear_empresa("Ferreteria Sol", "unidades", TipoPeriodo.ANUAL)
         self.assertEqual(Empresa.objects.count(), 1)
         self.assertEqual(Presupuesto.objects.count(), 1)
+
+
+# Pruebas de participación (HU-12, TI-12.1). Usan la base de datos de prueba.
+
+
+class _BaseParticipacion(TestCase):
+    """Crea el Caso 2 (sección 6.2): Bebidas con Jugo y Agua, Snacks sin productos."""
+
+    def setUp(self):
+        self.empresa = Empresa.objects.create(
+            nombre="Distribuidora de prueba",
+            tipo_periodo=TipoPeriodo.TRIMESTRAL,
+        )
+        self.presupuesto = Presupuesto.objects.create(empresa=self.empresa)
+        self.bebidas = Categoria.objects.create(empresa=self.empresa, nombre="Bebidas", orden=1)
+        self.snacks = Categoria.objects.create(empresa=self.empresa, nombre="Snacks", orden=2)
+        self.jugo = Producto.objects.create(categoria=self.bebidas, nombre="Jugo", orden=1)
+        self.agua = Producto.objects.create(categoria=self.bebidas, nombre="Agua", orden=2)
+        jugo = [84, 92, 91, 102, 108, 112]
+        agua = [42, 46, 46, 51, 54, 57]
+        snacks = [84, 92, 91, 102, 108, 112]
+        for numero in range(1, 7):
+            periodo = PeriodoHistorico.objects.create(
+                presupuesto=self.presupuesto, numero=numero, etiqueta=f"T{numero}"
+            )
+            VentaHistorica.objects.create(
+                periodo=periodo, categoria=self.bebidas, producto=self.jugo,
+                unidades=jugo[numero - 1],
+            )
+            VentaHistorica.objects.create(
+                periodo=periodo, categoria=self.bebidas, producto=self.agua,
+                unidades=agua[numero - 1],
+            )
+            VentaHistorica.objects.create(
+                periodo=periodo, categoria=self.snacks, unidades=snacks[numero - 1]
+            )
+
+    def porcentajes_validos(self):
+        return {
+            (self.bebidas.id, None): Decimal("0.6000"),
+            (self.snacks.id, None): Decimal("0.4000"),
+            (self.bebidas.id, self.jugo.id): Decimal("0.7000"),
+            (self.bebidas.id, self.agua.id): Decimal("0.3000"),
+        }
+
+
+class PruebaObtenerParticipacion(_BaseParticipacion):
+    def test_modo_calculado_cp_07(self):
+        from core.servicios import obtener_participacion
+
+        resultado = obtener_participacion(self.presupuesto)
+        bebidas, snacks = resultado
+        self.assertEqual(bebidas["categoria"], self.bebidas)
+        self.assertEqual(bebidas["unidades"], 885)
+        self.assertEqual(bebidas["unidades_grupo"], 1474)
+        self.assertEqual(bebidas["participacion"], Decimal("0.6004"))
+        self.assertEqual(bebidas["origen"], "CALCULADA")
+        self.assertEqual(snacks["unidades"], 589)
+        self.assertEqual(snacks["participacion"], Decimal("0.3996"))
+        self.assertEqual(snacks["productos"], [])
+        jugo, agua = bebidas["productos"]
+        self.assertEqual(jugo["producto"], self.jugo)
+        self.assertEqual(jugo["unidades"], 589)
+        self.assertEqual(jugo["unidades_grupo"], 885)
+        self.assertEqual(jugo["participacion"], Decimal("0.6655"))
+        self.assertEqual(agua["participacion"], Decimal("0.3345"))
+        self.assertEqual(agua["origen"], "CALCULADA")
+
+    def test_modo_manual_lee_las_filas(self):
+        from core.servicios import guardar_participacion_manual, obtener_participacion
+
+        guardar_participacion_manual(self.presupuesto, self.porcentajes_validos())
+        bebidas, snacks = obtener_participacion(self.presupuesto)
+        self.assertEqual(bebidas["participacion"], Decimal("0.6000"))
+        self.assertEqual(bebidas["origen"], "MANUAL")
+        self.assertEqual(bebidas["productos"][0]["participacion"], Decimal("0.7000"))
+        self.assertEqual(bebidas["productos"][0]["origen"], "MANUAL")
+        self.assertEqual(snacks["participacion"], Decimal("0.4000"))
+
+    def test_modo_manual_con_fila_faltante(self):
+        from calculos.servicios import ParticipacionInvalida
+        from core.servicios import guardar_participacion_manual, obtener_participacion
+
+        guardar_participacion_manual(self.presupuesto, self.porcentajes_validos())
+        ParticipacionManual.objects.filter(producto=self.agua).delete()
+        with self.assertRaises(ParticipacionInvalida) as contexto:
+            obtener_participacion(self.presupuesto)
+        self.assertIn("Agua", str(contexto.exception))
+
+    def test_categoria_con_productos_sin_ventas(self):
+        from calculos.servicios import ParticipacionInvalida
+        from core.servicios import obtener_participacion
+
+        VentaHistorica.objects.filter(categoria=self.bebidas).update(unidades=0)
+        with self.assertRaises(ParticipacionInvalida):
+            obtener_participacion(self.presupuesto)
+
+
+class PruebaGuardarParticipacionManual(_BaseParticipacion):
+    def test_guarda_y_pone_modo_manual(self):
+        from core.servicios import guardar_participacion_manual
+
+        guardar_participacion_manual(self.presupuesto, self.porcentajes_validos())
+        self.presupuesto.refresh_from_db()
+        self.assertEqual(self.presupuesto.modo_participacion, "MANUAL")
+        self.assertEqual(self.presupuesto.participaciones_manuales.count(), 4)
+
+    def test_cp_08_no_guarda_nada(self):
+        from calculos.servicios import ParticipacionInvalida
+        from core.servicios import guardar_participacion_manual
+
+        porcentajes = self.porcentajes_validos()
+        porcentajes[(self.snacks.id, None)] = Decimal("0.3500")
+        with self.assertRaises(ParticipacionInvalida):
+            guardar_participacion_manual(self.presupuesto, porcentajes)
+        self.presupuesto.refresh_from_db()
+        self.assertEqual(self.presupuesto.modo_participacion, "CALCULADA")
+        self.assertEqual(self.presupuesto.participaciones_manuales.count(), 0)
+
+    def test_productos_que_no_suman_cien(self):
+        from calculos.servicios import ParticipacionInvalida
+        from core.servicios import guardar_participacion_manual
+
+        porcentajes = self.porcentajes_validos()
+        porcentajes[(self.bebidas.id, self.agua.id)] = Decimal("0.2000")
+        with self.assertRaises(ParticipacionInvalida):
+            guardar_participacion_manual(self.presupuesto, porcentajes)
+        self.assertEqual(self.presupuesto.participaciones_manuales.count(), 0)
+
+    def test_guardar_dos_veces_reemplaza(self):
+        from core.servicios import guardar_participacion_manual
+
+        guardar_participacion_manual(self.presupuesto, self.porcentajes_validos())
+        porcentajes = self.porcentajes_validos()
+        porcentajes[(self.bebidas.id, None)] = Decimal("0.5000")
+        porcentajes[(self.snacks.id, None)] = Decimal("0.5000")
+        guardar_participacion_manual(self.presupuesto, porcentajes)
+        self.assertEqual(self.presupuesto.participaciones_manuales.count(), 4)
+        fila = ParticipacionManual.objects.get(categoria=self.bebidas, producto__isnull=True)
+        self.assertEqual(fila.porcentaje, Decimal("0.5000"))
+
+    def test_falta_una_linea(self):
+        from calculos.servicios import ParticipacionInvalida
+        from core.servicios import guardar_participacion_manual
+
+        porcentajes = self.porcentajes_validos()
+        del porcentajes[(self.bebidas.id, self.agua.id)]
+        with self.assertRaises(ParticipacionInvalida):
+            guardar_participacion_manual(self.presupuesto, porcentajes)
+        self.assertEqual(self.presupuesto.participaciones_manuales.count(), 0)
+
+
+# Pruebas de guardar_proyeccion (HU-09, TI-09.1).
+
+
+class PruebaGuardarProyeccion(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+
+        self.usuario = get_user_model().objects.create_user(
+            username="contador", password="clave-de-prueba"
+        )
+        empresa = Empresa.objects.create(nombre="Empresa de prueba")
+        self.presupuesto = Presupuesto.objects.create(empresa=empresa)
+
+    def _proyectar(self, serie, h):
+        from calculos.servicios import calcular_recta, proyectar
+
+        recta = calcular_recta(serie)
+        return recta, proyectar(recta.a, recta.b, recta.n, h)
+
+    def test_guarda_caso_impar(self):
+        from core.servicios import guardar_proyeccion
+
+        recta, valores = self._proyectar([850, 920, 980, 1080, 1170], 3)
+        proyeccion = guardar_proyeccion(self.presupuesto, recta, valores, self.usuario)
+        proyeccion.refresh_from_db()
+        self.assertEqual(proyeccion.n, 5)
+        self.assertEqual(proyeccion.suma_x, Decimal("15"))
+        self.assertEqual(proyeccion.suma_y, Decimal("5000"))
+        self.assertEqual(proyeccion.suma_x2, Decimal("55"))
+        self.assertEqual(proyeccion.suma_xy, Decimal("15800"))
+        self.assertEqual(proyeccion.a, Decimal("760"))
+        self.assertEqual(proyeccion.b, Decimal("80"))
+        self.assertEqual(proyeccion.horizonte, 3)
+        self.assertTrue(proyeccion.vigente)
+        self.assertIsNone(proyeccion.r2)
+        self.assertEqual(proyeccion.confiabilidad, "NO_APLICA")
+        self.assertEqual(proyeccion.creado_por, self.usuario)
+        detalles = list(proyeccion.detalles.order_by("numero_periodo"))
+        self.assertEqual([d.numero_periodo for d in detalles], [6, 7, 8])
+        self.assertEqual([d.unidades for d in detalles], [1240, 1320, 1400])
+        for detalle in detalles:
+            self.assertIsNone(detalle.categoria)
+            self.assertIsNone(detalle.producto)
+            self.assertEqual(detalle.participacion, Decimal("1.0000"))
+            self.assertEqual(detalle.etiqueta, f"Periodo {detalle.numero_periodo}")
+
+    def test_caso_par_redondea_solo_al_guardar(self):
+        from core.servicios import guardar_proyeccion
+
+        recta, valores = self._proyectar([210, 230, 228, 255, 270, 281], 3)
+        self.assertNotEqual(recta.a, Decimal("195.46666667"))
+        proyeccion = guardar_proyeccion(self.presupuesto, recta, valores, self.usuario)
+        proyeccion.refresh_from_db()
+        self.assertEqual(proyeccion.a, Decimal("195.46666667"))
+        self.assertEqual(proyeccion.b, Decimal("14.34285714"))
+        self.assertEqual(
+            [d.unidades for d in proyeccion.detalles.order_by("numero_periodo")],
+            [296, 310, 325],
+        )
+
+    def test_la_anterior_deja_de_ser_vigente(self):
+        from core.servicios import guardar_proyeccion
+
+        recta, valores = self._proyectar([850, 920, 980, 1080, 1170], 3)
+        primera = guardar_proyeccion(self.presupuesto, recta, valores, self.usuario)
+        segunda = guardar_proyeccion(self.presupuesto, recta, valores, self.usuario)
+        primera.refresh_from_db()
+        self.assertFalse(primera.vigente)
+        self.assertTrue(segunda.vigente)
+        self.assertEqual(self.presupuesto.proyecciones.filter(vigente=True).count(), 1)
+
+    def test_cp_05_no_se_guarda(self):
+        from core.servicios import guardar_proyeccion
+
+        recta, valores = self._proyectar([500, 400, 300, 200, 100], 3)
+        with self.assertRaises(ValueError):
+            guardar_proyeccion(self.presupuesto, recta, valores, self.usuario)
+        self.assertEqual(Proyeccion.objects.count(), 0)
+        self.assertEqual(DetalleProyeccion.objects.count(), 0)
+
+    def test_atomicidad(self):
+        from unittest import mock
+
+        from core.servicios import guardar_proyeccion
+
+        recta, valores = self._proyectar([850, 920, 980, 1080, 1170], 3)
+        anterior = guardar_proyeccion(self.presupuesto, recta, valores, self.usuario)
+        with mock.patch.object(
+            DetalleProyeccion.objects, "bulk_create", side_effect=RuntimeError("falla simulada")
+        ):
+            with self.assertRaises(RuntimeError):
+                guardar_proyeccion(self.presupuesto, recta, valores, self.usuario)
+        anterior.refresh_from_db()
+        self.assertTrue(anterior.vigente)
+        self.assertEqual(Proyeccion.objects.count(), 1)
+        self.assertEqual(DetalleProyeccion.objects.count(), 3)
