@@ -1,0 +1,55 @@
+{% extends "web/base.html" %}
+
+{% block titulo %}Empresas | Predicont{% endblock %}
+
+{% block ruta %}Empresas{% endblock %}
+
+{% block contenido %}
+
+<div class="encabezado-pagina">
+    <div>
+        <span class="antetitulo">Datos de la empresa</span>
+        <h1 class="titulo-pagina">Empresas</h1>
+        <p class="descripcion-pagina">Empresas registradas, con su unidad de medida y su tipo de periodo.</p>
+    </div>
+    <a href="{% url 'empresa_crear' %}" class="boton">Registrar empresa</a>
+</div>
+
+{% if empresas %}
+    <div class="tabla-contenedor">
+        <table class="tabla">
+            <thead>
+                <tr>
+                    <th scope="col">Nombre</th>
+                    <th scope="col">Unidad de medida</th>
+                    <th scope="col">Moneda</th>
+                    <th scope="col">Tipo de periodo</th>
+                    <th scope="col">Fecha de registro</th>
+                    <th scope="col">Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for empresa in empresas %}
+                    <tr>
+                        <td>{{ empresa.nombre }}</td>
+                        <td>{{ empresa.unidad_medida }}</td>
+                        <td>{{ empresa.moneda }}</td>
+                        <td>{{ empresa.get_tipo_periodo_display }}</td>
+                        <td>{{ empresa.creado_en|date:"d/m/Y" }}</td>
+                        <td><a href="{% url 'empresa_editar' empresa.pk %}" class="boton boton-secundario boton-pequeno">Editar</a></td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% else %}
+    <div class="aviso aviso-info">
+        <span class="aviso-icono" aria-hidden="true">i</span>
+        <div>
+            <strong>Todavía no hay empresas registradas.</strong>
+            Registra la primera con el botón «Registrar empresa».
+        </div>
+    </div>
+{% endif %}
+
+{% endblock %}

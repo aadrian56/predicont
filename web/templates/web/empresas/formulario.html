@@ -1,0 +1,49 @@
+{% extends "web/base.html" %}
+
+{% block titulo %}{% if empresa %}Editar empresa{% else %}Registrar empresa{% endif %} | Predicont{% endblock %}
+
+{% block ruta %}Empresas{% endblock %}
+
+{% block contenido %}
+
+<div class="encabezado-pagina">
+    <div>
+        <span class="antetitulo">Datos de la empresa</span>
+        <h1 class="titulo-pagina">{% if empresa %}Editar empresa{% else %}Registrar empresa{% endif %}</h1>
+        <p class="descripcion-pagina">
+            {% if empresa %}Cambia los datos de {{ empresa.nombre }}.{% else %}Al registrarla se crea su «Presupuesto principal».{% endif %}
+        </p>
+    </div>
+</div>
+
+<div class="tarjeta">
+    <form method="post" novalidate>
+        {% csrf_token %}
+
+        {% if form.non_field_errors %}
+            <div class="aviso aviso-error" role="alert">
+                {% for error in form.non_field_errors %}{{ error }}{% endfor %}
+            </div>
+        {% endif %}
+
+        {% for campo in form %}
+            <div class="grupo-formulario">
+                <label for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+                {{ campo }}
+                {% if campo.help_text %}<small class="ayuda-campo">{{ campo.help_text }}</small>{% endif %}
+                {% for error in campo.errors %}<small class="error-campo">{{ error }}</small>{% endfor %}
+            </div>
+        {% endfor %}
+
+        <div class="grupo-formulario">
+            <label for="moneda">Moneda</label>
+            <input type="text" id="moneda" value="USD" disabled>
+            <small class="ayuda-campo">En esta versión la moneda es siempre USD.</small>
+        </div>
+
+        <button type="submit" class="boton">Guardar</button>
+        <a href="{% url 'empresa_lista' %}" class="boton boton-secundario">Cancelar</a>
+    </form>
+</div>
+
+{% endblock %}

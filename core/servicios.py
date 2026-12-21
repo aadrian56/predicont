@@ -19,7 +19,9 @@ from calculos.servicios import (
 
 from .models import (
     DetalleProyeccion,
+    Empresa,
     ParticipacionManual,
+    PeriodoHistorico,
     Presupuesto,
     Proyeccion,
     VentaHistorica,
@@ -255,3 +257,34 @@ def guardar_proyeccion(presupuesto, recta, valores, usuario):
             for valor in valores
         )
     return proyeccion
+
+
+# Empresas (HU-02, TI-02.1).
+
+
+def crear_empresa(nombre, unidad_medida, tipo_periodo):
+    """Crea la empresa (moneda USD) y su "Presupuesto principal" en una sola transaccion.
+
+    Si algo falla, no se guarda ni la empresa ni el presupuesto.
+    """
+    with transaction.atomic():
+        empresa = Empresa.objects.create(
+            nombre=nombre.strip(),
+            unidad_medida=unidad_medida,
+            moneda="USD",
+            tipo_periodo=tipo_periodo,
+        )
+        # El nombre por defecto del modelo es "Presupuesto principal".
+        Presupuesto.objects.create(empresa=empresa)
+    return empresa
+
+
+def empresa_tiene_datos(empresa):
+    """Indica si algun presupuesto de la empresa tiene historial o proyecciones.
+
+    Si los tiene, su tipo de periodo ya no se puede cambiar (HU-02, D-H2).
+    """
+    return (
+        PeriodoHistorico.objects.filter(presupuesto__empresa=empresa).exists()
+        or Proyeccion.objects.filter(presupuesto__empresa=empresa).exists()
+    )

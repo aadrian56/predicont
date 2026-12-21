@@ -17,6 +17,7 @@ from .models import (
     TipoPeriodo,
     VentaHistorica,
 )
+from .servicios import crear_empresa, empresa_tiene_datos
 
 
 class ModelosSprint1Test(TestCase):
@@ -236,7 +237,85 @@ class ModelosSprint1Test(TestCase):
         self.assertEqual(total.participacion, Decimal("1.0000"))
 
 
+class CrearEmpresaTests(TestCase):
+    def test_crea_empresa_con_moneda_usd(self):
+        empresa = crear_empresa("Ferreteria Sol", "cajas", TipoPeriodo.TRIMESTRAL)
+        empresa.refresh_from_db()
+        self.assertEqual(empresa.nombre, "Ferreteria Sol")
+        self.assertEqual(empresa.unidad_medida, "cajas")
+        self.assertEqual(empresa.tipo_periodo, "TRIMESTRAL")
+        self.assertEqual(empresa.moneda, "USD")
+
+    def test_crea_un_solo_presupuesto_principal(self):
+        empresa = crear_empresa("Ferreteria Sol", "unidades", TipoPeriodo.MENSUAL)
+        presupuestos = empresa.presupuestos.all()
+        self.assertEqual(presupuestos.count(), 1)
+        self.assertEqual(presupuestos[0].nombre, "Presupuesto principal")
+        self.assertEqual(presupuestos[0].horizonte, 3)
+
+    def test_quita_espacios_al_inicio_y_al_final_del_nombre(self):
+        empresa = crear_empresa("  Ferreteria Sol  ", "unidades", TipoPeriodo.MENSUAL)
+        self.assertEqual(empresa.nombre, "Ferreteria Sol")
+
+    def test_si_falla_no_queda_presupuesto_suelto(self):
+        crear_empresa("Ferreteria Sol", "unidades", TipoPeriodo.MENSUAL)
+        with self.assertRaises(IntegrityError):
+            crear_empresa("Ferreteria Sol", "unidades", TipoPeriodo.ANUAL)
+        self.assertEqual(Empresa.objects.count(), 1)
+        self.assertEqual(Presupuesto.objects.count(), 1)
+
+
 # Pruebas de participación (HU-12, TI-12.1). Usan la base de datos de prueba.
+
+class EmpresaNombreYDatosTests(TestCase):
+    """HU-02 (TI-02.2): nombre sin distinguir mayusculas y empresa con datos."""
+
+    def setUp(self):
+        self.empresa = crear_empresa("Ferreteria Sol", "unidades", TipoPeriodo.MENSUAL)
+
+    def test_nombre_con_otras_mayusculas_no_se_guarda(self):
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                Empresa.objects.create(nombre="ferreteria sol")
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                Empresa.objects.create(nombre="FERRETERIA SOL")
+        self.assertEqual(Empresa.objects.count(), 1)
+
+    def test_full_clean_da_el_mensaje_en_espanol(self):
+        otra = Empresa(nombre="FERRETERIA SOL")
+        with self.assertRaises(ValidationError) as error:
+            otra.full_clean()
+        self.assertIn("Ya existe una empresa con ese nombre.", str(error.exception))
+
+    def test_sin_datos(self):
+        self.assertFalse(empresa_tiene_datos(self.empresa))
+
+    def test_con_periodo_historico(self):
+        presupuesto = self.empresa.presupuestos.get()
+        PeriodoHistorico.objects.create(presupuesto=presupuesto, numero=1, etiqueta="Enero")
+        self.assertTrue(empresa_tiene_datos(self.empresa))
+
+    def test_con_proyeccion(self):
+        Proyeccion.objects.create(
+            presupuesto=self.empresa.presupuestos.get(),
+            n=5,
+            suma_x=Decimal("15"),
+            suma_y=Decimal("100"),
+            suma_x2=Decimal("55"),
+            suma_xy=Decimal("320"),
+            a=Decimal("10"),
+            b=Decimal("2"),
+            horizonte=3,
+        )
+        self.assertTrue(empresa_tiene_datos(self.empresa))
+
+    def test_datos_de_otra_empresa_no_cuentan(self):
+        otra = crear_empresa("Panaderia Luna", "unidades", TipoPeriodo.MENSUAL)
+        PeriodoHistorico.objects.create(
+            presupuesto=otra.presupuestos.get(), numero=1, etiqueta="Enero"
+        )
+        self.assertFalse(empresa_tiene_datos(self.empresa))
 
 
 class _BaseParticipacion(TestCase):
