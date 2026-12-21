@@ -1,3 +1,388 @@
-from django.db import models
+from decimal import Decimal
 
-# Create your models here.
+from django.conf import settings
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db import models
+from django.db.models import Q
+
+
+class TipoPeriodo(models.TextChoices):
+    SEMANAL = "SEMANAL", "Semanal"
+    MENSUAL = "MENSUAL", "Mensual"
+    TRIMESTRAL = "TRIMESTRAL", "Trimestral"
+    ANUAL = "ANUAL", "Anual"
+
+
+class Empresa(models.Model):
+    nombre = models.CharField(max_length=150, unique=True)
+    unidad_medida = models.CharField(max_length=50, default="unidades")
+    moneda = models.CharField(max_length=10, default="USD")
+    tipo_periodo = models.CharField(
+        max_length=20,
+        choices=TipoPeriodo.choices,
+        default=TipoPeriodo.MENSUAL,
+    )
+    creado_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["nombre"]
+        verbose_name = "Empresa"
+        verbose_name_plural = "Empresas"
+
+    def __str__(self):
+        return self.nombre
+
+
+class Categoria(models.Model):
+    empresa = models.ForeignKey(
+        Empresa,
+        on_delete=models.CASCADE,
+        related_name="categorias",
+    )
+    nombre = models.CharField(max_length=120)
+    orden = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["orden", "id"]
+        verbose_name = "Categoría"
+        verbose_name_plural = "Categorías"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["empresa", "nombre"],
+                name="uniq_categoria_empresa_nombre",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.empresa.nombre} - {self.nombre}"
+
+
+class Producto(models.Model):
+    categoria = models.ForeignKey(
+        Categoria,
+        on_delete=models.CASCADE,
+        related_name="productos",
+    )
+    nombre = models.CharField(max_length=120)
+    orden = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["orden", "id"]
+        verbose_name = "Producto"
+        verbose_name_plural = "Productos"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["categoria", "nombre"],
+                name="uniq_producto_categoria_nombre",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.categoria.nombre} - {self.nombre}"
+
+
+class Presupuesto(models.Model):
+    class ModoParticipacion(models.TextChoices):
+        CALCULADA = "CALCULADA", "Calculada"
+        MANUAL = "MANUAL", "Manual"
+
+    empresa = models.ForeignKey(
+        Empresa,
+        on_delete=models.CASCADE,
+        related_name="presupuestos",
+    )
+    nombre = models.CharField(max_length=150, default="Presupuesto principal")
+    horizonte = models.PositiveSmallIntegerField(
+        default=3,
+        validators=[MinValueValidator(1), MaxValueValidator(12)],
+    )
+    modo_participacion = models.CharField(
+        max_length=15,
+        choices=ModoParticipacion.choices,
+        default=ModoParticipacion.CALCULADA,
+    )
+    porcentaje_contado = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal("0.00")), MaxValueValidator(Decimal("100.00"))],
+    )
+    a_referencia = models.DecimalField(
+        max_digits=18,
+        decimal_places=8,
+        null=True,
+        blank=True,
+    )
+    b_referencia = models.DecimalField(
+        max_digits=18,
+        decimal_places=8,
+        null=True,
+        blank=True,
+    )
+    pendiente_recalculo = models.BooleanField(default=False)
+    creado_en = models.DateTimeField(auto_now_add=True)
+    actualizado_en = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["empresa", "nombre"]
+        verbose_name = "Presupuesto"
+        verbose_name_plural = "Presupuestos"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["empresa", "nombre"],
+                name="uniq_presupuesto_empresa_nombre",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.empresa.nombre} - {self.nombre}"
+
+
+class PeriodoHistorico(models.Model):
+    presupuesto = models.ForeignKey(
+        Presupuesto,
+        on_delete=models.CASCADE,
+        related_name="periodos_historicos",
+    )
+    numero = models.PositiveIntegerField(validators=[MinValueValidator(1)])
+    etiqueta = models.CharField(max_length=60)
+
+    class Meta:
+        ordering = ["numero"]
+        verbose_name = "Periodo histórico"
+        verbose_name_plural = "Periodos históricos"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["presupuesto", "numero"],
+                name="uniq_periodo_presupuesto_numero",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.presupuesto.nombre} | X={self.numero} ({self.etiqueta})"
+
+
+class VentaHistorica(models.Model):
+    periodo = models.ForeignKey(
+        PeriodoHistorico,
+        on_delete=models.CASCADE,
+        related_name="ventas",
+    )
+    categoria = models.ForeignKey(
+        Categoria,
+        on_delete=models.CASCADE,
+        related_name="ventas_historicas",
+    )
+    producto = models.ForeignKey(
+        Producto,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="ventas_historicas",
+    )
+    unidades = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["periodo__numero", "categoria", "producto"]
+        verbose_name = "Venta histórica"
+        verbose_name_plural = "Ventas históricas"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["periodo", "producto"],
+                condition=Q(producto__isnull=False),
+                name="uniq_venta_periodo_producto",
+            ),
+            models.UniqueConstraint(
+                fields=["periodo", "categoria"],
+                condition=Q(producto__isnull=True),
+                name="uniq_venta_periodo_categoria_sin_producto",
+            ),
+        ]
+
+    def __str__(self):
+        destino = self.producto.nombre if self.producto else self.categoria.nombre
+        return f"{destino} | X={self.periodo.numero}: {self.unidades}"
+
+
+class PrecioLinea(models.Model):
+    presupuesto = models.ForeignKey(
+        Presupuesto,
+        on_delete=models.CASCADE,
+        related_name="precios",
+    )
+    categoria = models.ForeignKey(
+        Categoria,
+        on_delete=models.CASCADE,
+        related_name="precios",
+    )
+    producto = models.ForeignKey(
+        Producto,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="precios",
+    )
+    precio = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
+
+    class Meta:
+        verbose_name = "Precio de línea"
+        verbose_name_plural = "Precios de líneas"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["presupuesto", "producto"],
+                condition=Q(producto__isnull=False),
+                name="uniq_precio_presupuesto_producto",
+            ),
+            models.UniqueConstraint(
+                fields=["presupuesto", "categoria"],
+                condition=Q(producto__isnull=True),
+                name="uniq_precio_presupuesto_categoria_sin_producto",
+            ),
+        ]
+
+    def __str__(self):
+        destino = self.producto.nombre if self.producto else self.categoria.nombre
+        return f"{destino}: {self.precio}"
+
+
+class ParticipacionManual(models.Model):
+    presupuesto = models.ForeignKey(
+        Presupuesto,
+        on_delete=models.CASCADE,
+        related_name="participaciones_manuales",
+    )
+    categoria = models.ForeignKey(
+        Categoria,
+        on_delete=models.CASCADE,
+        related_name="participaciones_manuales",
+    )
+    producto = models.ForeignKey(
+        Producto,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="participaciones_manuales",
+    )
+    porcentaje = models.DecimalField(
+        max_digits=5,
+        decimal_places=4,
+        validators=[MinValueValidator(Decimal("0.0000")), MaxValueValidator(Decimal("1.0000"))],
+    )
+
+    class Meta:
+        verbose_name = "Participación manual"
+        verbose_name_plural = "Participaciones manuales"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["presupuesto", "producto"],
+                condition=Q(producto__isnull=False),
+                name="uniq_participacion_presupuesto_producto",
+            ),
+            models.UniqueConstraint(
+                fields=["presupuesto", "categoria"],
+                condition=Q(producto__isnull=True),
+                name="uniq_participacion_presupuesto_categoria_sin_producto",
+            ),
+        ]
+
+    def __str__(self):
+        destino = self.producto.nombre if self.producto else self.categoria.nombre
+        return f"{destino}: {self.porcentaje}"
+
+
+class Proyeccion(models.Model):
+    class Confiabilidad(models.TextChoices):
+        ALTA = "ALTA", "Alta"
+        MEDIA = "MEDIA", "Media"
+        BAJA = "BAJA", "Baja"
+        NO_APLICA = "NO_APLICA", "No aplica"
+
+    presupuesto = models.ForeignKey(
+        Presupuesto,
+        on_delete=models.CASCADE,
+        related_name="proyecciones",
+    )
+    creado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="proyecciones_creadas",
+    )
+    fecha_calculo = models.DateTimeField(auto_now_add=True)
+    n = models.PositiveIntegerField()
+    suma_x = models.DecimalField(max_digits=18, decimal_places=6)
+    suma_y = models.DecimalField(max_digits=18, decimal_places=6)
+    suma_x2 = models.DecimalField(max_digits=18, decimal_places=6)
+    suma_xy = models.DecimalField(max_digits=18, decimal_places=6)
+    a = models.DecimalField(max_digits=18, decimal_places=8)
+    b = models.DecimalField(max_digits=18, decimal_places=8)
+    r2 = models.DecimalField(max_digits=7, decimal_places=6, null=True, blank=True)
+    confiabilidad = models.CharField(
+        max_length=12,
+        choices=Confiabilidad.choices,
+        default=Confiabilidad.NO_APLICA,
+    )
+    horizonte = models.PositiveSmallIntegerField(
+        validators=[MinValueValidator(1), MaxValueValidator(12)],
+    )
+    vigente = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["-fecha_calculo"]
+        verbose_name = "Proyección"
+        verbose_name_plural = "Proyecciones"
+
+    def __str__(self):
+        return f"{self.presupuesto.nombre} | a={self.a}, b={self.b} ({self.fecha_calculo:%d/%m/%Y})"
+
+
+class DetalleProyeccion(models.Model):
+    proyeccion = models.ForeignKey(
+        Proyeccion,
+        on_delete=models.CASCADE,
+        related_name="detalles",
+    )
+    numero_periodo = models.PositiveIntegerField()
+    etiqueta = models.CharField(max_length=60)
+    categoria = models.ForeignKey(
+        Categoria,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="detalles_proyeccion",
+    )
+    producto = models.ForeignKey(
+        Producto,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="detalles_proyeccion",
+    )
+    # Obligatoria; la fila del total lleva 1.0000 (respuesta a D-H1).
+    participacion = models.DecimalField(
+        max_digits=5,
+        decimal_places=4,
+    )
+    unidades = models.PositiveIntegerField()
+
+    class Meta:
+        ordering = ["numero_periodo", "id"]
+        verbose_name = "Detalle de proyección"
+        verbose_name_plural = "Detalles de proyección"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["proyeccion", "numero_periodo", "categoria", "producto"],
+                nulls_distinct=False,
+                name="uniq_detalle_proyeccion_periodo_linea",
+            ),
+        ]
+
+    def __str__(self):
+        destino = self.producto.nombre if self.producto else (self.categoria.nombre if self.categoria else "Total")
+        return f"{destino} | X={self.numero_periodo}: {self.unidades}"

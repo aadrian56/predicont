@@ -89,6 +89,7 @@ Cada persona escribe solo en su subsección. Código: D-A, D-H o D-R (inicial de
 
 | Código | Fecha | Historia | Pregunta | Para quién | Respuesta | Estado |
 |---|---|---|---|---|---|---|
+| D-H1 | 20/12/2026 | IT-01 (TI-01.2) | ¿`DetalleProyeccion.participacion` debe aceptar vacío o debe ser obligatoria y llevar 1.0000 en la fila del total? La sección 4 del PLAN dice "`participacion` (4 decimales)" y no dice que sea opcional; hoy el modelo la acepta vacía (`null=True, blank=True`). Si se decide que sea obligatoria, cambia el modelo y `0001_initial`, que todavía no está en `develop` | Equipo (duda técnica); aviso a Anthony, responsable de IT-01 | Anthony, 20/12/2026 (lo comunicó Heidy): `participacion` es obligatoria, sin `null` ni `blank`, y la fila del total lleva 1.0000. Aplicado en TI-01.2 | Respondida |
 
 ### Dudas de Rosa
 
