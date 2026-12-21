@@ -1,0 +1,66 @@
+{% load static %}<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block titulo %}Predicont{% endblock %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700&display=swap">
+    <link rel="stylesheet" href="{% static 'web/css/estilos.css' %}">
+</head>
+{% comment %}
+Plantilla base de Predicont (TI-01.3). Todas las pantallas la extienden con
+{% extends "web/base.html" %} y llenan los bloques:
+  - titulo: título de la pestaña del navegador.
+  - contenido: cuerpo de la pantalla.
+  - ruta (opcional): nombre de la pantalla en la barra superior.
+Con sesión iniciada muestra el menú lateral (_menu.html) y la barra superior;
+sin sesión (inicio de sesión) muestra solo el contenido.
+{% endcomment %}
+<body class="{% if user.is_authenticated %}con-menu{% else %}sin-menu{% endif %}">
+
+{% if user.is_authenticated %}
+    <div class="aplicacion">
+        {% include "web/_menu.html" %}
+        <div class="fondo-menu" data-cerrar-menu></div>
+
+        <div class="area-principal">
+            <header class="barra-superior">
+                <button type="button" class="boton-menu" data-abrir-menu aria-controls="menu-lateral" aria-expanded="false">
+                    <span aria-hidden="true">☰</span> Menú
+                </button>
+                <nav class="ruta" aria-label="Ruta de navegación">
+                    <span>Predicont</span>
+                    <span class="ruta-separador" aria-hidden="true">/</span>
+                    <strong>{% block ruta %}{% endblock %}</strong>
+                </nav>
+                <span class="avatar" title="{{ user.get_full_name|default:user.get_username }}">{{ user.get_full_name|default:user.get_username|first|upper }}</span>
+            </header>
+
+            <main class="contenido">
+                {% if messages %}
+                    <div class="mensajes">
+                        {% for mensaje in messages %}
+                            <div class="aviso {% if mensaje.level_tag == 'success' %}aviso-exito{% elif mensaje.level_tag == 'error' %}aviso-error{% elif mensaje.level_tag == 'warning' %}aviso-advertencia{% else %}aviso-info{% endif %}" role="status">{{ mensaje }}</div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+{% endif %}
+
+{% block contenido %}{% endblock %}
+
+{% if user.is_authenticated %}
+            </main>
+
+            <footer class="pie-pagina">
+                <span>Predicont · Sistema de presupuesto de ventas</span>
+                <span>Grupo 3 · ESPOCH</span>
+            </footer>
+        </div>
+    </div>
+{% endif %}
+
+    <script src="{% static 'web/js/principal.js' %}"></script>
+</body>
+</html>
