@@ -20,9 +20,13 @@ condición de "activa" con request.resolver_match.url_name.
 
         <p class="menu-titulo">Datos de la empresa</p>
         {# HU-02 #}
-        <span class="menu-opcion deshabilitada" aria-disabled="true">
-            <span class="menu-icono" aria-hidden="true">E</span>Empresas<small>Próximamente</small>
-        </span>
+        {% if actual == 'empresa_lista' or actual == 'empresa_crear' or actual == 'empresa_editar' %}
+        <a href="{% url 'empresa_lista' %}" class="menu-opcion activa" aria-current="page">
+        {% else %}
+        <a href="{% url 'empresa_lista' %}" class="menu-opcion">
+        {% endif %}
+            <span class="menu-icono" aria-hidden="true">E</span>Empresas
+        </a>
         {# HU-03 #}
         <span class="menu-opcion deshabilitada" aria-disabled="true">
             <span class="menu-icono" aria-hidden="true">C</span>Categorías y productos<small>Próximamente</small>

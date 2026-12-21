@@ -8,6 +8,9 @@ from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 
+from core.models import Empresa, Presupuesto, TipoPeriodo
+from core.servicios import crear_empresa
+
 CLAVE = 'clave-de-prueba-2026'
 
 
@@ -124,11 +127,13 @@ class PlantillaBaseYMenuTests(TestCase):
         ]:
             self.assertContains(self.respuesta, opcion)
 
-    def test_solo_inicio_tiene_enlace_en_el_menu(self):
+    def test_solo_inicio_y_empresas_tienen_enlace_en_el_menu(self):
+        # HU-02 habilito "Empresas"; las demas siguen como "Proximamente".
         enlaces = re.findall(r'<a [^>]*class="menu-opcion[^"]*"', self.html)
-        self.assertEqual(len(enlaces), 1)
+        self.assertEqual(len(enlaces), 2)
         self.assertIn('href="/"', enlaces[0])
-        self.assertEqual(self.html.count('class="menu-opcion deshabilitada"'), 5)
+        self.assertIn('href="/empresas/"', enlaces[1])
+        self.assertEqual(self.html.count('class="menu-opcion deshabilitada"'), 4)
         self.assertNotIn('href="#"', self.html)
 
     def test_menu_muestra_usuario_y_cerrar_sesion(self):
@@ -161,3 +166,126 @@ class SinDatosDelExcelTests(SimpleTestCase):
             with self.subTest(archivo=archivo.name):
                 texto = archivo.read_text(encoding='utf-8')
                 self.assertIsNone(self.PROHIBIDOS.search(texto))
+
+
+class EmpresasTests(TestCase):
+    """HU-02 (TI-02.1): registrar, editar y listar empresas."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = crear_usuario()
+
+    def setUp(self):
+        self.client.force_login(self.usuario)
+
+    def datos(self, **cambios):
+        datos = {'nombre': 'Ferreteria Sol', 'unidad_medida': 'cajas', 'tipo_periodo': 'TRIMESTRAL'}
+        datos.update(cambios)
+        return datos
+
+    def test_nombres_de_url_acordados(self):
+        self.assertEqual(reverse('empresa_lista'), '/empresas/')
+        self.assertEqual(reverse('empresa_crear'), '/empresas/nueva/')
+        self.assertEqual(reverse('empresa_editar', args=[7]), '/empresas/7/editar/')
+
+    def test_sin_sesion_redirige_al_inicio_de_sesion(self):
+        self.client.logout()
+        empresa = crear_empresa('Ferreteria Sol', 'unidades', TipoPeriodo.MENSUAL)
+        for url in [
+            reverse('empresa_lista'),
+            reverse('empresa_crear'),
+            reverse('empresa_editar', args=[empresa.pk]),
+        ]:
+            with self.subTest(url=url):
+                self.assertRedirects(self.client.get(url), f'/login/?next={url}')
+
+    def test_lista_vacia_muestra_aviso(self):
+        respuesta = self.client.get(reverse('empresa_lista'))
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertTemplateUsed(respuesta, 'web/base.html')
+        self.assertContains(respuesta, 'Todavía no hay empresas registradas.')
+
+    def test_lista_muestra_las_empresas(self):
+        crear_empresa('Ferreteria Sol', 'cajas', TipoPeriodo.TRIMESTRAL)
+        crear_empresa('Panaderia Luna', 'unidades', TipoPeriodo.SEMANAL)
+        respuesta = self.client.get(reverse('empresa_lista'))
+        self.assertContains(respuesta, 'Ferreteria Sol')
+        self.assertContains(respuesta, 'Panaderia Luna')
+        self.assertContains(respuesta, 'Trimestral')
+        self.assertContains(respuesta, 'Semanal')
+        self.assertContains(respuesta, 'USD')
+
+    def test_formulario_de_registro(self):
+        respuesta = self.client.get(reverse('empresa_crear'))
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, 'name="nombre"')
+        self.assertContains(respuesta, 'name="unidad_medida"')
+        self.assertContains(respuesta, 'name="tipo_periodo"')
+        self.assertNotContains(respuesta, 'name="moneda"')
+        self.assertContains(respuesta, 'USD')
+
+    def test_registrar_crea_empresa_y_presupuesto_principal(self):
+        respuesta = self.client.post(reverse('empresa_crear'), self.datos(), follow=True)
+        self.assertRedirects(respuesta, reverse('empresa_lista'))
+        self.assertContains(respuesta, 'Empresa registrada.')
+        empresa = Empresa.objects.get()
+        self.assertEqual(empresa.nombre, 'Ferreteria Sol')
+        self.assertEqual(empresa.unidad_medida, 'cajas')
+        self.assertEqual(empresa.tipo_periodo, 'TRIMESTRAL')
+        self.assertEqual(empresa.moneda, 'USD')
+        self.assertEqual(
+            list(empresa.presupuestos.values_list('nombre', flat=True)),
+            ['Presupuesto principal'],
+        )
+
+    def test_registrar_ignora_una_moneda_enviada(self):
+        self.client.post(reverse('empresa_crear'), self.datos(moneda='EUR'))
+        self.assertEqual(Empresa.objects.get().moneda, 'USD')
+
+    def test_editar_cambia_los_datos(self):
+        empresa = crear_empresa('Ferreteria Sol', 'cajas', TipoPeriodo.TRIMESTRAL)
+        respuesta = self.client.get(reverse('empresa_editar', args=[empresa.pk]))
+        self.assertContains(respuesta, 'value="Ferreteria Sol"')
+        respuesta = self.client.post(
+            reverse('empresa_editar', args=[empresa.pk]),
+            self.datos(nombre='Ferreteria Sol Norte', unidad_medida='unidades', tipo_periodo='ANUAL'),
+            follow=True,
+        )
+        self.assertRedirects(respuesta, reverse('empresa_lista'))
+        self.assertContains(respuesta, 'Empresa actualizada.')
+        empresa.refresh_from_db()
+        self.assertEqual(empresa.nombre, 'Ferreteria Sol Norte')
+        self.assertEqual(empresa.unidad_medida, 'unidades')
+        self.assertEqual(empresa.tipo_periodo, 'ANUAL')
+        self.assertEqual(Presupuesto.objects.filter(empresa=empresa).count(), 1)
+
+    def test_nombre_repetido_muestra_error_sin_crear_nada(self):
+        crear_empresa('Ferreteria Sol', 'cajas', TipoPeriodo.TRIMESTRAL)
+        respuesta = self.client.post(reverse('empresa_crear'), self.datos())
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertTrue(respuesta.context['form'].errors['nombre'])
+        self.assertContains(respuesta, 'class="error-campo"')
+        self.assertEqual(Empresa.objects.count(), 1)
+        self.assertEqual(Presupuesto.objects.count(), 1)
+
+    def test_editar_con_nombre_de_otra_empresa_muestra_error(self):
+        crear_empresa('Ferreteria Sol', 'cajas', TipoPeriodo.TRIMESTRAL)
+        otra = crear_empresa('Panaderia Luna', 'unidades', TipoPeriodo.SEMANAL)
+        respuesta = self.client.post(
+            reverse('empresa_editar', args=[otra.pk]), self.datos(nombre='Ferreteria Sol')
+        )
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertTrue(respuesta.context['form'].errors['nombre'])
+        otra.refresh_from_db()
+        self.assertEqual(otra.nombre, 'Panaderia Luna')
+
+    def test_editar_empresa_inexistente_da_404(self):
+        respuesta = self.client.get(reverse('empresa_editar', args=[999]))
+        self.assertEqual(respuesta.status_code, 404)
+
+    def test_menu_marca_empresas_como_activa(self):
+        respuesta = self.client.get(reverse('empresa_lista'))
+        self.assertContains(
+            respuesta,
+            '<a href="/empresas/" class="menu-opcion activa" aria-current="page">',
+        )

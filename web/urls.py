@@ -15,4 +15,8 @@ urlpatterns = [
     ),
     # LogoutView de Django 5 solo acepta POST.
     path('logout/', LogoutView.as_view(), name='logout'),
+    # HU-02: empresas
+    path('empresas/', views.empresa_lista, name='empresa_lista'),
+    path('empresas/nueva/', views.empresa_crear, name='empresa_crear'),
+    path('empresas/<int:pk>/editar/', views.empresa_editar, name='empresa_editar'),
 ]

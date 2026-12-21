@@ -17,6 +17,7 @@ from .models import (
     TipoPeriodo,
     VentaHistorica,
 )
+from .servicios import crear_empresa
 
 
 class ModelosSprint1Test(TestCase):
@@ -234,3 +235,31 @@ class ModelosSprint1Test(TestCase):
         )
         total.refresh_from_db()
         self.assertEqual(total.participacion, Decimal("1.0000"))
+
+
+class CrearEmpresaTests(TestCase):
+    def test_crea_empresa_con_moneda_usd(self):
+        empresa = crear_empresa("Ferreteria Sol", "cajas", TipoPeriodo.TRIMESTRAL)
+        empresa.refresh_from_db()
+        self.assertEqual(empresa.nombre, "Ferreteria Sol")
+        self.assertEqual(empresa.unidad_medida, "cajas")
+        self.assertEqual(empresa.tipo_periodo, "TRIMESTRAL")
+        self.assertEqual(empresa.moneda, "USD")
+
+    def test_crea_un_solo_presupuesto_principal(self):
+        empresa = crear_empresa("Ferreteria Sol", "unidades", TipoPeriodo.MENSUAL)
+        presupuestos = empresa.presupuestos.all()
+        self.assertEqual(presupuestos.count(), 1)
+        self.assertEqual(presupuestos[0].nombre, "Presupuesto principal")
+        self.assertEqual(presupuestos[0].horizonte, 3)
+
+    def test_quita_espacios_al_inicio_y_al_final_del_nombre(self):
+        empresa = crear_empresa("  Ferreteria Sol  ", "unidades", TipoPeriodo.MENSUAL)
+        self.assertEqual(empresa.nombre, "Ferreteria Sol")
+
+    def test_si_falla_no_queda_presupuesto_suelto(self):
+        crear_empresa("Ferreteria Sol", "unidades", TipoPeriodo.MENSUAL)
+        with self.assertRaises(IntegrityError):
+            crear_empresa("Ferreteria Sol", "unidades", TipoPeriodo.ANUAL)
+        self.assertEqual(Empresa.objects.count(), 1)
+        self.assertEqual(Presupuesto.objects.count(), 1)
