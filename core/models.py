@@ -266,6 +266,12 @@ class PrecioLinea(models.Model):
                 condition=Q(producto__isnull=True),
                 name="uniq_precio_presupuesto_categoria_sin_producto",
             ),
+            # HU-05: la base de datos tampoco acepta precios de 0 o negativos.
+            models.CheckConstraint(
+                condition=Q(precio__gt=0),
+                name="precio_linea_mayor_que_cero",
+                violation_error_message="El precio debe ser mayor que 0.",
+            ),
         ]
 
     def __str__(self):

@@ -24,6 +24,9 @@ from .servicios import (
     crear_empresa,
     crear_producto,
     empresa_tiene_datos,
+    guardar_precios,
+    lineas_sin_precio,
+    obtener_precios,
 )
 
 
@@ -423,6 +426,81 @@ class CategoriasProductosTests(TestCase):
         self.assertFalse(categoria_tiene_datos_como_linea(bebidas))
         crear_producto(bebidas, "Agua")
         self.assertEqual(bebidas.productos.count(), 2)
+
+class PreciosTests(TestCase):
+    """HU-05 (TI-05.1): precios por linea del presupuesto."""
+
+    def setUp(self):
+        self.empresa = crear_empresa("Ferreteria Sol", "unidades", TipoPeriodo.MENSUAL)
+        self.presupuesto = self.empresa.presupuestos.get()
+        self.bebidas = crear_categoria(self.empresa, "Bebidas")
+        self.jugo = crear_producto(self.bebidas, "Jugo")
+        self.agua = crear_producto(self.bebidas, "Agua")
+        self.snacks = crear_categoria(self.empresa, "Snacks")
+        self.clave_jugo = (self.bebidas.id, self.jugo.id)
+        self.clave_agua = (self.bebidas.id, self.agua.id)
+        self.clave_snacks = (self.snacks.id, None)
+
+    def precio(self, categoria, producto=None):
+        return PrecioLinea.objects.get(
+            presupuesto=self.presupuesto, categoria=categoria, producto=producto
+        ).precio
+
+    def test_obtener_precios_da_las_lineas_en_orden(self):
+        lineas = obtener_precios(self.presupuesto)
+        self.assertEqual(
+            [linea["nombre"] for linea in lineas],
+            ["Bebidas / Jugo", "Bebidas / Agua", "Snacks"],
+        )
+        self.assertEqual([linea["precio"] for linea in lineas], [None, None, None])
+        self.assertIsNone(lineas[2]["producto"])
+
+    def test_lineas_sin_precio(self):
+        guardar_precios(self.presupuesto, {self.clave_jugo: Decimal("1.25")})
+        self.assertEqual(
+            [linea["nombre"] for linea in lineas_sin_precio(self.presupuesto)],
+            ["Bebidas / Agua", "Snacks"],
+        )
+        guardar_precios(
+            self.presupuesto,
+            {self.clave_agua: Decimal("0.80"), self.clave_snacks: Decimal("2.10")},
+        )
+        self.assertEqual(lineas_sin_precio(self.presupuesto), [])
+
+    def test_guardar_crea_actualiza_y_borra(self):
+        guardar_precios(
+            self.presupuesto,
+            {self.clave_jugo: Decimal("1.25"), self.clave_snacks: Decimal("2.10")},
+        )
+        self.assertEqual(self.precio(self.bebidas, self.jugo), Decimal("1.25"))
+        self.assertEqual(self.precio(self.snacks), Decimal("2.10"))
+        guardar_precios(self.presupuesto, {self.clave_jugo: Decimal("1.30"), self.clave_snacks: None})
+        self.assertEqual(self.precio(self.bebidas, self.jugo), Decimal("1.30"))
+        self.assertFalse(PrecioLinea.objects.filter(categoria=self.snacks).exists())
+        self.assertEqual(PrecioLinea.objects.count(), 1)
+
+    def test_guardar_rechaza_y_no_cambia_nada(self):
+        otra = crear_empresa("Panaderia Luna", "unidades", TipoPeriodo.MENSUAL)
+        pan = crear_producto(crear_categoria(otra, "Pan"), "Baguette")
+        invalidos = {
+            "categoria con productos": {(self.bebidas.id, None): Decimal("1.00")},
+            "producto de otra empresa": {(pan.categoria_id, pan.id): Decimal("1.00")},
+            "cero": {self.clave_agua: Decimal("0")},
+            "negativo": {self.clave_agua: Decimal("-1.00")},
+            "tres decimales": {self.clave_agua: Decimal("2.755")},
+        }
+        for caso, precios in invalidos.items():
+            with self.subTest(caso=caso):
+                with self.assertRaises(ValidationError):
+                    guardar_precios(self.presupuesto, {self.clave_jugo: Decimal("9.99"), **precios})
+                self.assertEqual(PrecioLinea.objects.count(), 0)
+
+    def test_la_base_de_datos_no_acepta_precio_cero(self):
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                PrecioLinea.objects.create(
+                    presupuesto=self.presupuesto, categoria=self.snacks, precio=Decimal("0")
+                )
 
 
 class _BaseParticipacion(TestCase):

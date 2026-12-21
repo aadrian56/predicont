@@ -19,4 +19,7 @@ urlpatterns = [
     path('empresas/', views.empresa_lista, name='empresa_lista'),
     path('empresas/nueva/', views.empresa_crear, name='empresa_crear'),
     path('empresas/<int:pk>/editar/', views.empresa_editar, name='empresa_editar'),
+    # HU-05: precios
+    path('precios/', views.precio_empresas, name='precio_empresas'),
+    path('empresas/<int:empresa_pk>/precios/', views.precio_lista, name='precio_lista'),
 ]

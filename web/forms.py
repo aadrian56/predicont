@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django import forms
 
 from core.models import Empresa
@@ -100,3 +102,36 @@ class ProductoForm(forms.Form):
                 MENSAJE_PRIMER_PRODUCTO.format(categoria=self.categoria.nombre)
             )
         return datos
+
+
+class PreciosForm(forms.Form):
+    """Un campo de precio por linea (HU-05). Vacio = la linea queda sin precio."""
+
+    def __init__(self, lineas, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._claves = {}
+        for linea in lineas:
+            categoria = linea["categoria"]
+            producto = linea["producto"]
+            nombre_campo = f"precio_{categoria.id}_{producto.id if producto else 0}"
+            self.fields[nombre_campo] = forms.DecimalField(
+                label=linea["nombre"],
+                required=False,
+                max_digits=12,
+                decimal_places=2,
+                min_value=Decimal("0.01"),
+                localize=True,
+                initial=linea["precio"],
+                error_messages={
+                    "min_value": "El precio debe ser mayor que 0.",
+                    "max_decimal_places": "El precio admite como máximo 2 decimales.",
+                    "max_digits": "El precio es demasiado grande.",
+                    "max_whole_digits": "El precio es demasiado grande.",
+                    "invalid": "Escribe un número, por ejemplo 2,75.",
+                },
+            )
+            self._claves[nombre_campo] = (categoria.id, producto.id if producto else None)
+
+    def precios(self):
+        """Precios listos para guardar_precios: (categoria_id, producto_id o None) -> Decimal o None."""
+        return {clave: self.cleaned_data.get(campo) for campo, clave in self._claves.items()}
