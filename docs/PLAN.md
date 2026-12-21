@@ -416,7 +416,18 @@ Tareas de ingeniería:
 
 #### Implementado
 
-Pendiente.
+Hecha el 21/12/2026. Pull requests #6 (TI-08.2 y TI-08.1), #15 (TI-08.3), #17 y #18 (cierre). Ficha: [HU-08](historias/HU-08.md).
+
+TI-08.2 y TI-08.1 (Anthony): `calculos/servicios.py` con `MINIMO_PERIODOS`, `HistorialInvalido`, `validar_historial`, `serie_total`, `Recta`, `calcular_recta` (sumatorias, b y a con `Decimal`, sin redondear, sin `float`) e `interpretar_recta`; pruebas en `calculos/tests.py` con CP-01, CP-02, CP-04 y CP-14.
+
+TI-08.3 (Rosa): `obtener_historial` en `core/servicios.py`; pantalla `proyeccion` (`/proyeccion/?empresa=<id>`, `web/templates/web/proyeccion/recta.html`) con el procedimiento, la ecuación, la interpretación y el valor de referencia aparte; opción "Proyección" del menú habilitada; pruebas en `core/tests.py` y `web/tests.py`.
+
+Decisiones al construir:
+- No se guarda `Proyeccion`; lo hace HU-09.
+- El valor de referencia se registra en el admin de Django en el Sprint 1.
+- a y b se muestran con 4 decimales.
+- La vista valida los periodos guardados antes de calcular, para detectar huecos.
+- Queda abierta D-A1 (texto para b = 0).
 
 ### HU-09 Proyectar los periodos siguientes
 
@@ -506,7 +517,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Modelos del Sprint 1 en el admin de Django | Admin | `core/admin.py` | IT-01 (TI-01.2) | 20/12/2026 |
 | Diagrama entidad-relación | Documentación | `docs/diagrama_er_predicont.jpg` | IT-01 (TI-01.2) | 20/12/2026 |
 | Plantilla base (bloques `titulo` y `contenido`) | Plantilla | `web/templates/web/base.html` | IT-01 (TI-01.3) | 21/12/2026 |
-| Menú de la web ("Empresas" habilitada por HU-02 y "Precios" por HU-05) | Plantilla | `web/templates/web/_menu.html` | IT-01 (TI-01.3), HU-02 (TI-02.1), HU-05 (TI-05.1) | 21/12/2026 |
+| Menú de la web ("Empresas" habilitada por HU-02, "Precios" por HU-05 y "Proyección" por HU-08) | Plantilla | `web/templates/web/_menu.html` | IT-01 (TI-01.3), HU-02 (TI-02.1), HU-05 (TI-05.1), HU-08 (TI-08.3) | 21/12/2026 |
 | Estilos y script del menú | Estático | `web/static/web/css/estilos.css`, `web/static/web/js/principal.js` | IT-01 (TI-01.3) | 21/12/2026 |
 | Inicio de sesión, cierre de sesión e inicio (URL `login`, `logout`, `inicio`) | Vista y plantilla | `web/urls.py`, `web/views.py`, `web/templates/web/login.html`, `web/templates/web/inicio.html` | IT-01 (TI-01.3) | 21/12/2026 |
 | Configuración de sesión (`LOGIN_URL`, `LOGIN_REDIRECT_URL`, `LOGOUT_REDIRECT_URL`) y rutas de la web | Configuración | `config/settings.py`, `config/urls.py` | IT-01 (TI-01.3) | 21/12/2026 |
@@ -520,6 +531,12 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Líneas sin precio, para bloquear el cálculo en dinero (`lineas_sin_precio`) | Servicio | `core/servicios.py` | HU-05 (TI-05.1) | 21/12/2026 |
 | Formulario de precios (`PreciosForm`), con coma decimal, mayor que 0 y 2 decimales | Formulario | `web/forms.py` | HU-05 (TI-05.1) | 21/12/2026 |
 | Pantallas de precios: elegir empresa y tabla de precios con aviso de faltantes (URL `precio_empresas`, `precio_lista`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/precios/empresas.html`, `web/templates/web/precios/lista.html` | HU-05 (TI-05.1) | 21/12/2026 |
+| Validación del historial: X consecutiva desde 1 y n ≥ 5 (`MINIMO_PERIODOS`, `HistorialInvalido`, `validar_historial`) | Cálculo | `calculos/servicios.py` | HU-08 (TI-08.1) | 21/12/2026 |
+| Serie total de la empresa (`serie_total`) | Cálculo | `calculos/servicios.py` | HU-08 (TI-08.1) | 21/12/2026 |
+| Recta por mínimos cuadrados con X consecutiva (`Recta`, `calcular_recta`) | Cálculo | `calculos/servicios.py` | HU-08 (TI-08.1) | 21/12/2026 |
+| Interpretación de la pendiente (`interpretar_recta`) | Cálculo | `calculos/servicios.py` | HU-08 (TI-08.1) | 21/12/2026 |
+| Historial de un presupuesto por línea y periodo (`obtener_historial`) | Servicio | `core/servicios.py` | HU-08 (TI-08.3) | 21/12/2026 |
+| Pantalla del procedimiento de la recta (URL `proyeccion`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/proyeccion/recta.html` | HU-08 (TI-08.3) | 21/12/2026 |
 
 ## 12. Material de referencia
 
