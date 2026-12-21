@@ -507,3 +507,113 @@ def aviso_historial(presupuesto):
     except HistorialInvalido as error:
         return str(error)
     return None
+
+
+# Historial de ventas (HU-04, TI-04.1).
+
+
+def lineas_venta(empresa):
+    """Lineas de venta de la empresa en su orden: cada producto, o la categoria si no tiene.
+
+    Devuelve una lista de diccionarios con categoria, producto (None si la linea
+    es la categoria) y nombre. Es la misma regla de lineas que en precios.
+    """
+    lineas = []
+    for categoria in empresa.categorias.prefetch_related("productos"):
+        productos = list(categoria.productos.all()) or [None]
+        for producto in productos:
+            lineas.append(
+                {
+                    "categoria": categoria,
+                    "producto": producto,
+                    "nombre": _nombre_linea(categoria, producto),
+                }
+            )
+    return lineas
+
+
+def _comprobar_lineas(presupuesto, unidades):
+    """Lanza ValidationError si unidades no trae exactamente las lineas de la empresa."""
+    esperadas = {
+        (linea["categoria"].id, linea["producto"].id if linea["producto"] else None)
+        for linea in lineas_venta(presupuesto.empresa)
+    }
+    recibidas = set(unidades)
+    if recibidas != esperadas:
+        raise ValidationError(
+            "Las categorías o productos de la empresa cambiaron. "
+            "Vuelve a abrir el formulario e ingresa las unidades otra vez."
+        )
+
+
+def agregar_periodo(presupuesto, etiqueta, unidades):
+    """Registra un periodo al final del historial (X = n + 1) con sus unidades por linea.
+
+    unidades es {(categoria_id, producto_id o None): unidades}, como lo devuelve
+    PeriodoHistoricoForm.unidades(). Devuelve el periodo creado.
+    """
+    _comprobar_lineas(presupuesto, unidades)
+    with transaction.atomic():
+        mayor = presupuesto.periodos_historicos.aggregate(mayor=Max("numero"))["mayor"] or 0
+        periodo = PeriodoHistorico.objects.create(
+            presupuesto=presupuesto, numero=mayor + 1, etiqueta=etiqueta
+        )
+        VentaHistorica.objects.bulk_create(
+            VentaHistorica(
+                periodo=periodo, categoria_id=categoria_id, producto_id=producto_id, unidades=valor
+            )
+            for (categoria_id, producto_id), valor in unidades.items()
+        )
+    return periodo
+
+
+def editar_periodo(periodo, etiqueta, unidades):
+    """Cambia la etiqueta y las unidades de un periodo; crea la fila de una linea nueva."""
+    _comprobar_lineas(periodo.presupuesto, unidades)
+    with transaction.atomic():
+        periodo.etiqueta = etiqueta
+        periodo.save(update_fields=["etiqueta"])
+        for (categoria_id, producto_id), valor in unidades.items():
+            VentaHistorica.objects.update_or_create(
+                periodo=periodo,
+                categoria_id=categoria_id,
+                producto_id=producto_id,
+                defaults={"unidades": valor},
+            )
+
+
+def eliminar_ultimo_periodo(presupuesto):
+    """Elimina el periodo de mayor numero (D-R1) y devuelve ese numero.
+
+    Sus ventas se borran en cascada. Así los periodos siguen siendo 1, 2, ... n.
+    """
+    ultimo = presupuesto.periodos_historicos.order_by("-numero").first()
+    if ultimo is None:
+        raise ValidationError("No hay periodos para eliminar.")
+    numero = ultimo.numero
+    ultimo.delete()
+    return numero
+
+
+def unidades_de_periodo(periodo):
+    """Unidades guardadas del periodo: {(categoria_id, producto_id o None): unidades}."""
+    return {
+        (venta.categoria_id, venta.producto_id): venta.unidades for venta in periodo.ventas.all()
+    }
+
+
+def periodos_con_ventas(presupuesto, lineas):
+    """Filas de la tabla del historial: cada periodo con sus unidades en el orden de lineas.
+
+    Una linea sin fila guardada queda en None (la pantalla muestra "—"), a
+    diferencia de obtener_historial, que la cuenta como 0 para el cálculo.
+    """
+    claves = [
+        (linea["categoria"].id, linea["producto"].id if linea["producto"] else None)
+        for linea in lineas
+    ]
+    filas = []
+    for periodo in presupuesto.periodos_historicos.order_by("numero").prefetch_related("ventas"):
+        guardadas = unidades_de_periodo(periodo)
+        filas.append({"periodo": periodo, "valores": [guardadas.get(clave) for clave in claves]})
+    return filas

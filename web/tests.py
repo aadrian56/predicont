@@ -146,16 +146,18 @@ class PlantillaBaseYMenuTests(TestCase):
 
     def test_opciones_con_enlace_en_el_menu(self):
         # HU-02 habilito "Empresas", TI-03.2 "Categorías y productos", HU-05 "Precios",
-        # TI-08.3 "Proyección" y HU-12 "Participacion"; las demas siguen como "Proximamente".
+        # TI-08.3 "Proyección", HU-12 "Participacion" y TI-04.1 "Historial de ventas":
+        # ya no queda ninguna opcion "Proximamente".
         enlaces = re.findall(r'<a [^>]*class="menu-opcion[^"]*"', self.html)
-        self.assertEqual(len(enlaces), 6)
+        self.assertEqual(len(enlaces), 7)
         self.assertIn('href="/"', enlaces[0])
         self.assertIn('href="/empresas/"', enlaces[1])
         self.assertIn('href="/categorias/"', enlaces[2])
-        self.assertIn('href="/precios/"', enlaces[3])
-        self.assertIn('href="/proyeccion/"', enlaces[4])
-        self.assertIn('href="/participacion/"', enlaces[5])
-        self.assertEqual(self.html.count('class="menu-opcion deshabilitada"'), 1)
+        self.assertIn('href="/historial/"', enlaces[3])
+        self.assertIn('href="/precios/"', enlaces[4])
+        self.assertIn('href="/proyeccion/"', enlaces[5])
+        self.assertIn('href="/participacion/"', enlaces[6])
+        self.assertEqual(self.html.count('class="menu-opcion deshabilitada"'), 0)
         self.assertNotIn('href="#"', self.html)
 
     def test_menu_muestra_usuario_y_cerrar_sesion(self):
@@ -1363,3 +1365,178 @@ class PeriodoHistoricoFormTests(TestCase):
         form.unidades()
         self.assertFalse(PeriodoHistorico.objects.exists())
         self.assertFalse(VentaHistorica.objects.exists())
+
+
+class HistorialPantallaTests(TestCase):
+    """HU-04 (TI-04.1): tabla editable del historial de ventas."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = crear_usuario()
+
+    def setUp(self):
+        self.client.force_login(self.usuario)
+        self.empresa = crear_empresa('Panaderia Luna', 'unidades', TipoPeriodo.TRIMESTRAL)
+        self.presupuesto = self.empresa.presupuestos.get()
+        self.categoria = crear_categoria(self.empresa, 'Panes')
+        self.producto = crear_producto(self.categoria, 'Integral')
+        self.sin_productos = crear_categoria(self.empresa, 'Tortas')
+        self.campo_producto = f'unidades_{self.categoria.pk}_{self.producto.pk}'
+        self.campo_categoria = f'unidades_{self.sin_productos.pk}_0'
+        self.url_lista = reverse('historial_lista', args=[self.empresa.pk])
+        self.url_nuevo = reverse('historial_periodo_nuevo', args=[self.empresa.pk])
+        self.url_eliminar = reverse('historial_eliminar_ultimo', args=[self.empresa.pk])
+
+    def url_editar(self, numero):
+        return reverse('historial_periodo_editar', args=[self.empresa.pk, numero])
+
+    def datos(self, etiqueta='Trimestre 1', producto='12', categoria='7'):
+        return {'etiqueta': etiqueta, self.campo_producto: producto, self.campo_categoria: categoria}
+
+    def registrar(self, cuantos):
+        from core.servicios import agregar_periodo
+
+        for i in range(1, cuantos + 1):
+            agregar_periodo(self.presupuesto, f'P{i}', {
+                (self.categoria.pk, self.producto.pk): i, (self.sin_productos.pk, None): i * 2,
+            })
+
+    def test_nombres_de_url(self):
+        self.assertEqual(reverse('historial_empresas'), '/historial/')
+        self.assertEqual(self.url_lista, f'/empresas/{self.empresa.pk}/historial/')
+        self.assertEqual(self.url_nuevo, f'/empresas/{self.empresa.pk}/historial/nuevo/')
+        self.assertEqual(self.url_editar(3), f'/empresas/{self.empresa.pk}/historial/3/editar/')
+        self.assertEqual(self.url_eliminar, f'/empresas/{self.empresa.pk}/historial/eliminar-ultimo/')
+
+    def test_exige_sesion(self):
+        self.registrar(1)
+        self.client.logout()
+        for url in (reverse('historial_empresas'), self.url_lista, self.url_nuevo,
+                    self.url_editar(1), self.url_eliminar):
+            with self.subTest(url=url):
+                respuesta = self.client.get(url)
+                self.assertRedirects(respuesta, f"{reverse('login')}?next={url}")
+
+    def test_elegir_empresa(self):
+        respuesta = self.client.get(reverse('historial_empresas'))
+        self.assertTemplateUsed(respuesta, 'web/historial/empresas.html')
+        self.assertTemplateUsed(respuesta, 'web/base.html')
+        self.assertContains(respuesta, 'Panaderia Luna')
+        self.assertContains(respuesta, f'href="{self.url_lista}"')
+
+    def test_elegir_empresa_sin_empresas(self):
+        Empresa.objects.all().delete()
+        respuesta = self.client.get(reverse('historial_empresas'))
+        self.assertContains(respuesta, 'Todavía no hay empresas registradas.')
+        self.assertContains(respuesta, f'href="{reverse("empresa_crear")}"')
+
+    def test_lista_muestra_tipo_de_periodo_periodos_y_aviso(self):
+        self.registrar(2)
+        respuesta = self.client.get(self.url_lista)
+        self.assertTemplateUsed(respuesta, 'web/historial/lista.html')
+        self.assertContains(respuesta, 'Trimestral')
+        self.assertContains(respuesta, 'Panes / Integral')
+        self.assertContains(respuesta, 'Tortas')
+        self.assertContains(respuesta, 'P1')
+        self.assertContains(respuesta, 'P2')
+        self.assertContains(respuesta, 'Faltan 3 periodos para poder calcular la recta')
+        self.assertContains(respuesta, f'href="{self.url_editar(2)}"')
+        self.assertContains(respuesta, f'href="{self.url_nuevo}"')
+        self.assertContains(respuesta, f'action="{self.url_eliminar}"')
+        self.assertNotContains(respuesta, 'Ver la recta')
+
+    def test_con_cinco_periodos_no_hay_aviso_y_se_puede_ver_la_recta(self):
+        self.registrar(5)
+        respuesta = self.client.get(self.url_lista)
+        self.assertNotContains(respuesta, 'para poder calcular la recta')
+        self.assertContains(respuesta, f'href="{reverse("proyeccion")}?empresa={self.empresa.pk}"')
+        self.assertContains(respuesta, 'Ver la recta')
+
+    def test_linea_sin_dato_se_ve_con_guion(self):
+        self.registrar(1)
+        crear_categoria(self.empresa, 'Galletas')
+        respuesta = self.client.get(self.url_lista)
+        self.assertContains(respuesta, '<td class="sin-dato">—</td>', html=True)
+
+    def test_formulario_nuevo_muestra_el_numero_y_las_lineas(self):
+        self.registrar(2)
+        respuesta = self.client.get(self.url_nuevo)
+        self.assertTemplateUsed(respuesta, 'web/historial/periodo.html')
+        self.assertContains(respuesta, 'X = 3')
+        self.assertContains(respuesta, f'name="{self.campo_producto}"')
+        self.assertContains(respuesta, f'name="{self.campo_categoria}"')
+
+    def test_agregar_periodo(self):
+        self.registrar(2)
+        respuesta = self.client.post(self.url_nuevo, self.datos(), follow=True)
+        self.assertRedirects(respuesta, self.url_lista)
+        self.assertContains(respuesta, 'Periodo X = 3 registrado.')
+        periodo = self.presupuesto.periodos_historicos.get(numero=3)
+        self.assertEqual(periodo.etiqueta, 'Trimestre 1')
+        self.assertEqual(
+            sorted(periodo.ventas.values_list('unidades', flat=True)), [7, 12]
+        )
+
+    def test_unidades_vacias_o_negativas_no_se_guardan(self):
+        for valor, mensaje in (('', 'Escribe las unidades; si no vendió, escribe 0.'),
+                               ('-4', 'Las unidades no pueden ser negativas.')):
+            with self.subTest(valor=valor):
+                respuesta = self.client.post(self.url_nuevo, self.datos(producto=valor))
+                self.assertEqual(respuesta.status_code, 200)
+                self.assertContains(respuesta, mensaje)
+        self.assertFalse(PeriodoHistorico.objects.exists())
+
+    def test_editar_carga_los_valores_y_guarda_el_cambio(self):
+        self.registrar(2)
+        respuesta = self.client.get(self.url_editar(2))
+        self.assertContains(respuesta, 'value="P2"')
+        self.assertContains(respuesta, 'value="4"')
+        respuesta = self.client.post(
+            self.url_editar(2), self.datos('P2 corregido', '20', '0'), follow=True
+        )
+        self.assertRedirects(respuesta, self.url_lista)
+        self.assertContains(respuesta, 'Periodo X = 2 actualizado.')
+        periodo = self.presupuesto.periodos_historicos.get(numero=2)
+        self.assertEqual(periodo.etiqueta, 'P2 corregido')
+        self.assertEqual(
+            periodo.ventas.get(categoria=self.sin_productos).unidades, 0
+        )
+
+    def test_periodo_o_empresa_inexistente_da_404(self):
+        self.registrar(1)
+        self.assertEqual(self.client.get(self.url_editar(9)).status_code, 404)
+        for nombre in ('historial_lista', 'historial_periodo_nuevo'):
+            with self.subTest(nombre=nombre):
+                self.assertEqual(self.client.get(reverse(nombre, args=[99999])).status_code, 404)
+
+    def test_eliminar_el_ultimo_periodo(self):
+        self.registrar(3)
+        self.assertEqual(self.client.get(self.url_eliminar).status_code, 405)
+        respuesta = self.client.post(self.url_eliminar, follow=True)
+        self.assertRedirects(respuesta, self.url_lista)
+        self.assertContains(respuesta, 'Se eliminó el periodo X = 3.')
+        self.assertEqual(
+            list(self.presupuesto.periodos_historicos.values_list('numero', flat=True)), [1, 2]
+        )
+
+    def test_eliminar_sin_periodos_muestra_el_motivo(self):
+        respuesta = self.client.post(self.url_eliminar, follow=True)
+        self.assertRedirects(respuesta, self.url_lista)
+        self.assertContains(respuesta, 'No hay periodos para eliminar.')
+
+    def test_empresa_sin_categorias_muestra_aviso_y_no_deja_agregar(self):
+        otra = crear_empresa('Taller Norte', 'unidades', TipoPeriodo.MENSUAL)
+        respuesta = self.client.get(reverse('historial_lista', args=[otra.pk]))
+        self.assertContains(respuesta, 'Esta empresa todavía no tiene categorías.')
+        self.assertContains(respuesta, f'href="{reverse("categoria_lista", args=[otra.pk])}"')
+        url_nuevo = reverse('historial_periodo_nuevo', args=[otra.pk])
+        self.assertNotContains(respuesta, f'href="{url_nuevo}"')
+        respuesta = self.client.get(url_nuevo)
+        self.assertRedirects(respuesta, reverse('historial_lista', args=[otra.pk]))
+
+    def test_menu_activo_en_el_historial(self):
+        respuesta = self.client.get(self.url_lista)
+        self.assertContains(
+            respuesta,
+            '<a href="/historial/" class="menu-opcion activa" aria-current="page">',
+        )

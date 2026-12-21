@@ -1,0 +1,63 @@
+{% extends "web/base.html" %}
+
+{% block titulo %}{% if editando %}Editar periodo{% else %}Agregar periodo{% endif %} | Predicont{% endblock %}
+
+{% block ruta %}Historial de ventas{% endblock %}
+
+{% block contenido %}
+
+<div class="encabezado-pagina">
+    <div>
+        <span class="antetitulo">Historial de {{ empresa.nombre }}</span>
+        <h1 class="titulo-pagina">{% if editando %}Editar periodo{% else %}Agregar periodo{% endif %} X = {{ numero }}</h1>
+        <p class="descripcion-pagina">Tipo de periodo: {{ empresa.get_tipo_periodo_display }}. Escribe las unidades vendidas de cada línea; si no vendió, escribe 0.</p>
+    </div>
+</div>
+
+<div class="tarjeta">
+    <form method="post" novalidate>
+        {% csrf_token %}
+
+        {% if form.non_field_errors %}
+            <div class="aviso aviso-error" role="alert">
+                {% for error in form.non_field_errors %}{{ error }}{% endfor %}
+            </div>
+        {% endif %}
+
+        <div class="grupo-formulario">
+            <label for="{{ form.etiqueta.id_for_label }}">{{ form.etiqueta.label }}</label>
+            {{ form.etiqueta }}
+            <small class="ayuda-campo">Por ejemplo, el nombre del mes o del trimestre.</small>
+            {% for error in form.etiqueta.errors %}<small class="error-campo">{{ error }}</small>{% endfor %}
+        </div>
+
+        <div class="tabla-contenedor">
+            <table class="tabla">
+                <thead>
+                    <tr>
+                        <th scope="col">Línea</th>
+                        <th scope="col">Unidades ({{ empresa.unidad_medida }})</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for campo in form %}
+                        {% if campo.name != 'etiqueta' %}
+                            <tr>
+                                <td><label for="{{ campo.id_for_label }}">{{ campo.label }}</label></td>
+                                <td>
+                                    {{ campo }}
+                                    {% for error in campo.errors %}<small class="error-campo">{{ error }}</small>{% endfor %}
+                                </td>
+                            </tr>
+                        {% endif %}
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <button type="submit" class="boton">Guardar</button>
+        <a href="{% url 'historial_lista' empresa.pk %}" class="boton boton-secundario">Cancelar</a>
+    </form>
+</div>
+
+{% endblock %}
