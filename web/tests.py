@@ -9,9 +9,17 @@ from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 
-from core.models import Empresa, PeriodoHistorico, PrecioLinea, Presupuesto, TipoPeriodo
+from core.models import (
+    Empresa,
+    ParticipacionManual,
+    PeriodoHistorico,
+    PrecioLinea,
+    Presupuesto,
+    TipoPeriodo,
+    VentaHistorica,
+)
 from core.servicios import MENSAJE_PRIMER_PRODUCTO, crear_categoria, crear_producto
-from web.forms import CategoriaForm, PreciosForm, ProductoForm
+from web.forms import CategoriaForm, ParticipacionForm, PreciosForm, ProductoForm
 from core.servicios import crear_empresa
 
 CLAVE = 'clave-de-prueba-2026'
@@ -130,13 +138,15 @@ class PlantillaBaseYMenuTests(TestCase):
         ]:
             self.assertContains(self.respuesta, opcion)
 
-    def test_inicio_empresas_y_precios_tienen_enlace_en_el_menu(self):
-        # HU-02 habilito "Empresas" y HU-05 "Precios"; las demas siguen como "Proximamente".
+    def test_opciones_con_enlace_en_el_menu(self):
+        # HU-02 habilito "Empresas", HU-05 "Precios" y HU-12 "Participacion";
+        # las demas siguen como "Proximamente".
         enlaces = re.findall(r'<a [^>]*class="menu-opcion[^"]*"', self.html)
-        self.assertEqual(len(enlaces), 3)
+        self.assertEqual(len(enlaces), 4)
         self.assertIn('href="/"', enlaces[0])
         self.assertIn('href="/empresas/"', enlaces[1])
         self.assertIn('href="/precios/"', enlaces[2])
+        self.assertIn('href="/participacion/"', enlaces[3])
         self.assertEqual(self.html.count('class="menu-opcion deshabilitada"'), 3)
         self.assertNotIn('href="#"', self.html)
 
@@ -548,3 +558,236 @@ class PreciosPantallaTests(TestCase):
         )
         self.assertTrue(form.is_valid(), form.errors)
         self.assertEqual(form.precios(), {(self.snacks.id, None): Decimal('1.50')})
+
+
+class ParticipacionPantallaTests(TestCase):
+    """HU-12 (TI-12.2): pantalla de participacion con su procedimiento y opcion manual."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = crear_usuario()
+
+    def setUp(self):
+        self.client.force_login(self.usuario)
+
+    # Datos de prueba
+
+    def cargar_historial(self, presupuesto, lineas):
+        """lineas: lista de (categoria, producto o None, [unidades por periodo])."""
+        periodos = {}
+        for categoria, producto, unidades in lineas:
+            for numero, valor in enumerate(unidades, start=1):
+                if numero not in periodos:
+                    periodos[numero] = PeriodoHistorico.objects.create(
+                        presupuesto=presupuesto, numero=numero, etiqueta=f'P{numero}'
+                    )
+                VentaHistorica.objects.create(
+                    periodo=periodos[numero], categoria=categoria, producto=producto, unidades=valor
+                )
+
+    def crear_caso_2(self):
+        empresa = crear_empresa('Distribuidora de prueba', 'unidades', TipoPeriodo.TRIMESTRAL)
+        self.bebidas = crear_categoria(empresa, 'Bebidas')
+        self.jugo = crear_producto(self.bebidas, 'Jugo')
+        self.agua = crear_producto(self.bebidas, 'Agua')
+        self.snacks = crear_categoria(empresa, 'Snacks')
+        self.cargar_historial(empresa.presupuestos.get(), [
+            (self.bebidas, self.jugo, [84, 92, 91, 102, 108, 112]),
+            (self.bebidas, self.agua, [42, 46, 46, 51, 54, 57]),
+            (self.snacks, None, [84, 92, 91, 102, 108, 112]),
+        ])
+        return empresa
+
+    def crear_caso_1(self):
+        empresa = crear_empresa('Tienda de prueba', 'pares', TipoPeriodo.ANUAL)
+        self.categorias = [crear_categoria(empresa, nombre) for nombre in ('Damas', 'Caballeros', 'Niños')]
+        self.cargar_historial(
+            empresa.presupuestos.get(), [(c, None, [10, 12, 14, 16, 18]) for c in self.categorias]
+        )
+        return empresa
+
+    def url(self, empresa):
+        return f"{reverse('participacion')}?empresa={empresa.pk}"
+
+    def manual_caso_1(self, empresa, valores):
+        datos = {'accion': 'guardar_manual'}
+        for categoria, valor in zip(self.categorias, valores):
+            datos[f'porcentaje_{categoria.id}_0'] = valor
+        return self.client.post(self.url(empresa), datos, follow=True)
+
+    def datos_caso_2(self, bebidas='60', snacks='40', jugo='70', agua='30'):
+        return {
+            'accion': 'guardar_manual',
+            f'porcentaje_{self.bebidas.id}_0': bebidas,
+            f'porcentaje_{self.snacks.id}_0': snacks,
+            f'porcentaje_{self.bebidas.id}_{self.jugo.id}': jugo,
+            f'porcentaje_{self.bebidas.id}_{self.agua.id}': agua,
+        }
+
+    # Rutas y acceso
+
+    def test_nombre_de_url(self):
+        self.assertEqual(reverse('participacion'), '/participacion/')
+
+    def test_exige_sesion(self):
+        self.client.logout()
+        respuesta = self.client.get(reverse('participacion'))
+        self.assertRedirects(respuesta, f"{reverse('login')}?next=/participacion/")
+
+    def test_empresa_inexistente_o_no_numerica_da_404(self):
+        for valor in ('99999', 'abc'):
+            with self.subTest(valor=valor):
+                respuesta = self.client.get(f"{reverse('participacion')}?empresa={valor}")
+                self.assertEqual(respuesta.status_code, 404)
+
+    def test_sin_empresa_lista_las_empresas(self):
+        empresa = self.crear_caso_2()
+        respuesta = self.client.get(reverse('participacion'))
+        self.assertContains(respuesta, 'Distribuidora de prueba')
+        self.assertContains(respuesta, f'href="/participacion/?empresa={empresa.pk}"')
+
+    def test_sin_empresas_muestra_aviso(self):
+        respuesta = self.client.get(reverse('participacion'))
+        self.assertContains(respuesta, 'Todavía no hay empresas registradas.')
+        self.assertContains(respuesta, f'href="{reverse("empresa_crear")}"')
+
+    def test_empresa_sin_categorias(self):
+        empresa = crear_empresa('Panaderia Luna', 'unidades', TipoPeriodo.MENSUAL)
+        respuesta = self.client.get(self.url(empresa))
+        self.assertContains(respuesta, 'Esta empresa todavía no tiene categorías.')
+
+    # Modo calculado
+
+    def test_modo_calculado_cp_07_y_procedimiento(self):
+        respuesta = self.client.get(self.url(self.crear_caso_2()))
+        html = respuesta.content.decode()
+        for texto in ('60,04 %', '39,96 %', '66,55 %', '33,45 %', '885 ÷ 1474', '589 ÷ 1474',
+                      '589 ÷ 885', '296 ÷ 885', 'Participación calculada'):
+            with self.subTest(texto=texto):
+                self.assertIn(texto, html)
+        self.assertEqual(html.count('<td>Calculado</td>'), 4)
+        self.assertNotIn('<td>Manual</td>', html)
+        # Snacks es la ultima categoria y Agua el ultimo producto de Bebidas.
+        self.assertEqual(html.count('Recibe 100 % menos la suma de las demás'), 2)
+
+    def test_criterio_1_450_350_200(self):
+        empresa = crear_empresa('Comercial de prueba', 'unidades', TipoPeriodo.ANUAL)
+        categorias = [crear_categoria(empresa, nombre) for nombre in ('Linea A', 'Linea B', 'Linea C')]
+        self.cargar_historial(empresa.presupuestos.get(), [
+            (categorias[0], None, [90] * 5),
+            (categorias[1], None, [70] * 5),
+            (categorias[2], None, [40] * 5),
+        ])
+        html = self.client.get(self.url(empresa)).content.decode()
+        for texto in ('45,00 %', '35,00 %', '20,00 %', '450 ÷ 1000'):
+            with self.subTest(texto=texto):
+                self.assertIn(texto, html)
+
+    def test_formulario_parte_de_los_valores_calculados(self):
+        respuesta = self.client.get(self.url(self.crear_caso_2()))
+        self.assertContains(respuesta, f'name="porcentaje_{self.bebidas.id}_0" value="60,04"')
+        self.assertContains(respuesta, f'name="porcentaje_{self.bebidas.id}_{self.agua.id}" value="33,45"')
+
+    # Modo manual
+
+    def test_guardar_manual_caso_1(self):
+        empresa = self.crear_caso_1()
+        respuesta = self.manual_caso_1(empresa, ['45', '35', '20'])
+        self.assertContains(respuesta, 'Participación manual guardada.')
+        presupuesto = empresa.presupuestos.get()
+        self.assertEqual(presupuesto.modo_participacion, Presupuesto.ModoParticipacion.MANUAL)
+        self.assertEqual(
+            ParticipacionManual.objects.get(categoria=self.categorias[0]).porcentaje, Decimal('0.4500')
+        )
+        html = respuesta.content.decode()
+        self.assertEqual(html.count('<td>Manual</td>'), 3)
+        self.assertIn('Participación manual:', html)
+
+    def test_cp_08_no_suma_100_se_rechaza(self):
+        empresa = self.crear_caso_1()
+        respuesta = self.manual_caso_1(empresa, ['45', '35', '15'])
+        self.assertContains(respuesta, 'deben sumar 100 %')
+        self.assertFalse(ParticipacionManual.objects.exists())
+        self.assertEqual(
+            empresa.presupuestos.get().modo_participacion, Presupuesto.ModoParticipacion.CALCULADA
+        )
+
+    def test_productos_que_no_suman_100_se_rechazan(self):
+        empresa = self.crear_caso_2()
+        respuesta = self.client.post(self.url(empresa), self.datos_caso_2(jugo='70', agua='20'))
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, 'Productos de «Bebidas»')
+        self.assertFalse(ParticipacionManual.objects.exists())
+
+    def test_errores_de_campo(self):
+        empresa = self.crear_caso_2()
+        casos = {
+            '120': 'El porcentaje debe estar entre 0 y 100.',
+            '45,555': 'El porcentaje admite como máximo 2 decimales.',
+            'abc': 'Escribe un número, por ejemplo 45,50.',
+            '': 'Escribe el porcentaje.',
+        }
+        for valor, mensaje in casos.items():
+            with self.subTest(valor=valor):
+                respuesta = self.client.post(self.url(empresa), self.datos_caso_2(bebidas=valor))
+                self.assertContains(respuesta, mensaje)
+                self.assertFalse(ParticipacionManual.objects.exists())
+
+    # Cambio de modo
+
+    def test_usar_calculada_y_volver_a_la_manual_guardada(self):
+        empresa = self.crear_caso_2()
+        url = self.url(empresa)
+        self.client.post(url, self.datos_caso_2())
+        respuesta = self.client.get(url)
+        self.assertContains(respuesta, 'value="usar_calculada"')
+
+        respuesta = self.client.post(url, {'accion': 'usar_calculada'}, follow=True)
+        self.assertContains(respuesta, 'Se usa la participación calculada.')
+        self.assertContains(respuesta, '60,04 %')
+        self.assertEqual(ParticipacionManual.objects.count(), 4)
+        self.assertContains(respuesta, 'value="usar_manual"')
+
+        respuesta = self.client.post(url, {'accion': 'usar_manual'}, follow=True)
+        self.assertContains(respuesta, 'Se usa la participación manual guardada.')
+        self.assertContains(respuesta, '60,00 %')
+        self.assertEqual(
+            empresa.presupuestos.get().modo_participacion, Presupuesto.ModoParticipacion.MANUAL
+        )
+
+    def test_sin_manual_guardada_no_ofrece_volver(self):
+        respuesta = self.client.get(self.url(self.crear_caso_2()))
+        self.assertNotContains(respuesta, 'value="usar_manual"')
+        self.assertNotContains(respuesta, 'value="usar_calculada"')
+
+    # Errores de lectura
+
+    def test_categoria_con_productos_sin_ventas_muestra_el_motivo(self):
+        empresa = crear_empresa('Ferreteria de prueba', 'unidades', TipoPeriodo.MENSUAL)
+        herramientas = crear_categoria(empresa, 'Herramientas')
+        crear_producto(herramientas, 'Martillo')
+        crear_producto(herramientas, 'Alicate')
+        respuesta = self.client.get(self.url(empresa))
+        self.assertContains(respuesta, 'No se puede mostrar la participación.')
+        self.assertContains(respuesta, 'use la participación manual')
+        self.assertContains(respuesta, 'value="guardar_manual"')
+
+    # Menu y formulario
+
+    def test_menu_marca_participacion_como_activa(self):
+        respuesta = self.client.get(self.url(self.crear_caso_2()))
+        self.assertContains(
+            respuesta, '<a href="/participacion/" class="menu-opcion activa" aria-current="page">'
+        )
+
+    def test_formulario_convierte_a_fraccion(self):
+        empresa = self.crear_caso_2()
+        form = ParticipacionForm(
+            empresa.categorias.prefetch_related('productos'),
+            self.datos_caso_2(bebidas='45,50', snacks='54,50'),
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        fracciones = form.fracciones()
+        self.assertEqual(fracciones[(self.bebidas.id, None)], Decimal('0.4550'))
+        self.assertEqual(fracciones[(self.bebidas.id, self.jugo.id)], Decimal('0.7000'))
+        self.assertEqual(len(fracciones), 4)

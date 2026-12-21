@@ -49,6 +49,14 @@ condición de "activa" con request.resolver_match.url_name.
         <span class="menu-opcion deshabilitada" aria-disabled="true">
             <span class="menu-icono" aria-hidden="true">↗</span>Proyección<small>Próximamente</small>
         </span>
+        {# HU-12 #}
+        {% if actual == 'participacion' %}
+        <a href="{% url 'participacion' %}" class="menu-opcion activa" aria-current="page">
+        {% else %}
+        <a href="{% url 'participacion' %}" class="menu-opcion">
+        {% endif %}
+            <span class="menu-icono" aria-hidden="true">%</span>Participación
+        </a>
     </nav>
 
     <div class="menu-usuario">

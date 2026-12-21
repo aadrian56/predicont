@@ -135,3 +135,50 @@ class PreciosForm(forms.Form):
     def precios(self):
         """Precios listos para guardar_precios: (categoria_id, producto_id o None) -> Decimal o None."""
         return {clave: self.cleaned_data.get(campo) for campo, clave in self._claves.items()}
+
+
+CIEN = Decimal("100")
+
+
+class ParticipacionForm(forms.Form):
+    """Porcentajes manuales (HU-12): uno por categoria y uno por producto.
+
+    El contador escribe porcentajes (45,50); fracciones() los pasa a la
+    fraccion que guarda guardar_participacion_manual (0,4550).
+    """
+
+    def __init__(self, categorias, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._claves = {}
+        for categoria in categorias:
+            self._agregar(categoria, None)
+            for producto in categoria.productos.all():
+                self._agregar(categoria, producto)
+
+    def _agregar(self, categoria, producto):
+        nombre_campo = f"porcentaje_{categoria.id}_{producto.id if producto else 0}"
+        self.fields[nombre_campo] = forms.DecimalField(
+            label=f"{categoria.nombre} / {producto.nombre}" if producto else categoria.nombre,
+            max_digits=5,
+            decimal_places=2,
+            min_value=Decimal("0"),
+            max_value=CIEN,
+            localize=True,
+            error_messages={
+                "required": "Escribe el porcentaje.",
+                "min_value": "El porcentaje debe estar entre 0 y 100.",
+                "max_value": "El porcentaje debe estar entre 0 y 100.",
+                "max_digits": "El porcentaje debe estar entre 0 y 100.",
+                "max_whole_digits": "El porcentaje debe estar entre 0 y 100.",
+                "max_decimal_places": "El porcentaje admite como máximo 2 decimales.",
+                "invalid": "Escribe un número, por ejemplo 45,50.",
+            },
+        )
+        self._claves[nombre_campo] = (categoria.id, producto.id if producto else None)
+
+    def fracciones(self):
+        """(categoria_id, producto_id o None) -> fraccion con 4 decimales."""
+        return {
+            clave: (self.cleaned_data[campo] / CIEN).quantize(Decimal("0.0001"))
+            for campo, clave in self._claves.items()
+        }
