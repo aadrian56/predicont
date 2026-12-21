@@ -17,7 +17,7 @@ Estados de una historia: Pendiente, Especificada, Planificada, En progreso, En r
 | HU-05 | Registrar precios | Heidy | 2 | Hecha | [HU-05](historias/HU-05.md) | #13 | 21/12/2026 |
 | HU-08 | Calcular la recta por mínimos cuadrados | Anthony | 8 | Hecha | [HU-08](historias/HU-08.md) | #6, #15, #17, #18 | 21/12/2026 |
 | HU-09 | Proyectar los periodos siguientes | Anthony | 3 | Planificada | [HU-09](historias/HU-09.md) | — | — |
-| HU-12 | Calcular la participación | Anthony | 5 | Planificada | [HU-12](historias/HU-12.md) | — | — |
+| HU-12 | Calcular la participación | Anthony | 5 | En revisión | [HU-12](historias/HU-12.md) | #8, #16 | — |
 
 Tareas comunes del sprint (no tienen ficha; se registran aquí):
 
