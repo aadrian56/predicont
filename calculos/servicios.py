@@ -120,3 +120,58 @@ def interpretar_recta(b):
         f"Cada periodo se venden en promedio {_con_cuatro_decimales(abs(b))} "
         f"unidades {sentido}."
     )
+
+
+# Participación (HU-12, paso 7 de la sección 5 del PLAN).
+
+UNO = Decimal("1")
+
+
+class ParticipacionInvalida(ValueError):
+    """La participación no se puede obtener o no se acepta. El mensaje es el motivo."""
+
+
+def _porcentaje_con_dos_decimales(fraccion):
+    """0.95 -> '95,00 %' (redondeo aritmético y coma decimal)."""
+    valor = (fraccion * 100).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return f"{str(valor).replace('.', ',')} %"
+
+
+def calcular_participacion(unidades):
+    """Participación calculada de las líneas de un grupo.
+
+    Recibe las unidades totales de cada línea del grupo (categorías sobre la
+    empresa, o productos sobre su categoría), ya ordenadas: la última es la
+    de mayor orden y, si empatan, la de mayor id. Todas menos la última se
+    redondean a 4 decimales; la última recibe 1 menos la suma de las demás,
+    así el grupo siempre suma exactamente 1.
+    """
+    valores = [_a_decimal(valor) for valor in unidades]
+    total = sum(valores, Decimal(0))
+    if total == 0:
+        raise ParticipacionInvalida(
+            "El grupo no tiene ventas en el historial, así que no se puede "
+            "calcular la participación; use la participación manual."
+        )
+
+    demas = [
+        (valor / total).quantize(CUATRO_DECIMALES, rounding=ROUND_HALF_UP)
+        for valor in valores[:-1]
+    ]
+    ultima = (UNO - sum(demas, Decimal(0))).quantize(CUATRO_DECIMALES)
+    if ultima < 0:
+        raise ParticipacionInvalida(
+            "Por el redondeo, la última línea del grupo quedaría con "
+            "participación negativa; use la participación manual."
+        )
+    return demas + [ultima]
+
+
+def validar_participacion_manual(porcentajes):
+    """Los porcentajes manuales de un grupo (en fracción) deben sumar exactamente 1."""
+    suma = sum((_a_decimal(valor) for valor in porcentajes), Decimal(0))
+    if suma != UNO:
+        raise ParticipacionInvalida(
+            "Los porcentajes deben sumar 100 %; suman "
+            f"{_porcentaje_con_dos_decimales(suma)}."
+        )
