@@ -1,7 +1,11 @@
 from django import forms
 
 from core.models import Empresa
-from core.servicios import empresa_tiene_datos
+from core.servicios import (
+    MENSAJE_PRIMER_PRODUCTO,
+    categoria_tiene_datos_como_linea,
+    empresa_tiene_datos,
+)
 
 MENSAJE_NOMBRE_REPETIDO = "Ya existe una empresa con ese nombre."
 MENSAJE_PERIODO_BLOQUEADO = (
@@ -44,3 +48,55 @@ class EmpresaForm(forms.ModelForm):
         if otras.exists():
             raise forms.ValidationError(MENSAJE_NOMBRE_REPETIDO)
         return nombre
+
+
+MENSAJE_CATEGORIA_REPETIDA = "Ya existe una categoría con ese nombre en esta empresa."
+MENSAJE_PRODUCTO_REPETIDO = "Ya existe un producto con ese nombre en esta categoría."
+
+
+class CategoriaForm(forms.Form):
+    """Nombre de una categoria nueva de la empresa (HU-03).
+
+    No guarda: la vista llama a crear_categoria con cleaned_data["nombre"].
+    """
+
+    nombre = forms.CharField(max_length=120, label="Nombre de la categoría")
+
+    def __init__(self, empresa, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.empresa = empresa
+
+    def clean_nombre(self):
+        # D-H4: el CharField ya quita los espacios; aqui se compara sin mayusculas.
+        nombre = self.cleaned_data["nombre"]
+        if self.empresa.categorias.filter(nombre__iexact=nombre).exists():
+            raise forms.ValidationError(MENSAJE_CATEGORIA_REPETIDA)
+        return nombre
+
+
+class ProductoForm(forms.Form):
+    """Nombre de un producto nuevo de la categoria (HU-03).
+
+    No guarda: la vista llama a crear_producto con cleaned_data["nombre"].
+    """
+
+    nombre = forms.CharField(max_length=120, label="Nombre del producto")
+
+    def __init__(self, categoria, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.categoria = categoria
+
+    def clean_nombre(self):
+        nombre = self.cleaned_data["nombre"]
+        if self.categoria.productos.filter(nombre__iexact=nombre).exists():
+            raise forms.ValidationError(MENSAJE_PRODUCTO_REPETIDO)
+        return nombre
+
+    def clean(self):
+        # D-H5: una categoria con datos como linea no acepta su primer producto.
+        datos = super().clean()
+        if not self.categoria.productos.exists() and categoria_tiene_datos_como_linea(self.categoria):
+            raise forms.ValidationError(
+                MENSAJE_PRIMER_PRODUCTO.format(categoria=self.categoria.nombre)
+            )
+        return datos

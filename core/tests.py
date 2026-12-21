@@ -17,7 +17,14 @@ from .models import (
     TipoPeriodo,
     VentaHistorica,
 )
-from .servicios import crear_empresa, empresa_tiene_datos
+from .servicios import (
+    MENSAJE_PRIMER_PRODUCTO,
+    categoria_tiene_datos_como_linea,
+    crear_categoria,
+    crear_empresa,
+    crear_producto,
+    empresa_tiene_datos,
+)
 
 
 class ModelosSprint1Test(TestCase):
@@ -316,6 +323,106 @@ class EmpresaNombreYDatosTests(TestCase):
             presupuesto=otra.presupuestos.get(), numero=1, etiqueta="Enero"
         )
         self.assertFalse(empresa_tiene_datos(self.empresa))
+
+class CategoriasProductosTests(TestCase):
+    """HU-03 (TI-03.1): nombres sin mayusculas, orden y primer producto (D-H4 y D-H5)."""
+
+    def setUp(self):
+        self.empresa = crear_empresa("Ferreteria Sol", "unidades", TipoPeriodo.MENSUAL)
+        self.otra_empresa = crear_empresa("Panaderia Luna", "unidades", TipoPeriodo.MENSUAL)
+        self.presupuesto = self.empresa.presupuestos.get()
+
+    def test_categoria_repetida_sin_mayusculas_no_se_guarda(self):
+        Categoria.objects.create(empresa=self.empresa, nombre="Bebidas")
+        for nombre in ["bebidas", "BEBIDAS"]:
+            with self.subTest(nombre=nombre):
+                with self.assertRaises(IntegrityError):
+                    with transaction.atomic():
+                        Categoria.objects.create(empresa=self.empresa, nombre=nombre)
+        Categoria.objects.create(empresa=self.otra_empresa, nombre="bebidas")
+        self.assertEqual(Categoria.objects.count(), 2)
+
+    def test_producto_repetido_sin_mayusculas_no_se_guarda(self):
+        bebidas = Categoria.objects.create(empresa=self.empresa, nombre="Bebidas")
+        snacks = Categoria.objects.create(empresa=self.empresa, nombre="Snacks")
+        Producto.objects.create(categoria=bebidas, nombre="Jugo")
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                Producto.objects.create(categoria=bebidas, nombre="JUGO")
+        Producto.objects.create(categoria=snacks, nombre="jugo")
+        self.assertEqual(Producto.objects.count(), 2)
+
+    def test_full_clean_da_los_mensajes_en_espanol(self):
+        bebidas = Categoria.objects.create(empresa=self.empresa, nombre="Bebidas")
+        Producto.objects.create(categoria=bebidas, nombre="Jugo")
+        with self.assertRaises(ValidationError) as error:
+            Categoria(empresa=self.empresa, nombre="BEBIDAS").full_clean()
+        self.assertIn("Ya existe una categoría con ese nombre en esta empresa.", str(error.exception))
+        with self.assertRaises(ValidationError) as error:
+            Producto(categoria=bebidas, nombre="jugo").full_clean()
+        self.assertIn("Ya existe un producto con ese nombre en esta categoría.", str(error.exception))
+
+    def test_crear_categoria_quita_espacios_y_pone_orden(self):
+        primera = crear_categoria(self.empresa, "  Bebidas  ")
+        segunda = crear_categoria(self.empresa, "Snacks")
+        tercera = crear_categoria(self.empresa, "Limpieza")
+        de_otra = crear_categoria(self.otra_empresa, "Pan")
+        self.assertEqual(primera.nombre, "Bebidas")
+        self.assertEqual([primera.orden, segunda.orden, tercera.orden], [1, 2, 3])
+        self.assertEqual(de_otra.orden, 1)
+
+    def test_crear_producto_quita_espacios_y_pone_orden_por_categoria(self):
+        bebidas = crear_categoria(self.empresa, "Bebidas")
+        snacks = crear_categoria(self.empresa, "Snacks")
+        jugo = crear_producto(bebidas, " Jugo ")
+        agua = crear_producto(bebidas, "Agua")
+        papas = crear_producto(snacks, "Papas")
+        self.assertEqual(jugo.nombre, "Jugo")
+        self.assertEqual([jugo.orden, agua.orden, papas.orden], [1, 2, 1])
+
+    def test_sin_datos_la_categoria_acepta_su_primer_producto(self):
+        snacks = crear_categoria(self.empresa, "Snacks")
+        self.assertFalse(categoria_tiene_datos_como_linea(snacks))
+        crear_producto(snacks, "Papas")
+        self.assertEqual(snacks.productos.count(), 1)
+
+    def test_con_datos_como_categoria_no_acepta_su_primer_producto(self):
+        periodo = PeriodoHistorico.objects.create(
+            presupuesto=self.presupuesto, numero=1, etiqueta="Enero"
+        )
+        datos = {
+            "venta historica": lambda c: VentaHistorica.objects.create(
+                periodo=periodo, categoria=c, unidades=10
+            ),
+            "precio": lambda c: PrecioLinea.objects.create(
+                presupuesto=self.presupuesto, categoria=c, precio=Decimal("2.50")
+            ),
+            "participacion manual": lambda c: ParticipacionManual.objects.create(
+                presupuesto=self.presupuesto, categoria=c, porcentaje=Decimal("1.0000")
+            ),
+        }
+        for nombre, crear_dato in datos.items():
+            with self.subTest(dato=nombre):
+                categoria = crear_categoria(self.empresa, f"Categoria con {nombre}")
+                crear_dato(categoria)
+                self.assertTrue(categoria_tiene_datos_como_linea(categoria))
+                with self.assertRaises(ValidationError) as error:
+                    crear_producto(categoria, "Producto nuevo")
+                self.assertEqual(
+                    error.exception.messages,
+                    [MENSAJE_PRIMER_PRODUCTO.format(categoria=categoria.nombre)],
+                )
+                self.assertFalse(categoria.productos.exists())
+
+    def test_datos_de_un_producto_no_bloquean_otro_producto(self):
+        bebidas = crear_categoria(self.empresa, "Bebidas")
+        jugo = crear_producto(bebidas, "Jugo")
+        PrecioLinea.objects.create(
+            presupuesto=self.presupuesto, categoria=bebidas, producto=jugo, precio=Decimal("1.25")
+        )
+        self.assertFalse(categoria_tiene_datos_como_linea(bebidas))
+        crear_producto(bebidas, "Agua")
+        self.assertEqual(bebidas.productos.count(), 2)
 
 
 class _BaseParticipacion(TestCase):
