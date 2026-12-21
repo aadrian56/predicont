@@ -294,6 +294,49 @@ def empresa_tiene_datos(empresa):
     )
 
 
+# Historial (HU-08, TI-08.3).
+
+
+def obtener_historial(presupuesto):
+    """Historial del presupuesto, listo para serie_total y calcular_recta.
+
+    Devuelve un diccionario con:
+    - numeros: los X de PeriodoHistorico, en orden.
+    - etiquetas: el texto de cada periodo, en el mismo orden.
+    - lineas: una lista de unidades por línea, en orden de periodo. Cada
+      producto es una línea y una categoría sin productos también, en el
+      orden de las categorías (mismo criterio que _lineas de HU-12).
+
+    Una venta que falta cuenta como 0. Las ventas sin producto de una
+    categoría que sí tiene productos no se cuentan. No suma nada: la serie Y
+    la arma calculos.serie_total (regla 3.3).
+    """
+    periodos = list(presupuesto.periodos_historicos.order_by("numero"))
+    unidades = {
+        (fila["periodo_id"], fila["categoria_id"], fila["producto_id"]): fila["unidades"]
+        for fila in VentaHistorica.objects.filter(periodo__presupuesto=presupuesto).values(
+            "periodo_id", "categoria_id", "producto_id", "unidades"
+        )
+    }
+
+    claves = []
+    for categoria in presupuesto.empresa.categorias.prefetch_related("productos"):
+        productos = list(categoria.productos.all())
+        if productos:
+            claves.extend((categoria.id, producto.id) for producto in productos)
+        else:
+            claves.append((categoria.id, None))
+
+    return {
+        "numeros": [periodo.numero for periodo in periodos],
+        "etiquetas": [periodo.etiqueta for periodo in periodos],
+        "lineas": [
+            [unidades.get((periodo.id, categoria_id, producto_id), 0) for periodo in periodos]
+            for categoria_id, producto_id in claves
+        ],
+    }
+
+
 # Categorias y productos (HU-03, TI-03.1).
 
 MENSAJE_PRIMER_PRODUCTO = (
