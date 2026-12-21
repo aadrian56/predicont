@@ -175,3 +175,69 @@ def validar_participacion_manual(porcentajes):
             "Los porcentajes deben sumar 100 %; suman "
             f"{_porcentaje_con_dos_decimales(suma)}."
         )
+
+
+# Proyección (HU-09, paso 6 de la sección 5 del PLAN).
+
+HORIZONTE_MINIMO = 1
+HORIZONTE_MAXIMO = 12
+HORIZONTE_POR_DEFECTO = 3
+
+AVISO_INCERTIDUMBRE = "Mientras más lejana es la proyección, mayor es la incertidumbre."
+
+
+class HorizonteInvalido(ValueError):
+    """El horizonte no es un entero de 1 a 12. El mensaje es el motivo."""
+
+
+@dataclass(frozen=True)
+class ValorProyectado:
+    """Unidades proyectadas de un periodo. unidades puede ser negativo."""
+
+    numero: int
+    unidades: int
+    etiqueta: str
+
+
+def _etiqueta_proyectada(numero):
+    # Provisional hasta que el Product Owner responda D-A2.
+    return f"Periodo {numero}"
+
+
+def proyectar(a, b, n, h):
+    """Paso 6: unidades = redondeo(a + b·X) para X = n+1 ... n+h.
+
+    a y b llegan sin redondear, tal como los da calcular_recta. El redondeo
+    es aritmético (0,5 sube; con negativos, -2,5 da -3, igual que Excel).
+    0 es válido y los negativos no se reemplazan por 0.
+    """
+    if (
+        not isinstance(h, int)
+        or isinstance(h, bool)
+        or not HORIZONTE_MINIMO <= h <= HORIZONTE_MAXIMO
+    ):
+        raise HorizonteInvalido(
+            f"El horizonte debe ser de {HORIZONTE_MINIMO} a {HORIZONTE_MAXIMO} periodos."
+        )
+    a = _a_decimal(a)
+    b = _a_decimal(b)
+    valores = []
+    for numero in range(n + 1, n + h + 1):
+        unidades = int((a + b * numero).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+        valores.append(ValorProyectado(numero, unidades, _etiqueta_proyectada(numero)))
+    return valores
+
+
+def proyeccion_valida(valores):
+    """Una proyección es válida si ninguna unidad es negativa (0 es válido)."""
+    return all(valor.unidades >= 0 for valor in valores)
+
+
+def advertencias_proyeccion(valores):
+    """Un texto por cada periodo con unidades negativas."""
+    return [
+        f"El periodo X = {valor.numero} da {valor.unidades} unidades: no se "
+        "reemplaza por 0 y la proyección no se guarda como válida."
+        for valor in valores
+        if valor.unidades < 0
+    ]

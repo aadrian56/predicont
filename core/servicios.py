@@ -4,7 +4,7 @@ La lógica que necesitan por igual la web y la futura API va aquí, para que
 no se copie. El cálculo no se hace aquí: se llama a calculos (regla 3.3).
 """
 
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
 from django.db.models import Sum
@@ -13,10 +13,17 @@ from calculos.servicios import (
     CUATRO_DECIMALES,
     ParticipacionInvalida,
     calcular_participacion,
+    proyeccion_valida,
     validar_participacion_manual,
 )
 
-from .models import ParticipacionManual, Presupuesto, VentaHistorica
+from .models import (
+    DetalleProyeccion,
+    ParticipacionManual,
+    Presupuesto,
+    Proyeccion,
+    VentaHistorica,
+)
 
 
 # Participación (HU-12, TI-12.1).
@@ -183,3 +190,68 @@ def guardar_participacion_manual(presupuesto, porcentajes):
         )
         presupuesto.modo_participacion = Presupuesto.ModoParticipacion.MANUAL
         presupuesto.save(update_fields=["modo_participacion", "actualizado_en"])
+
+
+# Proyección (HU-09, TI-09.1).
+
+SEIS_DECIMALES = Decimal("0.000001")
+OCHO_DECIMALES = Decimal("0.00000001")
+PARTICIPACION_TOTAL = Decimal("1.0000")
+
+
+def _redondear(valor, decimales):
+    return valor.quantize(decimales, rounding=ROUND_HALF_UP)
+
+
+def guardar_proyeccion(presupuesto, recta, valores, usuario):
+    """Guarda una proyección válida como la vigente del presupuesto.
+
+    Todo ocurre dentro de transaction.atomic(): si cualquier paso falla, no
+    queda ningún cambio. Si no hay valores o alguno es negativo, lanza
+    ValueError y no guarda nada (una proyección con negativos no se guarda).
+
+    Este es el único lugar donde se redondean a y b (a 8 decimales) y las
+    sumatorias (a 6): solo para guardarlos, porque las unidades ya se
+    calcularon con todos los decimales en proyectar.
+
+    r2 queda vacío y confiabilidad en NO_APLICA. Hasta que se haga HU-11,
+    eso significa "confiabilidad pendiente": la web, la API y la app no
+    deben mostrar "No aplica" en ese caso (acuerdo de HU-09).
+
+    Por ahora solo se guarda la fila del total de cada periodo (sin
+    categoría ni producto, participación 1.0000); el reparto por líneas es
+    de HU-13.
+    """
+    with transaction.atomic():
+        if not valores or not proyeccion_valida(valores):
+            raise ValueError("Una proyección con valores negativos no se guarda.")
+
+        presupuesto.proyecciones.filter(vigente=True).update(vigente=False)
+        proyeccion = Proyeccion.objects.create(
+            presupuesto=presupuesto,
+            creado_por=usuario,
+            n=recta.n,
+            suma_x=_redondear(recta.suma_x, SEIS_DECIMALES),
+            suma_y=_redondear(recta.suma_y, SEIS_DECIMALES),
+            suma_x2=_redondear(recta.suma_x2, SEIS_DECIMALES),
+            suma_xy=_redondear(recta.suma_xy, SEIS_DECIMALES),
+            a=_redondear(recta.a, OCHO_DECIMALES),
+            b=_redondear(recta.b, OCHO_DECIMALES),
+            r2=None,
+            confiabilidad=Proyeccion.Confiabilidad.NO_APLICA,
+            horizonte=len(valores),
+            vigente=True,
+        )
+        DetalleProyeccion.objects.bulk_create(
+            DetalleProyeccion(
+                proyeccion=proyeccion,
+                numero_periodo=valor.numero,
+                etiqueta=valor.etiqueta,
+                categoria=None,
+                producto=None,
+                participacion=PARTICIPACION_TOTAL,
+                unidades=valor.unidades,
+            )
+            for valor in valores
+        )
+    return proyeccion
