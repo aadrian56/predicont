@@ -15,7 +15,7 @@ Estados de una historia: Pendiente, Especificada, Planificada, En progreso, En r
 | HU-03 | Registrar categorías y productos | Heidy | 5 | Pendiente | — | — | — |
 | HU-04 | Registrar historial de ventas | Rosa | 5 | Pendiente | — | — | — |
 | HU-05 | Registrar precios | Heidy | 2 | Pendiente | — | — | — |
-| HU-08 | Calcular la recta por mínimos cuadrados | Anthony | 8 | Pendiente | — | — | — |
+| HU-08 | Calcular la recta por mínimos cuadrados | Anthony | 8 | Planificada | [HU-08](historias/HU-08.md) | — | — |
 | HU-09 | Proyectar los periodos siguientes | Anthony | 3 | Pendiente | — | — | — |
 | HU-12 | Calcular la participación | Anthony | 5 | Pendiente | — | — | — |
 
@@ -84,6 +84,7 @@ Cada persona escribe solo en su subsección. Código: D-A, D-H o D-R (inicial de
 
 | Código | Fecha | Historia | Pregunta | Para quién | Respuesta | Estado |
 |---|---|---|---|---|---|---|
+| D-A1 | 21/12/2026 | HU-08 | El paso 4 de la sección 5 del PLAN dice: "cada periodo se venden en promedio b unidades más (o menos si b es negativa)". (1) ¿Qué texto se muestra cuando b = 0 (historial constante, CP-14)? (2) ¿Se usa la unidad de medida de la empresa (por ejemplo "pares") en lugar de la palabra "unidades"? No bloquea: mientras tanto se usa el texto del PLAN | Product Owner (duda de negocio) | — | Abierta |
 
 ### Dudas de Heidy
 
