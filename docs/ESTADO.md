@@ -16,8 +16,8 @@ Estados de una historia: Pendiente, Especificada, Planificada, En progreso, En r
 | HU-04 | Registrar historial de ventas | Rosa | 5 | Pendiente | — | — | — |
 | HU-05 | Registrar precios | Heidy | 2 | Pendiente | — | — | — |
 | HU-08 | Calcular la recta por mínimos cuadrados | Anthony | 8 | Planificada | [HU-08](historias/HU-08.md) | — | — |
-| HU-09 | Proyectar los periodos siguientes | Anthony | 3 | Pendiente | — | — | — |
-| HU-12 | Calcular la participación | Anthony | 5 | Pendiente | — | — | — |
+| HU-09 | Proyectar los periodos siguientes | Anthony | 3 | Planificada | [HU-09](historias/HU-09.md) | — | — |
+| HU-12 | Calcular la participación | Anthony | 5 | Planificada | [HU-12](historias/HU-12.md) | — | — |
 
 Tareas comunes del sprint (no tienen ficha; se registran aquí):
 
@@ -85,6 +85,8 @@ Cada persona escribe solo en su subsección. Código: D-A, D-H o D-R (inicial de
 | Código | Fecha | Historia | Pregunta | Para quién | Respuesta | Estado |
 |---|---|---|---|---|---|---|
 | D-A1 | 21/12/2026 | HU-08 | El paso 4 de la sección 5 del PLAN dice: "cada periodo se venden en promedio b unidades más (o menos si b es negativa)". (1) ¿Qué texto se muestra cuando b = 0 (historial constante, CP-14)? (2) ¿Se usa la unidad de medida de la empresa (por ejemplo "pares") en lugar de la palabra "unidades"? No bloquea: mientras tanto se usa el texto del PLAN | Product Owner (duda de negocio) | — | Abierta |
+| D-A2 | 21/12/2026 | HU-09 | ¿Cómo se nombran los periodos proyectados? El PLAN muestra "Junio (X = 6)" en el Caso 1, pero no dice cómo se genera la etiqueta de un periodo futuro a partir de las etiquetas del historial (que el usuario escribe libremente, por ejemplo "Enero 2026"). No bloquea: mientras tanto se usa "Periodo X" (por ejemplo "Periodo 6") | Product Owner (duda de negocio) | — | Abierta |
+| D-A3 | 21/12/2026 | HU-12 | Si un grupo suma 0 unidades en todo el historial (toda la empresa, o una categoría con productos que no vendieron nada), la participación calculada (unidades de la línea ÷ unidades del grupo) divide entre 0. ¿Qué debe pasar? Por ejemplo, rechazar el cálculo, repartir en partes iguales o dejar todas en 0. No bloquea: mientras tanto se muestra un error con el motivo y se pide usar la participación manual | Product Owner (duda de negocio) | — | Abierta |
 
 ### Dudas de Heidy
 
