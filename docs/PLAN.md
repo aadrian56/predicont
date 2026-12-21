@@ -257,7 +257,7 @@ Tareas de ingeniería:
 
 | Tarea | Nombre | Tipo | Horas | Responsable | Fechas |
 |---|---|---|---|---|---|
-| TI-01.1 | Crear el proyecto Django, conectar PostgreSQL y el repositorio con ramas y README | Otra | 4 | Anthony | 15/12 |
+| TI-01.1 | Crear el proyecto Django, conectar PostgreSQL y el repositorio con ramas y README | Otra | 4 | Anthony | 13/12 |
 | TI-01.2 | Modelos del Sprint 1 según la sección 4 y diagrama entidad-relación | Desarrollo | 4 | Heidy | 15/12 |
 | TI-01.3 | Plantilla base de la web: menú, estilos e inicio de sesión | Desarrollo | 4 | Rosa | 15/12 |
 
@@ -265,7 +265,19 @@ Material de referencia: para TI-01.2, los modelos de la rama `heidy` (anteriores
 
 #### Implementado
 
-TI-01.1, anterior al flujo de trabajo con skills: estructura del proyecto Django con las apps `config`, `core`, `calculos`, `web` y `api`, conexión a PostgreSQL por `.env` con django-environ, `.env.example`, `.gitignore`, `requirements.txt` y README de instalación. Commit 23fcd04 en `develop`. Las tareas TI-01.2 y TI-01.3 están pendientes.
+Hecha el 21/12/2026. Pull requests #1 (TI-01.2), #3 (TI-01.3), #4 (revisión) y #5 (cierre). Ficha: [IT-01](historias/IT-01.md).
+
+TI-01.1, anterior al flujo de trabajo con skills: estructura del proyecto Django con las apps `config`, `core`, `calculos`, `web` y `api`, conexión a PostgreSQL por `.env` con django-environ, `.env.example`, `.gitignore`, `requirements.txt` y README de instalación. Commit 23fcd04 en `develop`.
+
+TI-01.2 (Heidy): los diez modelos del Sprint 1 de la sección 4 en `core/models.py`, con sus `UniqueConstraint` y validadores; una sola migración `core/migrations/0001_initial.py`; los modelos registrados en `core/admin.py`; pruebas en `core/tests.py`; diagrama entidad-relación en `docs/diagrama_er_predicont.jpg`.
+
+TI-01.3 (Rosa): plantilla base `web/templates/web/base.html` (bloques `titulo` y `contenido`), menú `web/templates/web/_menu.html`, estilos `web/static/web/css/estilos.css` y `web/static/web/js/principal.js`, inicio de sesión y pantalla de inicio (`web/urls.py` con `login`, `logout` e `inicio`; `web/views.py`; `login.html` e `inicio.html`), configuración de sesión en `config/settings.py` y pruebas en `web/tests.py`.
+
+Decisiones al construir:
+- `DetalleProyeccion.participacion` es obligatoria y la fila del total lleva 1.0000 (D-H1).
+- Las opciones del menú sin pantalla aparecen como "Próximamente", y cada historia agrega su enlace.
+- El cierre de sesión es por POST.
+- En el Sprint 1 los usuarios se crean con `createsuperuser` y el admin de Django.
 
 ### HU-02 Registrar empresa
 
@@ -472,6 +484,15 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Conexión a PostgreSQL por variables de entorno | Configuración | `config/settings.py`, `.env.example` | IT-01 (TI-01.1) | 13/12/2026 |
 | Dependencias del proyecto | Configuración | `requirements.txt` | IT-01 (TI-01.1) | 13/12/2026 |
 | Guía de instalación local | Documentación | `README.md` | IT-01 (TI-01.1) | 13/12/2026 |
+| Modelos del Sprint 1: `Empresa`, `Categoria`, `Producto`, `Presupuesto`, `PeriodoHistorico`, `VentaHistorica`, `PrecioLinea`, `ParticipacionManual`, `Proyeccion` y `DetalleProyeccion` (solo unidades y participación), con restricciones y validadores | Modelo | `core/models.py` | IT-01 (TI-01.2) | 20/12/2026 |
+| Migración inicial de `core` | Migración | `core/migrations/0001_initial.py` | IT-01 (TI-01.2) | 20/12/2026 |
+| Modelos del Sprint 1 en el admin de Django | Admin | `core/admin.py` | IT-01 (TI-01.2) | 20/12/2026 |
+| Diagrama entidad-relación | Documentación | `docs/diagrama_er_predicont.jpg` | IT-01 (TI-01.2) | 20/12/2026 |
+| Plantilla base (bloques `titulo` y `contenido`) | Plantilla | `web/templates/web/base.html` | IT-01 (TI-01.3) | 21/12/2026 |
+| Menú de la web | Plantilla | `web/templates/web/_menu.html` | IT-01 (TI-01.3) | 21/12/2026 |
+| Estilos y script del menú | Estático | `web/static/web/css/estilos.css`, `web/static/web/js/principal.js` | IT-01 (TI-01.3) | 21/12/2026 |
+| Inicio de sesión, cierre de sesión e inicio (URL `login`, `logout`, `inicio`) | Vista y plantilla | `web/urls.py`, `web/views.py`, `web/templates/web/login.html`, `web/templates/web/inicio.html` | IT-01 (TI-01.3) | 21/12/2026 |
+| Configuración de sesión (`LOGIN_URL`, `LOGIN_REDIRECT_URL`, `LOGOUT_REDIRECT_URL`) y rutas de la web | Configuración | `config/settings.py`, `config/urls.py` | IT-01 (TI-01.3) | 21/12/2026 |
 
 ## 12. Material de referencia
 
