@@ -335,7 +335,17 @@ Tareas de ingeniería:
 
 #### Implementado
 
-Pendiente.
+Hecha el 21/12/2026. Pull requests #12 (TI-03.1), #22 (TI-03.2) y #23 (revisión y cierre). Ficha: [HU-03](historias/HU-03.md).
+
+TI-03.1 (Heidy): restricciones `uniq_categoria_empresa_nombre_sin_mayusculas` y `uniq_producto_categoria_nombre_sin_mayusculas` sobre `Lower("nombre")` en `Categoria` y `Producto`, en la migración `core/migrations/0003_categoria_producto_nombre_sin_mayusculas.py`; `crear_categoria`, `crear_producto`, `categoria_tiene_datos_como_linea` y `MENSAJE_PRIMER_PRODUCTO` en `core/servicios.py`; `CategoriaForm` y `ProductoForm` en `web/forms.py`.
+
+TI-03.2 (Rosa): vistas `categoria_empresas`, `categoria_lista`, `categoria_crear` y `producto_crear` en `web/views.py` con sus URLs en `web/urls.py` (`/categorias/`, `/empresas/<int:empresa_pk>/categorias/`, `/empresas/<int:empresa_pk>/categorias/nueva/` y `/categorias/<int:categoria_pk>/productos/nuevo/`); plantillas `web/templates/web/categorias/empresas.html` y `lista.html`; enlace "Categorías y productos" en `_menu.html`.
+
+Decisiones al construir:
+- D-H4 (provisional, por ratificar con el PO): los nombres de categorías y productos no se repiten aunque cambien las mayúsculas o haya espacios al inicio o al final.
+- D-H5 (provisional, por ratificar con el PO): una categoría sin productos que ya tiene ventas históricas, precio o participación manual como categoría no acepta su primer producto, y se muestra el motivo.
+- Las categorías y los productos se crean siempre con `crear_categoria` y `crear_producto`, que ponen el `orden` al final de su grupo; ese orden es el que usan las líneas de HU-12.
+- Las categorías y los productos son de la empresa, no del presupuesto. No se editan, renombran ni eliminan (no está en los criterios); hasta HU-01 cualquier usuario con sesión ve todas las empresas.
 
 ### HU-04 Registrar historial de ventas
 
@@ -529,7 +539,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Modelos del Sprint 1 en el admin de Django | Admin | `core/admin.py` | IT-01 (TI-01.2) | 20/12/2026 |
 | Diagrama entidad-relación | Documentación | `docs/diagrama_er_predicont.jpg` | IT-01 (TI-01.2) | 20/12/2026 |
 | Plantilla base (bloques `titulo` y `contenido`) | Plantilla | `web/templates/web/base.html` | IT-01 (TI-01.3) | 21/12/2026 |
-| Menú de la web ("Empresas" habilitada por HU-02, "Precios" por HU-05, "Proyección" por HU-08 y "Participación" agregada por HU-12) | Plantilla | `web/templates/web/_menu.html` | IT-01 (TI-01.3), HU-02 (TI-02.1), HU-05 (TI-05.1), HU-08 (TI-08.3), HU-12 (TI-12.2) | 21/12/2026 |
+| Menú de la web ("Empresas" habilitada por HU-02, "Categorías y productos" por HU-03, "Precios" por HU-05, "Proyección" por HU-08 y "Participación" agregada por HU-12) | Plantilla | `web/templates/web/_menu.html` | IT-01 (TI-01.3), HU-02 (TI-02.1), HU-03 (TI-03.2), HU-05 (TI-05.1), HU-08 (TI-08.3), HU-12 (TI-12.2) | 21/12/2026 |
 | Estilos y script del menú | Estático | `web/static/web/css/estilos.css`, `web/static/web/js/principal.js` | IT-01 (TI-01.3) | 21/12/2026 |
 | Inicio de sesión, cierre de sesión e inicio (URL `login`, `logout`, `inicio`) | Vista y plantilla | `web/urls.py`, `web/views.py`, `web/templates/web/login.html`, `web/templates/web/inicio.html` | IT-01 (TI-01.3) | 21/12/2026 |
 | Configuración de sesión (`LOGIN_URL`, `LOGIN_REDIRECT_URL`, `LOGOUT_REDIRECT_URL`) y rutas de la web | Configuración | `config/settings.py`, `config/urls.py` | IT-01 (TI-01.3) | 21/12/2026 |
@@ -538,6 +548,11 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Formulario de empresa (`EmpresaForm`), con nombre sin repetir sin distinguir mayúsculas y tipo de periodo bloqueado con datos | Formulario | `web/forms.py` | HU-02 (TI-02.1 y TI-02.2) | 21/12/2026 |
 | Pantallas de empresas: lista, registrar y editar (URL `empresa_lista`, `empresa_crear`, `empresa_editar`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/empresas/lista.html`, `web/templates/web/empresas/formulario.html` | HU-02 (TI-02.1) | 21/12/2026 |
 | Nombre de empresa único sin distinguir mayúsculas (`uniq_empresa_nombre_sin_mayusculas`) | Modelo y migración | `core/models.py`, `core/migrations/0002_empresa_nombre_sin_mayusculas.py` | HU-02 (TI-02.2) | 21/12/2026 |
+| Nombres de categoría y de producto únicos sin distinguir mayúsculas (`uniq_categoria_empresa_nombre_sin_mayusculas`, `uniq_producto_categoria_nombre_sin_mayusculas`) | Modelo y migración | `core/models.py`, `core/migrations/0003_categoria_producto_nombre_sin_mayusculas.py` | HU-03 (TI-03.1) | 21/12/2026 |
+| Crear categoría y producto al final de su grupo (`crear_categoria`, `crear_producto`) | Servicio | `core/servicios.py` | HU-03 (TI-03.1) | 21/12/2026 |
+| Saber si una categoría tiene datos como línea, para no agregarle su primer producto (`categoria_tiene_datos_como_linea`, `MENSAJE_PRIMER_PRODUCTO`) | Servicio | `core/servicios.py` | HU-03 (TI-03.1) | 21/12/2026 |
+| Formularios de categoría y de producto (`CategoriaForm`, `ProductoForm`), con nombre sin repetir sin distinguir mayúsculas y regla del primer producto | Formulario | `web/forms.py` | HU-03 (TI-03.1) | 21/12/2026 |
+| Pantallas de categorías: elegir empresa y lista de categorías con sus productos, con agregar categoría y producto (URL `categoria_empresas`, `categoria_lista`, `categoria_crear`, `producto_crear`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/categorias/empresas.html`, `web/templates/web/categorias/lista.html` | HU-03 (TI-03.2) | 21/12/2026 |
 | Precio mayor que 0 en la base de datos (`precio_linea_mayor_que_cero`) | Modelo y migración | `core/models.py`, `core/migrations/0004_precio_mayor_que_cero.py` | HU-05 (TI-05.1) | 21/12/2026 |
 | Precios de las líneas (`obtener_precios`, `guardar_precios`) | Servicio | `core/servicios.py` | HU-05 (TI-05.1) | 21/12/2026 |
 | Líneas sin precio, para bloquear el cálculo en dinero (`lineas_sin_precio`) | Servicio | `core/servicios.py` | HU-05 (TI-05.1) | 21/12/2026 |
