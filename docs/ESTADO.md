@@ -10,7 +10,7 @@ Estados de una historia: Pendiente, Especificada, Planificada, En progreso, En r
 
 | Historia | Nombre | Responsable | Puntos | Estado | Ficha | Pull requests | Fecha de cierre |
 |---|---|---|---|---|---|---|---|
-| IT-01 | Arquitectura, repositorio y base de datos | Anthony | 3 | En revisión | [IT-01](historias/IT-01.md) | #1, #3 | — |
+| IT-01 | Arquitectura, repositorio y base de datos | Anthony | 3 | Hecha | [IT-01](historias/IT-01.md) | #1, #3, #4, #5 | 21/12/2026 |
 | HU-02 | Registrar empresa | Heidy | 3 | Pendiente | — | — | — |
 | HU-03 | Registrar categorías y productos | Heidy | 5 | Pendiente | — | — | — |
 | HU-04 | Registrar historial de ventas | Rosa | 5 | Pendiente | — | — | — |
