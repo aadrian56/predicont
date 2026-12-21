@@ -1,0 +1,115 @@
+{% extends "web/base.html" %}
+
+{% block titulo %}Iniciar sesión | Predicont{% endblock %}
+
+{% block contenido %}
+<div class="acceso">
+
+    <!-- Panel de presentación -->
+    <aside class="acceso-presentacion">
+        <div class="marca marca-clara">
+            <span class="marca-icono">P</span>
+            <span class="marca-nombre">predicont<span class="marca-punto">.</span></span>
+        </div>
+
+        <div class="acceso-cuerpo">
+            <span class="antetitulo">Sistema de presupuesto de ventas</span>
+            <h1 class="acceso-lema">
+                Planifica hoy.<br>
+                <span>Proyecta mejor.</span>
+            </h1>
+            <p class="acceso-texto">
+                Una herramienta para organizar las ventas históricas,
+                analizar productos y preparar presupuestos de ventas.
+            </p>
+
+            <!-- Gráfico decorativo: no representa datos -->
+            <div class="grafico-decorativo" aria-hidden="true">
+                <div class="grafico-cabecera">
+                    <span>Proyección de ventas</span>
+                    <span class="insignia insignia-amarilla">Ejemplo</span>
+                </div>
+                <div class="grafico-barras">
+                    <span style="height: 32%"></span>
+                    <span style="height: 46%"></span>
+                    <span style="height: 40%"></span>
+                    <span style="height: 62%"></span>
+                    <span style="height: 55%"></span>
+                    <span style="height: 78%"></span>
+                    <span style="height: 100%"></span>
+                </div>
+                <div class="grafico-eje">
+                    <span>P1</span><span>P2</span><span>P3</span><span>P4</span><span>P5</span>
+                </div>
+            </div>
+        </div>
+
+        <p class="acceso-pie">ESPOCH · Sede Morona Santiago</p>
+    </aside>
+
+    <!-- Formulario -->
+    <main class="acceso-formulario">
+        <div class="acceso-caja">
+            <span class="antetitulo">Bienvenida / Bienvenido</span>
+            <h2 class="acceso-titulo">Iniciar sesión</h2>
+            <p class="acceso-subtitulo">Ingresa tus credenciales para acceder al sistema.</p>
+
+            {% if form.errors %}
+                <div class="aviso aviso-error" role="alert">
+                    Usuario o contraseña incorrectos.
+                </div>
+            {% endif %}
+
+            <form method="post" action="{% url 'login' %}">
+                {% csrf_token %}
+
+                <div class="grupo-formulario">
+                    <label for="id_username">Usuario</label>
+                    <input
+                        type="text"
+                        id="id_username"
+                        name="username"
+                        value="{{ form.username.value|default:'' }}"
+                        placeholder="Escribe tu usuario"
+                        required
+                        autofocus
+                        autocomplete="username">
+                </div>
+
+                <div class="grupo-formulario">
+                    <label for="id_password">Contraseña</label>
+                    <div class="campo-con-boton">
+                        <input
+                            type="password"
+                            id="id_password"
+                            name="password"
+                            placeholder="Escribe tu contraseña"
+                            required
+                            autocomplete="current-password">
+                        <button
+                            type="button"
+                            data-mostrar-contrasena="id_password"
+                            aria-controls="id_password"
+                            aria-pressed="false">Ver</button>
+                    </div>
+                </div>
+
+                <input type="hidden" name="next" value="{{ next }}">
+
+                <button type="submit" class="boton boton-ancho boton-ingresar">
+                    <span>Ingresar</span>
+                    <span aria-hidden="true">→</span>
+                </button>
+            </form>
+
+            <div class="acceso-nota">
+                <span class="punto-estado"></span>
+                Acceso al entorno de trabajo Predicont
+            </div>
+        </div>
+
+        <p class="acceso-derechos">© {% now "Y" %} Predicont · Grupo 3 · ESPOCH</p>
+    </main>
+
+</div>
+{% endblock %}

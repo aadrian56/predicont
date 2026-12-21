@@ -1,0 +1,58 @@
+{% comment %}
+Menú lateral (TI-01.3), incluido por base.html.
+Las opciones cuyas pantallas todavía no existen se muestran sin enlace.
+Cuando una historia crea su pantalla, cambia el <span class="menu-opcion deshabilitada">
+de su opción por un <a class="menu-opcion" href="{% url '<nombre>' %}"> y agrega la
+condición de "activa" con request.resolver_match.url_name.
+{% endcomment %}
+{% with actual=request.resolver_match.url_name %}
+<aside class="menu-lateral" id="menu-lateral">
+    <a class="marca" href="{% url 'inicio' %}">
+        <span class="marca-icono">P</span>
+        <span class="marca-nombre">predicont<span class="marca-punto">.</span></span>
+    </a>
+
+    <nav class="menu" aria-label="Menú principal">
+        <p class="menu-titulo">Menú principal</p>
+        <a href="{% url 'inicio' %}" class="menu-opcion{% if actual == 'inicio' %} activa{% endif %}"{% if actual == 'inicio' %} aria-current="page"{% endif %}>
+            <span class="menu-icono" aria-hidden="true">⌂</span>Inicio
+        </a>
+
+        <p class="menu-titulo">Datos de la empresa</p>
+        {# HU-02 #}
+        <span class="menu-opcion deshabilitada" aria-disabled="true">
+            <span class="menu-icono" aria-hidden="true">E</span>Empresas<small>Próximamente</small>
+        </span>
+        {# HU-03 #}
+        <span class="menu-opcion deshabilitada" aria-disabled="true">
+            <span class="menu-icono" aria-hidden="true">C</span>Categorías y productos<small>Próximamente</small>
+        </span>
+        {# HU-04 #}
+        <span class="menu-opcion deshabilitada" aria-disabled="true">
+            <span class="menu-icono" aria-hidden="true">H</span>Historial de ventas<small>Próximamente</small>
+        </span>
+        {# HU-05 #}
+        <span class="menu-opcion deshabilitada" aria-disabled="true">
+            <span class="menu-icono" aria-hidden="true">$</span>Precios<small>Próximamente</small>
+        </span>
+
+        <p class="menu-titulo">Presupuesto de ventas</p>
+        {# HU-08, HU-09 y HU-12 #}
+        <span class="menu-opcion deshabilitada" aria-disabled="true">
+            <span class="menu-icono" aria-hidden="true">↗</span>Proyección<small>Próximamente</small>
+        </span>
+    </nav>
+
+    <div class="menu-usuario">
+        <span class="avatar">{{ user.get_full_name|default:user.get_username|first|upper }}</span>
+        <div class="menu-usuario-datos">
+            <strong>{{ user.get_full_name|default:user.get_username }}</strong>
+            <small>{% if user.is_superuser %}Administrador{% else %}Usuario del sistema{% endif %}</small>
+        </div>
+        <form method="post" action="{% url 'logout' %}" class="menu-salir">
+            {% csrf_token %}
+            <button type="submit" class="boton boton-secundario boton-pequeno">Cerrar sesión</button>
+        </form>
+    </div>
+</aside>
+{% endwith %}
