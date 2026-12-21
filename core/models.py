@@ -364,11 +364,10 @@ class DetalleProyeccion(models.Model):
         blank=True,
         related_name="detalles_proyeccion",
     )
+    # Obligatoria; la fila del total lleva 1.0000 (respuesta a D-H1).
     participacion = models.DecimalField(
         max_digits=5,
         decimal_places=4,
-        null=True,
-        blank=True,
     )
     unidades = models.PositiveIntegerField()
 
@@ -376,6 +375,13 @@ class DetalleProyeccion(models.Model):
         ordering = ["numero_periodo", "id"]
         verbose_name = "Detalle de proyección"
         verbose_name_plural = "Detalles de proyección"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["proyeccion", "numero_periodo", "categoria", "producto"],
+                nulls_distinct=False,
+                name="uniq_detalle_proyeccion_periodo_linea",
+            ),
+        ]
 
     def __str__(self):
         destino = self.producto.nombre if self.producto else (self.categoria.nombre if self.categoria else "Total")

@@ -146,3 +146,91 @@ class ModelosSprint1Test(TestCase):
         )
         self.assertIsNone(proyeccion.r2)
         self.assertEqual(detalle.unidades, 1240)
+
+    def test_unicidad_detalle_proyeccion(self):
+        proyeccion = Proyeccion.objects.create(
+            presupuesto=self.presupuesto,
+            n=5,
+            suma_x=Decimal("15.000000"),
+            suma_y=Decimal("5000.000000"),
+            suma_x2=Decimal("55.000000"),
+            suma_xy=Decimal("15800.000000"),
+            a=Decimal("760.00000000"),
+            b=Decimal("80.00000000"),
+            horizonte=3,
+        )
+        categoria_sin_productos = Categoria.objects.create(
+            empresa=self.empresa, nombre="Snacks", orden=2
+        )
+        lineas = [
+            (None, None, Decimal("1.0000")),  # fila del total
+            (categoria_sin_productos, None, Decimal("0.4000")),  # categoria sin productos
+            (self.categoria, self.producto, Decimal("0.6000")),  # producto
+        ]
+        for categoria, producto, participacion in lineas:
+            DetalleProyeccion.objects.create(
+                proyeccion=proyeccion,
+                numero_periodo=6,
+                etiqueta="Junio",
+                categoria=categoria,
+                producto=producto,
+                participacion=participacion,
+                unidades=100,
+            )
+            with self.assertRaises(IntegrityError):
+                with transaction.atomic():
+                    DetalleProyeccion.objects.create(
+                        proyeccion=proyeccion,
+                        numero_periodo=6,
+                        etiqueta="Junio",
+                        categoria=categoria,
+                        producto=producto,
+                        participacion=participacion,
+                        unidades=200,
+                    )
+
+        # La misma linea en otro periodo si se permite.
+        DetalleProyeccion.objects.create(
+            proyeccion=proyeccion,
+            numero_periodo=7,
+            etiqueta="Julio",
+            categoria=None,
+            producto=None,
+            participacion=Decimal("1.0000"),
+            unidades=100,
+        )
+        self.assertEqual(proyeccion.detalles.count(), 4)
+
+    def test_detalle_proyeccion_participacion_obligatoria(self):
+        proyeccion = Proyeccion.objects.create(
+            presupuesto=self.presupuesto,
+            n=5,
+            suma_x=Decimal("15.000000"),
+            suma_y=Decimal("5000.000000"),
+            suma_x2=Decimal("55.000000"),
+            suma_xy=Decimal("15800.000000"),
+            a=Decimal("760.00000000"),
+            b=Decimal("80.00000000"),
+            horizonte=3,
+        )
+        sin_participacion = DetalleProyeccion(
+            proyeccion=proyeccion,
+            numero_periodo=6,
+            etiqueta="Junio",
+            unidades=100,
+        )
+        with self.assertRaises(ValidationError):
+            sin_participacion.full_clean()
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                sin_participacion.save()
+
+        total = DetalleProyeccion.objects.create(
+            proyeccion=proyeccion,
+            numero_periodo=6,
+            etiqueta="Junio",
+            participacion=Decimal("1.0000"),
+            unidades=100,
+        )
+        total.refresh_from_db()
+        self.assertEqual(total.participacion, Decimal("1.0000"))
