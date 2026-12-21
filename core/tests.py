@@ -561,3 +561,75 @@ class PruebaGuardarProyeccion(TestCase):
         self.assertTrue(anterior.vigente)
         self.assertEqual(Proyeccion.objects.count(), 1)
         self.assertEqual(DetalleProyeccion.objects.count(), 3)
+
+
+# Historial (HU-08, TI-08.3).
+
+
+class PruebaObtenerHistorial(TestCase):
+    """obtener_historial lee periodos y líneas del Caso 2 sin sumar nada."""
+
+    JUGO = [84, 92, 91, 102, 108, 112]
+    AGUA = [42, 46, 46, 51, 54, 57]
+    SNACKS = [84, 92, 91, 102, 108, 112]
+
+    def setUp(self):
+        empresa = Empresa.objects.create(nombre="Empresa Caso 2", tipo_periodo=TipoPeriodo.TRIMESTRAL)
+        self.presupuesto = Presupuesto.objects.create(empresa=empresa)
+        # Snacks se crea primero pero va segunda por su orden.
+        snacks = Categoria.objects.create(empresa=empresa, nombre="Snacks", orden=2)
+        bebidas = Categoria.objects.create(empresa=empresa, nombre="Bebidas", orden=1)
+        jugo = Producto.objects.create(categoria=bebidas, nombre="Jugo", orden=1)
+        agua = Producto.objects.create(categoria=bebidas, nombre="Agua", orden=2)
+        # Los periodos se crean en desorden para comprobar que se ordenan por número.
+        for numero in [3, 1, 2, 6, 4, 5]:
+            periodo = PeriodoHistorico.objects.create(
+                presupuesto=self.presupuesto, numero=numero, etiqueta=f"T{numero}"
+            )
+            i = numero - 1
+            VentaHistorica.objects.create(periodo=periodo, categoria=bebidas, producto=jugo, unidades=self.JUGO[i])
+            VentaHistorica.objects.create(periodo=periodo, categoria=bebidas, producto=agua, unidades=self.AGUA[i])
+            VentaHistorica.objects.create(periodo=periodo, categoria=snacks, unidades=self.SNACKS[i])
+        self.bebidas = bebidas
+        self.agua = agua
+
+    def test_caso_2_devuelve_numeros_etiquetas_y_lineas(self):
+        from .servicios import obtener_historial
+
+        historial = obtener_historial(self.presupuesto)
+        self.assertEqual(historial["numeros"], [1, 2, 3, 4, 5, 6])
+        self.assertEqual(historial["etiquetas"], ["T1", "T2", "T3", "T4", "T5", "T6"])
+        self.assertEqual(historial["lineas"], [self.JUGO, self.AGUA, self.SNACKS])
+
+    def test_no_suma_las_lineas(self):
+        from calculos.servicios import serie_total
+
+        from .servicios import obtener_historial
+
+        historial = obtener_historial(self.presupuesto)
+        self.assertEqual(len(historial["lineas"]), 3)
+        self.assertEqual(serie_total(historial["lineas"]), [210, 230, 228, 255, 270, 281])
+
+    def test_venta_que_falta_cuenta_como_cero(self):
+        from .servicios import obtener_historial
+
+        VentaHistorica.objects.filter(producto=self.agua, periodo__numero=4).delete()
+        historial = obtener_historial(self.presupuesto)
+        self.assertEqual(historial["lineas"][1], [42, 46, 46, 0, 54, 57])
+
+    def test_venta_de_categoria_con_productos_no_se_cuenta(self):
+        from .servicios import obtener_historial
+
+        periodo = self.presupuesto.periodos_historicos.get(numero=1)
+        VentaHistorica.objects.create(periodo=periodo, categoria=self.bebidas, unidades=999)
+        historial = obtener_historial(self.presupuesto)
+        self.assertEqual(historial["lineas"], [self.JUGO, self.AGUA, self.SNACKS])
+
+    def test_presupuesto_sin_historial(self):
+        from .servicios import obtener_historial
+
+        otro = Presupuesto.objects.create(empresa=self.presupuesto.empresa, nombre="Otro")
+        historial = obtener_historial(otro)
+        self.assertEqual(historial["numeros"], [])
+        self.assertEqual(historial["etiquetas"], [])
+        self.assertEqual(historial["lineas"], [[], [], []])
