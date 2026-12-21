@@ -19,6 +19,11 @@ urlpatterns = [
     path('empresas/', views.empresa_lista, name='empresa_lista'),
     path('empresas/nueva/', views.empresa_crear, name='empresa_crear'),
     path('empresas/<int:pk>/editar/', views.empresa_editar, name='empresa_editar'),
+    # HU-03 (TI-03.2): categorias y productos
+    path('categorias/', views.categoria_empresas, name='categoria_empresas'),
+    path('empresas/<int:empresa_pk>/categorias/', views.categoria_lista, name='categoria_lista'),
+    path('empresas/<int:empresa_pk>/categorias/nueva/', views.categoria_crear, name='categoria_crear'),
+    path('categorias/<int:categoria_pk>/productos/nuevo/', views.producto_crear, name='producto_crear'),
     # HU-08, TI-08.3: procedimiento de la recta.
     path('proyeccion/', views.proyeccion, name='proyeccion'),
     # HU-05: precios

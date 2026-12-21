@@ -6,6 +6,7 @@ from django.core.exceptions import ValidationError
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.views.decorators.http import require_POST
 
 from calculos.servicios import (
     HistorialInvalido,
@@ -15,9 +16,11 @@ from calculos.servicios import (
     serie_total,
     validar_historial,
 )
-from core.models import Empresa, Presupuesto
+from core.models import Categoria, Empresa, Presupuesto
 from core.servicios import (
+    crear_categoria,
     crear_empresa,
+    crear_producto,
     guardar_participacion_manual,
     guardar_precios,
     lineas_sin_precio,
@@ -26,7 +29,7 @@ from core.servicios import (
     obtener_precios,
 )
 
-from .forms import EmpresaForm, ParticipacionForm, PreciosForm
+from .forms import CategoriaForm, EmpresaForm, ParticipacionForm, PreciosForm, ProductoForm
 
 
 @login_required
@@ -291,3 +294,74 @@ def participacion(request):
         'hay_manual_guardada': presupuesto.participaciones_manuales.exists(),
     }
     return render(request, 'web/participacion/participacion.html', contexto)
+
+
+# HU-03 (TI-03.2): categorias con sus productos.
+
+
+@login_required
+def categoria_empresas(request):
+    empresas = Empresa.objects.order_by('nombre')
+    return render(request, 'web/categorias/empresas.html', {'empresas': empresas})
+
+
+def _prefijo_producto(categoria):
+    # Un formulario de producto por categoria: cada uno con sus propios campos y errores.
+    return f'producto-{categoria.pk}'
+
+
+def _mostrar_categorias(request, empresa, form_categoria=None, form_producto=None):
+    """Arma la lista de categorias de la empresa; si un formulario tiene errores, lo muestra tal cual."""
+    filas = []
+    for categoria in empresa.categorias.prefetch_related('productos'):
+        if form_producto is not None and form_producto.categoria.pk == categoria.pk:
+            formulario = form_producto
+        else:
+            formulario = ProductoForm(categoria, prefix=_prefijo_producto(categoria))
+        filas.append({
+            'categoria': categoria,
+            'productos': list(categoria.productos.all()),
+            'form': formulario,
+        })
+    contexto = {
+        'empresa': empresa,
+        'form_categoria': form_categoria or CategoriaForm(empresa),
+        'categorias': filas,
+    }
+    return render(request, 'web/categorias/lista.html', contexto)
+
+
+@login_required
+def categoria_lista(request, empresa_pk):
+    empresa = get_object_or_404(Empresa, pk=empresa_pk)
+    return _mostrar_categorias(request, empresa)
+
+
+@login_required
+@require_POST
+def categoria_crear(request, empresa_pk):
+    empresa = get_object_or_404(Empresa, pk=empresa_pk)
+    form = CategoriaForm(empresa, request.POST)
+    if form.is_valid():
+        crear_categoria(empresa, form.cleaned_data['nombre'])
+        messages.success(request, 'Categoría registrada.')
+        return redirect('categoria_lista', empresa_pk=empresa.pk)
+    return _mostrar_categorias(request, empresa, form_categoria=form)
+
+
+@login_required
+@require_POST
+def producto_crear(request, categoria_pk):
+    categoria = get_object_or_404(Categoria, pk=categoria_pk)
+    empresa = categoria.empresa
+    form = ProductoForm(categoria, request.POST, prefix=_prefijo_producto(categoria))
+    if form.is_valid():
+        try:
+            crear_producto(categoria, form.cleaned_data['nombre'])
+        except ValidationError as error:
+            # D-H5 tambien lo revisa crear_producto; si se cumpliera aqui, se muestra sin error del servidor.
+            form.add_error(None, error)
+        else:
+            messages.success(request, 'Producto registrado.')
+            return redirect('categoria_lista', empresa_pk=empresa.pk)
+    return _mostrar_categorias(request, empresa, form_producto=form)

@@ -145,16 +145,17 @@ class PlantillaBaseYMenuTests(TestCase):
             self.assertContains(self.respuesta, opcion)
 
     def test_opciones_con_enlace_en_el_menu(self):
-        # HU-02 habilito "Empresas", HU-05 "Precios", TI-08.3 "Proyección" y HU-12 "Participacion";
-        # las demas siguen como "Proximamente".
+        # HU-02 habilito "Empresas", TI-03.2 "Categorías y productos", HU-05 "Precios",
+        # TI-08.3 "Proyección" y HU-12 "Participacion"; las demas siguen como "Proximamente".
         enlaces = re.findall(r'<a [^>]*class="menu-opcion[^"]*"', self.html)
-        self.assertEqual(len(enlaces), 5)
+        self.assertEqual(len(enlaces), 6)
         self.assertIn('href="/"', enlaces[0])
         self.assertIn('href="/empresas/"', enlaces[1])
-        self.assertIn('href="/precios/"', enlaces[2])
-        self.assertIn('href="/proyeccion/"', enlaces[3])
-        self.assertIn('href="/participacion/"', enlaces[4])
-        self.assertEqual(self.html.count('class="menu-opcion deshabilitada"'), 2)
+        self.assertIn('href="/categorias/"', enlaces[2])
+        self.assertIn('href="/precios/"', enlaces[3])
+        self.assertIn('href="/proyeccion/"', enlaces[4])
+        self.assertIn('href="/participacion/"', enlaces[5])
+        self.assertEqual(self.html.count('class="menu-opcion deshabilitada"'), 1)
         self.assertNotIn('href="#"', self.html)
 
     def test_menu_muestra_usuario_y_cerrar_sesion(self):
@@ -951,3 +952,155 @@ class ParticipacionPantallaTests(TestCase):
         self.assertEqual(fracciones[(self.bebidas.id, None)], Decimal('0.4550'))
         self.assertEqual(fracciones[(self.bebidas.id, self.jugo.id)], Decimal('0.7000'))
         self.assertEqual(len(fracciones), 4)
+
+
+class CategoriasPantallaTests(TestCase):
+    """HU-03 (TI-03.2): pantalla de categorías con sus productos."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = crear_usuario()
+
+    def setUp(self):
+        self.client.force_login(self.usuario)
+        self.empresa = crear_empresa('Ferreteria Sol', 'unidades', TipoPeriodo.MENSUAL)
+        self.presupuesto = self.empresa.presupuestos.get()
+        self.url_lista = reverse('categoria_lista', args=[self.empresa.pk])
+        self.url_crear = reverse('categoria_crear', args=[self.empresa.pk])
+
+    def url_producto(self, categoria):
+        return reverse('producto_crear', args=[categoria.pk])
+
+    def enviar_producto(self, categoria, nombre, **kwargs):
+        return self.client.post(
+            self.url_producto(categoria), {f'producto-{categoria.pk}-nombre': nombre}, **kwargs
+        )
+
+    def test_nombres_de_url(self):
+        self.assertEqual(reverse('categoria_empresas'), '/categorias/')
+        self.assertEqual(self.url_lista, f'/empresas/{self.empresa.pk}/categorias/')
+        self.assertEqual(self.url_crear, f'/empresas/{self.empresa.pk}/categorias/nueva/')
+        categoria = crear_categoria(self.empresa, 'Bebidas')
+        self.assertEqual(self.url_producto(categoria), f'/categorias/{categoria.pk}/productos/nuevo/')
+
+    def test_exige_sesion(self):
+        categoria = crear_categoria(self.empresa, 'Bebidas')
+        self.client.logout()
+        for url in (reverse('categoria_empresas'), self.url_lista, self.url_crear,
+                    self.url_producto(categoria)):
+            with self.subTest(url=url):
+                respuesta = self.client.get(url)
+                self.assertRedirects(respuesta, f"{reverse('login')}?next={url}")
+
+    def test_elegir_empresa(self):
+        respuesta = self.client.get(reverse('categoria_empresas'))
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertTemplateUsed(respuesta, 'web/categorias/empresas.html')
+        self.assertTemplateUsed(respuesta, 'web/base.html')
+        self.assertContains(respuesta, 'Ferreteria Sol')
+        self.assertContains(respuesta, f'href="{self.url_lista}"')
+
+    def test_elegir_empresa_sin_empresas(self):
+        Empresa.objects.all().delete()
+        respuesta = self.client.get(reverse('categoria_empresas'))
+        self.assertContains(respuesta, 'Todavía no hay empresas registradas.')
+        self.assertContains(respuesta, f'href="{reverse("empresa_crear")}"')
+
+    def test_lista_categorias_con_y_sin_productos_en_su_orden(self):
+        # Criterio 1 (PA-03.1).
+        snacks = crear_categoria(self.empresa, 'Snacks')
+        bebidas = crear_categoria(self.empresa, 'Bebidas')
+        crear_producto(bebidas, 'Jugo')
+        crear_producto(bebidas, 'Agua')
+        respuesta = self.client.get(self.url_lista)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertTemplateUsed(respuesta, 'web/categorias/lista.html')
+        self.assertTemplateUsed(respuesta, 'web/base.html')
+        html = respuesta.content.decode()
+        self.assertLess(html.index('Snacks'), html.index('Bebidas'))
+        self.assertLess(html.index('Jugo'), html.index('Agua'))
+        self.assertContains(respuesta, 'Sin productos')
+        self.assertContains(respuesta, f'name="producto-{snacks.pk}-nombre"')
+        self.assertContains(respuesta, f'name="producto-{bebidas.pk}-nombre"')
+        self.assertContains(respuesta, f'action="{self.url_crear}"')
+
+    def test_empresa_o_categoria_inexistente_da_404(self):
+        self.assertEqual(self.client.get(reverse('categoria_lista', args=[999999])).status_code, 404)
+        self.assertEqual(
+            self.client.post(reverse('categoria_crear', args=[999999]), {'nombre': 'X'}).status_code, 404
+        )
+        self.assertEqual(
+            self.client.post(reverse('producto_crear', args=[999999]), {}).status_code, 404
+        )
+
+    def test_crear_categoria(self):
+        # Criterios 1 y 2: la nueva queda al final.
+        crear_categoria(self.empresa, 'Bebidas')
+        respuesta = self.client.post(self.url_crear, {'nombre': '  Snacks  '}, follow=True)
+        self.assertRedirects(respuesta, self.url_lista)
+        self.assertContains(respuesta, 'Categoría registrada.')
+        nueva = self.empresa.categorias.get(nombre='Snacks')
+        self.assertEqual(nueva.orden, 2)
+
+    def test_crear_solo_por_post(self):
+        categoria = crear_categoria(self.empresa, 'Bebidas')
+        self.assertEqual(self.client.get(self.url_crear).status_code, 405)
+        self.assertEqual(self.client.get(self.url_producto(categoria)).status_code, 405)
+
+    def test_agregar_productos_en_cualquier_momento(self):
+        # Criterio 2 (PA-03.2): a una categoría con productos y a una sin productos ni datos.
+        bebidas = crear_categoria(self.empresa, 'Bebidas')
+        crear_producto(bebidas, 'Jugo')
+        snacks = crear_categoria(self.empresa, 'Snacks')
+        respuesta = self.enviar_producto(bebidas, 'Agua', follow=True)
+        self.assertRedirects(respuesta, self.url_lista)
+        self.assertContains(respuesta, 'Producto registrado.')
+        self.assertEqual(bebidas.productos.get(nombre='Agua').orden, 2)
+        self.enviar_producto(snacks, 'Papas')
+        self.assertTrue(snacks.productos.filter(nombre='Papas').exists())
+
+    def test_primer_producto_con_datos_como_categoria_se_rechaza(self):
+        # Criterio 2, D-H5: la categoría ya tiene precio como línea.
+        snacks = crear_categoria(self.empresa, 'Snacks')
+        PrecioLinea.objects.create(presupuesto=self.presupuesto, categoria=snacks, precio=Decimal('2.50'))
+        respuesta = self.enviar_producto(snacks, 'Papas')
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, MENSAJE_PRIMER_PRODUCTO.format(categoria='Snacks'))
+        self.assertFalse(snacks.productos.exists())
+
+    def test_categoria_repetida_no_se_guarda(self):
+        # Criterio 3 (PA-03.3), con otras mayúsculas y espacios.
+        crear_categoria(self.empresa, 'Bebidas')
+        respuesta = self.client.post(self.url_crear, {'nombre': '  BEBIDAS '})
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, 'Ya existe una categoría con ese nombre en esta empresa.')
+        self.assertEqual(self.empresa.categorias.count(), 1)
+
+    def test_producto_repetido_no_se_guarda_y_el_error_va_en_su_categoria(self):
+        bebidas = crear_categoria(self.empresa, 'Bebidas')
+        crear_producto(bebidas, 'Jugo')
+        snacks = crear_categoria(self.empresa, 'Snacks')
+        respuesta = self.enviar_producto(bebidas, ' jugo ')
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, 'Ya existe un producto con ese nombre en esta categoría.', count=1)
+        self.assertEqual(bebidas.productos.count(), 1)
+        self.assertFalse(snacks.productos.exists())
+
+    def test_mismo_nombre_en_otra_empresa_o_categoria(self):
+        bebidas = crear_categoria(self.empresa, 'Bebidas')
+        crear_producto(bebidas, 'Jugo')
+        snacks = crear_categoria(self.empresa, 'Snacks')
+        otra = crear_empresa('Otra Empresa', 'unidades', TipoPeriodo.MENSUAL)
+        self.client.post(reverse('categoria_crear', args=[otra.pk]), {'nombre': 'Bebidas'})
+        self.enviar_producto(snacks, 'Jugo')
+        self.assertTrue(otra.categorias.filter(nombre='Bebidas').exists())
+        self.assertTrue(snacks.productos.filter(nombre='Jugo').exists())
+
+    def test_menu_marca_categorias_como_activa(self):
+        for url in (reverse('categoria_empresas'), self.url_lista):
+            with self.subTest(url=url):
+                respuesta = self.client.get(url)
+                self.assertContains(
+                    respuesta,
+                    f'<a href="{reverse("categoria_empresas")}" class="menu-opcion activa" aria-current="page">',
+                )

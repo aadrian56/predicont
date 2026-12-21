@@ -1,0 +1,48 @@
+{% extends "web/base.html" %}
+
+{% block titulo %}Categorías y productos | Predicont{% endblock %}
+
+{% block ruta %}Categorías y productos{% endblock %}
+
+{% block contenido %}
+
+<div class="encabezado-pagina">
+    <div>
+        <span class="antetitulo">Datos de la empresa</span>
+        <h1 class="titulo-pagina">Categorías y productos</h1>
+        <p class="descripcion-pagina">Elige la empresa cuyas categorías y productos quieres organizar.</p>
+    </div>
+</div>
+
+{% if empresas %}
+    <div class="tabla-contenedor">
+        <table class="tabla">
+            <thead>
+                <tr>
+                    <th scope="col">Empresa</th>
+                    <th scope="col">Unidad de medida</th>
+                    <th scope="col">Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for empresa in empresas %}
+                    <tr>
+                        <td>{{ empresa.nombre }}</td>
+                        <td>{{ empresa.unidad_medida }}</td>
+                        <td><a href="{% url 'categoria_lista' empresa.pk %}" class="boton boton-secundario boton-pequeno">Ver categorías</a></td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% else %}
+    <div class="aviso aviso-info">
+        <span class="aviso-icono" aria-hidden="true">i</span>
+        <div>
+            <strong>Todavía no hay empresas registradas.</strong>
+            <a href="{% url 'empresa_crear' %}">Registra la primera empresa</a> para organizar sus categorías y productos.
+        </div>
+    </div>
+{% endif %}
+
+{% endblock %}
