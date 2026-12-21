@@ -8,7 +8,7 @@ from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 
-from core.models import Empresa, Presupuesto, TipoPeriodo
+from core.models import Empresa, PeriodoHistorico, Presupuesto, TipoPeriodo
 from core.servicios import crear_empresa
 
 CLAVE = 'clave-de-prueba-2026'
@@ -289,3 +289,78 @@ class EmpresasTests(TestCase):
             respuesta,
             '<a href="/empresas/" class="menu-opcion activa" aria-current="page">',
         )
+
+
+class EmpresasValidacionTests(TestCase):
+    """HU-02 (TI-02.2): nombres repetidos sin distinguir mayusculas y tipo de periodo."""
+
+    MENSAJE_NOMBRE = 'Ya existe una empresa con ese nombre.'
+    MENSAJE_PERIODO = 'No se puede cambiar porque la empresa ya tiene historial de ventas o proyecciones.'
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = crear_usuario()
+
+    def setUp(self):
+        self.client.force_login(self.usuario)
+        self.empresa = crear_empresa('Ferreteria Sol', 'cajas', TipoPeriodo.MENSUAL)
+
+    def datos(self, **cambios):
+        datos = {'nombre': 'Panaderia Luna', 'unidad_medida': 'unidades', 'tipo_periodo': 'MENSUAL'}
+        datos.update(cambios)
+        return datos
+
+    def test_registrar_nombre_repetido_con_mayusculas_o_espacios(self):
+        for nombre in ['ferreteria sol', 'FERRETERIA SOL', '  Ferreteria Sol  ', ' ferreteria SOL ']:
+            with self.subTest(nombre=nombre):
+                respuesta = self.client.post(reverse('empresa_crear'), self.datos(nombre=nombre))
+                self.assertEqual(respuesta.status_code, 200)
+                self.assertEqual(respuesta.context['form'].errors['nombre'], [self.MENSAJE_NOMBRE])
+                self.assertContains(respuesta, self.MENSAJE_NOMBRE)
+        self.assertEqual(Empresa.objects.count(), 1)
+        self.assertEqual(Presupuesto.objects.count(), 1)
+
+    def test_editar_con_nombre_de_otra_empresa_sin_mayusculas(self):
+        otra = crear_empresa('Panaderia Luna', 'unidades', TipoPeriodo.MENSUAL)
+        respuesta = self.client.post(
+            reverse('empresa_editar', args=[otra.pk]), self.datos(nombre='ferreteria sol ')
+        )
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.context['form'].errors['nombre'], [self.MENSAJE_NOMBRE])
+        otra.refresh_from_db()
+        self.assertEqual(otra.nombre, 'Panaderia Luna')
+
+    def test_editar_su_propio_nombre_con_otras_mayusculas_se_permite(self):
+        respuesta = self.client.post(
+            reverse('empresa_editar', args=[self.empresa.pk]),
+            self.datos(nombre='FERRETERIA SOL'),
+        )
+        self.assertRedirects(respuesta, reverse('empresa_lista'))
+        self.empresa.refresh_from_db()
+        self.assertEqual(self.empresa.nombre, 'FERRETERIA SOL')
+
+    def test_sin_datos_se_puede_cambiar_el_tipo_de_periodo(self):
+        url = reverse('empresa_editar', args=[self.empresa.pk])
+        respuesta = self.client.get(url)
+        self.assertFalse(respuesta.context['form'].fields['tipo_periodo'].disabled)
+        self.assertNotContains(respuesta, self.MENSAJE_PERIODO)
+        self.client.post(url, self.datos(nombre='Ferreteria Sol', tipo_periodo='ANUAL'))
+        self.empresa.refresh_from_db()
+        self.assertEqual(self.empresa.tipo_periodo, 'ANUAL')
+
+    def test_con_historial_no_se_puede_cambiar_el_tipo_de_periodo(self):
+        PeriodoHistorico.objects.create(
+            presupuesto=self.empresa.presupuestos.get(), numero=1, etiqueta='Enero'
+        )
+        url = reverse('empresa_editar', args=[self.empresa.pk])
+        respuesta = self.client.get(url)
+        self.assertTrue(respuesta.context['form'].fields['tipo_periodo'].disabled)
+        self.assertContains(respuesta, self.MENSAJE_PERIODO)
+        # Aunque llegue otro valor por POST, se conserva el guardado.
+        respuesta = self.client.post(
+            url, self.datos(nombre='Ferreteria Sol Norte', tipo_periodo='ANUAL')
+        )
+        self.assertRedirects(respuesta, reverse('empresa_lista'))
+        self.empresa.refresh_from_db()
+        self.assertEqual(self.empresa.tipo_periodo, 'MENSUAL')
+        self.assertEqual(self.empresa.nombre, 'Ferreteria Sol Norte')

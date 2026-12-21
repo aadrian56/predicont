@@ -4,6 +4,7 @@ from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Q
+from django.db.models.functions import Lower
 
 
 class TipoPeriodo(models.TextChoices):
@@ -28,6 +29,14 @@ class Empresa(models.Model):
         ordering = ["nombre"]
         verbose_name = "Empresa"
         verbose_name_plural = "Empresas"
+        constraints = [
+            # HU-02 (D-H3): el nombre no se repite aunque cambien las mayusculas.
+            models.UniqueConstraint(
+                Lower("nombre"),
+                name="uniq_empresa_nombre_sin_mayusculas",
+                violation_error_message="Ya existe una empresa con ese nombre.",
+            ),
+        ]
 
     def __str__(self):
         return self.nombre

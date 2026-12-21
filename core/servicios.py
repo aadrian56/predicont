@@ -21,6 +21,7 @@ from .models import (
     DetalleProyeccion,
     Empresa,
     ParticipacionManual,
+    PeriodoHistorico,
     Presupuesto,
     Proyeccion,
     VentaHistorica,
@@ -276,3 +277,14 @@ def crear_empresa(nombre, unidad_medida, tipo_periodo):
         # El nombre por defecto del modelo es "Presupuesto principal".
         Presupuesto.objects.create(empresa=empresa)
     return empresa
+
+
+def empresa_tiene_datos(empresa):
+    """Indica si algun presupuesto de la empresa tiene historial o proyecciones.
+
+    Si los tiene, su tipo de periodo ya no se puede cambiar (HU-02, D-H2).
+    """
+    return (
+        PeriodoHistorico.objects.filter(presupuesto__empresa=empresa).exists()
+        or Proyeccion.objects.filter(presupuesto__empresa=empresa).exists()
+    )
