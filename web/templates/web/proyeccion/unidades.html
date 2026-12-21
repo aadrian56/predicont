@@ -1,0 +1,91 @@
+{% extends "web/base.html" %}
+
+{% block titulo %}Proyección de unidades de {{ empresa.nombre }} | Predicont{% endblock %}
+
+{% block ruta %}Proyección{% endblock %}
+
+{% block contenido %}
+
+<div class="encabezado-pagina">
+    <div>
+        <span class="antetitulo">Presupuesto de ventas · Paso 2</span>
+        <h1 class="titulo-pagina">Proyección de unidades de {{ empresa.nombre }}</h1>
+        <p class="descripcion-pagina">Unidades = redondeo(a + b·X) para los periodos siguientes al historial.</p>
+    </div>
+    <div>
+        <a class="boton boton-secundario boton-pequeno" href="{% url 'proyeccion' %}?empresa={{ empresa.pk }}">Ver la recta</a>
+        <a class="boton boton-secundario boton-pequeno" href="{% url 'proyeccion' %}">Cambiar de empresa</a>
+    </div>
+</div>
+
+{% if error %}
+    <div class="aviso aviso-error" role="alert">
+        <span class="aviso-icono" aria-hidden="true">!</span>
+        <div>
+            <strong>No se puede proyectar.</strong>
+            {{ error }}
+        </div>
+    </div>
+{% else %}
+
+    <div class="tarjeta">
+        <form method="post" novalidate>
+            {% csrf_token %}
+            <div class="grupo-formulario">
+                <label for="{{ form.horizonte.id_for_label }}">{{ form.horizonte.label }}</label>
+                {{ form.horizonte }}
+                {% if form.horizonte.help_text %}<small class="ayuda-campo">{{ form.horizonte.help_text }}</small>{% endif %}
+                {% for error in form.horizonte.errors %}<small class="error-campo">{{ error }}</small>{% endfor %}
+            </div>
+            <button type="submit" class="boton">Proyectar</button>
+        </form>
+    </div>
+
+    {% if advertencias %}
+        <div class="aviso aviso-error" role="alert">
+            <span class="aviso-icono" aria-hidden="true">!</span>
+            <div>
+                <strong>La proyección tiene valores negativos y no se guardó.</strong>
+                {% for advertencia in advertencias %}<p>{{ advertencia }}</p>{% endfor %}
+            </div>
+        </div>
+    {% endif %}
+
+    {% if filas %}
+        <h2>{% if vigente %}Proyección vigente{% else %}Proyección calculada{% endif %}</h2>
+        <div class="tabla-contenedor">
+            <table class="tabla">
+                <thead>
+                    <tr>
+                        <th scope="col">Periodo</th>
+                        <th scope="col">X</th>
+                        <th scope="col">Unidades</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for fila in filas %}
+                        <tr>
+                            <td>{{ fila.etiqueta }}</td>
+                            <td>{{ fila.x }}</td>
+                            <td>{% if fila.negativo %}<strong class="error-campo">{{ fila.unidades }}</strong>{% else %}{{ fila.unidades }}{% endif %}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <th scope="row" colspan="2">Total</th>
+                        <th>{{ total }}</th>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+
+        <div class="aviso aviso-info">
+            <span class="aviso-icono" aria-hidden="true">i</span>
+            <div>{{ aviso_incertidumbre }}</div>
+        </div>
+    {% endif %}
+
+{% endif %}
+
+{% endblock %}
