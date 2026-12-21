@@ -11,7 +11,7 @@ Estados de una historia: Pendiente, Especificada, Planificada, En progreso, En r
 | Historia | Nombre | Responsable | Puntos | Estado | Ficha | Pull requests | Fecha de cierre |
 |---|---|---|---|---|---|---|---|
 | IT-01 | Arquitectura, repositorio y base de datos | Anthony | 3 | Planificada (TI-01.1 hecha) | [IT-01](historias/IT-01.md) | — | — |
-| HU-02 | Registrar empresa | Heidy | 3 | Pendiente | — | — | — |
+| HU-02 | Registrar empresa | Heidy | 3 | Especificada | [HU-02](historias/HU-02.md) | — | — |
 | HU-03 | Registrar categorías y productos | Heidy | 5 | Pendiente | — | — | — |
 | HU-04 | Registrar historial de ventas | Rosa | 5 | Pendiente | — | — | — |
 | HU-05 | Registrar precios | Heidy | 2 | Pendiente | — | — | — |
@@ -90,6 +90,8 @@ Cada persona escribe solo en su subsección. Código: D-A, D-H o D-R (inicial de
 | Código | Fecha | Historia | Pregunta | Para quién | Respuesta | Estado |
 |---|---|---|---|---|---|---|
 | D-H1 | 20/12/2026 | IT-01 (TI-01.2) | ¿`DetalleProyeccion.participacion` debe aceptar vacío o debe ser obligatoria y llevar 1.0000 en la fila del total? La sección 4 del PLAN dice "`participacion` (4 decimales)" y no dice que sea opcional; hoy el modelo la acepta vacía (`null=True, blank=True`). Si se decide que sea obligatoria, cambia el modelo y `0001_initial`, que todavía no está en `develop` | Equipo (duda técnica); aviso a Anthony, responsable de IT-01 | Anthony, 20/12/2026 (lo comunicó Heidy): `participacion` es obligatoria, sin `null` ni `blank`, y la fila del total lleva 1.0000. Aplicado en TI-01.2 | Respondida |
+| D-H2 | 20/12/2026 | HU-02 | ¿Se puede cambiar el tipo de periodo de una empresa después de crearla, aunque ya tenga historial de ventas o proyecciones? El PLAN dice que se edita una empresa y que tiene un solo tipo de periodo para todos sus cálculos, pero no dice si ese dato se puede cambiar cuando ya hay datos. Bloquea la parte de editar de TI-02.1 y la validación del tipo de periodo de TI-02.2 | Product Owner | — | Abierta |
+| D-H3 | 20/12/2026 | HU-02 | Para "no se permiten nombres duplicados", ¿cuentan como el mismo nombre los que solo se diferencian en mayúsculas o en espacios al inicio o al final (por ejemplo "Ferretería Sol" y "ferretería sol ")? Bloquea el plan de TI-02.2 | Product Owner | — | Abierta |
 
 ### Dudas de Rosa
 
