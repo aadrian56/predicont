@@ -143,3 +143,49 @@ class PruebaSerieTotal(SimpleTestCase):
         self.assertEqual(recta.n, 6)
         self.assertEqual(recta.suma_y, Decimal("1474"))
         self.assertEqual(recta.suma_xy, Decimal("5410"))
+
+
+# Pruebas agregadas por TI-08.1 (interpretación y entradas inválidas).
+
+
+class PruebaInterpretarRecta(SimpleTestCase):
+    """Paso 4: texto de la interpretación, con b a 4 decimales."""
+
+    def test_pendiente_positiva(self):
+        from calculos.servicios import interpretar_recta
+
+        self.assertEqual(
+            interpretar_recta(Decimal("80")),
+            "Cada periodo se venden en promedio 80,0000 unidades más.",
+        )
+
+    def test_pendiente_del_caso_par(self):
+        from calculos.servicios import interpretar_recta
+
+        self.assertEqual(
+            interpretar_recta(Decimal(1506) / Decimal(105)),
+            "Cada periodo se venden en promedio 14,3429 unidades más.",
+        )
+
+    def test_pendiente_negativa(self):
+        from calculos.servicios import interpretar_recta
+
+        # Datos de CP-05 (500, 400, 300, 200, 100): b = -100.
+        recta = calcular_recta([500, 400, 300, 200, 100])
+        self.assertEqual(recta.b, Decimal("-100"))
+        self.assertEqual(
+            interpretar_recta(recta.b),
+            "Cada periodo se venden en promedio 100,0000 unidades menos.",
+        )
+
+
+class PruebaEntradasInvalidas(SimpleTestCase):
+    """Controles de entrada: líneas desparejas y float."""
+
+    def test_lineas_con_distintos_periodos(self):
+        with self.assertRaises(HistorialInvalido):
+            serie_total([[1, 2, 3, 4, 5], [1, 2, 3, 4]])
+
+    def test_rechaza_float(self):
+        with self.assertRaises(TypeError):
+            calcular_recta([850.0, 920, 980, 1080, 1170])
