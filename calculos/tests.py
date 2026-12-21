@@ -279,3 +279,107 @@ class PruebaParticipacionManual(SimpleTestCase):
         s.validar_participacion_manual(
             [Decimal("0.45"), Decimal("0.35"), Decimal("0.20")]
         )
+
+
+# Pruebas de la proyección (HU-09, TI-09.1). Paso 6 de la sección 5.
+
+
+def _servicios():
+    """Importa aquí para no tocar la línea de imports de HU-08."""
+    from calculos import servicios
+
+    return servicios
+
+
+def _unidades(valores):
+    return [valor.unidades for valor in valores]
+
+
+class PruebaProyeccionCasos(SimpleTestCase):
+    """CP-03 y CP-14, con a y b sin redondear tal como los da calcular_recta."""
+
+    def test_cp_03_caso_impar(self):
+        s = _servicios()
+        recta = calcular_recta(CASO_1_SERIE)
+        valores = s.proyectar(recta.a, recta.b, recta.n, 3)
+        self.assertEqual([v.numero for v in valores], [6, 7, 8])
+        self.assertEqual(_unidades(valores), [1240, 1320, 1400])
+
+    def test_cp_03_caso_par(self):
+        s = _servicios()
+        recta = calcular_recta(CASO_2_SERIE)
+        self.assertEqual(_unidades(s.proyectar(recta.a, recta.b, recta.n, 3)), [296, 310, 325])
+        valores = s.proyectar(recta.a, recta.b, recta.n, 4)
+        self.assertEqual([v.numero for v in valores], [7, 8, 9, 10])
+        self.assertEqual(_unidades(valores), [296, 310, 325, 339])
+
+    def test_cp_14_historial_constante(self):
+        s = _servicios()
+        recta = calcular_recta(CP_14_SERIE)
+        self.assertEqual(_unidades(s.proyectar(recta.a, recta.b, recta.n, 3)), [100, 100, 100])
+
+    def test_etiqueta(self):
+        s = _servicios()
+        valores = s.proyectar(Decimal("760"), Decimal("80"), 5, 1)
+        self.assertEqual(valores[0].etiqueta, "Periodo 6")
+
+
+class PruebaProyeccionNegativa(SimpleTestCase):
+    """CP-05: 0 es válido; los negativos tienen advertencia y no se reemplazan por 0."""
+
+    def setUp(self):
+        s = _servicios()
+        self.s = s
+        recta = calcular_recta([500, 400, 300, 200, 100])
+        self.valores = s.proyectar(recta.a, recta.b, recta.n, 3)
+
+    def test_valores(self):
+        self.assertEqual(_unidades(self.valores), [0, -100, -200])
+
+    def test_no_es_valida(self):
+        self.assertFalse(self.s.proyeccion_valida(self.valores))
+
+    def test_advertencias_solo_en_negativos(self):
+        advertencias = self.s.advertencias_proyeccion(self.valores)
+        self.assertEqual(len(advertencias), 2)
+        self.assertIn("X = 7", advertencias[0])
+        self.assertIn("X = 8", advertencias[1])
+        self.assertFalse(any("X = 6" in texto for texto in advertencias))
+
+    def test_cero_es_valido(self):
+        self.assertTrue(self.s.proyeccion_valida(self.valores[:1]))
+
+
+class PruebaRedondeoProyeccion(SimpleTestCase):
+    """Criterio 3: redondeo aritmético (0,5 sube), igual que Excel."""
+
+    def test_medio_sube(self):
+        s = _servicios()
+        self.assertEqual(_unidades(s.proyectar(Decimal("0.5"), Decimal("1"), 1, 1)), [3])
+
+    def test_usa_a_y_b_sin_redondear(self):
+        s = _servicios()
+        recta = calcular_recta(CASO_2_SERIE)
+        self.assertEqual(_unidades(s.proyectar(recta.a, recta.b, recta.n, 1)), [296])
+
+
+class PruebaHorizonte(SimpleTestCase):
+    """Criterio 4: de 1 a 12 periodos, con aviso de incertidumbre."""
+
+    def test_constantes(self):
+        s = _servicios()
+        self.assertEqual(
+            (s.HORIZONTE_MINIMO, s.HORIZONTE_MAXIMO, s.HORIZONTE_POR_DEFECTO), (1, 12, 3)
+        )
+        self.assertTrue(s.AVISO_INCERTIDUMBRE.strip())
+
+    def test_limites_validos(self):
+        s = _servicios()
+        self.assertEqual(len(s.proyectar(Decimal("760"), Decimal("80"), 5, 1)), 1)
+        self.assertEqual(len(s.proyectar(Decimal("760"), Decimal("80"), 5, 12)), 12)
+
+    def test_fuera_de_rango(self):
+        s = _servicios()
+        for h in (0, 13, 3.0):
+            with self.subTest(h=h), self.assertRaises(s.HorizonteInvalido):
+                s.proyectar(Decimal("760"), Decimal("80"), 5, h)

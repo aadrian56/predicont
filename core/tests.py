@@ -384,3 +384,101 @@ class PruebaGuardarParticipacionManual(_BaseParticipacion):
         with self.assertRaises(ParticipacionInvalida):
             guardar_participacion_manual(self.presupuesto, porcentajes)
         self.assertEqual(self.presupuesto.participaciones_manuales.count(), 0)
+
+
+# Pruebas de guardar_proyeccion (HU-09, TI-09.1).
+
+
+class PruebaGuardarProyeccion(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+
+        self.usuario = get_user_model().objects.create_user(
+            username="contador", password="clave-de-prueba"
+        )
+        empresa = Empresa.objects.create(nombre="Empresa de prueba")
+        self.presupuesto = Presupuesto.objects.create(empresa=empresa)
+
+    def _proyectar(self, serie, h):
+        from calculos.servicios import calcular_recta, proyectar
+
+        recta = calcular_recta(serie)
+        return recta, proyectar(recta.a, recta.b, recta.n, h)
+
+    def test_guarda_caso_impar(self):
+        from core.servicios import guardar_proyeccion
+
+        recta, valores = self._proyectar([850, 920, 980, 1080, 1170], 3)
+        proyeccion = guardar_proyeccion(self.presupuesto, recta, valores, self.usuario)
+        proyeccion.refresh_from_db()
+        self.assertEqual(proyeccion.n, 5)
+        self.assertEqual(proyeccion.suma_x, Decimal("15"))
+        self.assertEqual(proyeccion.suma_y, Decimal("5000"))
+        self.assertEqual(proyeccion.suma_x2, Decimal("55"))
+        self.assertEqual(proyeccion.suma_xy, Decimal("15800"))
+        self.assertEqual(proyeccion.a, Decimal("760"))
+        self.assertEqual(proyeccion.b, Decimal("80"))
+        self.assertEqual(proyeccion.horizonte, 3)
+        self.assertTrue(proyeccion.vigente)
+        self.assertIsNone(proyeccion.r2)
+        self.assertEqual(proyeccion.confiabilidad, "NO_APLICA")
+        self.assertEqual(proyeccion.creado_por, self.usuario)
+        detalles = list(proyeccion.detalles.order_by("numero_periodo"))
+        self.assertEqual([d.numero_periodo for d in detalles], [6, 7, 8])
+        self.assertEqual([d.unidades for d in detalles], [1240, 1320, 1400])
+        for detalle in detalles:
+            self.assertIsNone(detalle.categoria)
+            self.assertIsNone(detalle.producto)
+            self.assertEqual(detalle.participacion, Decimal("1.0000"))
+            self.assertEqual(detalle.etiqueta, f"Periodo {detalle.numero_periodo}")
+
+    def test_caso_par_redondea_solo_al_guardar(self):
+        from core.servicios import guardar_proyeccion
+
+        recta, valores = self._proyectar([210, 230, 228, 255, 270, 281], 3)
+        self.assertNotEqual(recta.a, Decimal("195.46666667"))
+        proyeccion = guardar_proyeccion(self.presupuesto, recta, valores, self.usuario)
+        proyeccion.refresh_from_db()
+        self.assertEqual(proyeccion.a, Decimal("195.46666667"))
+        self.assertEqual(proyeccion.b, Decimal("14.34285714"))
+        self.assertEqual(
+            [d.unidades for d in proyeccion.detalles.order_by("numero_periodo")],
+            [296, 310, 325],
+        )
+
+    def test_la_anterior_deja_de_ser_vigente(self):
+        from core.servicios import guardar_proyeccion
+
+        recta, valores = self._proyectar([850, 920, 980, 1080, 1170], 3)
+        primera = guardar_proyeccion(self.presupuesto, recta, valores, self.usuario)
+        segunda = guardar_proyeccion(self.presupuesto, recta, valores, self.usuario)
+        primera.refresh_from_db()
+        self.assertFalse(primera.vigente)
+        self.assertTrue(segunda.vigente)
+        self.assertEqual(self.presupuesto.proyecciones.filter(vigente=True).count(), 1)
+
+    def test_cp_05_no_se_guarda(self):
+        from core.servicios import guardar_proyeccion
+
+        recta, valores = self._proyectar([500, 400, 300, 200, 100], 3)
+        with self.assertRaises(ValueError):
+            guardar_proyeccion(self.presupuesto, recta, valores, self.usuario)
+        self.assertEqual(Proyeccion.objects.count(), 0)
+        self.assertEqual(DetalleProyeccion.objects.count(), 0)
+
+    def test_atomicidad(self):
+        from unittest import mock
+
+        from core.servicios import guardar_proyeccion
+
+        recta, valores = self._proyectar([850, 920, 980, 1080, 1170], 3)
+        anterior = guardar_proyeccion(self.presupuesto, recta, valores, self.usuario)
+        with mock.patch.object(
+            DetalleProyeccion.objects, "bulk_create", side_effect=RuntimeError("falla simulada")
+        ):
+            with self.assertRaises(RuntimeError):
+                guardar_proyeccion(self.presupuesto, recta, valores, self.usuario)
+        anterior.refresh_from_db()
+        self.assertTrue(anterior.vigente)
+        self.assertEqual(Proyeccion.objects.count(), 1)
+        self.assertEqual(DetalleProyeccion.objects.count(), 3)
