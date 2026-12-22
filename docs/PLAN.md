@@ -512,7 +512,7 @@ Tareas de ingeniería:
 
 #### Implementado
 
-Hecha el 21/12/2026. Pull requests #8 (TI-12.1), #16 (TI-12.2) y #20 (cierre). Ficha: [HU-12](historias/HU-12.md).
+Hecha el 21/12/2026. Pull requests #8 (TI-12.1), #16 (TI-12.2) y #21 (cierre). Ficha: [HU-12](historias/HU-12.md).
 
 TI-12.1 (Anthony): `ParticipacionInvalida`, `calcular_participacion` y `validar_participacion_manual` en `calculos/servicios.py`; `obtener_participacion` y `guardar_participacion_manual` en `core/servicios.py`; pruebas con CP-07, CP-08 y el criterio 1.
 
