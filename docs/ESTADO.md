@@ -13,7 +13,7 @@ Estados de una historia: Pendiente, Especificada, Planificada, En progreso, En r
 | IT-01 | Arquitectura, repositorio y base de datos | Anthony | 3 | Hecha | [IT-01](historias/IT-01.md) | #1, #3, #4, #5 | 21/12/2026 |
 | HU-02 | Registrar empresa | Heidy | 3 | Hecha | [HU-02](historias/HU-02.md) | #10 (y el pull request de cierre) | 21/12/2026 |
 | HU-03 | Registrar categorías y productos | Heidy | 5 | Hecha | [HU-03](historias/HU-03.md) | #12, #22, #23 | 21/12/2026 |
-| HU-04 | Registrar historial de ventas | Rosa | 5 | En revisión | [HU-04](historias/HU-04.md) | — | — |
+| HU-04 | Registrar historial de ventas | Rosa | 5 | Hecha | [HU-04](historias/HU-04.md) | #24 | 21/12/2026 |
 | HU-05 | Registrar precios | Heidy | 2 | Hecha | [HU-05](historias/HU-05.md) | #13 | 21/12/2026 |
 | HU-08 | Calcular la recta por mínimos cuadrados | Anthony | 8 | Hecha | [HU-08](historias/HU-08.md) | #6, #15, #17, #18 | 21/12/2026 |
 | HU-09 | Proyectar los periodos siguientes | Anthony | 3 | Planificada | [HU-09](historias/HU-09.md) | — | — |

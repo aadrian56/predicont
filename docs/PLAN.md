@@ -369,7 +369,17 @@ Tareas de ingeniería:
 
 #### Implementado
 
-Pendiente.
+Hecha el 21/12/2026. Pull request #24 (TI-04.2, TI-04.1, revisión y cierre). Ficha: [HU-04](historias/HU-04.md).
+
+TI-04.2 (Rosa): `PeriodoHistoricoForm` y `UNIDADES_MAXIMAS` en `web/forms.py` (etiqueta y unidades por línea, obligatorias, enteras y ≥ 0); `aviso_historial` en `core/servicios.py`, que usa `MINIMO_PERIODOS` y `validar_historial` de `calculos`.
+
+TI-04.1 (Rosa): `lineas_venta`, `agregar_periodo`, `editar_periodo`, `eliminar_ultimo_periodo`, `unidades_de_periodo` y `periodos_con_ventas` en `core/servicios.py`; vistas `historial_empresas`, `historial_lista`, `historial_periodo_nuevo`, `historial_periodo_editar` y `historial_eliminar_ultimo` en `web/views.py` con sus URLs en `web/urls.py` (`/historial/`, `/empresas/<int:empresa_pk>/historial/`, `/empresas/<int:empresa_pk>/historial/nuevo/`, `/empresas/<int:empresa_pk>/historial/<int:numero>/editar/` y `/empresas/<int:empresa_pk>/historial/eliminar-ultimo/`); plantillas `web/templates/web/historial/empresas.html`, `lista.html` y `periodo.html`; enlace "Historial de ventas" en `_menu.html`.
+
+Decisiones al construir:
+- D-R1 (provisional, por ratificar con el PO): solo se elimina el último periodo, así los periodos siguen siendo 1, 2, … n sin renumerar; un periodo del medio se corrige editándolo. Los periodos se agregan siempre al final (X = mayor + 1).
+- D-R2 (provisional, por ratificar con el PO): el historial se guarda aunque tenga menos de 5 periodos; solo se bloquea el cálculo (HU-08, CP-04) y la pantalla avisa cuántos faltan.
+- El historial es del "Presupuesto principal" de la empresa. Una línea creada después de registrar periodos se ve con "—" en la tabla y hay que escribir sus unidades al editar; mientras tanto `obtener_historial` la cuenta como 0.
+- Marcar `Presupuesto.pendiente_recalculo` al editar el historial no está en los criterios y no se construyó.
 
 ### HU-05 Registrar precios
 
@@ -539,7 +549,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Modelos del Sprint 1 en el admin de Django | Admin | `core/admin.py` | IT-01 (TI-01.2) | 20/12/2026 |
 | Diagrama entidad-relación | Documentación | `docs/diagrama_er_predicont.jpg` | IT-01 (TI-01.2) | 20/12/2026 |
 | Plantilla base (bloques `titulo` y `contenido`) | Plantilla | `web/templates/web/base.html` | IT-01 (TI-01.3) | 21/12/2026 |
-| Menú de la web ("Empresas" habilitada por HU-02, "Categorías y productos" por HU-03, "Precios" por HU-05, "Proyección" por HU-08 y "Participación" agregada por HU-12) | Plantilla | `web/templates/web/_menu.html` | IT-01 (TI-01.3), HU-02 (TI-02.1), HU-03 (TI-03.2), HU-05 (TI-05.1), HU-08 (TI-08.3), HU-12 (TI-12.2) | 21/12/2026 |
+| Menú de la web ("Empresas" habilitada por HU-02, "Categorías y productos" por HU-03, "Historial de ventas" por HU-04, "Precios" por HU-05, "Proyección" por HU-08 y "Participación" agregada por HU-12) | Plantilla | `web/templates/web/_menu.html` | IT-01 (TI-01.3), HU-02 (TI-02.1), HU-03 (TI-03.2), HU-04 (TI-04.1), HU-05 (TI-05.1), HU-08 (TI-08.3), HU-12 (TI-12.2) | 21/12/2026 |
 | Estilos y script del menú | Estático | `web/static/web/css/estilos.css`, `web/static/web/js/principal.js` | IT-01 (TI-01.3) | 21/12/2026 |
 | Inicio de sesión, cierre de sesión e inicio (URL `login`, `logout`, `inicio`) | Vista y plantilla | `web/urls.py`, `web/views.py`, `web/templates/web/login.html`, `web/templates/web/inicio.html` | IT-01 (TI-01.3) | 21/12/2026 |
 | Configuración de sesión (`LOGIN_URL`, `LOGIN_REDIRECT_URL`, `LOGOUT_REDIRECT_URL`) y rutas de la web | Configuración | `config/settings.py`, `config/urls.py` | IT-01 (TI-01.3) | 21/12/2026 |
@@ -553,6 +563,12 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Saber si una categoría tiene datos como línea, para no agregarle su primer producto (`categoria_tiene_datos_como_linea`, `MENSAJE_PRIMER_PRODUCTO`) | Servicio | `core/servicios.py` | HU-03 (TI-03.1) | 21/12/2026 |
 | Formularios de categoría y de producto (`CategoriaForm`, `ProductoForm`), con nombre sin repetir sin distinguir mayúsculas y regla del primer producto | Formulario | `web/forms.py` | HU-03 (TI-03.1) | 21/12/2026 |
 | Pantallas de categorías: elegir empresa y lista de categorías con sus productos, con agregar categoría y producto (URL `categoria_empresas`, `categoria_lista`, `categoria_crear`, `producto_crear`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/categorias/empresas.html`, `web/templates/web/categorias/lista.html` | HU-03 (TI-03.2) | 21/12/2026 |
+| Formulario de un periodo del historial (`PeriodoHistoricoForm`, `UNIDADES_MAXIMAS`), con etiqueta y unidades por línea obligatorias, enteras y ≥ 0 | Formulario | `web/forms.py` | HU-04 (TI-04.2) | 21/12/2026 |
+| Aviso del historial: periodos que faltan para llegar a 5 o huecos (`aviso_historial`) | Servicio | `core/servicios.py` | HU-04 (TI-04.2) | 21/12/2026 |
+| Líneas de venta de una empresa (`lineas_venta`) | Servicio | `core/servicios.py` | HU-04 (TI-04.1) | 21/12/2026 |
+| Agregar, editar y eliminar el último periodo del historial (`agregar_periodo`, `editar_periodo`, `eliminar_ultimo_periodo`) | Servicio | `core/servicios.py` | HU-04 (TI-04.1) | 21/12/2026 |
+| Unidades de un periodo y tabla del historial con "—" en líneas sin dato (`unidades_de_periodo`, `periodos_con_ventas`) | Servicio | `core/servicios.py` | HU-04 (TI-04.1) | 21/12/2026 |
+| Pantallas del historial de ventas: elegir empresa, tabla, agregar, editar y eliminar el último periodo (URL `historial_empresas`, `historial_lista`, `historial_periodo_nuevo`, `historial_periodo_editar`, `historial_eliminar_ultimo`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/historial/empresas.html`, `web/templates/web/historial/lista.html`, `web/templates/web/historial/periodo.html` | HU-04 (TI-04.1) | 21/12/2026 |
 | Precio mayor que 0 en la base de datos (`precio_linea_mayor_que_cero`) | Modelo y migración | `core/models.py`, `core/migrations/0004_precio_mayor_que_cero.py` | HU-05 (TI-05.1) | 21/12/2026 |
 | Precios de las líneas (`obtener_precios`, `guardar_precios`) | Servicio | `core/servicios.py` | HU-05 (TI-05.1) | 21/12/2026 |
 | Líneas sin precio, para bloquear el cálculo en dinero (`lineas_sin_precio`) | Servicio | `core/servicios.py` | HU-05 (TI-05.1) | 21/12/2026 |
