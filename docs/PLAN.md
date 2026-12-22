@@ -474,7 +474,20 @@ Tareas de ingeniería:
 
 #### Implementado
 
-Pendiente.
+Hecha el 22/12/2026. Pull requests #9 (TI-09.1), #19 (TI-09.2) y #25 (cierre). Ficha: [HU-09](historias/HU-09.md).
+
+TI-09.1 (Anthony): `HORIZONTE_MINIMO`, `HORIZONTE_MAXIMO`, `HORIZONTE_POR_DEFECTO`, `HorizonteInvalido`, `AVISO_INCERTIDUMBRE`, `ValorProyectado`, `proyectar`, `proyeccion_valida` y `advertencias_proyeccion` en `calculos/servicios.py`; `guardar_proyeccion` en `core/servicios.py`, dentro de una transacción; pruebas con CP-03, CP-05 y CP-14 en `calculos/tests.py` y `core/tests.py`.
+
+TI-09.2 (Heidy): `HorizonteForm` en `web/forms.py`; pantalla `proyeccion_unidades` (`/proyeccion/unidades/?empresa=<id>`, `web/templates/web/proyeccion/unidades.html`) con el horizonte, la tabla con el total, las advertencias de negativos y el aviso de incertidumbre; enlace "Proyectar periodos" en `recta.html`; pruebas en `web/tests.py`.
+
+Decisiones al construir:
+- a y b se usan sin redondear para proyectar; se redondean a 8 decimales solo al guardar.
+- Una proyección con negativos no crea ninguna fila; se muestran sus valores y las advertencias. El horizonte elegido sí se guarda.
+- Solo se guarda la fila del total por periodo (participación 1.0000); el reparto es de HU-13.
+- `r2` vacío con NO_APLICA significa "confiabilidad pendiente" hasta HU-11; la pantalla no muestra la confiabilidad.
+- Etiqueta "Periodo X" mientras siga abierta D-A2.
+- El aviso de incertidumbre se muestra siempre con la tabla.
+- Pantalla propia, enlazada desde la recta; el menú no cambia. Después de guardar se redirige, para que recargar no cree otra proyección.
 
 ### HU-12 Calcular la participación
 
@@ -579,7 +592,13 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Recta por mínimos cuadrados con X consecutiva (`Recta`, `calcular_recta`) | Cálculo | `calculos/servicios.py` | HU-08 (TI-08.1) | 21/12/2026 |
 | Interpretación de la pendiente (`interpretar_recta`) | Cálculo | `calculos/servicios.py` | HU-08 (TI-08.1) | 21/12/2026 |
 | Historial de un presupuesto por línea y periodo (`obtener_historial`) | Servicio | `core/servicios.py` | HU-08 (TI-08.3) | 21/12/2026 |
-| Pantalla del procedimiento de la recta (URL `proyeccion`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/proyeccion/recta.html` | HU-08 (TI-08.3) | 21/12/2026 |
+| Pantalla del procedimiento de la recta (URL `proyeccion`), con el enlace "Proyectar periodos" agregado por HU-09 | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/proyeccion/recta.html` | HU-08 (TI-08.3), HU-09 (TI-09.2) | 21/12/2026 |
+| Horizonte de la proyección y aviso de incertidumbre (`HORIZONTE_MINIMO`, `HORIZONTE_MAXIMO`, `HORIZONTE_POR_DEFECTO`, `HorizonteInvalido`, `AVISO_INCERTIDUMBRE`) | Cálculo | `calculos/servicios.py` | HU-09 (TI-09.1) | 21/12/2026 |
+| Proyección de unidades de 1 a 12 periodos con `ROUND_HALF_UP` (`ValorProyectado`, `proyectar`) | Cálculo | `calculos/servicios.py` | HU-09 (TI-09.1) | 21/12/2026 |
+| Validez y advertencias de una proyección con negativos (`proyeccion_valida`, `advertencias_proyeccion`) | Cálculo | `calculos/servicios.py` | HU-09 (TI-09.1) | 21/12/2026 |
+| Guardado de la proyección vigente con la fila del total por periodo (`guardar_proyeccion`) | Servicio | `core/servicios.py` | HU-09 (TI-09.1) | 21/12/2026 |
+| Formulario del horizonte (`HorizonteForm`, `MENSAJE_HORIZONTE`) | Formulario | `web/forms.py` | HU-09 (TI-09.2) | 21/12/2026 |
+| Pantalla de proyección de unidades (URL `proyeccion_unidades`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/proyeccion/unidades.html` | HU-09 (TI-09.2) | 21/12/2026 |
 | Participación calculada de un grupo (`ParticipacionInvalida`, `calcular_participacion`) | Cálculo | `calculos/servicios.py` | HU-12 (TI-12.1) | 21/12/2026 |
 | Validación de la participación manual (`validar_participacion_manual`) | Cálculo | `calculos/servicios.py` | HU-12 (TI-12.1) | 21/12/2026 |
 | Participación de un presupuesto, calculada o manual (`obtener_participacion`) | Servicio | `core/servicios.py` | HU-12 (TI-12.1) | 21/12/2026 |
