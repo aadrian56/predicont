@@ -309,8 +309,8 @@ TI-02.1 (Heidy): `crear_empresa` en `core/servicios.py` (empresa con moneda USD 
 TI-02.2 (Heidy): restricción `uniq_empresa_nombre_sin_mayusculas` sobre `Lower("nombre")` en `Empresa`, en la migración `core/migrations/0002_empresa_nombre_sin_mayusculas.py`; `empresa_tiene_datos` en `core/servicios.py`; en `EmpresaForm`, `clean_nombre` y `tipo_periodo` deshabilitado cuando la empresa tiene datos.
 
 Decisiones al construir:
-- D-H2 (provisional, por ratificar con el PO): el tipo de periodo no se cambia si la empresa tiene periodos históricos o proyecciones.
-- D-H3 (provisional, por ratificar con el PO): el nombre no se repite aunque cambien las mayúsculas o haya espacios al inicio o al final.
+- D-H2 (ratificada por el PO el 22/12/2026): el tipo de periodo no se cambia si la empresa tiene periodos históricos o proyecciones.
+- D-H3 (ratificada por el PO el 22/12/2026): el nombre no se repite aunque cambien las mayúsculas o haya espacios al inicio o al final.
 - Las empresas se crean siempre con `crear_empresa`, para que ninguna quede sin su "Presupuesto principal".
 - No se eliminan empresas; hasta HU-01 cualquier usuario con sesión ve todas.
 
@@ -342,8 +342,8 @@ TI-03.1 (Heidy): restricciones `uniq_categoria_empresa_nombre_sin_mayusculas` y 
 TI-03.2 (Rosa): vistas `categoria_empresas`, `categoria_lista`, `categoria_crear` y `producto_crear` en `web/views.py` con sus URLs en `web/urls.py` (`/categorias/`, `/empresas/<int:empresa_pk>/categorias/`, `/empresas/<int:empresa_pk>/categorias/nueva/` y `/categorias/<int:categoria_pk>/productos/nuevo/`); plantillas `web/templates/web/categorias/empresas.html` y `lista.html`; enlace "Categorías y productos" en `_menu.html`.
 
 Decisiones al construir:
-- D-H4 (provisional, por ratificar con el PO): los nombres de categorías y productos no se repiten aunque cambien las mayúsculas o haya espacios al inicio o al final.
-- D-H5 (provisional, por ratificar con el PO): una categoría sin productos que ya tiene ventas históricas, precio o participación manual como categoría no acepta su primer producto, y se muestra el motivo.
+- D-H4 (ratificada por el PO el 22/12/2026): los nombres de categorías y productos no se repiten aunque cambien las mayúsculas o haya espacios al inicio o al final.
+- D-H5 (provisional; el equipo la mantiene): una categoría sin productos que ya tiene ventas históricas, precio o participación manual como categoría no acepta su primer producto, y se muestra el motivo.
 - Las categorías y los productos se crean siempre con `crear_categoria` y `crear_producto`, que ponen el `orden` al final de su grupo; ese orden es el que usan las líneas de HU-12.
 - Las categorías y los productos son de la empresa, no del presupuesto. No se editan, renombran ni eliminan (no está en los criterios); hasta HU-01 cualquier usuario con sesión ve todas las empresas.
 
@@ -376,8 +376,8 @@ TI-04.2 (Rosa): `PeriodoHistoricoForm` y `UNIDADES_MAXIMAS` en `web/forms.py` (e
 TI-04.1 (Rosa): `lineas_venta`, `agregar_periodo`, `editar_periodo`, `eliminar_ultimo_periodo`, `unidades_de_periodo` y `periodos_con_ventas` en `core/servicios.py`; vistas `historial_empresas`, `historial_lista`, `historial_periodo_nuevo`, `historial_periodo_editar` y `historial_eliminar_ultimo` en `web/views.py` con sus URLs en `web/urls.py` (`/historial/`, `/empresas/<int:empresa_pk>/historial/`, `/empresas/<int:empresa_pk>/historial/nuevo/`, `/empresas/<int:empresa_pk>/historial/<int:numero>/editar/` y `/empresas/<int:empresa_pk>/historial/eliminar-ultimo/`); plantillas `web/templates/web/historial/empresas.html`, `lista.html` y `periodo.html`; enlace "Historial de ventas" en `_menu.html`.
 
 Decisiones al construir:
-- D-R1 (provisional, por ratificar con el PO): solo se elimina el último periodo, así los periodos siguen siendo 1, 2, … n sin renumerar; un periodo del medio se corrige editándolo. Los periodos se agregan siempre al final (X = mayor + 1).
-- D-R2 (provisional, por ratificar con el PO): el historial se guarda aunque tenga menos de 5 periodos; solo se bloquea el cálculo (HU-08, CP-04) y la pantalla avisa cuántos faltan.
+- D-R1 (ratificada por el PO el 22/12/2026): solo se elimina el último periodo, así los periodos siguen siendo 1, 2, … n sin renumerar; un periodo del medio se corrige editándolo. Los periodos se agregan siempre al final (X = mayor + 1).
+- D-R2 (ratificada por el PO el 22/12/2026): el historial se guarda aunque tenga menos de 5 periodos; solo se bloquea el cálculo (HU-08, CP-04) y la pantalla avisa cuántos faltan.
 - El historial es del "Presupuesto principal" de la empresa. Una línea creada después de registrar periodos se ve con "—" en la tabla y hay que escribir sus unidades al editar; mientras tanto `obtener_historial` la cuenta como 0.
 - Marcar `Presupuesto.pendiente_recalculo` al editar el historial no está en los criterios y no se construyó.
 
@@ -406,7 +406,7 @@ Hecha el 21/12/2026. Pull request #13 (TI-05.1, revisión y cierre). Ficha: [HU-
 TI-05.1 (Heidy): restricción `precio_linea_mayor_que_cero` en `PrecioLinea`, en la migración `core/migrations/0004_precio_mayor_que_cero.py`; `obtener_precios`, `lineas_sin_precio` y `guardar_precios` en `core/servicios.py`; `PreciosForm` en `web/forms.py`; vistas `precio_empresas` y `precio_lista` en `web/views.py` con sus URLs en `web/urls.py` (`/precios/` y `/empresas/<int:empresa_pk>/precios/`); plantillas `web/templates/web/precios/empresas.html` y `lista.html`; enlace "Precios" en `_menu.html`.
 
 Decisiones al construir:
-- D-H6 (provisional, por ratificar con el PO): sin precios se bloquea solo el cálculo en dinero (HU-14); la proyección de unidades no se bloquea. HU-05 deja `lineas_sin_precio` y el aviso de la pantalla; el bloqueo se comprueba en una PA de HU-14.
+- D-H6 (ratificada por el PO el 22/12/2026): sin precios se bloquea solo el cálculo en dinero (HU-14); la proyección de unidades no se bloquea. HU-05 deja `lineas_sin_precio` y el aviso de la pantalla; el bloqueo se comprueba en una PA de HU-14.
 - Un precio vacío borra el que había. Las líneas se identifican como `(categoria_id, producto_id o None)`, igual que en HU-12.
 - La pantalla usa el "Presupuesto principal" de la empresa.
 
@@ -447,7 +447,7 @@ Decisiones al construir:
 - El valor de referencia se registra en el admin de Django en el Sprint 1.
 - a y b se muestran con 4 decimales.
 - La vista valida los periodos guardados antes de calcular, para detectar huecos.
-- Queda abierta D-A1 (texto para b = 0).
+- D-A1 respondida por el PO: no se agrega un texto especial para b = 0.
 
 ### HU-09 Proyectar los periodos siguientes
 
@@ -485,7 +485,7 @@ Decisiones al construir:
 - Una proyección con negativos no crea ninguna fila; se muestran sus valores y las advertencias. El horizonte elegido sí se guarda.
 - Solo se guarda la fila del total por periodo (participación 1.0000); el reparto es de HU-13.
 - `r2` vacío con NO_APLICA significa "confiabilidad pendiente" hasta HU-11; la pantalla no muestra la confiabilidad.
-- Etiqueta "Periodo X" mientras siga abierta D-A2.
+- Etiqueta "Periodo X", confirmada por el PO (D-A2).
 - El aviso de incertidumbre se muestra siempre con la tabla.
 - Pantalla propia, enlazada desde la recta; el menú no cambia. Después de guardar se redirige, para que recargar no cree otra proyección.
 
@@ -524,7 +524,7 @@ Decisiones al construir:
 - Un grupo en 0, o una última línea negativa, da un error con el motivo y se pide usar la participación manual.
 - La suma manual se valida exacta.
 - La participación calculada no se guarda; el reparto se guarda en HU-13.
-- Queda abierta D-A3.
+- D-A3 respondida por el PO: la participación queda en 0; el ajuste se estima en la Sprint Planning 2.
 
 ### Tareas comunes del Sprint 1
 
@@ -635,3 +635,8 @@ Trabajo previo que sirve como idea para las historias pendientes. No cuenta como
 | 18/12/2026 | TI-08.2 se limita a CP-01, CP-02, CP-04 y CP-14 (sumatorias, a y b); R² en HU-11 y proyección en HU-09. Se aprueban los criterios de IT-01, la DoD con la subsección "Implementado", Retrofit para la app y el nombre de TI-04.2 | Equipo, revisión del plan |
 | 18/12/2026 | Planificación en dos niveles (plan general de la responsable y plan propio de cada tarea); aprobación de pull request por una integrante distinta de la autora (Anthony para cálculo y PLAN); dudas de negocio al PO y técnicas al equipo; reparto de tareas en la Sprint Planning; pull request de ficha solo si la historia tiene tareas de varias personas | Equipo, revisión del flujo |
 | 18/12/2026 | Flujo de trabajo basado en especificaciones con skills de Claude Code; inventario desde cero con TI-01.1 como único componente construido | Equipo |
+| 22/12/2026 | El PO acepta las 8 historias del Sprint 1 y ratifica D-H2, D-H3, D-H4, D-H6, D-R1 y D-R2 | Sprint Review 1 |
+| 22/12/2026 | Una categoría con datos como línea no acepta su primer producto (D-H5) | Equipo; no quedó clara para el PO |
+| 22/12/2026 | Los periodos proyectados se nombran "Periodo X"; no se agrega un texto especial para b = 0 | Sprint Review 1, D-A1 y D-A2 |
+| 22/12/2026 | La participación de un grupo sin ventas queda en 0, en lugar de mostrar un error | Sprint Review 1, D-A3 |
+| 22/12/2026 | Al registrar una empresa, la unidad de medida se puede escribir y el sistema sugiere unidades de referencia | Sprint Review 1, pedido del PO |
