@@ -35,10 +35,14 @@ condición de "activa" con request.resolver_match.url_name.
         {% endif %}
             <span class="menu-icono" aria-hidden="true">C</span>Categorías y productos
         </a>
-        {# HU-04 #}
-        <span class="menu-opcion deshabilitada" aria-disabled="true">
-            <span class="menu-icono" aria-hidden="true">H</span>Historial de ventas<small>Próximamente</small>
-        </span>
+        {# HU-04 (TI-04.1) #}
+        {% if actual == 'historial_empresas' or actual == 'historial_lista' or actual == 'historial_periodo_nuevo' or actual == 'historial_periodo_editar' or actual == 'historial_eliminar_ultimo' %}
+        <a href="{% url 'historial_empresas' %}" class="menu-opcion activa" aria-current="page">
+        {% else %}
+        <a href="{% url 'historial_empresas' %}" class="menu-opcion">
+        {% endif %}
+            <span class="menu-icono" aria-hidden="true">H</span>Historial de ventas
+        </a>
         {# HU-05 #}
         {% if actual == 'precio_empresas' or actual == 'precio_lista' %}
         <a href="{% url 'precio_empresas' %}" class="menu-opcion activa" aria-current="page">

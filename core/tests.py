@@ -818,3 +818,192 @@ class PruebaObtenerHistorial(TestCase):
         self.assertEqual(historial["numeros"], [])
         self.assertEqual(historial["etiquetas"], [])
         self.assertEqual(historial["lineas"], [[], [], []])
+
+
+# Historial de ventas (HU-04, TI-04.2).
+
+
+class PruebaAvisoHistorial(TestCase):
+    """aviso_historial avisa cuántos periodos faltan, sin impedir guardar (D-R2)."""
+
+    def setUp(self):
+        empresa = Empresa.objects.create(nombre="Empresa Aviso")
+        self.presupuesto = Presupuesto.objects.create(empresa=empresa)
+        self.otro = Presupuesto.objects.create(empresa=empresa, nombre="Otro")
+
+    def crear_periodos(self, numeros, presupuesto=None):
+        for numero in numeros:
+            PeriodoHistorico.objects.create(
+                presupuesto=presupuesto or self.presupuesto, numero=numero, etiqueta=f"P{numero}"
+            )
+
+    def test_sin_periodos(self):
+        from .servicios import aviso_historial
+
+        self.assertEqual(
+            aviso_historial(self.presupuesto),
+            "Faltan 5 periodos para poder calcular la recta (se necesitan al menos 5).",
+        )
+
+    def test_con_cuatro_periodos_falta_uno(self):
+        from .servicios import aviso_historial
+
+        self.crear_periodos([1, 2, 3, 4])
+        self.assertEqual(
+            aviso_historial(self.presupuesto),
+            "Falta 1 periodo para poder calcular la recta (se necesitan al menos 5).",
+        )
+
+    def test_con_cinco_o_mas_no_hay_aviso(self):
+        from .servicios import aviso_historial
+
+        self.crear_periodos([1, 2, 3, 4, 5])
+        self.assertIsNone(aviso_historial(self.presupuesto))
+        self.crear_periodos([6])
+        self.assertIsNone(aviso_historial(self.presupuesto))
+
+    def test_con_huecos_usa_el_mensaje_de_validar_historial(self):
+        from calculos.servicios import HistorialInvalido, validar_historial
+
+        from .servicios import aviso_historial
+
+        self.crear_periodos([1, 2, 4, 5, 6])
+        with self.assertRaises(HistorialInvalido) as contexto:
+            validar_historial([1, 2, 4, 5, 6])
+        self.assertEqual(aviso_historial(self.presupuesto), str(contexto.exception))
+
+    def test_los_periodos_de_otro_presupuesto_no_cuentan(self):
+        from .servicios import aviso_historial
+
+        self.crear_periodos([1, 2, 3, 4, 5], presupuesto=self.otro)
+        self.crear_periodos([1, 2])
+        self.assertEqual(
+            aviso_historial(self.presupuesto),
+            "Faltan 3 periodos para poder calcular la recta (se necesitan al menos 5).",
+        )
+
+
+class PruebaServiciosHistorial(TestCase):
+    """Servicios de la tabla editable del historial (HU-04, TI-04.1)."""
+
+    def setUp(self):
+        self.empresa = Empresa.objects.create(nombre="Empresa Historial")
+        self.presupuesto = Presupuesto.objects.create(empresa=self.empresa)
+        # Una categoria con dos productos y otra sin productos: tres lineas.
+        self.cat_a = Categoria.objects.create(empresa=self.empresa, nombre="Categoria A", orden=1)
+        self.prod_a1 = Producto.objects.create(categoria=self.cat_a, nombre="Producto 1", orden=1)
+        self.prod_a2 = Producto.objects.create(categoria=self.cat_a, nombre="Producto 2", orden=2)
+        self.cat_b = Categoria.objects.create(empresa=self.empresa, nombre="Categoria B", orden=2)
+        otra = Empresa.objects.create(nombre="Otra empresa")
+        self.cat_otra = Categoria.objects.create(empresa=otra, nombre="Ajena")
+
+    def unidades(self, a1=10, a2=20, b=30):
+        return {
+            (self.cat_a.id, self.prod_a1.id): a1,
+            (self.cat_a.id, self.prod_a2.id): a2,
+            (self.cat_b.id, None): b,
+        }
+
+    def test_lineas_venta_en_orden_y_sin_la_categoria_con_productos(self):
+        from .servicios import lineas_venta
+
+        lineas = lineas_venta(self.empresa)
+        self.assertEqual(
+            [(l["categoria"], l["producto"], l["nombre"]) for l in lineas],
+            [
+                (self.cat_a, self.prod_a1, "Categoria A / Producto 1"),
+                (self.cat_a, self.prod_a2, "Categoria A / Producto 2"),
+                (self.cat_b, None, "Categoria B"),
+            ],
+        )
+
+    def test_agregar_periodo_numera_y_crea_una_venta_por_linea(self):
+        from .servicios import agregar_periodo
+
+        primero = agregar_periodo(self.presupuesto, "Enero", self.unidades())
+        segundo = agregar_periodo(self.presupuesto, "Febrero", self.unidades(1, 2, 3))
+        self.assertEqual((primero.numero, primero.etiqueta), (1, "Enero"))
+        self.assertEqual((segundo.numero, segundo.etiqueta), (2, "Febrero"))
+        self.assertEqual(
+            sorted(primero.ventas.values_list("categoria_id", "producto_id", "unidades")),
+            sorted([(c, p, u) for (c, p), u in self.unidades().items()]),
+        )
+        self.assertEqual(segundo.ventas.count(), 3)
+
+    def test_agregar_periodo_continua_despues_del_mayor(self):
+        from .servicios import agregar_periodo
+
+        PeriodoHistorico.objects.create(presupuesto=self.presupuesto, numero=3, etiqueta="P3")
+        self.assertEqual(agregar_periodo(self.presupuesto, "P4", self.unidades()).numero, 4)
+
+    def test_agregar_periodo_rechaza_si_falta_una_linea(self):
+        from .servicios import agregar_periodo
+
+        unidades = self.unidades()
+        del unidades[(self.cat_b.id, None)]
+        with self.assertRaises(ValidationError):
+            agregar_periodo(self.presupuesto, "Enero", unidades)
+        self.assertFalse(PeriodoHistorico.objects.exists())
+        self.assertFalse(VentaHistorica.objects.exists())
+
+    def test_agregar_periodo_rechaza_una_linea_de_otra_empresa(self):
+        from .servicios import agregar_periodo
+
+        unidades = self.unidades()
+        unidades[(self.cat_otra.id, None)] = 5
+        with self.assertRaises(ValidationError):
+            agregar_periodo(self.presupuesto, "Enero", unidades)
+        self.assertFalse(PeriodoHistorico.objects.exists())
+
+    def test_editar_periodo_cambia_etiqueta_y_unidades_y_crea_la_que_falta(self):
+        from .servicios import agregar_periodo, editar_periodo, unidades_de_periodo
+
+        periodo = agregar_periodo(self.presupuesto, "Enero", self.unidades())
+        # Una linea nueva despues de registrar el periodo: no tiene fila.
+        cat_c = Categoria.objects.create(empresa=self.empresa, nombre="Categoria C", orden=3)
+        nuevas = self.unidades(11, 22, 33)
+        nuevas[(cat_c.id, None)] = 44
+        editar_periodo(periodo, "Enero corregido", nuevas)
+        periodo.refresh_from_db()
+        self.assertEqual(periodo.etiqueta, "Enero corregido")
+        self.assertEqual(unidades_de_periodo(periodo), nuevas)
+        self.assertEqual(periodo.ventas.count(), 4)
+
+    def test_editar_periodo_rechaza_si_falta_una_linea_sin_guardar(self):
+        from .servicios import agregar_periodo, editar_periodo, unidades_de_periodo
+
+        periodo = agregar_periodo(self.presupuesto, "Enero", self.unidades())
+        unidades = self.unidades(0, 0, 0)
+        del unidades[(self.cat_a.id, self.prod_a1.id)]
+        with self.assertRaises(ValidationError):
+            editar_periodo(periodo, "Otro", unidades)
+        periodo.refresh_from_db()
+        self.assertEqual(periodo.etiqueta, "Enero")
+        self.assertEqual(unidades_de_periodo(periodo), self.unidades())
+
+    def test_eliminar_ultimo_periodo_borra_solo_el_mayor_y_sus_ventas(self):
+        from .servicios import agregar_periodo, eliminar_ultimo_periodo
+
+        agregar_periodo(self.presupuesto, "Enero", self.unidades())
+        agregar_periodo(self.presupuesto, "Febrero", self.unidades())
+        self.assertEqual(eliminar_ultimo_periodo(self.presupuesto), 2)
+        self.assertEqual(
+            list(self.presupuesto.periodos_historicos.values_list("numero", flat=True)), [1]
+        )
+        self.assertEqual(VentaHistorica.objects.count(), 3)
+
+    def test_eliminar_ultimo_periodo_sin_periodos(self):
+        from .servicios import eliminar_ultimo_periodo
+
+        with self.assertRaisesMessage(ValidationError, "No hay periodos para eliminar."):
+            eliminar_ultimo_periodo(self.presupuesto)
+
+    def test_periodos_con_ventas_deja_none_en_la_linea_sin_fila(self):
+        from .servicios import agregar_periodo, lineas_venta, periodos_con_ventas
+
+        periodo = agregar_periodo(self.presupuesto, "Enero", self.unidades())
+        Categoria.objects.create(empresa=self.empresa, nombre="Categoria C", orden=3)
+        filas = periodos_con_ventas(self.presupuesto, lineas_venta(self.empresa))
+        self.assertEqual(len(filas), 1)
+        self.assertEqual(filas[0]["periodo"], periodo)
+        self.assertEqual(filas[0]["valores"], [10, 20, 30, None])

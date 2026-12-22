@@ -13,7 +13,7 @@ Estados de una historia: Pendiente, Especificada, Planificada, En progreso, En r
 | IT-01 | Arquitectura, repositorio y base de datos | Anthony | 3 | Hecha | [IT-01](historias/IT-01.md) | #1, #3, #4, #5 | 21/12/2026 |
 | HU-02 | Registrar empresa | Heidy | 3 | Hecha | [HU-02](historias/HU-02.md) | #10 (y el pull request de cierre) | 21/12/2026 |
 | HU-03 | Registrar categorías y productos | Heidy | 5 | Hecha | [HU-03](historias/HU-03.md) | #12, #22, #23 | 21/12/2026 |
-| HU-04 | Registrar historial de ventas | Rosa | 5 | Pendiente | — | — | — |
+| HU-04 | Registrar historial de ventas | Rosa | 5 | Hecha | [HU-04](historias/HU-04.md) | #24 | 21/12/2026 |
 | HU-05 | Registrar precios | Heidy | 2 | Hecha | [HU-05](historias/HU-05.md) | #13 | 21/12/2026 |
 | HU-08 | Calcular la recta por mínimos cuadrados | Anthony | 8 | Hecha | [HU-08](historias/HU-08.md) | #6, #15, #17, #18 | 21/12/2026 |
 | HU-09 | Proyectar los periodos siguientes | Anthony | 3 | Planificada | [HU-09](historias/HU-09.md) | — | — |
@@ -103,6 +103,9 @@ Cada persona escribe solo en su subsección. Código: D-A, D-H o D-R (inicial de
 
 | Código | Fecha | Historia | Pregunta | Para quién | Respuesta | Estado |
 |---|---|---|---|---|---|---|
+| D-R1 | 21/12/2026 | HU-04 | El criterio 1 permite eliminar periodos y el criterio 2 exige periodos consecutivos y sin huecos. Si se elimina un periodo que no es el último (por ejemplo, X = 3 de 6), ¿qué debe pasar: solo se permite eliminar el último periodo, o se elimina y los siguientes se renumeran (X = 4 pasa a ser 3)? Bloquea solo la parte de eliminar de TI-04.1 | Product Owner | Respuesta provisional del equipo, 21/12/2026, pendiente de ratificar con el PO en la Sprint Review: solo se permite eliminar el último periodo; así los periodos siguen siendo consecutivos desde 1 sin renumerar. Para corregir un periodo del medio se edita | Respondida (provisional) |
+| D-R2 | 21/12/2026 | HU-04 | "Se exigen al menos 5 periodos consecutivos": ¿se puede guardar un historial incompleto (por ejemplo, 3 periodos mientras se cargan los datos) y solo se bloquea el cálculo, como ya hace HU-08 con CP-04, o no se guarda nada hasta tener 5 periodos? Bloquea la regla de TI-04.2 sobre cuándo se exige el mínimo | Product Owner | Respuesta provisional del equipo, 21/12/2026, pendiente de ratificar con el PO en la Sprint Review: sí se puede guardar un historial con menos de 5 periodos; solo se bloquea el cálculo, como ya hace HU-08 (CP-04). La pantalla del historial muestra un aviso con cuántos periodos faltan para poder calcular | Respondida (provisional) |
+| D-R3 | 21/12/2026 | HU-04 | Rosa pide que TI-04.2 (Validar 5 periodos consecutivos y unidades no negativas) pase a Anthony. En la sección 10 del PLAN la tarea es de Rosa, y el reparto de tareas solo lo cambia Anthony en el PLAN. ¿Se reasigna? Si se reasigna, la ficha de HU-04 se sube a `develop` en un pull request corto de documentos antes de programar, porque la historia tendría tareas de dos personas. No bloquea el plan general: los acuerdos no cambian según quién haga cada tarea | Anthony (reparto de tareas, PLAN) | Anthony, 21/12/2026: TI-04.2 sigue siendo de Rosa; no se reasigna y el PLAN no cambia | Respondida |
 
 ## 7. Registro de faltas
 

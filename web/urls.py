@@ -24,6 +24,15 @@ urlpatterns = [
     path('empresas/<int:empresa_pk>/categorias/', views.categoria_lista, name='categoria_lista'),
     path('empresas/<int:empresa_pk>/categorias/nueva/', views.categoria_crear, name='categoria_crear'),
     path('categorias/<int:categoria_pk>/productos/nuevo/', views.producto_crear, name='producto_crear'),
+    # HU-04 (TI-04.1): historial de ventas
+    path('historial/', views.historial_empresas, name='historial_empresas'),
+    path('empresas/<int:empresa_pk>/historial/', views.historial_lista, name='historial_lista'),
+    path('empresas/<int:empresa_pk>/historial/nuevo/', views.historial_periodo_nuevo,
+         name='historial_periodo_nuevo'),
+    path('empresas/<int:empresa_pk>/historial/<int:numero>/editar/', views.historial_periodo_editar,
+         name='historial_periodo_editar'),
+    path('empresas/<int:empresa_pk>/historial/eliminar-ultimo/', views.historial_eliminar_ultimo,
+         name='historial_eliminar_ultimo'),
     # HU-08, TI-08.3: procedimiento de la recta.
     path('proyeccion/', views.proyeccion, name='proyeccion'),
     # HU-09, TI-09.2: proyeccion de unidades.

@@ -3,6 +3,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
+from django.db.models import Max
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -23,16 +24,23 @@ from calculos.servicios import (
 )
 from core.models import Categoria, Empresa, Presupuesto
 from core.servicios import (
+    agregar_periodo,
+    aviso_historial,
     crear_categoria,
     crear_empresa,
     crear_producto,
+    editar_periodo,
+    eliminar_ultimo_periodo,
     guardar_participacion_manual,
     guardar_precios,
     guardar_proyeccion,
     lineas_sin_precio,
+    lineas_venta,
     obtener_historial,
     obtener_participacion,
     obtener_precios,
+    periodos_con_ventas,
+    unidades_de_periodo,
 )
 
 from .forms import (
@@ -40,6 +48,7 @@ from .forms import (
     EmpresaForm,
     HorizonteForm,
     ParticipacionForm,
+    PeriodoHistoricoForm,
     PreciosForm,
     ProductoForm,
 )
@@ -461,3 +470,105 @@ def producto_crear(request, categoria_pk):
             messages.success(request, 'Producto registrado.')
             return redirect('categoria_lista', empresa_pk=empresa.pk)
     return _mostrar_categorias(request, empresa, form_producto=form)
+
+
+# HU-04 (TI-04.1): historial de ventas del "Presupuesto principal".
+
+
+def _presupuesto_principal(empresa_pk):
+    empresa = get_object_or_404(Empresa, pk=empresa_pk)
+    presupuesto = get_object_or_404(empresa.presupuestos, nombre=PRESUPUESTO_PRINCIPAL)
+    return empresa, presupuesto
+
+
+def _clave_campo(clave):
+    # Del par (categoria_id, producto_id o None) al nombre del campo de PeriodoHistoricoForm.
+    categoria_id, producto_id = clave
+    return f'unidades_{categoria_id}_{producto_id or 0}'
+
+
+def _mostrar_periodo(request, empresa, form, numero, editando):
+    contexto = {'empresa': empresa, 'form': form, 'numero': numero, 'editando': editando}
+    return render(request, 'web/historial/periodo.html', contexto)
+
+
+@login_required
+def historial_empresas(request):
+    empresas = Empresa.objects.order_by('nombre')
+    return render(request, 'web/historial/empresas.html', {'empresas': empresas})
+
+
+@login_required
+def historial_lista(request, empresa_pk):
+    empresa, presupuesto = _presupuesto_principal(empresa_pk)
+    lineas = lineas_venta(empresa)
+    filas = periodos_con_ventas(presupuesto, lineas)
+    contexto = {
+        'empresa': empresa,
+        'lineas': lineas,
+        'filas': filas,
+        'aviso': aviso_historial(presupuesto),
+        'ultimo': filas[-1]['periodo'] if filas else None,
+    }
+    return render(request, 'web/historial/lista.html', contexto)
+
+
+@login_required
+def historial_periodo_nuevo(request, empresa_pk):
+    empresa, presupuesto = _presupuesto_principal(empresa_pk)
+    lineas = lineas_venta(empresa)
+    if not lineas:
+        messages.warning(request, 'Registra primero las categorías de la empresa.')
+        return redirect('historial_lista', empresa_pk=empresa.pk)
+    # Mismo numero que le dara agregar_periodo: el mayor + 1.
+    numero = (presupuesto.periodos_historicos.aggregate(mayor=Max('numero'))['mayor'] or 0) + 1
+    if request.method == 'POST':
+        form = PeriodoHistoricoForm(lineas, request.POST)
+        if form.is_valid():
+            try:
+                periodo = agregar_periodo(presupuesto, form.cleaned_data['etiqueta'], form.unidades())
+            except ValidationError as error:
+                # Las lineas cambiaron mientras se llenaba el formulario.
+                form.add_error(None, error)
+            else:
+                messages.success(request, f'Periodo X = {periodo.numero} registrado.')
+                return redirect('historial_lista', empresa_pk=empresa.pk)
+    else:
+        form = PeriodoHistoricoForm(lineas)
+    return _mostrar_periodo(request, empresa, form, numero, editando=False)
+
+
+@login_required
+def historial_periodo_editar(request, empresa_pk, numero):
+    empresa, presupuesto = _presupuesto_principal(empresa_pk)
+    periodo = get_object_or_404(presupuesto.periodos_historicos, numero=numero)
+    lineas = lineas_venta(empresa)
+    if request.method == 'POST':
+        form = PeriodoHistoricoForm(lineas, request.POST)
+        if form.is_valid():
+            try:
+                editar_periodo(periodo, form.cleaned_data['etiqueta'], form.unidades())
+            except ValidationError as error:
+                form.add_error(None, error)
+            else:
+                messages.success(request, f'Periodo X = {periodo.numero} actualizado.')
+                return redirect('historial_lista', empresa_pk=empresa.pk)
+    else:
+        inicial = {'etiqueta': periodo.etiqueta}
+        for clave, unidades in unidades_de_periodo(periodo).items():
+            inicial[_clave_campo(clave)] = unidades
+        form = PeriodoHistoricoForm(lineas, initial=inicial)
+    return _mostrar_periodo(request, empresa, form, periodo.numero, editando=True)
+
+
+@login_required
+@require_POST
+def historial_eliminar_ultimo(request, empresa_pk):
+    empresa, presupuesto = _presupuesto_principal(empresa_pk)
+    try:
+        numero = eliminar_ultimo_periodo(presupuesto)
+    except ValidationError as error:
+        messages.error(request, error.messages[0])
+    else:
+        messages.success(request, f'Se eliminó el periodo X = {numero}.')
+    return redirect('historial_lista', empresa_pk=empresa.pk)

@@ -205,3 +205,52 @@ class HorizonteForm(forms.Form):
             "max_value": MENSAJE_HORIZONTE,
         },
     )
+
+
+# Historial de ventas (HU-04, TI-04.2).
+
+# Límite de PositiveIntegerField en PostgreSQL: un número mayor daría error del servidor.
+UNIDADES_MAXIMAS = 2147483647
+
+
+class PeriodoHistoricoForm(forms.Form):
+    """Un periodo del historial: su etiqueta y las unidades de cada línea.
+
+    lineas viene de lineas_venta(empresa) (TI-04.1): diccionarios con
+    categoria, producto (None si la línea es la categoría) y nombre. Cada
+    línea tiene un campo obligatorio de unidades enteras mayores o iguales a 0
+    (criterio 3); si la línea no vendió se escribe 0 (criterio 4). No guarda.
+    """
+
+    etiqueta = forms.CharField(
+        max_length=60,
+        label="Etiqueta del periodo",
+        error_messages={"required": "Escribe la etiqueta del periodo."},
+    )
+
+    def __init__(self, lineas, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Nombre del campo -> línea, en el orden de lineas (para la plantilla).
+        self.lineas_campos = {}
+        self._claves = {}
+        for linea in lineas:
+            categoria = linea["categoria"]
+            producto = linea["producto"]
+            nombre_campo = f"unidades_{categoria.id}_{producto.id if producto else 0}"
+            self.fields[nombre_campo] = forms.IntegerField(
+                label=linea["nombre"],
+                min_value=0,
+                max_value=UNIDADES_MAXIMAS,
+                error_messages={
+                    "required": "Escribe las unidades; si no vendió, escribe 0.",
+                    "min_value": "Las unidades no pueden ser negativas.",
+                    "max_value": "El número de unidades es demasiado grande.",
+                    "invalid": "Escribe un número entero, por ejemplo 120.",
+                },
+            )
+            self.lineas_campos[nombre_campo] = linea
+            self._claves[nombre_campo] = (categoria.id, producto.id if producto else None)
+
+    def unidades(self):
+        """Unidades listas para los servicios: (categoria_id, producto_id o None) -> int."""
+        return {clave: self.cleaned_data[campo] for campo, clave in self._claves.items()}
