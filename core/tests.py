@@ -1,3 +1,1009 @@
+from decimal import Decimal
+
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
 from django.test import TestCase
 
-# Create your tests here.
+from .models import (
+    Categoria,
+    DetalleProyeccion,
+    Empresa,
+    ParticipacionManual,
+    PeriodoHistorico,
+    PrecioLinea,
+    Presupuesto,
+    Producto,
+    Proyeccion,
+    TipoPeriodo,
+    VentaHistorica,
+)
+from .servicios import (
+    MENSAJE_PRIMER_PRODUCTO,
+    categoria_tiene_datos_como_linea,
+    crear_categoria,
+    crear_empresa,
+    crear_producto,
+    empresa_tiene_datos,
+    guardar_precios,
+    lineas_sin_precio,
+    obtener_precios,
+)
+
+
+class ModelosSprint1Test(TestCase):
+    def setUp(self):
+        self.empresa = Empresa.objects.create(
+            nombre="Empresa Demo",
+            unidad_medida="unidades",
+            moneda="USD",
+            tipo_periodo=TipoPeriodo.ANUAL,
+        )
+        self.presupuesto = Presupuesto.objects.create(empresa=self.empresa)
+        self.categoria = Categoria.objects.create(empresa=self.empresa, nombre="Bebidas", orden=1)
+        self.producto = Producto.objects.create(categoria=self.categoria, nombre="Jugo", orden=1)
+        self.periodo = PeriodoHistorico.objects.create(
+            presupuesto=self.presupuesto,
+            numero=1,
+            etiqueta="2026",
+        )
+
+    def test_tipo_periodo_incluye_anual(self):
+        self.assertEqual(self.empresa.tipo_periodo, "ANUAL")
+        self.assertIn("ANUAL", [opcion[0] for opcion in TipoPeriodo.choices])
+
+    def test_presupuesto_valores_por_defecto_y_horizonte(self):
+        self.assertEqual(self.presupuesto.nombre, "Presupuesto principal")
+        self.assertEqual(self.presupuesto.horizonte, 3)
+        self.assertEqual(self.presupuesto.modo_participacion, "CALCULADA")
+        self.assertFalse(self.presupuesto.pendiente_recalculo)
+
+        self.presupuesto.horizonte = 13
+        with self.assertRaises(ValidationError):
+            self.presupuesto.full_clean()
+
+    def test_unicidad_empresa_categoria_producto(self):
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                Empresa.objects.create(nombre="Empresa Demo")
+
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                Categoria.objects.create(empresa=self.empresa, nombre="Bebidas")
+
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                Producto.objects.create(categoria=self.categoria, nombre="Jugo")
+
+    def test_unicidad_venta_historica(self):
+        VentaHistorica.objects.create(
+            periodo=self.periodo,
+            categoria=self.categoria,
+            producto=self.producto,
+            unidades=10,
+        )
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                VentaHistorica.objects.create(
+                    periodo=self.periodo,
+                    categoria=self.categoria,
+                    producto=self.producto,
+                    unidades=20,
+                )
+
+        VentaHistorica.objects.create(
+            periodo=self.periodo,
+            categoria=self.categoria,
+            producto=None,
+            unidades=5,
+        )
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                VentaHistorica.objects.create(
+                    periodo=self.periodo,
+                    categoria=self.categoria,
+                    producto=None,
+                    unidades=8,
+                )
+
+    def test_precio_y_participacion_validaciones(self):
+        precio = PrecioLinea.objects.create(
+            presupuesto=self.presupuesto,
+            categoria=self.categoria,
+            producto=self.producto,
+            precio=Decimal("1.50"),
+        )
+        self.assertEqual(precio.precio, Decimal("1.50"))
+
+        participacion = ParticipacionManual.objects.create(
+            presupuesto=self.presupuesto,
+            categoria=self.categoria,
+            producto=self.producto,
+            porcentaje=Decimal("0.6000"),
+        )
+        self.assertEqual(participacion.porcentaje, Decimal("0.6000"))
+
+        precio_invalido = PrecioLinea(
+            presupuesto=self.presupuesto,
+            categoria=self.categoria,
+            producto=None,
+            precio=Decimal("0.00"),
+        )
+        with self.assertRaises(ValidationError):
+            precio_invalido.full_clean()
+
+    def test_proyeccion_decimal_y_detalle(self):
+        proyeccion = Proyeccion.objects.create(
+            presupuesto=self.presupuesto,
+            n=5,
+            suma_x=Decimal("15.000000"),
+            suma_y=Decimal("5000.000000"),
+            suma_x2=Decimal("55.000000"),
+            suma_xy=Decimal("15800.000000"),
+            a=Decimal("760.00000000"),
+            b=Decimal("80.00000000"),
+            r2=None,
+            confiabilidad=Proyeccion.Confiabilidad.NO_APLICA,
+            horizonte=3,
+            vigente=True,
+        )
+        detalle = DetalleProyeccion.objects.create(
+            proyeccion=proyeccion,
+            numero_periodo=6,
+            etiqueta="Junio",
+            categoria=None,
+            producto=None,
+            participacion=Decimal("1.0000"),
+            unidades=1240,
+        )
+        self.assertIsNone(proyeccion.r2)
+        self.assertEqual(detalle.unidades, 1240)
+
+    def test_unicidad_detalle_proyeccion(self):
+        proyeccion = Proyeccion.objects.create(
+            presupuesto=self.presupuesto,
+            n=5,
+            suma_x=Decimal("15.000000"),
+            suma_y=Decimal("5000.000000"),
+            suma_x2=Decimal("55.000000"),
+            suma_xy=Decimal("15800.000000"),
+            a=Decimal("760.00000000"),
+            b=Decimal("80.00000000"),
+            horizonte=3,
+        )
+        categoria_sin_productos = Categoria.objects.create(
+            empresa=self.empresa, nombre="Snacks", orden=2
+        )
+        lineas = [
+            (None, None, Decimal("1.0000")),  # fila del total
+            (categoria_sin_productos, None, Decimal("0.4000")),  # categoria sin productos
+            (self.categoria, self.producto, Decimal("0.6000")),  # producto
+        ]
+        for categoria, producto, participacion in lineas:
+            DetalleProyeccion.objects.create(
+                proyeccion=proyeccion,
+                numero_periodo=6,
+                etiqueta="Junio",
+                categoria=categoria,
+                producto=producto,
+                participacion=participacion,
+                unidades=100,
+            )
+            with self.assertRaises(IntegrityError):
+                with transaction.atomic():
+                    DetalleProyeccion.objects.create(
+                        proyeccion=proyeccion,
+                        numero_periodo=6,
+                        etiqueta="Junio",
+                        categoria=categoria,
+                        producto=producto,
+                        participacion=participacion,
+                        unidades=200,
+                    )
+
+        # La misma linea en otro periodo si se permite.
+        DetalleProyeccion.objects.create(
+            proyeccion=proyeccion,
+            numero_periodo=7,
+            etiqueta="Julio",
+            categoria=None,
+            producto=None,
+            participacion=Decimal("1.0000"),
+            unidades=100,
+        )
+        self.assertEqual(proyeccion.detalles.count(), 4)
+
+    def test_detalle_proyeccion_participacion_obligatoria(self):
+        proyeccion = Proyeccion.objects.create(
+            presupuesto=self.presupuesto,
+            n=5,
+            suma_x=Decimal("15.000000"),
+            suma_y=Decimal("5000.000000"),
+            suma_x2=Decimal("55.000000"),
+            suma_xy=Decimal("15800.000000"),
+            a=Decimal("760.00000000"),
+            b=Decimal("80.00000000"),
+            horizonte=3,
+        )
+        sin_participacion = DetalleProyeccion(
+            proyeccion=proyeccion,
+            numero_periodo=6,
+            etiqueta="Junio",
+            unidades=100,
+        )
+        with self.assertRaises(ValidationError):
+            sin_participacion.full_clean()
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                sin_participacion.save()
+
+        total = DetalleProyeccion.objects.create(
+            proyeccion=proyeccion,
+            numero_periodo=6,
+            etiqueta="Junio",
+            participacion=Decimal("1.0000"),
+            unidades=100,
+        )
+        total.refresh_from_db()
+        self.assertEqual(total.participacion, Decimal("1.0000"))
+
+
+class CrearEmpresaTests(TestCase):
+    def test_crea_empresa_con_moneda_usd(self):
+        empresa = crear_empresa("Ferreteria Sol", "cajas", TipoPeriodo.TRIMESTRAL)
+        empresa.refresh_from_db()
+        self.assertEqual(empresa.nombre, "Ferreteria Sol")
+        self.assertEqual(empresa.unidad_medida, "cajas")
+        self.assertEqual(empresa.tipo_periodo, "TRIMESTRAL")
+        self.assertEqual(empresa.moneda, "USD")
+
+    def test_crea_un_solo_presupuesto_principal(self):
+        empresa = crear_empresa("Ferreteria Sol", "unidades", TipoPeriodo.MENSUAL)
+        presupuestos = empresa.presupuestos.all()
+        self.assertEqual(presupuestos.count(), 1)
+        self.assertEqual(presupuestos[0].nombre, "Presupuesto principal")
+        self.assertEqual(presupuestos[0].horizonte, 3)
+
+    def test_quita_espacios_al_inicio_y_al_final_del_nombre(self):
+        empresa = crear_empresa("  Ferreteria Sol  ", "unidades", TipoPeriodo.MENSUAL)
+        self.assertEqual(empresa.nombre, "Ferreteria Sol")
+
+    def test_si_falla_no_queda_presupuesto_suelto(self):
+        crear_empresa("Ferreteria Sol", "unidades", TipoPeriodo.MENSUAL)
+        with self.assertRaises(IntegrityError):
+            crear_empresa("Ferreteria Sol", "unidades", TipoPeriodo.ANUAL)
+        self.assertEqual(Empresa.objects.count(), 1)
+        self.assertEqual(Presupuesto.objects.count(), 1)
+
+
+# Pruebas de participación (HU-12, TI-12.1). Usan la base de datos de prueba.
+
+class EmpresaNombreYDatosTests(TestCase):
+    """HU-02 (TI-02.2): nombre sin distinguir mayusculas y empresa con datos."""
+
+    def setUp(self):
+        self.empresa = crear_empresa("Ferreteria Sol", "unidades", TipoPeriodo.MENSUAL)
+
+    def test_nombre_con_otras_mayusculas_no_se_guarda(self):
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                Empresa.objects.create(nombre="ferreteria sol")
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                Empresa.objects.create(nombre="FERRETERIA SOL")
+        self.assertEqual(Empresa.objects.count(), 1)
+
+    def test_full_clean_da_el_mensaje_en_espanol(self):
+        otra = Empresa(nombre="FERRETERIA SOL")
+        with self.assertRaises(ValidationError) as error:
+            otra.full_clean()
+        self.assertIn("Ya existe una empresa con ese nombre.", str(error.exception))
+
+    def test_sin_datos(self):
+        self.assertFalse(empresa_tiene_datos(self.empresa))
+
+    def test_con_periodo_historico(self):
+        presupuesto = self.empresa.presupuestos.get()
+        PeriodoHistorico.objects.create(presupuesto=presupuesto, numero=1, etiqueta="Enero")
+        self.assertTrue(empresa_tiene_datos(self.empresa))
+
+    def test_con_proyeccion(self):
+        Proyeccion.objects.create(
+            presupuesto=self.empresa.presupuestos.get(),
+            n=5,
+            suma_x=Decimal("15"),
+            suma_y=Decimal("100"),
+            suma_x2=Decimal("55"),
+            suma_xy=Decimal("320"),
+            a=Decimal("10"),
+            b=Decimal("2"),
+            horizonte=3,
+        )
+        self.assertTrue(empresa_tiene_datos(self.empresa))
+
+    def test_datos_de_otra_empresa_no_cuentan(self):
+        otra = crear_empresa("Panaderia Luna", "unidades", TipoPeriodo.MENSUAL)
+        PeriodoHistorico.objects.create(
+            presupuesto=otra.presupuestos.get(), numero=1, etiqueta="Enero"
+        )
+        self.assertFalse(empresa_tiene_datos(self.empresa))
+
+class CategoriasProductosTests(TestCase):
+    """HU-03 (TI-03.1): nombres sin mayusculas, orden y primer producto (D-H4 y D-H5)."""
+
+    def setUp(self):
+        self.empresa = crear_empresa("Ferreteria Sol", "unidades", TipoPeriodo.MENSUAL)
+        self.otra_empresa = crear_empresa("Panaderia Luna", "unidades", TipoPeriodo.MENSUAL)
+        self.presupuesto = self.empresa.presupuestos.get()
+
+    def test_categoria_repetida_sin_mayusculas_no_se_guarda(self):
+        Categoria.objects.create(empresa=self.empresa, nombre="Bebidas")
+        for nombre in ["bebidas", "BEBIDAS"]:
+            with self.subTest(nombre=nombre):
+                with self.assertRaises(IntegrityError):
+                    with transaction.atomic():
+                        Categoria.objects.create(empresa=self.empresa, nombre=nombre)
+        Categoria.objects.create(empresa=self.otra_empresa, nombre="bebidas")
+        self.assertEqual(Categoria.objects.count(), 2)
+
+    def test_producto_repetido_sin_mayusculas_no_se_guarda(self):
+        bebidas = Categoria.objects.create(empresa=self.empresa, nombre="Bebidas")
+        snacks = Categoria.objects.create(empresa=self.empresa, nombre="Snacks")
+        Producto.objects.create(categoria=bebidas, nombre="Jugo")
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                Producto.objects.create(categoria=bebidas, nombre="JUGO")
+        Producto.objects.create(categoria=snacks, nombre="jugo")
+        self.assertEqual(Producto.objects.count(), 2)
+
+    def test_full_clean_da_los_mensajes_en_espanol(self):
+        bebidas = Categoria.objects.create(empresa=self.empresa, nombre="Bebidas")
+        Producto.objects.create(categoria=bebidas, nombre="Jugo")
+        with self.assertRaises(ValidationError) as error:
+            Categoria(empresa=self.empresa, nombre="BEBIDAS").full_clean()
+        self.assertIn("Ya existe una categoría con ese nombre en esta empresa.", str(error.exception))
+        with self.assertRaises(ValidationError) as error:
+            Producto(categoria=bebidas, nombre="jugo").full_clean()
+        self.assertIn("Ya existe un producto con ese nombre en esta categoría.", str(error.exception))
+
+    def test_crear_categoria_quita_espacios_y_pone_orden(self):
+        primera = crear_categoria(self.empresa, "  Bebidas  ")
+        segunda = crear_categoria(self.empresa, "Snacks")
+        tercera = crear_categoria(self.empresa, "Limpieza")
+        de_otra = crear_categoria(self.otra_empresa, "Pan")
+        self.assertEqual(primera.nombre, "Bebidas")
+        self.assertEqual([primera.orden, segunda.orden, tercera.orden], [1, 2, 3])
+        self.assertEqual(de_otra.orden, 1)
+
+    def test_crear_producto_quita_espacios_y_pone_orden_por_categoria(self):
+        bebidas = crear_categoria(self.empresa, "Bebidas")
+        snacks = crear_categoria(self.empresa, "Snacks")
+        jugo = crear_producto(bebidas, " Jugo ")
+        agua = crear_producto(bebidas, "Agua")
+        papas = crear_producto(snacks, "Papas")
+        self.assertEqual(jugo.nombre, "Jugo")
+        self.assertEqual([jugo.orden, agua.orden, papas.orden], [1, 2, 1])
+
+    def test_sin_datos_la_categoria_acepta_su_primer_producto(self):
+        snacks = crear_categoria(self.empresa, "Snacks")
+        self.assertFalse(categoria_tiene_datos_como_linea(snacks))
+        crear_producto(snacks, "Papas")
+        self.assertEqual(snacks.productos.count(), 1)
+
+    def test_con_datos_como_categoria_no_acepta_su_primer_producto(self):
+        periodo = PeriodoHistorico.objects.create(
+            presupuesto=self.presupuesto, numero=1, etiqueta="Enero"
+        )
+        datos = {
+            "venta historica": lambda c: VentaHistorica.objects.create(
+                periodo=periodo, categoria=c, unidades=10
+            ),
+            "precio": lambda c: PrecioLinea.objects.create(
+                presupuesto=self.presupuesto, categoria=c, precio=Decimal("2.50")
+            ),
+            "participacion manual": lambda c: ParticipacionManual.objects.create(
+                presupuesto=self.presupuesto, categoria=c, porcentaje=Decimal("1.0000")
+            ),
+        }
+        for nombre, crear_dato in datos.items():
+            with self.subTest(dato=nombre):
+                categoria = crear_categoria(self.empresa, f"Categoria con {nombre}")
+                crear_dato(categoria)
+                self.assertTrue(categoria_tiene_datos_como_linea(categoria))
+                with self.assertRaises(ValidationError) as error:
+                    crear_producto(categoria, "Producto nuevo")
+                self.assertEqual(
+                    error.exception.messages,
+                    [MENSAJE_PRIMER_PRODUCTO.format(categoria=categoria.nombre)],
+                )
+                self.assertFalse(categoria.productos.exists())
+
+    def test_datos_de_un_producto_no_bloquean_otro_producto(self):
+        bebidas = crear_categoria(self.empresa, "Bebidas")
+        jugo = crear_producto(bebidas, "Jugo")
+        PrecioLinea.objects.create(
+            presupuesto=self.presupuesto, categoria=bebidas, producto=jugo, precio=Decimal("1.25")
+        )
+        self.assertFalse(categoria_tiene_datos_como_linea(bebidas))
+        crear_producto(bebidas, "Agua")
+        self.assertEqual(bebidas.productos.count(), 2)
+
+class PreciosTests(TestCase):
+    """HU-05 (TI-05.1): precios por linea del presupuesto."""
+
+    def setUp(self):
+        self.empresa = crear_empresa("Ferreteria Sol", "unidades", TipoPeriodo.MENSUAL)
+        self.presupuesto = self.empresa.presupuestos.get()
+        self.bebidas = crear_categoria(self.empresa, "Bebidas")
+        self.jugo = crear_producto(self.bebidas, "Jugo")
+        self.agua = crear_producto(self.bebidas, "Agua")
+        self.snacks = crear_categoria(self.empresa, "Snacks")
+        self.clave_jugo = (self.bebidas.id, self.jugo.id)
+        self.clave_agua = (self.bebidas.id, self.agua.id)
+        self.clave_snacks = (self.snacks.id, None)
+
+    def precio(self, categoria, producto=None):
+        return PrecioLinea.objects.get(
+            presupuesto=self.presupuesto, categoria=categoria, producto=producto
+        ).precio
+
+    def test_obtener_precios_da_las_lineas_en_orden(self):
+        lineas = obtener_precios(self.presupuesto)
+        self.assertEqual(
+            [linea["nombre"] for linea in lineas],
+            ["Bebidas / Jugo", "Bebidas / Agua", "Snacks"],
+        )
+        self.assertEqual([linea["precio"] for linea in lineas], [None, None, None])
+        self.assertIsNone(lineas[2]["producto"])
+
+    def test_lineas_sin_precio(self):
+        guardar_precios(self.presupuesto, {self.clave_jugo: Decimal("1.25")})
+        self.assertEqual(
+            [linea["nombre"] for linea in lineas_sin_precio(self.presupuesto)],
+            ["Bebidas / Agua", "Snacks"],
+        )
+        guardar_precios(
+            self.presupuesto,
+            {self.clave_agua: Decimal("0.80"), self.clave_snacks: Decimal("2.10")},
+        )
+        self.assertEqual(lineas_sin_precio(self.presupuesto), [])
+
+    def test_guardar_crea_actualiza_y_borra(self):
+        guardar_precios(
+            self.presupuesto,
+            {self.clave_jugo: Decimal("1.25"), self.clave_snacks: Decimal("2.10")},
+        )
+        self.assertEqual(self.precio(self.bebidas, self.jugo), Decimal("1.25"))
+        self.assertEqual(self.precio(self.snacks), Decimal("2.10"))
+        guardar_precios(self.presupuesto, {self.clave_jugo: Decimal("1.30"), self.clave_snacks: None})
+        self.assertEqual(self.precio(self.bebidas, self.jugo), Decimal("1.30"))
+        self.assertFalse(PrecioLinea.objects.filter(categoria=self.snacks).exists())
+        self.assertEqual(PrecioLinea.objects.count(), 1)
+
+    def test_guardar_rechaza_y_no_cambia_nada(self):
+        otra = crear_empresa("Panaderia Luna", "unidades", TipoPeriodo.MENSUAL)
+        pan = crear_producto(crear_categoria(otra, "Pan"), "Baguette")
+        invalidos = {
+            "categoria con productos": {(self.bebidas.id, None): Decimal("1.00")},
+            "producto de otra empresa": {(pan.categoria_id, pan.id): Decimal("1.00")},
+            "cero": {self.clave_agua: Decimal("0")},
+            "negativo": {self.clave_agua: Decimal("-1.00")},
+            "tres decimales": {self.clave_agua: Decimal("2.755")},
+        }
+        for caso, precios in invalidos.items():
+            with self.subTest(caso=caso):
+                with self.assertRaises(ValidationError):
+                    guardar_precios(self.presupuesto, {self.clave_jugo: Decimal("9.99"), **precios})
+                self.assertEqual(PrecioLinea.objects.count(), 0)
+
+    def test_la_base_de_datos_no_acepta_precio_cero(self):
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                PrecioLinea.objects.create(
+                    presupuesto=self.presupuesto, categoria=self.snacks, precio=Decimal("0")
+                )
+
+
+class _BaseParticipacion(TestCase):
+    """Crea el Caso 2 (sección 6.2): Bebidas con Jugo y Agua, Snacks sin productos."""
+
+    def setUp(self):
+        self.empresa = Empresa.objects.create(
+            nombre="Distribuidora de prueba",
+            tipo_periodo=TipoPeriodo.TRIMESTRAL,
+        )
+        self.presupuesto = Presupuesto.objects.create(empresa=self.empresa)
+        self.bebidas = Categoria.objects.create(empresa=self.empresa, nombre="Bebidas", orden=1)
+        self.snacks = Categoria.objects.create(empresa=self.empresa, nombre="Snacks", orden=2)
+        self.jugo = Producto.objects.create(categoria=self.bebidas, nombre="Jugo", orden=1)
+        self.agua = Producto.objects.create(categoria=self.bebidas, nombre="Agua", orden=2)
+        jugo = [84, 92, 91, 102, 108, 112]
+        agua = [42, 46, 46, 51, 54, 57]
+        snacks = [84, 92, 91, 102, 108, 112]
+        for numero in range(1, 7):
+            periodo = PeriodoHistorico.objects.create(
+                presupuesto=self.presupuesto, numero=numero, etiqueta=f"T{numero}"
+            )
+            VentaHistorica.objects.create(
+                periodo=periodo, categoria=self.bebidas, producto=self.jugo,
+                unidades=jugo[numero - 1],
+            )
+            VentaHistorica.objects.create(
+                periodo=periodo, categoria=self.bebidas, producto=self.agua,
+                unidades=agua[numero - 1],
+            )
+            VentaHistorica.objects.create(
+                periodo=periodo, categoria=self.snacks, unidades=snacks[numero - 1]
+            )
+
+    def porcentajes_validos(self):
+        return {
+            (self.bebidas.id, None): Decimal("0.6000"),
+            (self.snacks.id, None): Decimal("0.4000"),
+            (self.bebidas.id, self.jugo.id): Decimal("0.7000"),
+            (self.bebidas.id, self.agua.id): Decimal("0.3000"),
+        }
+
+
+class PruebaObtenerParticipacion(_BaseParticipacion):
+    def test_modo_calculado_cp_07(self):
+        from core.servicios import obtener_participacion
+
+        resultado = obtener_participacion(self.presupuesto)
+        bebidas, snacks = resultado
+        self.assertEqual(bebidas["categoria"], self.bebidas)
+        self.assertEqual(bebidas["unidades"], 885)
+        self.assertEqual(bebidas["unidades_grupo"], 1474)
+        self.assertEqual(bebidas["participacion"], Decimal("0.6004"))
+        self.assertEqual(bebidas["origen"], "CALCULADA")
+        self.assertEqual(snacks["unidades"], 589)
+        self.assertEqual(snacks["participacion"], Decimal("0.3996"))
+        self.assertEqual(snacks["productos"], [])
+        jugo, agua = bebidas["productos"]
+        self.assertEqual(jugo["producto"], self.jugo)
+        self.assertEqual(jugo["unidades"], 589)
+        self.assertEqual(jugo["unidades_grupo"], 885)
+        self.assertEqual(jugo["participacion"], Decimal("0.6655"))
+        self.assertEqual(agua["participacion"], Decimal("0.3345"))
+        self.assertEqual(agua["origen"], "CALCULADA")
+
+    def test_modo_manual_lee_las_filas(self):
+        from core.servicios import guardar_participacion_manual, obtener_participacion
+
+        guardar_participacion_manual(self.presupuesto, self.porcentajes_validos())
+        bebidas, snacks = obtener_participacion(self.presupuesto)
+        self.assertEqual(bebidas["participacion"], Decimal("0.6000"))
+        self.assertEqual(bebidas["origen"], "MANUAL")
+        self.assertEqual(bebidas["productos"][0]["participacion"], Decimal("0.7000"))
+        self.assertEqual(bebidas["productos"][0]["origen"], "MANUAL")
+        self.assertEqual(snacks["participacion"], Decimal("0.4000"))
+
+    def test_modo_manual_con_fila_faltante(self):
+        from calculos.servicios import ParticipacionInvalida
+        from core.servicios import guardar_participacion_manual, obtener_participacion
+
+        guardar_participacion_manual(self.presupuesto, self.porcentajes_validos())
+        ParticipacionManual.objects.filter(producto=self.agua).delete()
+        with self.assertRaises(ParticipacionInvalida) as contexto:
+            obtener_participacion(self.presupuesto)
+        self.assertIn("Agua", str(contexto.exception))
+
+    def test_categoria_con_productos_sin_ventas(self):
+        from calculos.servicios import ParticipacionInvalida
+        from core.servicios import obtener_participacion
+
+        VentaHistorica.objects.filter(categoria=self.bebidas).update(unidades=0)
+        with self.assertRaises(ParticipacionInvalida):
+            obtener_participacion(self.presupuesto)
+
+
+class PruebaGuardarParticipacionManual(_BaseParticipacion):
+    def test_guarda_y_pone_modo_manual(self):
+        from core.servicios import guardar_participacion_manual
+
+        guardar_participacion_manual(self.presupuesto, self.porcentajes_validos())
+        self.presupuesto.refresh_from_db()
+        self.assertEqual(self.presupuesto.modo_participacion, "MANUAL")
+        self.assertEqual(self.presupuesto.participaciones_manuales.count(), 4)
+
+    def test_cp_08_no_guarda_nada(self):
+        from calculos.servicios import ParticipacionInvalida
+        from core.servicios import guardar_participacion_manual
+
+        porcentajes = self.porcentajes_validos()
+        porcentajes[(self.snacks.id, None)] = Decimal("0.3500")
+        with self.assertRaises(ParticipacionInvalida):
+            guardar_participacion_manual(self.presupuesto, porcentajes)
+        self.presupuesto.refresh_from_db()
+        self.assertEqual(self.presupuesto.modo_participacion, "CALCULADA")
+        self.assertEqual(self.presupuesto.participaciones_manuales.count(), 0)
+
+    def test_productos_que_no_suman_cien(self):
+        from calculos.servicios import ParticipacionInvalida
+        from core.servicios import guardar_participacion_manual
+
+        porcentajes = self.porcentajes_validos()
+        porcentajes[(self.bebidas.id, self.agua.id)] = Decimal("0.2000")
+        with self.assertRaises(ParticipacionInvalida):
+            guardar_participacion_manual(self.presupuesto, porcentajes)
+        self.assertEqual(self.presupuesto.participaciones_manuales.count(), 0)
+
+    def test_guardar_dos_veces_reemplaza(self):
+        from core.servicios import guardar_participacion_manual
+
+        guardar_participacion_manual(self.presupuesto, self.porcentajes_validos())
+        porcentajes = self.porcentajes_validos()
+        porcentajes[(self.bebidas.id, None)] = Decimal("0.5000")
+        porcentajes[(self.snacks.id, None)] = Decimal("0.5000")
+        guardar_participacion_manual(self.presupuesto, porcentajes)
+        self.assertEqual(self.presupuesto.participaciones_manuales.count(), 4)
+        fila = ParticipacionManual.objects.get(categoria=self.bebidas, producto__isnull=True)
+        self.assertEqual(fila.porcentaje, Decimal("0.5000"))
+
+    def test_falta_una_linea(self):
+        from calculos.servicios import ParticipacionInvalida
+        from core.servicios import guardar_participacion_manual
+
+        porcentajes = self.porcentajes_validos()
+        del porcentajes[(self.bebidas.id, self.agua.id)]
+        with self.assertRaises(ParticipacionInvalida):
+            guardar_participacion_manual(self.presupuesto, porcentajes)
+        self.assertEqual(self.presupuesto.participaciones_manuales.count(), 0)
+
+
+# Pruebas de guardar_proyeccion (HU-09, TI-09.1).
+
+
+class PruebaGuardarProyeccion(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+
+        self.usuario = get_user_model().objects.create_user(
+            username="contador", password="clave-de-prueba"
+        )
+        empresa = Empresa.objects.create(nombre="Empresa de prueba")
+        self.presupuesto = Presupuesto.objects.create(empresa=empresa)
+
+    def _proyectar(self, serie, h):
+        from calculos.servicios import calcular_recta, proyectar
+
+        recta = calcular_recta(serie)
+        return recta, proyectar(recta.a, recta.b, recta.n, h)
+
+    def test_guarda_caso_impar(self):
+        from core.servicios import guardar_proyeccion
+
+        recta, valores = self._proyectar([850, 920, 980, 1080, 1170], 3)
+        proyeccion = guardar_proyeccion(self.presupuesto, recta, valores, self.usuario)
+        proyeccion.refresh_from_db()
+        self.assertEqual(proyeccion.n, 5)
+        self.assertEqual(proyeccion.suma_x, Decimal("15"))
+        self.assertEqual(proyeccion.suma_y, Decimal("5000"))
+        self.assertEqual(proyeccion.suma_x2, Decimal("55"))
+        self.assertEqual(proyeccion.suma_xy, Decimal("15800"))
+        self.assertEqual(proyeccion.a, Decimal("760"))
+        self.assertEqual(proyeccion.b, Decimal("80"))
+        self.assertEqual(proyeccion.horizonte, 3)
+        self.assertTrue(proyeccion.vigente)
+        self.assertIsNone(proyeccion.r2)
+        self.assertEqual(proyeccion.confiabilidad, "NO_APLICA")
+        self.assertEqual(proyeccion.creado_por, self.usuario)
+        detalles = list(proyeccion.detalles.order_by("numero_periodo"))
+        self.assertEqual([d.numero_periodo for d in detalles], [6, 7, 8])
+        self.assertEqual([d.unidades for d in detalles], [1240, 1320, 1400])
+        for detalle in detalles:
+            self.assertIsNone(detalle.categoria)
+            self.assertIsNone(detalle.producto)
+            self.assertEqual(detalle.participacion, Decimal("1.0000"))
+            self.assertEqual(detalle.etiqueta, f"Periodo {detalle.numero_periodo}")
+
+    def test_caso_par_redondea_solo_al_guardar(self):
+        from core.servicios import guardar_proyeccion
+
+        recta, valores = self._proyectar([210, 230, 228, 255, 270, 281], 3)
+        self.assertNotEqual(recta.a, Decimal("195.46666667"))
+        proyeccion = guardar_proyeccion(self.presupuesto, recta, valores, self.usuario)
+        proyeccion.refresh_from_db()
+        self.assertEqual(proyeccion.a, Decimal("195.46666667"))
+        self.assertEqual(proyeccion.b, Decimal("14.34285714"))
+        self.assertEqual(
+            [d.unidades for d in proyeccion.detalles.order_by("numero_periodo")],
+            [296, 310, 325],
+        )
+
+    def test_la_anterior_deja_de_ser_vigente(self):
+        from core.servicios import guardar_proyeccion
+
+        recta, valores = self._proyectar([850, 920, 980, 1080, 1170], 3)
+        primera = guardar_proyeccion(self.presupuesto, recta, valores, self.usuario)
+        segunda = guardar_proyeccion(self.presupuesto, recta, valores, self.usuario)
+        primera.refresh_from_db()
+        self.assertFalse(primera.vigente)
+        self.assertTrue(segunda.vigente)
+        self.assertEqual(self.presupuesto.proyecciones.filter(vigente=True).count(), 1)
+
+    def test_cp_05_no_se_guarda(self):
+        from core.servicios import guardar_proyeccion
+
+        recta, valores = self._proyectar([500, 400, 300, 200, 100], 3)
+        with self.assertRaises(ValueError):
+            guardar_proyeccion(self.presupuesto, recta, valores, self.usuario)
+        self.assertEqual(Proyeccion.objects.count(), 0)
+        self.assertEqual(DetalleProyeccion.objects.count(), 0)
+
+    def test_atomicidad(self):
+        from unittest import mock
+
+        from core.servicios import guardar_proyeccion
+
+        recta, valores = self._proyectar([850, 920, 980, 1080, 1170], 3)
+        anterior = guardar_proyeccion(self.presupuesto, recta, valores, self.usuario)
+        with mock.patch.object(
+            DetalleProyeccion.objects, "bulk_create", side_effect=RuntimeError("falla simulada")
+        ):
+            with self.assertRaises(RuntimeError):
+                guardar_proyeccion(self.presupuesto, recta, valores, self.usuario)
+        anterior.refresh_from_db()
+        self.assertTrue(anterior.vigente)
+        self.assertEqual(Proyeccion.objects.count(), 1)
+        self.assertEqual(DetalleProyeccion.objects.count(), 3)
+
+
+# Historial (HU-08, TI-08.3).
+
+
+class PruebaObtenerHistorial(TestCase):
+    """obtener_historial lee periodos y líneas del Caso 2 sin sumar nada."""
+
+    JUGO = [84, 92, 91, 102, 108, 112]
+    AGUA = [42, 46, 46, 51, 54, 57]
+    SNACKS = [84, 92, 91, 102, 108, 112]
+
+    def setUp(self):
+        empresa = Empresa.objects.create(nombre="Empresa Caso 2", tipo_periodo=TipoPeriodo.TRIMESTRAL)
+        self.presupuesto = Presupuesto.objects.create(empresa=empresa)
+        # Snacks se crea primero pero va segunda por su orden.
+        snacks = Categoria.objects.create(empresa=empresa, nombre="Snacks", orden=2)
+        bebidas = Categoria.objects.create(empresa=empresa, nombre="Bebidas", orden=1)
+        jugo = Producto.objects.create(categoria=bebidas, nombre="Jugo", orden=1)
+        agua = Producto.objects.create(categoria=bebidas, nombre="Agua", orden=2)
+        # Los periodos se crean en desorden para comprobar que se ordenan por número.
+        for numero in [3, 1, 2, 6, 4, 5]:
+            periodo = PeriodoHistorico.objects.create(
+                presupuesto=self.presupuesto, numero=numero, etiqueta=f"T{numero}"
+            )
+            i = numero - 1
+            VentaHistorica.objects.create(periodo=periodo, categoria=bebidas, producto=jugo, unidades=self.JUGO[i])
+            VentaHistorica.objects.create(periodo=periodo, categoria=bebidas, producto=agua, unidades=self.AGUA[i])
+            VentaHistorica.objects.create(periodo=periodo, categoria=snacks, unidades=self.SNACKS[i])
+        self.bebidas = bebidas
+        self.agua = agua
+
+    def test_caso_2_devuelve_numeros_etiquetas_y_lineas(self):
+        from .servicios import obtener_historial
+
+        historial = obtener_historial(self.presupuesto)
+        self.assertEqual(historial["numeros"], [1, 2, 3, 4, 5, 6])
+        self.assertEqual(historial["etiquetas"], ["T1", "T2", "T3", "T4", "T5", "T6"])
+        self.assertEqual(historial["lineas"], [self.JUGO, self.AGUA, self.SNACKS])
+
+    def test_no_suma_las_lineas(self):
+        from calculos.servicios import serie_total
+
+        from .servicios import obtener_historial
+
+        historial = obtener_historial(self.presupuesto)
+        self.assertEqual(len(historial["lineas"]), 3)
+        self.assertEqual(serie_total(historial["lineas"]), [210, 230, 228, 255, 270, 281])
+
+    def test_venta_que_falta_cuenta_como_cero(self):
+        from .servicios import obtener_historial
+
+        VentaHistorica.objects.filter(producto=self.agua, periodo__numero=4).delete()
+        historial = obtener_historial(self.presupuesto)
+        self.assertEqual(historial["lineas"][1], [42, 46, 46, 0, 54, 57])
+
+    def test_venta_de_categoria_con_productos_no_se_cuenta(self):
+        from .servicios import obtener_historial
+
+        periodo = self.presupuesto.periodos_historicos.get(numero=1)
+        VentaHistorica.objects.create(periodo=periodo, categoria=self.bebidas, unidades=999)
+        historial = obtener_historial(self.presupuesto)
+        self.assertEqual(historial["lineas"], [self.JUGO, self.AGUA, self.SNACKS])
+
+    def test_presupuesto_sin_historial(self):
+        from .servicios import obtener_historial
+
+        otro = Presupuesto.objects.create(empresa=self.presupuesto.empresa, nombre="Otro")
+        historial = obtener_historial(otro)
+        self.assertEqual(historial["numeros"], [])
+        self.assertEqual(historial["etiquetas"], [])
+        self.assertEqual(historial["lineas"], [[], [], []])
+
+
+# Historial de ventas (HU-04, TI-04.2).
+
+
+class PruebaAvisoHistorial(TestCase):
+    """aviso_historial avisa cuántos periodos faltan, sin impedir guardar (D-R2)."""
+
+    def setUp(self):
+        empresa = Empresa.objects.create(nombre="Empresa Aviso")
+        self.presupuesto = Presupuesto.objects.create(empresa=empresa)
+        self.otro = Presupuesto.objects.create(empresa=empresa, nombre="Otro")
+
+    def crear_periodos(self, numeros, presupuesto=None):
+        for numero in numeros:
+            PeriodoHistorico.objects.create(
+                presupuesto=presupuesto or self.presupuesto, numero=numero, etiqueta=f"P{numero}"
+            )
+
+    def test_sin_periodos(self):
+        from .servicios import aviso_historial
+
+        self.assertEqual(
+            aviso_historial(self.presupuesto),
+            "Faltan 5 periodos para poder calcular la recta (se necesitan al menos 5).",
+        )
+
+    def test_con_cuatro_periodos_falta_uno(self):
+        from .servicios import aviso_historial
+
+        self.crear_periodos([1, 2, 3, 4])
+        self.assertEqual(
+            aviso_historial(self.presupuesto),
+            "Falta 1 periodo para poder calcular la recta (se necesitan al menos 5).",
+        )
+
+    def test_con_cinco_o_mas_no_hay_aviso(self):
+        from .servicios import aviso_historial
+
+        self.crear_periodos([1, 2, 3, 4, 5])
+        self.assertIsNone(aviso_historial(self.presupuesto))
+        self.crear_periodos([6])
+        self.assertIsNone(aviso_historial(self.presupuesto))
+
+    def test_con_huecos_usa_el_mensaje_de_validar_historial(self):
+        from calculos.servicios import HistorialInvalido, validar_historial
+
+        from .servicios import aviso_historial
+
+        self.crear_periodos([1, 2, 4, 5, 6])
+        with self.assertRaises(HistorialInvalido) as contexto:
+            validar_historial([1, 2, 4, 5, 6])
+        self.assertEqual(aviso_historial(self.presupuesto), str(contexto.exception))
+
+    def test_los_periodos_de_otro_presupuesto_no_cuentan(self):
+        from .servicios import aviso_historial
+
+        self.crear_periodos([1, 2, 3, 4, 5], presupuesto=self.otro)
+        self.crear_periodos([1, 2])
+        self.assertEqual(
+            aviso_historial(self.presupuesto),
+            "Faltan 3 periodos para poder calcular la recta (se necesitan al menos 5).",
+        )
+
+
+class PruebaServiciosHistorial(TestCase):
+    """Servicios de la tabla editable del historial (HU-04, TI-04.1)."""
+
+    def setUp(self):
+        self.empresa = Empresa.objects.create(nombre="Empresa Historial")
+        self.presupuesto = Presupuesto.objects.create(empresa=self.empresa)
+        # Una categoria con dos productos y otra sin productos: tres lineas.
+        self.cat_a = Categoria.objects.create(empresa=self.empresa, nombre="Categoria A", orden=1)
+        self.prod_a1 = Producto.objects.create(categoria=self.cat_a, nombre="Producto 1", orden=1)
+        self.prod_a2 = Producto.objects.create(categoria=self.cat_a, nombre="Producto 2", orden=2)
+        self.cat_b = Categoria.objects.create(empresa=self.empresa, nombre="Categoria B", orden=2)
+        otra = Empresa.objects.create(nombre="Otra empresa")
+        self.cat_otra = Categoria.objects.create(empresa=otra, nombre="Ajena")
+
+    def unidades(self, a1=10, a2=20, b=30):
+        return {
+            (self.cat_a.id, self.prod_a1.id): a1,
+            (self.cat_a.id, self.prod_a2.id): a2,
+            (self.cat_b.id, None): b,
+        }
+
+    def test_lineas_venta_en_orden_y_sin_la_categoria_con_productos(self):
+        from .servicios import lineas_venta
+
+        lineas = lineas_venta(self.empresa)
+        self.assertEqual(
+            [(l["categoria"], l["producto"], l["nombre"]) for l in lineas],
+            [
+                (self.cat_a, self.prod_a1, "Categoria A / Producto 1"),
+                (self.cat_a, self.prod_a2, "Categoria A / Producto 2"),
+                (self.cat_b, None, "Categoria B"),
+            ],
+        )
+
+    def test_agregar_periodo_numera_y_crea_una_venta_por_linea(self):
+        from .servicios import agregar_periodo
+
+        primero = agregar_periodo(self.presupuesto, "Enero", self.unidades())
+        segundo = agregar_periodo(self.presupuesto, "Febrero", self.unidades(1, 2, 3))
+        self.assertEqual((primero.numero, primero.etiqueta), (1, "Enero"))
+        self.assertEqual((segundo.numero, segundo.etiqueta), (2, "Febrero"))
+        self.assertEqual(
+            sorted(primero.ventas.values_list("categoria_id", "producto_id", "unidades")),
+            sorted([(c, p, u) for (c, p), u in self.unidades().items()]),
+        )
+        self.assertEqual(segundo.ventas.count(), 3)
+
+    def test_agregar_periodo_continua_despues_del_mayor(self):
+        from .servicios import agregar_periodo
+
+        PeriodoHistorico.objects.create(presupuesto=self.presupuesto, numero=3, etiqueta="P3")
+        self.assertEqual(agregar_periodo(self.presupuesto, "P4", self.unidades()).numero, 4)
+
+    def test_agregar_periodo_rechaza_si_falta_una_linea(self):
+        from .servicios import agregar_periodo
+
+        unidades = self.unidades()
+        del unidades[(self.cat_b.id, None)]
+        with self.assertRaises(ValidationError):
+            agregar_periodo(self.presupuesto, "Enero", unidades)
+        self.assertFalse(PeriodoHistorico.objects.exists())
+        self.assertFalse(VentaHistorica.objects.exists())
+
+    def test_agregar_periodo_rechaza_una_linea_de_otra_empresa(self):
+        from .servicios import agregar_periodo
+
+        unidades = self.unidades()
+        unidades[(self.cat_otra.id, None)] = 5
+        with self.assertRaises(ValidationError):
+            agregar_periodo(self.presupuesto, "Enero", unidades)
+        self.assertFalse(PeriodoHistorico.objects.exists())
+
+    def test_editar_periodo_cambia_etiqueta_y_unidades_y_crea_la_que_falta(self):
+        from .servicios import agregar_periodo, editar_periodo, unidades_de_periodo
+
+        periodo = agregar_periodo(self.presupuesto, "Enero", self.unidades())
+        # Una linea nueva despues de registrar el periodo: no tiene fila.
+        cat_c = Categoria.objects.create(empresa=self.empresa, nombre="Categoria C", orden=3)
+        nuevas = self.unidades(11, 22, 33)
+        nuevas[(cat_c.id, None)] = 44
+        editar_periodo(periodo, "Enero corregido", nuevas)
+        periodo.refresh_from_db()
+        self.assertEqual(periodo.etiqueta, "Enero corregido")
+        self.assertEqual(unidades_de_periodo(periodo), nuevas)
+        self.assertEqual(periodo.ventas.count(), 4)
+
+    def test_editar_periodo_rechaza_si_falta_una_linea_sin_guardar(self):
+        from .servicios import agregar_periodo, editar_periodo, unidades_de_periodo
+
+        periodo = agregar_periodo(self.presupuesto, "Enero", self.unidades())
+        unidades = self.unidades(0, 0, 0)
+        del unidades[(self.cat_a.id, self.prod_a1.id)]
+        with self.assertRaises(ValidationError):
+            editar_periodo(periodo, "Otro", unidades)
+        periodo.refresh_from_db()
+        self.assertEqual(periodo.etiqueta, "Enero")
+        self.assertEqual(unidades_de_periodo(periodo), self.unidades())
+
+    def test_eliminar_ultimo_periodo_borra_solo_el_mayor_y_sus_ventas(self):
+        from .servicios import agregar_periodo, eliminar_ultimo_periodo
+
+        agregar_periodo(self.presupuesto, "Enero", self.unidades())
+        agregar_periodo(self.presupuesto, "Febrero", self.unidades())
+        self.assertEqual(eliminar_ultimo_periodo(self.presupuesto), 2)
+        self.assertEqual(
+            list(self.presupuesto.periodos_historicos.values_list("numero", flat=True)), [1]
+        )
+        self.assertEqual(VentaHistorica.objects.count(), 3)
+
+    def test_eliminar_ultimo_periodo_sin_periodos(self):
+        from .servicios import eliminar_ultimo_periodo
+
+        with self.assertRaisesMessage(ValidationError, "No hay periodos para eliminar."):
+            eliminar_ultimo_periodo(self.presupuesto)
+
+    def test_periodos_con_ventas_deja_none_en_la_linea_sin_fila(self):
+        from .servicios import agregar_periodo, lineas_venta, periodos_con_ventas
+
+        periodo = agregar_periodo(self.presupuesto, "Enero", self.unidades())
+        Categoria.objects.create(empresa=self.empresa, nombre="Categoria C", orden=3)
+        filas = periodos_con_ventas(self.presupuesto, lineas_venta(self.empresa))
+        self.assertEqual(len(filas), 1)
+        self.assertEqual(filas[0]["periodo"], periodo)
+        self.assertEqual(filas[0]["valores"], [10, 20, 30, None])

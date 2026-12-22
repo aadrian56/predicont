@@ -1,3 +1,574 @@
-from django.shortcuts import render
+from decimal import ROUND_HALF_UP, Decimal
 
-# Create your views here.
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
+from django.db.models import Max
+from django.http import Http404
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.views.decorators.http import require_POST
+
+from calculos.servicios import (
+    AVISO_INCERTIDUMBRE,
+    HistorialInvalido,
+    HorizonteInvalido,
+    ParticipacionInvalida,
+    advertencias_proyeccion,
+    calcular_recta,
+    interpretar_recta,
+    proyectar,
+    proyeccion_valida,
+    serie_total,
+    validar_historial,
+)
+from core.models import Categoria, Empresa, Presupuesto
+from core.servicios import (
+    agregar_periodo,
+    aviso_historial,
+    crear_categoria,
+    crear_empresa,
+    crear_producto,
+    editar_periodo,
+    eliminar_ultimo_periodo,
+    guardar_participacion_manual,
+    guardar_precios,
+    guardar_proyeccion,
+    lineas_sin_precio,
+    lineas_venta,
+    obtener_historial,
+    obtener_participacion,
+    obtener_precios,
+    periodos_con_ventas,
+    unidades_de_periodo,
+)
+
+from .forms import (
+    CategoriaForm,
+    EmpresaForm,
+    HorizonteForm,
+    ParticipacionForm,
+    PeriodoHistoricoForm,
+    PreciosForm,
+    ProductoForm,
+)
+
+
+@login_required
+def inicio(request):
+    return render(request, 'web/inicio.html')
+
+
+@login_required
+def empresa_lista(request):
+    empresas = Empresa.objects.order_by('nombre')
+    return render(request, 'web/empresas/lista.html', {'empresas': empresas})
+
+
+@login_required
+def empresa_crear(request):
+    if request.method == 'POST':
+        form = EmpresaForm(request.POST)
+        if form.is_valid():
+            # El servicio crea tambien el "Presupuesto principal".
+            crear_empresa(**form.cleaned_data)
+            messages.success(request, 'Empresa registrada.')
+            return redirect('empresa_lista')
+    else:
+        form = EmpresaForm()
+    return render(request, 'web/empresas/formulario.html', {'form': form, 'empresa': None})
+
+
+@login_required
+def empresa_editar(request, pk):
+    empresa = get_object_or_404(Empresa, pk=pk)
+    if request.method == 'POST':
+        form = EmpresaForm(request.POST, instance=empresa)
+        if form.is_valid():
+            form.save()
+            messages.success(request, 'Empresa actualizada.')
+            return redirect('empresa_lista')
+    else:
+        form = EmpresaForm(instance=empresa)
+    return render(request, 'web/empresas/formulario.html', {'form': form, 'empresa': empresa})
+
+
+# Pantalla de la recta (HU-08, TI-08.3).
+
+CUATRO_DECIMALES = Decimal('0.0001')
+PRESUPUESTO_PRINCIPAL = Presupuesto._meta.get_field('nombre').default
+
+
+def _cuatro_decimales(valor):
+    """Solo presentación: 4 decimales, redondeo aritmético y coma decimal."""
+    return str(Decimal(valor).quantize(CUATRO_DECIMALES, rounding=ROUND_HALF_UP)).replace('.', ',')
+
+
+def _sin_decimales(valor):
+    """Solo presentación: entero con espacio como separador de miles (5 000)."""
+    return f'{int(valor):,}'.replace(',', ' ')
+
+
+def _ecuacion(recta):
+    signo = '−' if recta.b < 0 else '+'
+    return f'Y = {_cuatro_decimales(recta.a)} {signo} {_cuatro_decimales(abs(recta.b))}X'
+
+
+@login_required
+def proyeccion(request):
+    """Procedimiento de la recta del "Presupuesto principal" de una empresa.
+
+    Sin ?empresa= muestra la lista de empresas. El cálculo lo hacen las
+    funciones de calculos; aquí solo se leen los datos y se da formato.
+    """
+    contexto = {'empresa': None, 'recta': None, 'filas': [], 'error': None}
+    id_empresa = request.GET.get('empresa')
+
+    if not id_empresa:
+        contexto['empresas'] = Empresa.objects.all()
+        return render(request, 'web/proyeccion/recta.html', contexto)
+
+    if not id_empresa.isdigit():
+        raise Http404('Empresa no encontrada.')
+    empresa = get_object_or_404(Empresa, pk=id_empresa)
+    contexto['empresa'] = empresa
+
+    presupuesto = empresa.presupuestos.filter(nombre=PRESUPUESTO_PRINCIPAL).first()
+    contexto['presupuesto'] = presupuesto
+    if presupuesto is None:
+        return render(request, 'web/proyeccion/recta.html', contexto)
+
+    historial = obtener_historial(presupuesto)
+    try:
+        # calcular_recta asigna X = 1 ... n; antes se comprueba que los
+        # periodos guardados sean esos mismos, sin huecos.
+        validar_historial(historial['numeros'])
+        y = serie_total(historial['lineas'])
+        recta = calcular_recta(y)
+    except HistorialInvalido as error:
+        contexto['error'] = str(error)
+        return render(request, 'web/proyeccion/recta.html', contexto)
+
+    contexto.update(
+        recta=recta,
+        # X² y X·Y de cada fila solo se muestran; las sumatorias salen de calcular_recta.
+        filas=[
+            {'x': x, 'etiqueta': etiqueta, 'y': valor,
+             'y_texto': _sin_decimales(valor),
+             'x2_texto': _sin_decimales(x * x), 'xy_texto': _sin_decimales(x * valor)}
+            for x, etiqueta, valor in zip(historial['numeros'], historial['etiquetas'], y)
+        ],
+        sumas={
+            'x': _sin_decimales(recta.suma_x),
+            'y': _sin_decimales(recta.suma_y),
+            'x2': _sin_decimales(recta.suma_x2),
+            'xy': _sin_decimales(recta.suma_xy),
+        },
+        a_texto=_cuatro_decimales(recta.a),
+        b_texto=_cuatro_decimales(recta.b),
+        ecuacion=_ecuacion(recta),
+        interpretacion=interpretar_recta(recta.b),
+        a_referencia=(
+            _cuatro_decimales(presupuesto.a_referencia)
+            if presupuesto.a_referencia is not None else None
+        ),
+        b_referencia=(
+            _cuatro_decimales(presupuesto.b_referencia)
+            if presupuesto.b_referencia is not None else None
+        ),
+    )
+    return render(request, 'web/proyeccion/recta.html', contexto)
+
+
+# HU-09, TI-09.2: proyeccion de unidades
+
+
+@login_required
+def proyeccion_unidades(request):
+    """Proyecta las unidades de 1 a 12 periodos y guarda la proyeccion si es valida.
+
+    El calculo lo hacen calculos (proyectar) y el guardado core
+    (guardar_proyeccion); aqui solo se leen los datos y se da formato.
+    """
+    id_empresa = request.GET.get('empresa')
+    if not id_empresa:
+        return redirect('proyeccion')
+    if not id_empresa.isdigit():
+        raise Http404('Empresa no encontrada.')
+    empresa = get_object_or_404(Empresa, pk=id_empresa)
+    presupuesto = get_object_or_404(empresa.presupuestos, nombre=PRESUPUESTO_PRINCIPAL)
+    url = f"{reverse('proyeccion_unidades')}?empresa={empresa.pk}"
+    contexto = {
+        'empresa': empresa,
+        'error': None,
+        'filas': [],
+        'total': None,
+        'advertencias': [],
+        'aviso_incertidumbre': AVISO_INCERTIDUMBRE,
+    }
+
+    # La recta se calcula igual que en la vista proyeccion (TI-08.3).
+    historial = obtener_historial(presupuesto)
+    try:
+        validar_historial(historial['numeros'])
+        recta = calcular_recta(serie_total(historial['lineas']))
+    except HistorialInvalido as error:
+        contexto['error'] = str(error)
+        contexto['form'] = HorizonteForm(initial={'horizonte': presupuesto.horizonte})
+        return render(request, 'web/proyeccion/unidades.html', contexto)
+
+    if request.method == 'POST':
+        form = HorizonteForm(request.POST)
+        if form.is_valid():
+            horizonte = form.cleaned_data['horizonte']
+            presupuesto.horizonte = horizonte
+            presupuesto.save(update_fields=['horizonte', 'actualizado_en'])
+            try:
+                valores = proyectar(recta.a, recta.b, recta.n, horizonte)
+            except HorizonteInvalido as error:
+                form.add_error('horizonte', str(error))
+            else:
+                if proyeccion_valida(valores):
+                    guardar_proyeccion(presupuesto, recta, valores, request.user)
+                    messages.success(request, 'Proyección guardada.')
+                    return redirect(url)
+                # Con negativos no se guarda: se muestran los valores tal cual.
+                contexto.update(
+                    filas=[
+                        {'etiqueta': v.etiqueta, 'x': v.numero, 'unidades': v.unidades,
+                         'negativo': v.unidades < 0}
+                        for v in valores
+                    ],
+                    total=sum(v.unidades for v in valores),
+                    advertencias=advertencias_proyeccion(valores),
+                )
+    else:
+        form = HorizonteForm(initial={'horizonte': presupuesto.horizonte})
+        vigente = presupuesto.proyecciones.filter(vigente=True).order_by('-fecha_calculo', '-id').first()
+        if vigente is not None:
+            detalles = vigente.detalles.filter(
+                categoria__isnull=True, producto__isnull=True
+            ).order_by('numero_periodo')
+            contexto.update(
+                filas=[
+                    {'etiqueta': d.etiqueta, 'x': d.numero_periodo, 'unidades': d.unidades,
+                     'negativo': False}
+                    for d in detalles
+                ],
+                total=sum(d.unidades for d in detalles),
+                vigente=vigente,
+            )
+
+    contexto['form'] = form
+    return render(request, 'web/proyeccion/unidades.html', contexto)
+
+
+# HU-05: precios
+
+
+@login_required
+def precio_empresas(request):
+    empresas = Empresa.objects.order_by('nombre')
+    return render(request, 'web/precios/empresas.html', {'empresas': empresas})
+
+
+@login_required
+def precio_lista(request, empresa_pk):
+    empresa = get_object_or_404(Empresa, pk=empresa_pk)
+    presupuesto = empresa.presupuestos.get(nombre='Presupuesto principal')
+    if request.method == 'POST':
+        form = PreciosForm(obtener_precios(presupuesto), request.POST)
+        if form.is_valid():
+            try:
+                guardar_precios(presupuesto, form.precios())
+            except ValidationError as error:
+                form.add_error(None, error)
+            else:
+                messages.success(request, 'Precios guardados.')
+                return redirect('precio_lista', empresa_pk=empresa.pk)
+    else:
+        form = PreciosForm(obtener_precios(presupuesto))
+    contexto = {
+        'empresa': empresa,
+        'form': form,
+        'faltantes': lineas_sin_precio(presupuesto),
+    }
+    return render(request, 'web/precios/lista.html', contexto)
+
+
+# HU-12: participacion
+
+CIEN = Decimal('100')
+DOS_DECIMALES = Decimal('0.01')
+
+
+def _fila_participacion(nombre, dato, ultima, es_producto):
+    """Una fila del procedimiento, con el porcentaje listo para mostrar."""
+    return {
+        'nombre': nombre,
+        'unidades': dato['unidades'],
+        'unidades_grupo': dato['unidades_grupo'],
+        'porcentaje': (dato['participacion'] * CIEN).quantize(DOS_DECIMALES, rounding=ROUND_HALF_UP),
+        'manual': dato['origen'] == Presupuesto.ModoParticipacion.MANUAL,
+        'ultima': ultima,
+        'es_producto': es_producto,
+    }
+
+
+def _filas_participacion(resultado):
+    filas = []
+    for i, dato in enumerate(resultado):
+        filas.append(
+            _fila_participacion(dato['categoria'].nombre, dato, i == len(resultado) - 1, False)
+        )
+        productos = dato['productos']
+        for j, producto in enumerate(productos):
+            filas.append(
+                _fila_participacion(producto['producto'].nombre, producto, j == len(productos) - 1, True)
+            )
+    return filas
+
+
+def _iniciales_participacion(resultado):
+    iniciales = {}
+    for dato in resultado:
+        categoria = dato['categoria']
+        iniciales[f'porcentaje_{categoria.id}_0'] = dato['participacion'] * CIEN
+        for producto in dato['productos']:
+            iniciales[f"porcentaje_{categoria.id}_{producto['producto'].id}"] = (
+                producto['participacion'] * CIEN
+            )
+    return {campo: valor.quantize(DOS_DECIMALES, rounding=ROUND_HALF_UP) for campo, valor in iniciales.items()}
+
+
+@login_required
+def participacion(request):
+    empresa_id = request.GET.get('empresa')
+    if empresa_id is None:
+        empresas = Empresa.objects.order_by('nombre')
+        return render(
+            request, 'web/participacion/participacion.html', {'empresa': None, 'empresas': empresas}
+        )
+    if not empresa_id.isdigit():
+        raise Http404('Empresa no válida.')
+    empresa = get_object_or_404(Empresa, pk=int(empresa_id))
+    presupuesto = empresa.presupuestos.get(nombre='Presupuesto principal')
+    categorias = empresa.categorias.prefetch_related('productos')
+    url = f"{reverse('participacion')}?empresa={empresa.pk}"
+    form = None
+
+    if request.method == 'POST':
+        accion = request.POST.get('accion')
+        if accion == 'usar_calculada':
+            presupuesto.modo_participacion = Presupuesto.ModoParticipacion.CALCULADA
+            presupuesto.save(update_fields=['modo_participacion', 'actualizado_en'])
+            messages.success(request, 'Se usa la participación calculada.')
+            return redirect(url)
+        if accion == 'usar_manual' and presupuesto.participaciones_manuales.exists():
+            presupuesto.modo_participacion = Presupuesto.ModoParticipacion.MANUAL
+            presupuesto.save(update_fields=['modo_participacion', 'actualizado_en'])
+            messages.success(request, 'Se usa la participación manual guardada.')
+            return redirect(url)
+        if accion == 'guardar_manual':
+            form = ParticipacionForm(categorias, request.POST)
+            if form.is_valid():
+                try:
+                    guardar_participacion_manual(presupuesto, form.fracciones())
+                except ParticipacionInvalida as error:
+                    form.add_error(None, str(error))
+                else:
+                    messages.success(request, 'Participación manual guardada.')
+                    return redirect(url)
+
+    try:
+        resultado = obtener_participacion(presupuesto)
+        error_lectura = None
+    except ParticipacionInvalida as error:
+        resultado = []
+        error_lectura = str(error)
+
+    if form is None:
+        form = ParticipacionForm(categorias, initial=_iniciales_participacion(resultado))
+
+    contexto = {
+        'empresa': empresa,
+        'manual': presupuesto.modo_participacion == Presupuesto.ModoParticipacion.MANUAL,
+        'filas': _filas_participacion(resultado),
+        'error_lectura': error_lectura,
+        'form': form,
+        'hay_manual_guardada': presupuesto.participaciones_manuales.exists(),
+    }
+    return render(request, 'web/participacion/participacion.html', contexto)
+
+
+# HU-03 (TI-03.2): categorias con sus productos.
+
+
+@login_required
+def categoria_empresas(request):
+    empresas = Empresa.objects.order_by('nombre')
+    return render(request, 'web/categorias/empresas.html', {'empresas': empresas})
+
+
+def _prefijo_producto(categoria):
+    # Un formulario de producto por categoria: cada uno con sus propios campos y errores.
+    return f'producto-{categoria.pk}'
+
+
+def _mostrar_categorias(request, empresa, form_categoria=None, form_producto=None):
+    """Arma la lista de categorias de la empresa; si un formulario tiene errores, lo muestra tal cual."""
+    filas = []
+    for categoria in empresa.categorias.prefetch_related('productos'):
+        if form_producto is not None and form_producto.categoria.pk == categoria.pk:
+            formulario = form_producto
+        else:
+            formulario = ProductoForm(categoria, prefix=_prefijo_producto(categoria))
+        filas.append({
+            'categoria': categoria,
+            'productos': list(categoria.productos.all()),
+            'form': formulario,
+        })
+    contexto = {
+        'empresa': empresa,
+        'form_categoria': form_categoria or CategoriaForm(empresa),
+        'categorias': filas,
+    }
+    return render(request, 'web/categorias/lista.html', contexto)
+
+
+@login_required
+def categoria_lista(request, empresa_pk):
+    empresa = get_object_or_404(Empresa, pk=empresa_pk)
+    return _mostrar_categorias(request, empresa)
+
+
+@login_required
+@require_POST
+def categoria_crear(request, empresa_pk):
+    empresa = get_object_or_404(Empresa, pk=empresa_pk)
+    form = CategoriaForm(empresa, request.POST)
+    if form.is_valid():
+        crear_categoria(empresa, form.cleaned_data['nombre'])
+        messages.success(request, 'Categoría registrada.')
+        return redirect('categoria_lista', empresa_pk=empresa.pk)
+    return _mostrar_categorias(request, empresa, form_categoria=form)
+
+
+@login_required
+@require_POST
+def producto_crear(request, categoria_pk):
+    categoria = get_object_or_404(Categoria, pk=categoria_pk)
+    empresa = categoria.empresa
+    form = ProductoForm(categoria, request.POST, prefix=_prefijo_producto(categoria))
+    if form.is_valid():
+        try:
+            crear_producto(categoria, form.cleaned_data['nombre'])
+        except ValidationError as error:
+            # D-H5 tambien lo revisa crear_producto; si se cumpliera aqui, se muestra sin error del servidor.
+            form.add_error(None, error)
+        else:
+            messages.success(request, 'Producto registrado.')
+            return redirect('categoria_lista', empresa_pk=empresa.pk)
+    return _mostrar_categorias(request, empresa, form_producto=form)
+
+
+# HU-04 (TI-04.1): historial de ventas del "Presupuesto principal".
+
+
+def _presupuesto_principal(empresa_pk):
+    empresa = get_object_or_404(Empresa, pk=empresa_pk)
+    presupuesto = get_object_or_404(empresa.presupuestos, nombre=PRESUPUESTO_PRINCIPAL)
+    return empresa, presupuesto
+
+
+def _clave_campo(clave):
+    # Del par (categoria_id, producto_id o None) al nombre del campo de PeriodoHistoricoForm.
+    categoria_id, producto_id = clave
+    return f'unidades_{categoria_id}_{producto_id or 0}'
+
+
+def _mostrar_periodo(request, empresa, form, numero, editando):
+    contexto = {'empresa': empresa, 'form': form, 'numero': numero, 'editando': editando}
+    return render(request, 'web/historial/periodo.html', contexto)
+
+
+@login_required
+def historial_empresas(request):
+    empresas = Empresa.objects.order_by('nombre')
+    return render(request, 'web/historial/empresas.html', {'empresas': empresas})
+
+
+@login_required
+def historial_lista(request, empresa_pk):
+    empresa, presupuesto = _presupuesto_principal(empresa_pk)
+    lineas = lineas_venta(empresa)
+    filas = periodos_con_ventas(presupuesto, lineas)
+    contexto = {
+        'empresa': empresa,
+        'lineas': lineas,
+        'filas': filas,
+        'aviso': aviso_historial(presupuesto),
+        'ultimo': filas[-1]['periodo'] if filas else None,
+    }
+    return render(request, 'web/historial/lista.html', contexto)
+
+
+@login_required
+def historial_periodo_nuevo(request, empresa_pk):
+    empresa, presupuesto = _presupuesto_principal(empresa_pk)
+    lineas = lineas_venta(empresa)
+    if not lineas:
+        messages.warning(request, 'Registra primero las categorías de la empresa.')
+        return redirect('historial_lista', empresa_pk=empresa.pk)
+    # Mismo numero que le dara agregar_periodo: el mayor + 1.
+    numero = (presupuesto.periodos_historicos.aggregate(mayor=Max('numero'))['mayor'] or 0) + 1
+    if request.method == 'POST':
+        form = PeriodoHistoricoForm(lineas, request.POST)
+        if form.is_valid():
+            try:
+                periodo = agregar_periodo(presupuesto, form.cleaned_data['etiqueta'], form.unidades())
+            except ValidationError as error:
+                # Las lineas cambiaron mientras se llenaba el formulario.
+                form.add_error(None, error)
+            else:
+                messages.success(request, f'Periodo X = {periodo.numero} registrado.')
+                return redirect('historial_lista', empresa_pk=empresa.pk)
+    else:
+        form = PeriodoHistoricoForm(lineas)
+    return _mostrar_periodo(request, empresa, form, numero, editando=False)
+
+
+@login_required
+def historial_periodo_editar(request, empresa_pk, numero):
+    empresa, presupuesto = _presupuesto_principal(empresa_pk)
+    periodo = get_object_or_404(presupuesto.periodos_historicos, numero=numero)
+    lineas = lineas_venta(empresa)
+    if request.method == 'POST':
+        form = PeriodoHistoricoForm(lineas, request.POST)
+        if form.is_valid():
+            try:
+                editar_periodo(periodo, form.cleaned_data['etiqueta'], form.unidades())
+            except ValidationError as error:
+                form.add_error(None, error)
+            else:
+                messages.success(request, f'Periodo X = {periodo.numero} actualizado.')
+                return redirect('historial_lista', empresa_pk=empresa.pk)
+    else:
+        inicial = {'etiqueta': periodo.etiqueta}
+        for clave, unidades in unidades_de_periodo(periodo).items():
+            inicial[_clave_campo(clave)] = unidades
+        form = PeriodoHistoricoForm(lineas, initial=inicial)
+    return _mostrar_periodo(request, empresa, form, periodo.numero, editando=True)
+
+
+@login_required
+@require_POST
+def historial_eliminar_ultimo(request, empresa_pk):
+    empresa, presupuesto = _presupuesto_principal(empresa_pk)
+    try:
+        numero = eliminar_ultimo_periodo(presupuesto)
+    except ValidationError as error:
+        messages.error(request, error.messages[0])
+    else:
+        messages.success(request, f'Se eliminó el periodo X = {numero}.')
+    return redirect('historial_lista', empresa_pk=empresa.pk)

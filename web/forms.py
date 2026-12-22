@@ -1,0 +1,256 @@
+from decimal import Decimal
+
+from django import forms
+
+from calculos.servicios import HORIZONTE_MAXIMO, HORIZONTE_MINIMO
+from core.models import Empresa
+from core.servicios import (
+    MENSAJE_PRIMER_PRODUCTO,
+    categoria_tiene_datos_como_linea,
+    empresa_tiene_datos,
+)
+
+MENSAJE_NOMBRE_REPETIDO = "Ya existe una empresa con ese nombre."
+MENSAJE_PERIODO_BLOQUEADO = (
+    "No se puede cambiar porque la empresa ya tiene historial de ventas o proyecciones."
+)
+
+
+class EmpresaForm(forms.ModelForm):
+    """Datos de la empresa que elige el usuario. La moneda es USD y no se edita."""
+
+    class Meta:
+        model = Empresa
+        fields = ["nombre", "unidad_medida", "tipo_periodo"]
+        labels = {
+            "nombre": "Nombre",
+            "unidad_medida": "Unidad de medida",
+            "tipo_periodo": "Tipo de periodo",
+        }
+        help_texts = {
+            "unidad_medida": "Cómo se cuentan las ventas, por ejemplo unidades, cajas o pares.",
+            "tipo_periodo": "Se usa en todos los cálculos de la empresa.",
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # D-H2: con historial o proyecciones, el tipo de periodo ya no se cambia.
+        # Con disabled, Django ignora lo que llegue por POST y conserva el valor guardado.
+        if self.instance.pk and empresa_tiene_datos(self.instance):
+            campo = self.fields["tipo_periodo"]
+            campo.disabled = True
+            campo.help_text = MENSAJE_PERIODO_BLOQUEADO
+
+    def clean_nombre(self):
+        # D-H3: el CharField ya quita los espacios; aqui se compara sin mayusculas.
+        # La restriccion de la base de datos es la garantia; esto pone el error junto al campo.
+        nombre = self.cleaned_data["nombre"]
+        otras = Empresa.objects.filter(nombre__iexact=nombre)
+        if self.instance.pk:
+            otras = otras.exclude(pk=self.instance.pk)
+        if otras.exists():
+            raise forms.ValidationError(MENSAJE_NOMBRE_REPETIDO)
+        return nombre
+
+
+MENSAJE_CATEGORIA_REPETIDA = "Ya existe una categoría con ese nombre en esta empresa."
+MENSAJE_PRODUCTO_REPETIDO = "Ya existe un producto con ese nombre en esta categoría."
+
+
+class CategoriaForm(forms.Form):
+    """Nombre de una categoria nueva de la empresa (HU-03).
+
+    No guarda: la vista llama a crear_categoria con cleaned_data["nombre"].
+    """
+
+    nombre = forms.CharField(max_length=120, label="Nombre de la categoría")
+
+    def __init__(self, empresa, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.empresa = empresa
+
+    def clean_nombre(self):
+        # D-H4: el CharField ya quita los espacios; aqui se compara sin mayusculas.
+        nombre = self.cleaned_data["nombre"]
+        if self.empresa.categorias.filter(nombre__iexact=nombre).exists():
+            raise forms.ValidationError(MENSAJE_CATEGORIA_REPETIDA)
+        return nombre
+
+
+class ProductoForm(forms.Form):
+    """Nombre de un producto nuevo de la categoria (HU-03).
+
+    No guarda: la vista llama a crear_producto con cleaned_data["nombre"].
+    """
+
+    nombre = forms.CharField(max_length=120, label="Nombre del producto")
+
+    def __init__(self, categoria, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.categoria = categoria
+
+    def clean_nombre(self):
+        nombre = self.cleaned_data["nombre"]
+        if self.categoria.productos.filter(nombre__iexact=nombre).exists():
+            raise forms.ValidationError(MENSAJE_PRODUCTO_REPETIDO)
+        return nombre
+
+    def clean(self):
+        # D-H5: una categoria con datos como linea no acepta su primer producto.
+        datos = super().clean()
+        if not self.categoria.productos.exists() and categoria_tiene_datos_como_linea(self.categoria):
+            raise forms.ValidationError(
+                MENSAJE_PRIMER_PRODUCTO.format(categoria=self.categoria.nombre)
+            )
+        return datos
+
+
+class PreciosForm(forms.Form):
+    """Un campo de precio por linea (HU-05). Vacio = la linea queda sin precio."""
+
+    def __init__(self, lineas, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._claves = {}
+        for linea in lineas:
+            categoria = linea["categoria"]
+            producto = linea["producto"]
+            nombre_campo = f"precio_{categoria.id}_{producto.id if producto else 0}"
+            self.fields[nombre_campo] = forms.DecimalField(
+                label=linea["nombre"],
+                required=False,
+                max_digits=12,
+                decimal_places=2,
+                min_value=Decimal("0.01"),
+                localize=True,
+                initial=linea["precio"],
+                error_messages={
+                    "min_value": "El precio debe ser mayor que 0.",
+                    "max_decimal_places": "El precio admite como máximo 2 decimales.",
+                    "max_digits": "El precio es demasiado grande.",
+                    "max_whole_digits": "El precio es demasiado grande.",
+                    "invalid": "Escribe un número, por ejemplo 2,75.",
+                },
+            )
+            self._claves[nombre_campo] = (categoria.id, producto.id if producto else None)
+
+    def precios(self):
+        """Precios listos para guardar_precios: (categoria_id, producto_id o None) -> Decimal o None."""
+        return {clave: self.cleaned_data.get(campo) for campo, clave in self._claves.items()}
+
+
+CIEN = Decimal("100")
+
+
+class ParticipacionForm(forms.Form):
+    """Porcentajes manuales (HU-12): uno por categoria y uno por producto.
+
+    El contador escribe porcentajes (45,50); fracciones() los pasa a la
+    fraccion que guarda guardar_participacion_manual (0,4550).
+    """
+
+    def __init__(self, categorias, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._claves = {}
+        for categoria in categorias:
+            self._agregar(categoria, None)
+            for producto in categoria.productos.all():
+                self._agregar(categoria, producto)
+
+    def _agregar(self, categoria, producto):
+        nombre_campo = f"porcentaje_{categoria.id}_{producto.id if producto else 0}"
+        self.fields[nombre_campo] = forms.DecimalField(
+            label=f"{categoria.nombre} / {producto.nombre}" if producto else categoria.nombre,
+            max_digits=5,
+            decimal_places=2,
+            min_value=Decimal("0"),
+            max_value=CIEN,
+            localize=True,
+            error_messages={
+                "required": "Escribe el porcentaje.",
+                "min_value": "El porcentaje debe estar entre 0 y 100.",
+                "max_value": "El porcentaje debe estar entre 0 y 100.",
+                "max_digits": "El porcentaje debe estar entre 0 y 100.",
+                "max_whole_digits": "El porcentaje debe estar entre 0 y 100.",
+                "max_decimal_places": "El porcentaje admite como máximo 2 decimales.",
+                "invalid": "Escribe un número, por ejemplo 45,50.",
+            },
+        )
+        self._claves[nombre_campo] = (categoria.id, producto.id if producto else None)
+
+    def fracciones(self):
+        """(categoria_id, producto_id o None) -> fraccion con 4 decimales."""
+        return {
+            clave: (self.cleaned_data[campo] / CIEN).quantize(Decimal("0.0001"))
+            for campo, clave in self._claves.items()
+        }
+
+
+MENSAJE_HORIZONTE = (
+    f"El horizonte debe ser de {HORIZONTE_MINIMO} a {HORIZONTE_MAXIMO} periodos."
+)
+
+
+class HorizonteForm(forms.Form):
+    """Cuantos periodos se proyectan (HU-09)."""
+
+    horizonte = forms.IntegerField(
+        label="Periodos a proyectar",
+        min_value=HORIZONTE_MINIMO,
+        max_value=HORIZONTE_MAXIMO,
+        help_text=f"De {HORIZONTE_MINIMO} a {HORIZONTE_MAXIMO} periodos.",
+        error_messages={
+            "required": MENSAJE_HORIZONTE,
+            "invalid": MENSAJE_HORIZONTE,
+            "min_value": MENSAJE_HORIZONTE,
+            "max_value": MENSAJE_HORIZONTE,
+        },
+    )
+
+
+# Historial de ventas (HU-04, TI-04.2).
+
+# Límite de PositiveIntegerField en PostgreSQL: un número mayor daría error del servidor.
+UNIDADES_MAXIMAS = 2147483647
+
+
+class PeriodoHistoricoForm(forms.Form):
+    """Un periodo del historial: su etiqueta y las unidades de cada línea.
+
+    lineas viene de lineas_venta(empresa) (TI-04.1): diccionarios con
+    categoria, producto (None si la línea es la categoría) y nombre. Cada
+    línea tiene un campo obligatorio de unidades enteras mayores o iguales a 0
+    (criterio 3); si la línea no vendió se escribe 0 (criterio 4). No guarda.
+    """
+
+    etiqueta = forms.CharField(
+        max_length=60,
+        label="Etiqueta del periodo",
+        error_messages={"required": "Escribe la etiqueta del periodo."},
+    )
+
+    def __init__(self, lineas, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Nombre del campo -> línea, en el orden de lineas (para la plantilla).
+        self.lineas_campos = {}
+        self._claves = {}
+        for linea in lineas:
+            categoria = linea["categoria"]
+            producto = linea["producto"]
+            nombre_campo = f"unidades_{categoria.id}_{producto.id if producto else 0}"
+            self.fields[nombre_campo] = forms.IntegerField(
+                label=linea["nombre"],
+                min_value=0,
+                max_value=UNIDADES_MAXIMAS,
+                error_messages={
+                    "required": "Escribe las unidades; si no vendió, escribe 0.",
+                    "min_value": "Las unidades no pueden ser negativas.",
+                    "max_value": "El número de unidades es demasiado grande.",
+                    "invalid": "Escribe un número entero, por ejemplo 120.",
+                },
+            )
+            self.lineas_campos[nombre_campo] = linea
+            self._claves[nombre_campo] = (categoria.id, producto.id if producto else None)
+
+    def unidades(self):
+        """Unidades listas para los servicios: (categoria_id, producto_id o None) -> int."""
+        return {clave: self.cleaned_data[campo] for campo, clave in self._claves.items()}

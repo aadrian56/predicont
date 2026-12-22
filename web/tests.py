@@ -1,3 +1,1542 @@
-from django.test import TestCase
+"""Pruebas funcionales de la web: plantilla base, menú e inicio de sesión (TI-01.3) y pantalla de la recta (TI-08.3)."""
 
-# Create your tests here.
+import re
+from decimal import Decimal
+from pathlib import Path
+
+from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.test import SimpleTestCase, TestCase
+from django.urls import reverse
+
+from core.models import (
+    Categoria,
+    Empresa,
+    ParticipacionManual,
+    PeriodoHistorico,
+    PrecioLinea,
+    Presupuesto,
+    Producto,
+    TipoPeriodo,
+    VentaHistorica,
+)
+from core.servicios import (
+    MENSAJE_PRIMER_PRODUCTO,
+    crear_categoria,
+    crear_empresa,
+    crear_producto,
+)
+from web.forms import CategoriaForm, ParticipacionForm, PreciosForm, ProductoForm
+
+CLAVE = 'clave-de-prueba-2026'
+
+
+def crear_usuario():
+    return get_user_model().objects.create_user(
+        username='usuario_prueba', password=CLAVE, first_name='Ana', last_name='Prueba'
+    )
+
+
+class RutasYConfiguracionTests(SimpleTestCase):
+    def test_nombres_de_url_acordados(self):
+        self.assertEqual(reverse('inicio'), '/')
+        self.assertEqual(reverse('login'), '/login/')
+        self.assertEqual(reverse('logout'), '/logout/')
+
+    def test_configuracion_de_sesion(self):
+        self.assertEqual(settings.LOGIN_URL, 'login')
+        self.assertEqual(settings.LOGIN_REDIRECT_URL, 'inicio')
+        self.assertEqual(settings.LOGOUT_REDIRECT_URL, 'login')
+
+
+class InicioDeSesionTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = crear_usuario()
+
+    def test_inicio_sin_sesion_redirige_al_login(self):
+        respuesta = self.client.get(reverse('inicio'))
+        self.assertRedirects(respuesta, '/login/?next=/')
+
+    def test_formulario_de_inicio_de_sesion(self):
+        respuesta = self.client.get(reverse('login'), {'next': '/'})
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertTemplateUsed(respuesta, 'web/login.html')
+        self.assertTemplateUsed(respuesta, 'web/base.html')
+        self.assertContains(respuesta, 'name="username"')
+        self.assertContains(respuesta, 'name="password"')
+        self.assertContains(respuesta, 'csrfmiddlewaretoken')
+        self.assertContains(respuesta, '<input type="hidden" name="next" value="/">', html=True)
+        self.assertContains(respuesta, 'Usuario')
+        self.assertContains(respuesta, 'data-mostrar-contrasena')
+        # Sin sesión la plantilla base no muestra el menú.
+        self.assertTemplateNotUsed(respuesta, 'web/_menu.html')
+
+    def test_credenciales_validas_llevan_al_inicio(self):
+        respuesta = self.client.post(
+            reverse('login'), {'username': 'usuario_prueba', 'password': CLAVE}
+        )
+        self.assertRedirects(respuesta, reverse('inicio'))
+        self.assertEqual(self.client.get(reverse('inicio')).status_code, 200)
+
+    def test_credenciales_validas_respetan_next(self):
+        respuesta = self.client.post(
+            reverse('login'),
+            {'username': 'usuario_prueba', 'password': CLAVE, 'next': reverse('inicio')},
+        )
+        self.assertRedirects(respuesta, reverse('inicio'))
+
+    def test_credenciales_invalidas_muestran_error(self):
+        respuesta = self.client.post(
+            reverse('login'), {'username': 'usuario_prueba', 'password': 'incorrecta'}
+        )
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, 'Usuario o contraseña incorrectos.')
+        self.assertContains(respuesta, 'value="usuario_prueba"')
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_usuario_con_sesion_no_vuelve_al_login(self):
+        self.client.force_login(self.usuario)
+        respuesta = self.client.get(reverse('login'))
+        self.assertRedirects(respuesta, reverse('inicio'))
+
+
+class CierreDeSesionTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = crear_usuario()
+
+    def test_cerrar_sesion_por_post(self):
+        self.client.force_login(self.usuario)
+        respuesta = self.client.post(reverse('logout'))
+        self.assertRedirects(respuesta, reverse('login'))
+        self.assertNotIn('_auth_user_id', self.client.session)
+        self.assertRedirects(self.client.get(reverse('inicio')), '/login/?next=/')
+
+    def test_cerrar_sesion_por_get_no_se_acepta(self):
+        self.client.force_login(self.usuario)
+        respuesta = self.client.get(reverse('logout'))
+        self.assertEqual(respuesta.status_code, 405)
+        self.assertIn('_auth_user_id', self.client.session)
+
+
+class PlantillaBaseYMenuTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = crear_usuario()
+
+    def setUp(self):
+        self.client.force_login(self.usuario)
+        self.respuesta = self.client.get(reverse('inicio'))
+        self.html = self.respuesta.content.decode()
+
+    def test_inicio_extiende_la_base_e_incluye_el_menu(self):
+        self.assertEqual(self.respuesta.status_code, 200)
+        self.assertTemplateUsed(self.respuesta, 'web/inicio.html')
+        self.assertTemplateUsed(self.respuesta, 'web/base.html')
+        self.assertTemplateUsed(self.respuesta, 'web/_menu.html')
+        self.assertContains(self.respuesta, '<title>Inicio | Predicont</title>', html=True)
+
+    def test_menu_tiene_las_opciones_del_sprint_1(self):
+        for opcion in [
+            'Inicio', 'Empresas', 'Categorías y productos',
+            'Historial de ventas', 'Precios', 'Proyección',
+        ]:
+            self.assertContains(self.respuesta, opcion)
+
+    def test_opciones_con_enlace_en_el_menu(self):
+        # HU-02 habilito "Empresas", TI-03.2 "Categorías y productos", HU-05 "Precios",
+        # TI-08.3 "Proyección", HU-12 "Participacion" y TI-04.1 "Historial de ventas":
+        # ya no queda ninguna opcion "Proximamente".
+        enlaces = re.findall(r'<a [^>]*class="menu-opcion[^"]*"', self.html)
+        self.assertEqual(len(enlaces), 7)
+        self.assertIn('href="/"', enlaces[0])
+        self.assertIn('href="/empresas/"', enlaces[1])
+        self.assertIn('href="/categorias/"', enlaces[2])
+        self.assertIn('href="/historial/"', enlaces[3])
+        self.assertIn('href="/precios/"', enlaces[4])
+        self.assertIn('href="/proyeccion/"', enlaces[5])
+        self.assertIn('href="/participacion/"', enlaces[6])
+        self.assertEqual(self.html.count('class="menu-opcion deshabilitada"'), 0)
+        self.assertNotIn('href="#"', self.html)
+
+    def test_menu_muestra_usuario_y_cerrar_sesion(self):
+        self.assertContains(self.respuesta, 'Ana Prueba')
+        self.assertContains(self.respuesta, 'action="/logout/"')
+        self.assertContains(self.respuesta, 'Cerrar sesión')
+
+    def test_usa_la_hoja_de_estilos_y_el_script_generales(self):
+        self.assertContains(self.respuesta, 'web/css/estilos.css')
+        self.assertContains(self.respuesta, 'web/js/principal.js')
+
+
+class PantallaRectaTests(TestCase):
+    """Pantalla del procedimiento de la recta (HU-08, TI-08.3).
+
+    Los datos de los casos del PLAN solo aparecen aquí, en las pruebas (regla 3.3).
+    """
+
+    CASO_1 = [850, 920, 980, 1080, 1170]
+    JUGO = [84, 92, 91, 102, 108, 112]
+    AGUA = [42, 46, 46, 51, 54, 57]
+    SNACKS = [84, 92, 91, 102, 108, 112]
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = crear_usuario()
+
+    def setUp(self):
+        self.client.force_login(self.usuario)
+
+    @staticmethod
+    def crear_empresa(nombre, lineas, etiqueta='P'):
+        """Crea una empresa con su presupuesto principal y el historial dado.
+
+        lineas es una lista de (categoria, producto o None, unidades por periodo).
+        """
+        empresa = Empresa.objects.create(nombre=nombre)
+        presupuesto = Presupuesto.objects.create(empresa=empresa)
+        categorias = {}
+        periodos = [
+            PeriodoHistorico.objects.create(
+                presupuesto=presupuesto, numero=x, etiqueta=f'{etiqueta}{x}'
+            )
+            for x in range(1, len(lineas[0][2]) + 1)
+        ]
+        for orden, (nombre_categoria, nombre_producto, unidades) in enumerate(lineas, 1):
+            if nombre_categoria not in categorias:
+                categorias[nombre_categoria] = Categoria.objects.create(
+                    empresa=empresa, nombre=nombre_categoria, orden=orden
+                )
+            categoria = categorias[nombre_categoria]
+            producto = (
+                Producto.objects.create(categoria=categoria, nombre=nombre_producto, orden=orden)
+                if nombre_producto else None
+            )
+            for periodo, valor in zip(periodos, unidades):
+                VentaHistorica.objects.create(
+                    periodo=periodo, categoria=categoria, producto=producto, unidades=valor
+                )
+        return empresa, presupuesto
+
+    def abrir(self, empresa):
+        return self.client.get(reverse('proyeccion'), {'empresa': empresa.id})
+
+    def test_url_acordada(self):
+        self.assertEqual(reverse('proyeccion'), '/proyeccion/')
+
+    def test_sin_sesion_redirige_al_login(self):
+        self.client.logout()
+        respuesta = self.client.get(reverse('proyeccion'))
+        self.assertRedirects(respuesta, '/login/?next=/proyeccion/')
+
+    def test_sin_empresa_muestra_la_lista(self):
+        empresa, _ = self.crear_empresa('Empresa Uno', [('Linea', None, self.CASO_1)])
+        respuesta = self.client.get(reverse('proyeccion'))
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertTemplateUsed(respuesta, 'web/proyeccion/recta.html')
+        self.assertTemplateUsed(respuesta, 'web/base.html')
+        self.assertContains(respuesta, 'Empresa Uno')
+        self.assertContains(respuesta, f'href="?empresa={empresa.id}"')
+
+    def test_sin_empresas_registradas(self):
+        respuesta = self.client.get(reverse('proyeccion'))
+        self.assertContains(respuesta, 'No hay empresas registradas')
+        self.assertContains(respuesta, f'href="{reverse("empresa_lista")}"')
+
+    def test_empresa_inexistente_da_404(self):
+        respuesta = self.client.get(reverse('proyeccion'), {'empresa': 999999})
+        self.assertEqual(respuesta.status_code, 404)
+
+    def test_empresa_no_numerica_da_404(self):
+        respuesta = self.client.get(reverse('proyeccion'), {'empresa': 'abc'})
+        self.assertEqual(respuesta.status_code, 404)
+
+    def test_empresa_sin_presupuesto_principal(self):
+        empresa = Empresa.objects.create(nombre='Sin presupuesto')
+        respuesta = self.abrir(empresa)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, 'no tiene un «Presupuesto principal»')
+        self.assertNotContains(respuesta, 'Ecuación')
+
+    def test_caso_1_procedimiento_completo(self):
+        # PA-08.1 y CP-01: X = 1 a 5, sumatorias, b = 80 y a = 760.
+        empresa, _ = self.crear_empresa('Empresa Caso 1', [('Linea', None, self.CASO_1)], 'Mes ')
+        respuesta = self.abrir(empresa)
+        self.assertEqual(respuesta.status_code, 200)
+        recta = respuesta.context['recta']
+        self.assertEqual(
+            (recta.n, recta.suma_x, recta.suma_y, recta.suma_x2, recta.suma_xy),
+            (5, 15, 5000, 55, 15800),
+        )
+        self.assertEqual([fila['x'] for fila in respuesta.context['filas']], [1, 2, 3, 4, 5])
+        self.assertContains(respuesta, 'Mes 1')
+        for texto in ['5 000', '15 800', '1 170', '80,0000', '760,0000',
+                      'Y = 760,0000 + 80,0000X',
+                      'Cada periodo se venden en promedio 80,0000 unidades más.']:
+            self.assertContains(respuesta, texto)
+        self.assertNotContains(respuesta, 'Valor de referencia')
+
+    def test_caso_2_suma_todas_las_lineas(self):
+        # PA-08.2, PA-08.4 y CP-02: Y es la suma de Jugo, Agua y Snacks.
+        empresa, _ = self.crear_empresa('Empresa Caso 2', [
+            ('Bebidas', 'Jugo', self.JUGO),
+            ('Bebidas', 'Agua', self.AGUA),
+            ('Snacks', None, self.SNACKS),
+        ], 'T')
+        respuesta = self.abrir(empresa)
+        self.assertEqual([fila['y'] for fila in respuesta.context['filas']],
+                         [210, 230, 228, 255, 270, 281])
+        for texto in ['1 474', '5 410', '14,3429', '195,4667', 'Y = 195,4667 + 14,3429X']:
+            self.assertContains(respuesta, texto)
+
+    def test_historial_constante(self):
+        # CP-14: b = 0 y a = 100.
+        empresa, _ = self.crear_empresa('Empresa constante', [('Linea', None, [100] * 5)])
+        respuesta = self.abrir(empresa)
+        self.assertContains(respuesta, 'Y = 100,0000 + 0,0000X')
+
+    def test_pendiente_negativa_usa_el_signo_menos(self):
+        empresa, _ = self.crear_empresa('Empresa baja', [('Linea', None, [500, 400, 300, 200, 100])])
+        respuesta = self.abrir(empresa)
+        self.assertContains(respuesta, 'Y = 600,0000 − 100,0000X')
+        self.assertContains(respuesta, '100,0000 unidades menos.')
+
+    def test_historial_insuficiente_bloquea_e_indica_el_motivo(self):
+        # PA-08.3 y CP-04: con 4 periodos no se muestran resultados.
+        empresa, _ = self.crear_empresa('Empresa corta', [('Linea', None, [10, 20, 30, 40])])
+        respuesta = self.abrir(empresa)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, 'Se necesitan al menos 5 periodos')
+        self.assertIsNone(respuesta.context['recta'])
+        self.assertNotContains(respuesta, 'Ecuación')
+
+    def test_valor_de_referencia_aparte(self):
+        # PA-08.5: la referencia se muestra aparte y no reemplaza a = 760.
+        empresa, presupuesto = self.crear_empresa('Empresa referencia', [('Linea', None, self.CASO_1)])
+        presupuesto.a_referencia = Decimal('766')
+        presupuesto.save()
+        respuesta = self.abrir(empresa)
+        self.assertContains(respuesta, 'Valor de referencia')
+        self.assertContains(respuesta, '766,0000')
+        self.assertContains(respuesta, 'Y = 760,0000 + 80,0000X')
+        self.assertEqual(respuesta.context['recta'].a, 760)
+
+
+class SinDatosDelExcelTests(SimpleTestCase):
+    """DoD 5: ningún dato del Excel de referencia en la plantilla, estilos ni scripts."""
+
+    PROHIBIDOS = re.compile(
+        r'Calzados Andinos|Damas|Caballeros|Niños|\b850\b|\b1[ .]?240\b|\b760\b|\b152[ .]?262\b'
+    )
+
+    def test_archivos_de_la_web_sin_datos_del_excel(self):
+        carpeta_web = Path(__file__).resolve().parent
+        archivos = [
+            archivo
+            for carpeta in ('templates', 'static')
+            for archivo in (carpeta_web / carpeta).rglob('*')
+            if archivo.is_file()
+        ]
+        self.assertTrue(archivos)
+        for archivo in archivos:
+            with self.subTest(archivo=archivo.name):
+                texto = archivo.read_text(encoding='utf-8')
+                self.assertIsNone(self.PROHIBIDOS.search(texto))
+
+
+class EmpresasTests(TestCase):
+    """HU-02 (TI-02.1): registrar, editar y listar empresas."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = crear_usuario()
+
+    def setUp(self):
+        self.client.force_login(self.usuario)
+
+    def datos(self, **cambios):
+        datos = {'nombre': 'Ferreteria Sol', 'unidad_medida': 'cajas', 'tipo_periodo': 'TRIMESTRAL'}
+        datos.update(cambios)
+        return datos
+
+    def test_nombres_de_url_acordados(self):
+        self.assertEqual(reverse('empresa_lista'), '/empresas/')
+        self.assertEqual(reverse('empresa_crear'), '/empresas/nueva/')
+        self.assertEqual(reverse('empresa_editar', args=[7]), '/empresas/7/editar/')
+
+    def test_sin_sesion_redirige_al_inicio_de_sesion(self):
+        self.client.logout()
+        empresa = crear_empresa('Ferreteria Sol', 'unidades', TipoPeriodo.MENSUAL)
+        for url in [
+            reverse('empresa_lista'),
+            reverse('empresa_crear'),
+            reverse('empresa_editar', args=[empresa.pk]),
+        ]:
+            with self.subTest(url=url):
+                self.assertRedirects(self.client.get(url), f'/login/?next={url}')
+
+    def test_lista_vacia_muestra_aviso(self):
+        respuesta = self.client.get(reverse('empresa_lista'))
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertTemplateUsed(respuesta, 'web/base.html')
+        self.assertContains(respuesta, 'Todavía no hay empresas registradas.')
+
+    def test_lista_muestra_las_empresas(self):
+        crear_empresa('Ferreteria Sol', 'cajas', TipoPeriodo.TRIMESTRAL)
+        crear_empresa('Panaderia Luna', 'unidades', TipoPeriodo.SEMANAL)
+        respuesta = self.client.get(reverse('empresa_lista'))
+        self.assertContains(respuesta, 'Ferreteria Sol')
+        self.assertContains(respuesta, 'Panaderia Luna')
+        self.assertContains(respuesta, 'Trimestral')
+        self.assertContains(respuesta, 'Semanal')
+        self.assertContains(respuesta, 'USD')
+
+    def test_formulario_de_registro(self):
+        respuesta = self.client.get(reverse('empresa_crear'))
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, 'name="nombre"')
+        self.assertContains(respuesta, 'name="unidad_medida"')
+        self.assertContains(respuesta, 'name="tipo_periodo"')
+        self.assertNotContains(respuesta, 'name="moneda"')
+        self.assertContains(respuesta, 'USD')
+
+    def test_registrar_crea_empresa_y_presupuesto_principal(self):
+        respuesta = self.client.post(reverse('empresa_crear'), self.datos(), follow=True)
+        self.assertRedirects(respuesta, reverse('empresa_lista'))
+        self.assertContains(respuesta, 'Empresa registrada.')
+        empresa = Empresa.objects.get()
+        self.assertEqual(empresa.nombre, 'Ferreteria Sol')
+        self.assertEqual(empresa.unidad_medida, 'cajas')
+        self.assertEqual(empresa.tipo_periodo, 'TRIMESTRAL')
+        self.assertEqual(empresa.moneda, 'USD')
+        self.assertEqual(
+            list(empresa.presupuestos.values_list('nombre', flat=True)),
+            ['Presupuesto principal'],
+        )
+
+    def test_registrar_ignora_una_moneda_enviada(self):
+        self.client.post(reverse('empresa_crear'), self.datos(moneda='EUR'))
+        self.assertEqual(Empresa.objects.get().moneda, 'USD')
+
+    def test_editar_cambia_los_datos(self):
+        empresa = crear_empresa('Ferreteria Sol', 'cajas', TipoPeriodo.TRIMESTRAL)
+        respuesta = self.client.get(reverse('empresa_editar', args=[empresa.pk]))
+        self.assertContains(respuesta, 'value="Ferreteria Sol"')
+        respuesta = self.client.post(
+            reverse('empresa_editar', args=[empresa.pk]),
+            self.datos(nombre='Ferreteria Sol Norte', unidad_medida='unidades', tipo_periodo='ANUAL'),
+            follow=True,
+        )
+        self.assertRedirects(respuesta, reverse('empresa_lista'))
+        self.assertContains(respuesta, 'Empresa actualizada.')
+        empresa.refresh_from_db()
+        self.assertEqual(empresa.nombre, 'Ferreteria Sol Norte')
+        self.assertEqual(empresa.unidad_medida, 'unidades')
+        self.assertEqual(empresa.tipo_periodo, 'ANUAL')
+        self.assertEqual(Presupuesto.objects.filter(empresa=empresa).count(), 1)
+
+    def test_nombre_repetido_muestra_error_sin_crear_nada(self):
+        crear_empresa('Ferreteria Sol', 'cajas', TipoPeriodo.TRIMESTRAL)
+        respuesta = self.client.post(reverse('empresa_crear'), self.datos())
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertTrue(respuesta.context['form'].errors['nombre'])
+        self.assertContains(respuesta, 'class="error-campo"')
+        self.assertEqual(Empresa.objects.count(), 1)
+        self.assertEqual(Presupuesto.objects.count(), 1)
+
+    def test_editar_con_nombre_de_otra_empresa_muestra_error(self):
+        crear_empresa('Ferreteria Sol', 'cajas', TipoPeriodo.TRIMESTRAL)
+        otra = crear_empresa('Panaderia Luna', 'unidades', TipoPeriodo.SEMANAL)
+        respuesta = self.client.post(
+            reverse('empresa_editar', args=[otra.pk]), self.datos(nombre='Ferreteria Sol')
+        )
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertTrue(respuesta.context['form'].errors['nombre'])
+        otra.refresh_from_db()
+        self.assertEqual(otra.nombre, 'Panaderia Luna')
+
+    def test_editar_empresa_inexistente_da_404(self):
+        respuesta = self.client.get(reverse('empresa_editar', args=[999]))
+        self.assertEqual(respuesta.status_code, 404)
+
+    def test_menu_marca_empresas_como_activa(self):
+        respuesta = self.client.get(reverse('empresa_lista'))
+        self.assertContains(
+            respuesta,
+            '<a href="/empresas/" class="menu-opcion activa" aria-current="page">',
+        )
+
+
+class EmpresasValidacionTests(TestCase):
+    """HU-02 (TI-02.2): nombres repetidos sin distinguir mayusculas y tipo de periodo."""
+
+    MENSAJE_NOMBRE = 'Ya existe una empresa con ese nombre.'
+    MENSAJE_PERIODO = 'No se puede cambiar porque la empresa ya tiene historial de ventas o proyecciones.'
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = crear_usuario()
+
+    def setUp(self):
+        self.client.force_login(self.usuario)
+        self.empresa = crear_empresa('Ferreteria Sol', 'cajas', TipoPeriodo.MENSUAL)
+
+    def datos(self, **cambios):
+        datos = {'nombre': 'Panaderia Luna', 'unidad_medida': 'unidades', 'tipo_periodo': 'MENSUAL'}
+        datos.update(cambios)
+        return datos
+
+    def test_registrar_nombre_repetido_con_mayusculas_o_espacios(self):
+        for nombre in ['ferreteria sol', 'FERRETERIA SOL', '  Ferreteria Sol  ', ' ferreteria SOL ']:
+            with self.subTest(nombre=nombre):
+                respuesta = self.client.post(reverse('empresa_crear'), self.datos(nombre=nombre))
+                self.assertEqual(respuesta.status_code, 200)
+                self.assertEqual(respuesta.context['form'].errors['nombre'], [self.MENSAJE_NOMBRE])
+                self.assertContains(respuesta, self.MENSAJE_NOMBRE)
+        self.assertEqual(Empresa.objects.count(), 1)
+        self.assertEqual(Presupuesto.objects.count(), 1)
+
+    def test_editar_con_nombre_de_otra_empresa_sin_mayusculas(self):
+        otra = crear_empresa('Panaderia Luna', 'unidades', TipoPeriodo.MENSUAL)
+        respuesta = self.client.post(
+            reverse('empresa_editar', args=[otra.pk]), self.datos(nombre='ferreteria sol ')
+        )
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.context['form'].errors['nombre'], [self.MENSAJE_NOMBRE])
+        otra.refresh_from_db()
+        self.assertEqual(otra.nombre, 'Panaderia Luna')
+
+    def test_editar_su_propio_nombre_con_otras_mayusculas_se_permite(self):
+        respuesta = self.client.post(
+            reverse('empresa_editar', args=[self.empresa.pk]),
+            self.datos(nombre='FERRETERIA SOL'),
+        )
+        self.assertRedirects(respuesta, reverse('empresa_lista'))
+        self.empresa.refresh_from_db()
+        self.assertEqual(self.empresa.nombre, 'FERRETERIA SOL')
+
+    def test_sin_datos_se_puede_cambiar_el_tipo_de_periodo(self):
+        url = reverse('empresa_editar', args=[self.empresa.pk])
+        respuesta = self.client.get(url)
+        self.assertFalse(respuesta.context['form'].fields['tipo_periodo'].disabled)
+        self.assertNotContains(respuesta, self.MENSAJE_PERIODO)
+        self.client.post(url, self.datos(nombre='Ferreteria Sol', tipo_periodo='ANUAL'))
+        self.empresa.refresh_from_db()
+        self.assertEqual(self.empresa.tipo_periodo, 'ANUAL')
+
+    def test_con_historial_no_se_puede_cambiar_el_tipo_de_periodo(self):
+        PeriodoHistorico.objects.create(
+            presupuesto=self.empresa.presupuestos.get(), numero=1, etiqueta='Enero'
+        )
+        url = reverse('empresa_editar', args=[self.empresa.pk])
+        respuesta = self.client.get(url)
+        self.assertTrue(respuesta.context['form'].fields['tipo_periodo'].disabled)
+        self.assertContains(respuesta, self.MENSAJE_PERIODO)
+        # Aunque llegue otro valor por POST, se conserva el guardado.
+        respuesta = self.client.post(
+            url, self.datos(nombre='Ferreteria Sol Norte', tipo_periodo='ANUAL')
+        )
+        self.assertRedirects(respuesta, reverse('empresa_lista'))
+        self.empresa.refresh_from_db()
+        self.assertEqual(self.empresa.tipo_periodo, 'MENSUAL')
+        self.assertEqual(self.empresa.nombre, 'Ferreteria Sol Norte')
+
+
+class CategoriaProductoFormTests(TestCase):
+    """HU-03 (TI-03.1): formularios de categoria y producto."""
+
+    CATEGORIA_REPETIDA = 'Ya existe una categoría con ese nombre en esta empresa.'
+    PRODUCTO_REPETIDO = 'Ya existe un producto con ese nombre en esta categoría.'
+
+    def setUp(self):
+        self.empresa = crear_empresa('Ferreteria Sol', 'unidades', TipoPeriodo.MENSUAL)
+        self.otra_empresa = crear_empresa('Panaderia Luna', 'unidades', TipoPeriodo.MENSUAL)
+        self.bebidas = crear_categoria(self.empresa, 'Bebidas')
+        self.jugo = crear_producto(self.bebidas, 'Jugo')
+
+    def test_categoria_valida_quita_espacios(self):
+        form = CategoriaForm(self.empresa, data={'nombre': '  Snacks  '})
+        self.assertTrue(form.is_valid())
+        self.assertEqual(form.cleaned_data['nombre'], 'Snacks')
+
+    def test_categoria_repetida_con_mayusculas_o_espacios(self):
+        for nombre in ['Bebidas', 'bebidas', 'BEBIDAS', '  bebidas  ']:
+            with self.subTest(nombre=nombre):
+                form = CategoriaForm(self.empresa, data={'nombre': nombre})
+                self.assertFalse(form.is_valid())
+                self.assertEqual(form.errors['nombre'], [self.CATEGORIA_REPETIDA])
+
+    def test_mismo_nombre_de_categoria_en_otra_empresa_es_valido(self):
+        form = CategoriaForm(self.otra_empresa, data={'nombre': 'bebidas'})
+        self.assertTrue(form.is_valid())
+
+    def test_categoria_sin_nombre_no_es_valida(self):
+        form = CategoriaForm(self.empresa, data={'nombre': '   '})
+        self.assertFalse(form.is_valid())
+        self.assertIn('nombre', form.errors)
+
+    def test_producto_valido_y_con_prefijo(self):
+        form = ProductoForm(self.bebidas, data={'p1-nombre': ' Agua '}, prefix='p1')
+        self.assertTrue(form.is_valid())
+        self.assertEqual(form.cleaned_data['nombre'], 'Agua')
+
+    def test_producto_repetido_con_mayusculas_o_espacios(self):
+        for nombre in ['Jugo', 'JUGO', ' jugo ']:
+            with self.subTest(nombre=nombre):
+                form = ProductoForm(self.bebidas, data={'nombre': nombre})
+                self.assertFalse(form.is_valid())
+                self.assertEqual(form.errors['nombre'], [self.PRODUCTO_REPETIDO])
+
+    def test_mismo_nombre_de_producto_en_otra_categoria_es_valido(self):
+        snacks = crear_categoria(self.empresa, 'Snacks')
+        form = ProductoForm(snacks, data={'nombre': 'jugo'})
+        self.assertTrue(form.is_valid())
+
+    def test_primer_producto_de_categoria_con_datos_muestra_el_motivo(self):
+        snacks = crear_categoria(self.empresa, 'Snacks')
+        PrecioLinea.objects.create(
+            presupuesto=self.empresa.presupuestos.get(), categoria=snacks, precio='3.00'
+        )
+        form = ProductoForm(snacks, data={'nombre': 'Papas'})
+        self.assertFalse(form.is_valid())
+        self.assertEqual(
+            form.non_field_errors(), [MENSAJE_PRIMER_PRODUCTO.format(categoria='Snacks')]
+        )
+
+
+class PreciosPantallaTests(TestCase):
+    """HU-05 (TI-05.1): pantalla de precios por linea."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = crear_usuario()
+
+    def setUp(self):
+        self.client.force_login(self.usuario)
+        self.empresa = crear_empresa('Ferreteria Sol', 'unidades', TipoPeriodo.MENSUAL)
+        self.presupuesto = self.empresa.presupuestos.get()
+        self.bebidas = crear_categoria(self.empresa, 'Bebidas')
+        self.jugo = crear_producto(self.bebidas, 'Jugo')
+        self.snacks = crear_categoria(self.empresa, 'Snacks')
+        self.url = reverse('precio_lista', args=[self.empresa.pk])
+        self.campo_jugo = f'precio_{self.bebidas.id}_{self.jugo.id}'
+        self.campo_snacks = f'precio_{self.snacks.id}_0'
+
+    def enviar(self, jugo='', snacks=''):
+        return self.client.post(self.url, {self.campo_jugo: jugo, self.campo_snacks: snacks})
+
+    def test_nombres_de_url(self):
+        self.assertEqual(reverse('precio_empresas'), '/precios/')
+        self.assertEqual(self.url, f'/empresas/{self.empresa.pk}/precios/')
+
+    def test_exige_sesion(self):
+        self.client.logout()
+        for url in (reverse('precio_empresas'), self.url):
+            with self.subTest(url=url):
+                respuesta = self.client.get(url)
+                self.assertRedirects(respuesta, f"{reverse('login')}?next={url}")
+
+    def test_elegir_empresa(self):
+        respuesta = self.client.get(reverse('precio_empresas'))
+        self.assertContains(respuesta, 'Ferreteria Sol')
+        self.assertContains(respuesta, f'href="{self.url}"')
+
+    def test_elegir_empresa_sin_empresas(self):
+        Empresa.objects.all().delete()
+        respuesta = self.client.get(reverse('precio_empresas'))
+        self.assertContains(respuesta, 'Todavía no hay empresas registradas.')
+        self.assertContains(respuesta, f'href="{reverse("empresa_crear")}"')
+
+    def test_muestra_las_lineas(self):
+        respuesta = self.client.get(self.url)
+        self.assertContains(respuesta, 'Bebidas / Jugo')
+        self.assertContains(respuesta, 'Snacks')
+        self.assertContains(respuesta, f'name="{self.campo_jugo}"')
+        self.assertNotContains(respuesta, f'name="precio_{self.bebidas.id}_0"')
+
+    def test_guarda_con_coma_y_con_punto(self):
+        respuesta = self.client.post(
+            self.url, {self.campo_jugo: '2,75', self.campo_snacks: '3.10'}, follow=True
+        )
+        self.assertRedirects(respuesta, self.url)
+        self.assertContains(respuesta, 'Precios guardados.')
+        self.assertEqual(
+            PrecioLinea.objects.get(producto=self.jugo).precio, Decimal('2.75')
+        )
+        self.assertEqual(
+            PrecioLinea.objects.get(categoria=self.snacks).precio, Decimal('3.10')
+        )
+        self.assertContains(respuesta, 'value="2,75"')
+
+    def test_rechaza_precios_invalidos(self):
+        casos = {
+            '0': 'El precio debe ser mayor que 0.',
+            '-1': 'El precio debe ser mayor que 0.',
+            '2,755': 'El precio admite como máximo 2 decimales.',
+            'abc': 'Escribe un número, por ejemplo 2,75.',
+        }
+        for valor, mensaje in casos.items():
+            with self.subTest(valor=valor):
+                respuesta = self.enviar(jugo=valor, snacks='1,00')
+                self.assertEqual(respuesta.status_code, 200)
+                self.assertContains(respuesta, mensaje)
+                self.assertEqual(PrecioLinea.objects.count(), 0)
+
+    def test_aviso_de_precios_faltantes(self):
+        respuesta = self.client.get(self.url)
+        self.assertContains(respuesta, 'Faltan precios.')
+        self.assertContains(respuesta, 'Líneas sin precio: Bebidas / Jugo, Snacks.')
+        self.enviar(jugo='2,75', snacks='3,10')
+        respuesta = self.client.get(self.url)
+        self.assertNotContains(respuesta, 'Faltan precios.')
+
+    def test_dejar_vacio_borra_el_precio(self):
+        self.enviar(jugo='2,75', snacks='3,10')
+        self.enviar(jugo='2,75', snacks='')
+        self.assertFalse(PrecioLinea.objects.filter(categoria=self.snacks).exists())
+        self.assertContains(self.client.get(self.url), 'Líneas sin precio: Snacks.')
+
+    def test_empresa_sin_categorias(self):
+        otra = crear_empresa('Panaderia Luna', 'unidades', TipoPeriodo.MENSUAL)
+        respuesta = self.client.get(reverse('precio_lista', args=[otra.pk]))
+        self.assertContains(respuesta, 'Esta empresa todavía no tiene categorías.')
+
+    def test_empresa_inexistente_da_404(self):
+        respuesta = self.client.get(reverse('precio_lista', args=[99999]))
+        self.assertEqual(respuesta.status_code, 404)
+
+    def test_menu_marca_precios_como_activa(self):
+        respuesta = self.client.get(self.url)
+        self.assertContains(
+            respuesta,
+            '<a href="/precios/" class="menu-opcion activa" aria-current="page">',
+            html=False,
+        )
+
+    def test_formulario_devuelve_las_claves_de_guardar_precios(self):
+        form = PreciosForm(
+            [{'categoria': self.snacks, 'producto': None, 'nombre': 'Snacks', 'precio': None}],
+            {self.campo_snacks: '1,50'},
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.precios(), {(self.snacks.id, None): Decimal('1.50')})
+
+
+class ParticipacionPantallaTests(TestCase):
+    """HU-12 (TI-12.2): pantalla de participacion con su procedimiento y opcion manual."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = crear_usuario()
+
+    def setUp(self):
+        self.client.force_login(self.usuario)
+
+    # Datos de prueba
+
+    def cargar_historial(self, presupuesto, lineas):
+        """lineas: lista de (categoria, producto o None, [unidades por periodo])."""
+        periodos = {}
+        for categoria, producto, unidades in lineas:
+            for numero, valor in enumerate(unidades, start=1):
+                if numero not in periodos:
+                    periodos[numero] = PeriodoHistorico.objects.create(
+                        presupuesto=presupuesto, numero=numero, etiqueta=f'P{numero}'
+                    )
+                VentaHistorica.objects.create(
+                    periodo=periodos[numero], categoria=categoria, producto=producto, unidades=valor
+                )
+
+    def crear_caso_2(self):
+        empresa = crear_empresa('Distribuidora de prueba', 'unidades', TipoPeriodo.TRIMESTRAL)
+        self.bebidas = crear_categoria(empresa, 'Bebidas')
+        self.jugo = crear_producto(self.bebidas, 'Jugo')
+        self.agua = crear_producto(self.bebidas, 'Agua')
+        self.snacks = crear_categoria(empresa, 'Snacks')
+        self.cargar_historial(empresa.presupuestos.get(), [
+            (self.bebidas, self.jugo, [84, 92, 91, 102, 108, 112]),
+            (self.bebidas, self.agua, [42, 46, 46, 51, 54, 57]),
+            (self.snacks, None, [84, 92, 91, 102, 108, 112]),
+        ])
+        return empresa
+
+    def crear_caso_1(self):
+        empresa = crear_empresa('Tienda de prueba', 'pares', TipoPeriodo.ANUAL)
+        self.categorias = [crear_categoria(empresa, nombre) for nombre in ('Damas', 'Caballeros', 'Niños')]
+        self.cargar_historial(
+            empresa.presupuestos.get(), [(c, None, [10, 12, 14, 16, 18]) for c in self.categorias]
+        )
+        return empresa
+
+    def url(self, empresa):
+        return f"{reverse('participacion')}?empresa={empresa.pk}"
+
+    def manual_caso_1(self, empresa, valores):
+        datos = {'accion': 'guardar_manual'}
+        for categoria, valor in zip(self.categorias, valores):
+            datos[f'porcentaje_{categoria.id}_0'] = valor
+        return self.client.post(self.url(empresa), datos, follow=True)
+
+    def datos_caso_2(self, bebidas='60', snacks='40', jugo='70', agua='30'):
+        return {
+            'accion': 'guardar_manual',
+            f'porcentaje_{self.bebidas.id}_0': bebidas,
+            f'porcentaje_{self.snacks.id}_0': snacks,
+            f'porcentaje_{self.bebidas.id}_{self.jugo.id}': jugo,
+            f'porcentaje_{self.bebidas.id}_{self.agua.id}': agua,
+        }
+
+    # Rutas y acceso
+
+    def test_nombre_de_url(self):
+        self.assertEqual(reverse('participacion'), '/participacion/')
+
+    def test_exige_sesion(self):
+        self.client.logout()
+        respuesta = self.client.get(reverse('participacion'))
+        self.assertRedirects(respuesta, f"{reverse('login')}?next=/participacion/")
+
+    def test_empresa_inexistente_o_no_numerica_da_404(self):
+        for valor in ('99999', 'abc'):
+            with self.subTest(valor=valor):
+                respuesta = self.client.get(f"{reverse('participacion')}?empresa={valor}")
+                self.assertEqual(respuesta.status_code, 404)
+
+    def test_sin_empresa_lista_las_empresas(self):
+        empresa = self.crear_caso_2()
+        respuesta = self.client.get(reverse('participacion'))
+        self.assertContains(respuesta, 'Distribuidora de prueba')
+        self.assertContains(respuesta, f'href="/participacion/?empresa={empresa.pk}"')
+
+    def test_sin_empresas_muestra_aviso(self):
+        respuesta = self.client.get(reverse('participacion'))
+        self.assertContains(respuesta, 'Todavía no hay empresas registradas.')
+        self.assertContains(respuesta, f'href="{reverse("empresa_crear")}"')
+
+    def test_empresa_sin_categorias(self):
+        empresa = crear_empresa('Panaderia Luna', 'unidades', TipoPeriodo.MENSUAL)
+        respuesta = self.client.get(self.url(empresa))
+        self.assertContains(respuesta, 'Esta empresa todavía no tiene categorías.')
+
+    # Modo calculado
+
+    def test_modo_calculado_cp_07_y_procedimiento(self):
+        respuesta = self.client.get(self.url(self.crear_caso_2()))
+        html = respuesta.content.decode()
+        for texto in ('60,04 %', '39,96 %', '66,55 %', '33,45 %', '885 ÷ 1474', '589 ÷ 1474',
+                      '589 ÷ 885', '296 ÷ 885', 'Participación calculada'):
+            with self.subTest(texto=texto):
+                self.assertIn(texto, html)
+        self.assertEqual(html.count('<td>Calculado</td>'), 4)
+        self.assertNotIn('<td>Manual</td>', html)
+        # Snacks es la ultima categoria y Agua el ultimo producto de Bebidas.
+        self.assertEqual(html.count('Recibe 100 % menos la suma de las demás'), 2)
+
+    def test_criterio_1_450_350_200(self):
+        empresa = crear_empresa('Comercial de prueba', 'unidades', TipoPeriodo.ANUAL)
+        categorias = [crear_categoria(empresa, nombre) for nombre in ('Linea A', 'Linea B', 'Linea C')]
+        self.cargar_historial(empresa.presupuestos.get(), [
+            (categorias[0], None, [90] * 5),
+            (categorias[1], None, [70] * 5),
+            (categorias[2], None, [40] * 5),
+        ])
+        html = self.client.get(self.url(empresa)).content.decode()
+        for texto in ('45,00 %', '35,00 %', '20,00 %', '450 ÷ 1000'):
+            with self.subTest(texto=texto):
+                self.assertIn(texto, html)
+
+    def test_formulario_parte_de_los_valores_calculados(self):
+        respuesta = self.client.get(self.url(self.crear_caso_2()))
+        self.assertContains(respuesta, f'name="porcentaje_{self.bebidas.id}_0" value="60,04"')
+        self.assertContains(respuesta, f'name="porcentaje_{self.bebidas.id}_{self.agua.id}" value="33,45"')
+
+    # Modo manual
+
+    def test_guardar_manual_caso_1(self):
+        empresa = self.crear_caso_1()
+        respuesta = self.manual_caso_1(empresa, ['45', '35', '20'])
+        self.assertContains(respuesta, 'Participación manual guardada.')
+        presupuesto = empresa.presupuestos.get()
+        self.assertEqual(presupuesto.modo_participacion, Presupuesto.ModoParticipacion.MANUAL)
+        self.assertEqual(
+            ParticipacionManual.objects.get(categoria=self.categorias[0]).porcentaje, Decimal('0.4500')
+        )
+        html = respuesta.content.decode()
+        self.assertEqual(html.count('<td>Manual</td>'), 3)
+        self.assertIn('Participación manual:', html)
+
+    def test_cp_08_no_suma_100_se_rechaza(self):
+        empresa = self.crear_caso_1()
+        respuesta = self.manual_caso_1(empresa, ['45', '35', '15'])
+        self.assertContains(respuesta, 'deben sumar 100 %')
+        self.assertFalse(ParticipacionManual.objects.exists())
+        self.assertEqual(
+            empresa.presupuestos.get().modo_participacion, Presupuesto.ModoParticipacion.CALCULADA
+        )
+
+    def test_productos_que_no_suman_100_se_rechazan(self):
+        empresa = self.crear_caso_2()
+        respuesta = self.client.post(self.url(empresa), self.datos_caso_2(jugo='70', agua='20'))
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, 'Productos de «Bebidas»')
+        self.assertFalse(ParticipacionManual.objects.exists())
+
+    def test_errores_de_campo(self):
+        empresa = self.crear_caso_2()
+        casos = {
+            '120': 'El porcentaje debe estar entre 0 y 100.',
+            '45,555': 'El porcentaje admite como máximo 2 decimales.',
+            'abc': 'Escribe un número, por ejemplo 45,50.',
+            '': 'Escribe el porcentaje.',
+        }
+        for valor, mensaje in casos.items():
+            with self.subTest(valor=valor):
+                respuesta = self.client.post(self.url(empresa), self.datos_caso_2(bebidas=valor))
+                self.assertContains(respuesta, mensaje)
+                self.assertFalse(ParticipacionManual.objects.exists())
+
+    # Cambio de modo
+
+    def test_usar_calculada_y_volver_a_la_manual_guardada(self):
+        empresa = self.crear_caso_2()
+        url = self.url(empresa)
+        self.client.post(url, self.datos_caso_2())
+        respuesta = self.client.get(url)
+        self.assertContains(respuesta, 'value="usar_calculada"')
+
+        respuesta = self.client.post(url, {'accion': 'usar_calculada'}, follow=True)
+        self.assertContains(respuesta, 'Se usa la participación calculada.')
+        self.assertContains(respuesta, '60,04 %')
+        self.assertEqual(ParticipacionManual.objects.count(), 4)
+        self.assertContains(respuesta, 'value="usar_manual"')
+
+        respuesta = self.client.post(url, {'accion': 'usar_manual'}, follow=True)
+        self.assertContains(respuesta, 'Se usa la participación manual guardada.')
+        self.assertContains(respuesta, '60,00 %')
+        self.assertEqual(
+            empresa.presupuestos.get().modo_participacion, Presupuesto.ModoParticipacion.MANUAL
+        )
+
+    def test_sin_manual_guardada_no_ofrece_volver(self):
+        respuesta = self.client.get(self.url(self.crear_caso_2()))
+        self.assertNotContains(respuesta, 'value="usar_manual"')
+        self.assertNotContains(respuesta, 'value="usar_calculada"')
+
+    # Errores de lectura
+
+    def test_categoria_con_productos_sin_ventas_muestra_el_motivo(self):
+        empresa = crear_empresa('Ferreteria de prueba', 'unidades', TipoPeriodo.MENSUAL)
+        herramientas = crear_categoria(empresa, 'Herramientas')
+        crear_producto(herramientas, 'Martillo')
+        crear_producto(herramientas, 'Alicate')
+        respuesta = self.client.get(self.url(empresa))
+        self.assertContains(respuesta, 'No se puede mostrar la participación.')
+        self.assertContains(respuesta, 'use la participación manual')
+        self.assertContains(respuesta, 'value="guardar_manual"')
+
+    # Menu y formulario
+
+    def test_menu_marca_participacion_como_activa(self):
+        respuesta = self.client.get(self.url(self.crear_caso_2()))
+        self.assertContains(
+            respuesta, '<a href="/participacion/" class="menu-opcion activa" aria-current="page">'
+        )
+
+    def test_formulario_convierte_a_fraccion(self):
+        empresa = self.crear_caso_2()
+        form = ParticipacionForm(
+            empresa.categorias.prefetch_related('productos'),
+            self.datos_caso_2(bebidas='45,50', snacks='54,50'),
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        fracciones = form.fracciones()
+        self.assertEqual(fracciones[(self.bebidas.id, None)], Decimal('0.4550'))
+        self.assertEqual(fracciones[(self.bebidas.id, self.jugo.id)], Decimal('0.7000'))
+        self.assertEqual(len(fracciones), 4)
+
+
+class CategoriasPantallaTests(TestCase):
+    """HU-03 (TI-03.2): pantalla de categorías con sus productos."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = crear_usuario()
+
+    def setUp(self):
+        self.client.force_login(self.usuario)
+        self.empresa = crear_empresa('Ferreteria Sol', 'unidades', TipoPeriodo.MENSUAL)
+        self.presupuesto = self.empresa.presupuestos.get()
+        self.url_lista = reverse('categoria_lista', args=[self.empresa.pk])
+        self.url_crear = reverse('categoria_crear', args=[self.empresa.pk])
+
+    def url_producto(self, categoria):
+        return reverse('producto_crear', args=[categoria.pk])
+
+    def enviar_producto(self, categoria, nombre, **kwargs):
+        return self.client.post(
+            self.url_producto(categoria), {f'producto-{categoria.pk}-nombre': nombre}, **kwargs
+        )
+
+    def test_nombres_de_url(self):
+        self.assertEqual(reverse('categoria_empresas'), '/categorias/')
+        self.assertEqual(self.url_lista, f'/empresas/{self.empresa.pk}/categorias/')
+        self.assertEqual(self.url_crear, f'/empresas/{self.empresa.pk}/categorias/nueva/')
+        categoria = crear_categoria(self.empresa, 'Bebidas')
+        self.assertEqual(self.url_producto(categoria), f'/categorias/{categoria.pk}/productos/nuevo/')
+
+    def test_exige_sesion(self):
+        categoria = crear_categoria(self.empresa, 'Bebidas')
+        self.client.logout()
+        for url in (reverse('categoria_empresas'), self.url_lista, self.url_crear,
+                    self.url_producto(categoria)):
+            with self.subTest(url=url):
+                respuesta = self.client.get(url)
+                self.assertRedirects(respuesta, f"{reverse('login')}?next={url}")
+
+    def test_elegir_empresa(self):
+        respuesta = self.client.get(reverse('categoria_empresas'))
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertTemplateUsed(respuesta, 'web/categorias/empresas.html')
+        self.assertTemplateUsed(respuesta, 'web/base.html')
+        self.assertContains(respuesta, 'Ferreteria Sol')
+        self.assertContains(respuesta, f'href="{self.url_lista}"')
+
+    def test_elegir_empresa_sin_empresas(self):
+        Empresa.objects.all().delete()
+        respuesta = self.client.get(reverse('categoria_empresas'))
+        self.assertContains(respuesta, 'Todavía no hay empresas registradas.')
+        self.assertContains(respuesta, f'href="{reverse("empresa_crear")}"')
+
+    def test_lista_categorias_con_y_sin_productos_en_su_orden(self):
+        # Criterio 1 (PA-03.1).
+        snacks = crear_categoria(self.empresa, 'Snacks')
+        bebidas = crear_categoria(self.empresa, 'Bebidas')
+        crear_producto(bebidas, 'Jugo')
+        crear_producto(bebidas, 'Agua')
+        respuesta = self.client.get(self.url_lista)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertTemplateUsed(respuesta, 'web/categorias/lista.html')
+        self.assertTemplateUsed(respuesta, 'web/base.html')
+        html = respuesta.content.decode()
+        self.assertLess(html.index('Snacks'), html.index('Bebidas'))
+        self.assertLess(html.index('Jugo'), html.index('Agua'))
+        self.assertContains(respuesta, 'Sin productos')
+        self.assertContains(respuesta, f'name="producto-{snacks.pk}-nombre"')
+        self.assertContains(respuesta, f'name="producto-{bebidas.pk}-nombre"')
+        self.assertContains(respuesta, f'action="{self.url_crear}"')
+
+    def test_empresa_o_categoria_inexistente_da_404(self):
+        self.assertEqual(self.client.get(reverse('categoria_lista', args=[999999])).status_code, 404)
+        self.assertEqual(
+            self.client.post(reverse('categoria_crear', args=[999999]), {'nombre': 'X'}).status_code, 404
+        )
+        self.assertEqual(
+            self.client.post(reverse('producto_crear', args=[999999]), {}).status_code, 404
+        )
+
+    def test_crear_categoria(self):
+        # Criterios 1 y 2: la nueva queda al final.
+        crear_categoria(self.empresa, 'Bebidas')
+        respuesta = self.client.post(self.url_crear, {'nombre': '  Snacks  '}, follow=True)
+        self.assertRedirects(respuesta, self.url_lista)
+        self.assertContains(respuesta, 'Categoría registrada.')
+        nueva = self.empresa.categorias.get(nombre='Snacks')
+        self.assertEqual(nueva.orden, 2)
+
+    def test_crear_solo_por_post(self):
+        categoria = crear_categoria(self.empresa, 'Bebidas')
+        self.assertEqual(self.client.get(self.url_crear).status_code, 405)
+        self.assertEqual(self.client.get(self.url_producto(categoria)).status_code, 405)
+
+    def test_agregar_productos_en_cualquier_momento(self):
+        # Criterio 2 (PA-03.2): a una categoría con productos y a una sin productos ni datos.
+        bebidas = crear_categoria(self.empresa, 'Bebidas')
+        crear_producto(bebidas, 'Jugo')
+        snacks = crear_categoria(self.empresa, 'Snacks')
+        respuesta = self.enviar_producto(bebidas, 'Agua', follow=True)
+        self.assertRedirects(respuesta, self.url_lista)
+        self.assertContains(respuesta, 'Producto registrado.')
+        self.assertEqual(bebidas.productos.get(nombre='Agua').orden, 2)
+        self.enviar_producto(snacks, 'Papas')
+        self.assertTrue(snacks.productos.filter(nombre='Papas').exists())
+
+    def test_primer_producto_con_datos_como_categoria_se_rechaza(self):
+        # Criterio 2, D-H5: la categoría ya tiene precio como línea.
+        snacks = crear_categoria(self.empresa, 'Snacks')
+        PrecioLinea.objects.create(presupuesto=self.presupuesto, categoria=snacks, precio=Decimal('2.50'))
+        respuesta = self.enviar_producto(snacks, 'Papas')
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, MENSAJE_PRIMER_PRODUCTO.format(categoria='Snacks'))
+        self.assertFalse(snacks.productos.exists())
+
+    def test_categoria_repetida_no_se_guarda(self):
+        # Criterio 3 (PA-03.3), con otras mayúsculas y espacios.
+        crear_categoria(self.empresa, 'Bebidas')
+        respuesta = self.client.post(self.url_crear, {'nombre': '  BEBIDAS '})
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, 'Ya existe una categoría con ese nombre en esta empresa.')
+        self.assertEqual(self.empresa.categorias.count(), 1)
+
+    def test_producto_repetido_no_se_guarda_y_el_error_va_en_su_categoria(self):
+        bebidas = crear_categoria(self.empresa, 'Bebidas')
+        crear_producto(bebidas, 'Jugo')
+        snacks = crear_categoria(self.empresa, 'Snacks')
+        respuesta = self.enviar_producto(bebidas, ' jugo ')
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, 'Ya existe un producto con ese nombre en esta categoría.', count=1)
+        self.assertEqual(bebidas.productos.count(), 1)
+        self.assertFalse(snacks.productos.exists())
+
+    def test_mismo_nombre_en_otra_empresa_o_categoria(self):
+        bebidas = crear_categoria(self.empresa, 'Bebidas')
+        crear_producto(bebidas, 'Jugo')
+        snacks = crear_categoria(self.empresa, 'Snacks')
+        otra = crear_empresa('Otra Empresa', 'unidades', TipoPeriodo.MENSUAL)
+        self.client.post(reverse('categoria_crear', args=[otra.pk]), {'nombre': 'Bebidas'})
+        self.enviar_producto(snacks, 'Jugo')
+        self.assertTrue(otra.categorias.filter(nombre='Bebidas').exists())
+        self.assertTrue(snacks.productos.filter(nombre='Jugo').exists())
+
+    def test_menu_marca_categorias_como_activa(self):
+        for url in (reverse('categoria_empresas'), self.url_lista):
+            with self.subTest(url=url):
+                respuesta = self.client.get(url)
+                self.assertContains(
+                    respuesta,
+                    f'<a href="{reverse("categoria_empresas")}" class="menu-opcion activa" aria-current="page">',
+                )
+
+
+class ProyeccionUnidadesTests(TestCase):
+    """HU-09 (TI-09.2): tabla de proyeccion de unidades en pantalla.
+
+    Los datos de los casos del PLAN solo aparecen aqui, en las pruebas (regla 3.3).
+    """
+
+    CASO_1 = [850, 920, 980, 1080, 1170]
+    JUGO = [84, 92, 91, 102, 108, 112]
+    AGUA = [42, 46, 46, 51, 54, 57]
+    SNACKS = [84, 92, 91, 102, 108, 112]
+    NEGATIVO = [500, 400, 300, 200, 100]
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = crear_usuario()
+
+    def setUp(self):
+        self.client.force_login(self.usuario)
+
+    def crear(self, nombre, lineas):
+        """lineas: lista de (categoria, producto o None, unidades por periodo)."""
+        empresa = crear_empresa(nombre, 'unidades', TipoPeriodo.MENSUAL)
+        presupuesto = empresa.presupuestos.get()
+        categorias, productos = {}, {}
+        periodos = [
+            PeriodoHistorico.objects.create(presupuesto=presupuesto, numero=x, etiqueta=f'M{x}')
+            for x in range(1, len(lineas[0][2]) + 1)
+        ]
+        for nombre_categoria, nombre_producto, unidades in lineas:
+            if nombre_categoria not in categorias:
+                categorias[nombre_categoria] = crear_categoria(empresa, nombre_categoria)
+            categoria = categorias[nombre_categoria]
+            producto = None
+            if nombre_producto:
+                producto = crear_producto(categoria, nombre_producto)
+            for periodo, valor in zip(periodos, unidades):
+                VentaHistorica.objects.create(
+                    periodo=periodo, categoria=categoria, producto=producto, unidades=valor
+                )
+        return empresa, presupuesto
+
+    def caso_1(self):
+        return self.crear('Empresa impar', [('Linea', None, self.CASO_1)])
+
+    def caso_2(self):
+        return self.crear('Empresa par', [
+            ('Bebidas', 'Jugo', self.JUGO),
+            ('Bebidas', 'Agua', self.AGUA),
+            ('Snacks', None, self.SNACKS),
+        ])
+
+    def url(self, empresa):
+        return f"{reverse('proyeccion_unidades')}?empresa={empresa.pk}"
+
+    def proyectar(self, empresa, horizonte, follow=True):
+        return self.client.post(self.url(empresa), {'horizonte': horizonte}, follow=follow)
+
+    def unidades_en_tabla(self, respuesta):
+        html = respuesta.content.decode()
+        cuerpo = html.split('<tbody>')[1].split('</tbody>')[0]
+        return [int(valor) for valor in re.findall(r'<td>(?:<strong[^>]*>)?(-?\d+)(?:</strong>)?</td>\s*</tr>', cuerpo)]
+
+    # Rutas y acceso
+
+    def test_url_acordada(self):
+        self.assertEqual(reverse('proyeccion_unidades'), '/proyeccion/unidades/')
+
+    def test_sin_sesion_redirige_al_login(self):
+        self.client.logout()
+        respuesta = self.client.get(reverse('proyeccion_unidades'))
+        self.assertRedirects(respuesta, '/login/?next=/proyeccion/unidades/')
+
+    def test_sin_empresa_redirige_a_la_recta(self):
+        respuesta = self.client.get(reverse('proyeccion_unidades'))
+        self.assertRedirects(respuesta, reverse('proyeccion'))
+
+    def test_empresa_inexistente_o_no_numerica_da_404(self):
+        for valor in ('99999', 'abc'):
+            with self.subTest(valor=valor):
+                respuesta = self.client.get(f"{reverse('proyeccion_unidades')}?empresa={valor}")
+                self.assertEqual(respuesta.status_code, 404)
+
+    def test_formulario_parte_del_horizonte_del_presupuesto(self):
+        empresa, presupuesto = self.caso_1()
+        respuesta = self.client.get(self.url(empresa))
+        self.assertContains(respuesta, 'name="horizonte" value="3"')
+        self.assertNotContains(respuesta, '<tbody>')
+
+    # CP-03 (criterios 1 y 2)
+
+    def test_cp_03_caso_1(self):
+        empresa, presupuesto = self.caso_1()
+        respuesta = self.proyectar(empresa, 3)
+        self.assertContains(respuesta, 'Proyección guardada.')
+        self.assertEqual(self.unidades_en_tabla(respuesta), [1240, 1320, 1400])
+        self.assertContains(respuesta, '<th>3960</th>')
+        self.assertContains(respuesta, 'Periodo 6')
+        proyeccion = presupuesto.proyecciones.get()
+        self.assertTrue(proyeccion.vigente)
+        self.assertEqual(proyeccion.detalles.count(), 3)
+        presupuesto.refresh_from_db()
+        self.assertEqual(presupuesto.horizonte, 3)
+
+    def test_cp_03_caso_2(self):
+        empresa, presupuesto = self.caso_2()
+        respuesta = self.proyectar(empresa, 4)
+        self.assertEqual(self.unidades_en_tabla(respuesta), [296, 310, 325, 339])
+        self.assertContains(respuesta, '<th>1270</th>')
+        respuesta = self.proyectar(empresa, 3)
+        self.assertEqual(self.unidades_en_tabla(respuesta), [296, 310, 325])
+
+    # Criterio 4
+
+    def test_horizonte_fuera_de_rango_no_proyecta(self):
+        empresa, presupuesto = self.caso_1()
+        for valor in ('0', '13', 'abc', ''):
+            with self.subTest(valor=valor):
+                respuesta = self.proyectar(empresa, valor)
+                self.assertContains(respuesta, 'El horizonte debe ser de 1 a 12 periodos.')
+                self.assertFalse(presupuesto.proyecciones.exists())
+
+    def test_horizonte_12_y_aviso_de_incertidumbre(self):
+        empresa, presupuesto = self.caso_1()
+        respuesta = self.proyectar(empresa, 12)
+        self.assertEqual(len(self.unidades_en_tabla(respuesta)), 12)
+        self.assertContains(respuesta, 'Mientras más lejana es la proyección, mayor es la incertidumbre.')
+
+    # CP-05 (criterio 5)
+
+    def test_cp_05_negativos_no_se_guardan(self):
+        empresa, presupuesto = self.crear('Empresa en baja', [('Linea', None, self.NEGATIVO)])
+        respuesta = self.proyectar(empresa, 3, follow=False)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(self.unidades_en_tabla(respuesta), [0, -100, -200])
+        self.assertContains(respuesta, 'no se guardó')
+        self.assertContains(respuesta, 'El periodo X = 7 da -100 unidades')
+        self.assertContains(respuesta, 'El periodo X = 8 da -200 unidades')
+        self.assertNotContains(respuesta, 'El periodo X = 6')
+        self.assertContains(respuesta, 'Mientras más lejana es la proyección')
+        self.assertFalse(presupuesto.proyecciones.exists())
+
+    # Proyeccion vigente
+
+    def test_get_muestra_la_vigente_y_la_anterior_deja_de_serlo(self):
+        empresa, presupuesto = self.caso_1()
+        self.proyectar(empresa, 3)
+        self.proyectar(empresa, 2)
+        respuesta = self.client.get(self.url(empresa))
+        self.assertContains(respuesta, 'Proyección vigente')
+        self.assertEqual(self.unidades_en_tabla(respuesta), [1240, 1320])
+        self.assertEqual(presupuesto.proyecciones.filter(vigente=True).count(), 1)
+        self.assertEqual(presupuesto.proyecciones.count(), 2)
+        self.assertNotContains(respuesta, 'No aplica')
+
+    # Historial invalido
+
+    def test_historial_invalido_no_proyecta(self):
+        empresa, presupuesto = self.crear('Empresa corta', [('Linea', None, [10, 20, 30])])
+        respuesta = self.proyectar(empresa, 3)
+        self.assertContains(respuesta, 'No se puede proyectar.')
+        self.assertNotContains(respuesta, 'name="horizonte"')
+        self.assertFalse(presupuesto.proyecciones.exists())
+
+    # Enlace desde la recta
+
+    def test_la_recta_enlaza_a_la_proyeccion(self):
+        empresa, presupuesto = self.caso_1()
+        respuesta = self.client.get(reverse('proyeccion'), {'empresa': empresa.pk})
+        self.assertContains(respuesta, f'href="/proyeccion/unidades/?empresa={empresa.pk}"')
+
+
+class PeriodoHistoricoFormTests(TestCase):
+    """HU-04 (TI-04.2): formulario de un periodo del historial.
+
+    Las líneas se arman a mano con el formato de lineas_venta (TI-04.1).
+    """
+
+    def setUp(self):
+        self.empresa = crear_empresa('Empresa Historial', 'unidades', TipoPeriodo.TRIMESTRAL)
+        self.bebidas = crear_categoria(self.empresa, 'Bebidas')
+        self.jugo = crear_producto(self.bebidas, 'Jugo')
+        self.agua = crear_producto(self.bebidas, 'Agua')
+        self.snacks = crear_categoria(self.empresa, 'Snacks')
+        self.lineas = [
+            {'categoria': self.bebidas, 'producto': self.jugo, 'nombre': 'Bebidas / Jugo'},
+            {'categoria': self.bebidas, 'producto': self.agua, 'nombre': 'Bebidas / Agua'},
+            {'categoria': self.snacks, 'producto': None, 'nombre': 'Snacks'},
+        ]
+        self.campo_jugo = f'unidades_{self.bebidas.id}_{self.jugo.id}'
+        self.campo_agua = f'unidades_{self.bebidas.id}_{self.agua.id}'
+        self.campo_snacks = f'unidades_{self.snacks.id}_0'
+
+    def datos(self, **cambios):
+        datos = {'etiqueta': 'T1', self.campo_jugo: '84', self.campo_agua: '42', self.campo_snacks: '84'}
+        datos.update(cambios)
+        return datos
+
+    def formulario(self, **cambios):
+        from web.forms import PeriodoHistoricoForm
+
+        return PeriodoHistoricoForm(self.lineas, data=self.datos(**cambios))
+
+    def test_un_campo_por_linea(self):
+        from web.forms import PeriodoHistoricoForm
+
+        form = PeriodoHistoricoForm(self.lineas)
+        self.assertEqual(
+            list(form.fields), ['etiqueta', self.campo_jugo, self.campo_agua, self.campo_snacks]
+        )
+        self.assertNotIn(f'unidades_{self.bebidas.id}_0', form.fields)
+        self.assertEqual(form.fields[self.campo_jugo].label, 'Bebidas / Jugo')
+        self.assertEqual(form.fields['etiqueta'].label, 'Etiqueta del periodo')
+        self.assertEqual(list(form.lineas_campos), [self.campo_jugo, self.campo_agua, self.campo_snacks])
+
+    def test_valido_con_cero_y_devuelve_las_unidades(self):
+        # Criterio 4: si una línea no vendió se registra 0.
+        form = self.formulario(**{self.campo_agua: '0'})
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.unidades(), {
+            (self.bebidas.id, self.jugo.id): 84,
+            (self.bebidas.id, self.agua.id): 0,
+            (self.snacks.id, None): 84,
+        })
+        self.assertTrue(all(type(valor) is int for valor in form.unidades().values()))
+
+    def test_rechaza_unidades_vacias(self):
+        # Criterio 3.
+        form = self.formulario(**{self.campo_snacks: ''})
+        self.assertFalse(form.is_valid())
+        self.assertEqual(form.errors[self.campo_snacks], ['Escribe las unidades; si no vendió, escribe 0.'])
+
+    def test_rechaza_unidades_negativas(self):
+        # Criterio 3.
+        form = self.formulario(**{self.campo_jugo: '-5'})
+        self.assertFalse(form.is_valid())
+        self.assertEqual(form.errors[self.campo_jugo], ['Las unidades no pueden ser negativas.'])
+
+    def test_rechaza_unidades_no_enteras(self):
+        for valor in ('12,5', '12.5', 'abc'):
+            with self.subTest(valor=valor):
+                form = self.formulario(**{self.campo_jugo: valor})
+                self.assertFalse(form.is_valid())
+                self.assertEqual(form.errors[self.campo_jugo], ['Escribe un número entero, por ejemplo 120.'])
+
+    def test_etiqueta_obligatoria_y_de_hasta_60(self):
+        form = self.formulario(etiqueta='')
+        self.assertFalse(form.is_valid())
+        self.assertEqual(form.errors['etiqueta'], ['Escribe la etiqueta del periodo.'])
+        self.assertFalse(self.formulario(etiqueta='x' * 61).is_valid())
+        self.assertTrue(self.formulario(etiqueta='x' * 60).is_valid())
+
+    def test_no_guarda_nada(self):
+        form = self.formulario()
+        self.assertTrue(form.is_valid())
+        form.unidades()
+        self.assertFalse(PeriodoHistorico.objects.exists())
+        self.assertFalse(VentaHistorica.objects.exists())
+
+
+class HistorialPantallaTests(TestCase):
+    """HU-04 (TI-04.1): tabla editable del historial de ventas."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = crear_usuario()
+
+    def setUp(self):
+        self.client.force_login(self.usuario)
+        self.empresa = crear_empresa('Panaderia Luna', 'unidades', TipoPeriodo.TRIMESTRAL)
+        self.presupuesto = self.empresa.presupuestos.get()
+        self.categoria = crear_categoria(self.empresa, 'Panes')
+        self.producto = crear_producto(self.categoria, 'Integral')
+        self.sin_productos = crear_categoria(self.empresa, 'Tortas')
+        self.campo_producto = f'unidades_{self.categoria.pk}_{self.producto.pk}'
+        self.campo_categoria = f'unidades_{self.sin_productos.pk}_0'
+        self.url_lista = reverse('historial_lista', args=[self.empresa.pk])
+        self.url_nuevo = reverse('historial_periodo_nuevo', args=[self.empresa.pk])
+        self.url_eliminar = reverse('historial_eliminar_ultimo', args=[self.empresa.pk])
+
+    def url_editar(self, numero):
+        return reverse('historial_periodo_editar', args=[self.empresa.pk, numero])
+
+    def datos(self, etiqueta='Trimestre 1', producto='12', categoria='7'):
+        return {'etiqueta': etiqueta, self.campo_producto: producto, self.campo_categoria: categoria}
+
+    def registrar(self, cuantos):
+        from core.servicios import agregar_periodo
+
+        for i in range(1, cuantos + 1):
+            agregar_periodo(self.presupuesto, f'P{i}', {
+                (self.categoria.pk, self.producto.pk): i, (self.sin_productos.pk, None): i * 2,
+            })
+
+    def test_nombres_de_url(self):
+        self.assertEqual(reverse('historial_empresas'), '/historial/')
+        self.assertEqual(self.url_lista, f'/empresas/{self.empresa.pk}/historial/')
+        self.assertEqual(self.url_nuevo, f'/empresas/{self.empresa.pk}/historial/nuevo/')
+        self.assertEqual(self.url_editar(3), f'/empresas/{self.empresa.pk}/historial/3/editar/')
+        self.assertEqual(self.url_eliminar, f'/empresas/{self.empresa.pk}/historial/eliminar-ultimo/')
+
+    def test_exige_sesion(self):
+        self.registrar(1)
+        self.client.logout()
+        for url in (reverse('historial_empresas'), self.url_lista, self.url_nuevo,
+                    self.url_editar(1), self.url_eliminar):
+            with self.subTest(url=url):
+                respuesta = self.client.get(url)
+                self.assertRedirects(respuesta, f"{reverse('login')}?next={url}")
+
+    def test_elegir_empresa(self):
+        respuesta = self.client.get(reverse('historial_empresas'))
+        self.assertTemplateUsed(respuesta, 'web/historial/empresas.html')
+        self.assertTemplateUsed(respuesta, 'web/base.html')
+        self.assertContains(respuesta, 'Panaderia Luna')
+        self.assertContains(respuesta, f'href="{self.url_lista}"')
+
+    def test_elegir_empresa_sin_empresas(self):
+        Empresa.objects.all().delete()
+        respuesta = self.client.get(reverse('historial_empresas'))
+        self.assertContains(respuesta, 'Todavía no hay empresas registradas.')
+        self.assertContains(respuesta, f'href="{reverse("empresa_crear")}"')
+
+    def test_lista_muestra_tipo_de_periodo_periodos_y_aviso(self):
+        self.registrar(2)
+        respuesta = self.client.get(self.url_lista)
+        self.assertTemplateUsed(respuesta, 'web/historial/lista.html')
+        self.assertContains(respuesta, 'Trimestral')
+        self.assertContains(respuesta, 'Panes / Integral')
+        self.assertContains(respuesta, 'Tortas')
+        self.assertContains(respuesta, 'P1')
+        self.assertContains(respuesta, 'P2')
+        self.assertContains(respuesta, 'Faltan 3 periodos para poder calcular la recta')
+        self.assertContains(respuesta, f'href="{self.url_editar(2)}"')
+        self.assertContains(respuesta, f'href="{self.url_nuevo}"')
+        self.assertContains(respuesta, f'action="{self.url_eliminar}"')
+        self.assertNotContains(respuesta, 'Ver la recta')
+
+    def test_con_cinco_periodos_no_hay_aviso_y_se_puede_ver_la_recta(self):
+        self.registrar(5)
+        respuesta = self.client.get(self.url_lista)
+        self.assertNotContains(respuesta, 'para poder calcular la recta')
+        self.assertContains(respuesta, f'href="{reverse("proyeccion")}?empresa={self.empresa.pk}"')
+        self.assertContains(respuesta, 'Ver la recta')
+
+    def test_linea_sin_dato_se_ve_con_guion(self):
+        self.registrar(1)
+        crear_categoria(self.empresa, 'Galletas')
+        respuesta = self.client.get(self.url_lista)
+        self.assertContains(respuesta, '<td class="sin-dato">—</td>', html=True)
+
+    def test_formulario_nuevo_muestra_el_numero_y_las_lineas(self):
+        self.registrar(2)
+        respuesta = self.client.get(self.url_nuevo)
+        self.assertTemplateUsed(respuesta, 'web/historial/periodo.html')
+        self.assertContains(respuesta, 'X = 3')
+        self.assertContains(respuesta, f'name="{self.campo_producto}"')
+        self.assertContains(respuesta, f'name="{self.campo_categoria}"')
+
+    def test_agregar_periodo(self):
+        self.registrar(2)
+        respuesta = self.client.post(self.url_nuevo, self.datos(), follow=True)
+        self.assertRedirects(respuesta, self.url_lista)
+        self.assertContains(respuesta, 'Periodo X = 3 registrado.')
+        periodo = self.presupuesto.periodos_historicos.get(numero=3)
+        self.assertEqual(periodo.etiqueta, 'Trimestre 1')
+        self.assertEqual(
+            sorted(periodo.ventas.values_list('unidades', flat=True)), [7, 12]
+        )
+
+    def test_unidades_vacias_o_negativas_no_se_guardan(self):
+        for valor, mensaje in (('', 'Escribe las unidades; si no vendió, escribe 0.'),
+                               ('-4', 'Las unidades no pueden ser negativas.')):
+            with self.subTest(valor=valor):
+                respuesta = self.client.post(self.url_nuevo, self.datos(producto=valor))
+                self.assertEqual(respuesta.status_code, 200)
+                self.assertContains(respuesta, mensaje)
+        self.assertFalse(PeriodoHistorico.objects.exists())
+
+    def test_editar_carga_los_valores_y_guarda_el_cambio(self):
+        self.registrar(2)
+        respuesta = self.client.get(self.url_editar(2))
+        self.assertContains(respuesta, 'value="P2"')
+        self.assertContains(respuesta, 'value="4"')
+        respuesta = self.client.post(
+            self.url_editar(2), self.datos('P2 corregido', '20', '0'), follow=True
+        )
+        self.assertRedirects(respuesta, self.url_lista)
+        self.assertContains(respuesta, 'Periodo X = 2 actualizado.')
+        periodo = self.presupuesto.periodos_historicos.get(numero=2)
+        self.assertEqual(periodo.etiqueta, 'P2 corregido')
+        self.assertEqual(
+            periodo.ventas.get(categoria=self.sin_productos).unidades, 0
+        )
+
+    def test_periodo_o_empresa_inexistente_da_404(self):
+        self.registrar(1)
+        self.assertEqual(self.client.get(self.url_editar(9)).status_code, 404)
+        for nombre in ('historial_lista', 'historial_periodo_nuevo'):
+            with self.subTest(nombre=nombre):
+                self.assertEqual(self.client.get(reverse(nombre, args=[99999])).status_code, 404)
+
+    def test_eliminar_el_ultimo_periodo(self):
+        self.registrar(3)
+        self.assertEqual(self.client.get(self.url_eliminar).status_code, 405)
+        respuesta = self.client.post(self.url_eliminar, follow=True)
+        self.assertRedirects(respuesta, self.url_lista)
+        self.assertContains(respuesta, 'Se eliminó el periodo X = 3.')
+        self.assertEqual(
+            list(self.presupuesto.periodos_historicos.values_list('numero', flat=True)), [1, 2]
+        )
+
+    def test_eliminar_sin_periodos_muestra_el_motivo(self):
+        respuesta = self.client.post(self.url_eliminar, follow=True)
+        self.assertRedirects(respuesta, self.url_lista)
+        self.assertContains(respuesta, 'No hay periodos para eliminar.')
+
+    def test_empresa_sin_categorias_muestra_aviso_y_no_deja_agregar(self):
+        otra = crear_empresa('Taller Norte', 'unidades', TipoPeriodo.MENSUAL)
+        respuesta = self.client.get(reverse('historial_lista', args=[otra.pk]))
+        self.assertContains(respuesta, 'Esta empresa todavía no tiene categorías.')
+        self.assertContains(respuesta, f'href="{reverse("categoria_lista", args=[otra.pk])}"')
+        url_nuevo = reverse('historial_periodo_nuevo', args=[otra.pk])
+        self.assertNotContains(respuesta, f'href="{url_nuevo}"')
+        respuesta = self.client.get(url_nuevo)
+        self.assertRedirects(respuesta, reverse('historial_lista', args=[otra.pk]))
+
+    def test_menu_activo_en_el_historial(self):
+        respuesta = self.client.get(self.url_lista)
+        self.assertContains(
+            respuesta,
+            '<a href="/historial/" class="menu-opcion activa" aria-current="page">',
+        )

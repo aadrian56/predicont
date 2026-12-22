@@ -1,0 +1,619 @@
+"""Servicios de core: leen y guardan datos con los modelos.
+
+La lógica que necesitan por igual la web y la futura API va aquí, para que
+no se copie. El cálculo no se hace aquí: se llama a calculos (regla 3.3).
+"""
+
+from decimal import ROUND_HALF_UP, Decimal
+
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.db.models import Max, Sum
+
+from calculos.servicios import (
+    CUATRO_DECIMALES,
+    MINIMO_PERIODOS,
+    HistorialInvalido,
+    ParticipacionInvalida,
+    calcular_participacion,
+    proyeccion_valida,
+    validar_historial,
+    validar_participacion_manual,
+)
+
+from .models import (
+    Categoria,
+    DetalleProyeccion,
+    Empresa,
+    ParticipacionManual,
+    PeriodoHistorico,
+    PrecioLinea,
+    Presupuesto,
+    Producto,
+    Proyeccion,
+    VentaHistorica,
+)
+
+
+# Participación (HU-12, TI-12.1).
+
+
+def _nombre_linea(categoria, producto):
+    return f"{categoria.nombre} / {producto.nombre}" if producto else categoria.nombre
+
+
+def _lineas(presupuesto):
+    """Categorías de la empresa en su orden, cada una con sus productos y totales.
+
+    Devuelve una lista de (categoria, unidades_de_la_categoria, [(producto, unidades)]).
+    Las unidades salen de sumar todo el historial del presupuesto, con una sola
+    consulta agrupada por categoría y producto.
+    """
+    totales = {
+        (fila["categoria"], fila["producto"]): fila["total"] or 0
+        for fila in VentaHistorica.objects.filter(periodo__presupuesto=presupuesto)
+        .values("categoria", "producto")
+        .annotate(total=Sum("unidades"))
+    }
+    lineas = []
+    categorias = presupuesto.empresa.categorias.prefetch_related("productos")
+    for categoria in categorias:
+        productos = [
+            (producto, totales.get((categoria.id, producto.id), 0))
+            for producto in categoria.productos.all()
+        ]
+        if productos:
+            unidades = sum(total for _, total in productos)
+        else:
+            unidades = totales.get((categoria.id, None), 0)
+        lineas.append((categoria, unidades, productos))
+    return lineas
+
+
+def obtener_participacion(presupuesto):
+    """Participación de las categorías y de los productos, lista para mostrar.
+
+    Devuelve una lista de categorías en orden. Cada una es un diccionario con
+    categoria, unidades, unidades_grupo, participacion, origen y productos;
+    productos tiene el mismo formato (con producto en vez de categoria) y
+    unidades_grupo es el total de su categoría. En modo CALCULADA usa
+    calcular_participacion; en modo MANUAL lee ParticipacionManual.
+    Lanza ParticipacionInvalida con el motivo si no se puede obtener.
+    """
+    lineas = _lineas(presupuesto)
+    origen = presupuesto.modo_participacion
+    total_empresa = sum(unidades for _, unidades, _ in lineas)
+
+    if origen == Presupuesto.ModoParticipacion.MANUAL:
+        manuales = {
+            (fila.categoria_id, fila.producto_id): fila.porcentaje
+            for fila in presupuesto.participaciones_manuales.all()
+        }
+
+        def buscar(categoria, producto=None):
+            clave = (categoria.id, producto.id if producto else None)
+            if clave not in manuales:
+                raise ParticipacionInvalida(
+                    "Falta el porcentaje manual de "
+                    f"«{_nombre_linea(categoria, producto)}»."
+                )
+            return manuales[clave]
+
+        partes_categorias = [buscar(categoria) for categoria, _, _ in lineas]
+    else:
+        partes_categorias = calcular_participacion(
+            [unidades for _, unidades, _ in lineas]
+        )
+
+    resultado = []
+    for (categoria, unidades, productos), parte in zip(lineas, partes_categorias):
+        if not productos:
+            partes_productos = []
+        elif origen == Presupuesto.ModoParticipacion.MANUAL:
+            partes_productos = [buscar(categoria, producto) for producto, _ in productos]
+        else:
+            partes_productos = calcular_participacion([total for _, total in productos])
+
+        resultado.append(
+            {
+                "categoria": categoria,
+                "unidades": unidades,
+                "unidades_grupo": total_empresa,
+                "participacion": parte,
+                "origen": origen,
+                "productos": [
+                    {
+                        "producto": producto,
+                        "unidades": total,
+                        "unidades_grupo": unidades,
+                        "participacion": parte_producto,
+                        "origen": origen,
+                    }
+                    for (producto, total), parte_producto in zip(productos, partes_productos)
+                ],
+            }
+        )
+    return resultado
+
+
+def guardar_participacion_manual(presupuesto, porcentajes):
+    """Guarda la participación manual y pone el presupuesto en modo MANUAL.
+
+    porcentajes va de (categoria_id, producto_id o None) a la fracción
+    (0,4500 = 45 %). Debe haber una fracción por cada categoría y una por cada
+    producto de la empresa, con 4 decimales como máximo; las categorías deben
+    sumar 1 y los productos de cada categoría también. Si algo no cumple,
+    lanza ParticipacionInvalida y no cambia nada.
+    """
+    lineas = _lineas(presupuesto)
+    esperadas = {}
+    for categoria, _, productos in lineas:
+        esperadas[(categoria.id, None)] = (categoria, None)
+        for producto, _ in productos:
+            esperadas[(categoria.id, producto.id)] = (categoria, producto)
+
+    faltan = [clave for clave in esperadas if clave not in porcentajes]
+    if faltan:
+        categoria, producto = esperadas[faltan[0]]
+        raise ParticipacionInvalida(
+            f"Falta el porcentaje de «{_nombre_linea(categoria, producto)}»."
+        )
+    if any(clave not in esperadas for clave in porcentajes):
+        raise ParticipacionInvalida(
+            "Hay porcentajes de líneas que no son de esta empresa."
+        )
+
+    fracciones = {clave: Decimal(valor) for clave, valor in porcentajes.items()}
+    for clave, valor in fracciones.items():
+        if valor != valor.quantize(CUATRO_DECIMALES):
+            categoria, producto = esperadas[clave]
+            raise ParticipacionInvalida(
+                f"El porcentaje de «{_nombre_linea(categoria, producto)}» "
+                "tiene más de 2 decimales."
+            )
+
+    validar_participacion_manual(
+        [fracciones[(categoria.id, None)] for categoria, _, _ in lineas]
+    )
+    for categoria, _, productos in lineas:
+        if productos:
+            try:
+                validar_participacion_manual(
+                    [fracciones[(categoria.id, producto.id)] for producto, _ in productos]
+                )
+            except ParticipacionInvalida as error:
+                raise ParticipacionInvalida(
+                    f"Productos de «{categoria.nombre}»: {error}"
+                ) from error
+
+    with transaction.atomic():
+        presupuesto.participaciones_manuales.all().delete()
+        ParticipacionManual.objects.bulk_create(
+            ParticipacionManual(
+                presupuesto=presupuesto,
+                categoria=esperadas[clave][0],
+                producto=esperadas[clave][1],
+                porcentaje=valor,
+            )
+            for clave, valor in fracciones.items()
+        )
+        presupuesto.modo_participacion = Presupuesto.ModoParticipacion.MANUAL
+        presupuesto.save(update_fields=["modo_participacion", "actualizado_en"])
+
+
+# Proyección (HU-09, TI-09.1).
+
+SEIS_DECIMALES = Decimal("0.000001")
+OCHO_DECIMALES = Decimal("0.00000001")
+PARTICIPACION_TOTAL = Decimal("1.0000")
+
+
+def _redondear(valor, decimales):
+    return valor.quantize(decimales, rounding=ROUND_HALF_UP)
+
+
+def guardar_proyeccion(presupuesto, recta, valores, usuario):
+    """Guarda una proyección válida como la vigente del presupuesto.
+
+    Todo ocurre dentro de transaction.atomic(): si cualquier paso falla, no
+    queda ningún cambio. Si no hay valores o alguno es negativo, lanza
+    ValueError y no guarda nada (una proyección con negativos no se guarda).
+
+    Este es el único lugar donde se redondean a y b (a 8 decimales) y las
+    sumatorias (a 6): solo para guardarlos, porque las unidades ya se
+    calcularon con todos los decimales en proyectar.
+
+    r2 queda vacío y confiabilidad en NO_APLICA. Hasta que se haga HU-11,
+    eso significa "confiabilidad pendiente": la web, la API y la app no
+    deben mostrar "No aplica" en ese caso (acuerdo de HU-09).
+
+    Por ahora solo se guarda la fila del total de cada periodo (sin
+    categoría ni producto, participación 1.0000); el reparto por líneas es
+    de HU-13.
+    """
+    with transaction.atomic():
+        if not valores or not proyeccion_valida(valores):
+            raise ValueError("Una proyección con valores negativos no se guarda.")
+
+        presupuesto.proyecciones.filter(vigente=True).update(vigente=False)
+        proyeccion = Proyeccion.objects.create(
+            presupuesto=presupuesto,
+            creado_por=usuario,
+            n=recta.n,
+            suma_x=_redondear(recta.suma_x, SEIS_DECIMALES),
+            suma_y=_redondear(recta.suma_y, SEIS_DECIMALES),
+            suma_x2=_redondear(recta.suma_x2, SEIS_DECIMALES),
+            suma_xy=_redondear(recta.suma_xy, SEIS_DECIMALES),
+            a=_redondear(recta.a, OCHO_DECIMALES),
+            b=_redondear(recta.b, OCHO_DECIMALES),
+            r2=None,
+            confiabilidad=Proyeccion.Confiabilidad.NO_APLICA,
+            horizonte=len(valores),
+            vigente=True,
+        )
+        DetalleProyeccion.objects.bulk_create(
+            DetalleProyeccion(
+                proyeccion=proyeccion,
+                numero_periodo=valor.numero,
+                etiqueta=valor.etiqueta,
+                categoria=None,
+                producto=None,
+                participacion=PARTICIPACION_TOTAL,
+                unidades=valor.unidades,
+            )
+            for valor in valores
+        )
+    return proyeccion
+
+
+# Empresas (HU-02, TI-02.1).
+
+
+def crear_empresa(nombre, unidad_medida, tipo_periodo):
+    """Crea la empresa (moneda USD) y su "Presupuesto principal" en una sola transaccion.
+
+    Si algo falla, no se guarda ni la empresa ni el presupuesto.
+    """
+    with transaction.atomic():
+        empresa = Empresa.objects.create(
+            nombre=nombre.strip(),
+            unidad_medida=unidad_medida,
+            moneda="USD",
+            tipo_periodo=tipo_periodo,
+        )
+        # El nombre por defecto del modelo es "Presupuesto principal".
+        Presupuesto.objects.create(empresa=empresa)
+    return empresa
+
+
+def empresa_tiene_datos(empresa):
+    """Indica si algun presupuesto de la empresa tiene historial o proyecciones.
+
+    Si los tiene, su tipo de periodo ya no se puede cambiar (HU-02, D-H2).
+    """
+    return (
+        PeriodoHistorico.objects.filter(presupuesto__empresa=empresa).exists()
+        or Proyeccion.objects.filter(presupuesto__empresa=empresa).exists()
+    )
+
+
+# Historial (HU-08, TI-08.3).
+
+
+def obtener_historial(presupuesto):
+    """Historial del presupuesto, listo para serie_total y calcular_recta.
+
+    Devuelve un diccionario con:
+    - numeros: los X de PeriodoHistorico, en orden.
+    - etiquetas: el texto de cada periodo, en el mismo orden.
+    - lineas: una lista de unidades por línea, en orden de periodo. Cada
+      producto es una línea y una categoría sin productos también, en el
+      orden de las categorías (mismo criterio que _lineas de HU-12).
+
+    Una venta que falta cuenta como 0. Las ventas sin producto de una
+    categoría que sí tiene productos no se cuentan. No suma nada: la serie Y
+    la arma calculos.serie_total (regla 3.3).
+    """
+    periodos = list(presupuesto.periodos_historicos.order_by("numero"))
+    unidades = {
+        (fila["periodo_id"], fila["categoria_id"], fila["producto_id"]): fila["unidades"]
+        for fila in VentaHistorica.objects.filter(periodo__presupuesto=presupuesto).values(
+            "periodo_id", "categoria_id", "producto_id", "unidades"
+        )
+    }
+
+    claves = []
+    for categoria in presupuesto.empresa.categorias.prefetch_related("productos"):
+        productos = list(categoria.productos.all())
+        if productos:
+            claves.extend((categoria.id, producto.id) for producto in productos)
+        else:
+            claves.append((categoria.id, None))
+
+    return {
+        "numeros": [periodo.numero for periodo in periodos],
+        "etiquetas": [periodo.etiqueta for periodo in periodos],
+        "lineas": [
+            [unidades.get((periodo.id, categoria_id, producto_id), 0) for periodo in periodos]
+            for categoria_id, producto_id in claves
+        ],
+    }
+
+
+# Categorias y productos (HU-03, TI-03.1).
+
+MENSAJE_PRIMER_PRODUCTO = (
+    "No se puede agregar el primer producto a «{categoria}» porque ya tiene ventas "
+    "históricas, precio o participación manual registrados como categoría."
+)
+
+
+def categoria_tiene_datos_como_linea(categoria):
+    """Indica si la categoria tiene datos guardados como linea (con producto vacio).
+
+    Cuenta ventas historicas, precios y participacion manual de cualquier
+    presupuesto de la empresa (D-H5).
+    """
+    return (
+        VentaHistorica.objects.filter(categoria=categoria, producto__isnull=True).exists()
+        or PrecioLinea.objects.filter(categoria=categoria, producto__isnull=True).exists()
+        or ParticipacionManual.objects.filter(categoria=categoria, producto__isnull=True).exists()
+    )
+
+
+def _siguiente_orden(consulta):
+    mayor = consulta.aggregate(mayor=Max("orden"))["mayor"]
+    return (mayor or 0) + 1
+
+
+def crear_categoria(empresa, nombre):
+    """Crea la categoria al final de las de la empresa y la devuelve."""
+    return Categoria.objects.create(
+        empresa=empresa,
+        nombre=nombre.strip(),
+        orden=_siguiente_orden(empresa.categorias.all()),
+    )
+
+
+def crear_producto(categoria, nombre):
+    """Crea el producto al final de los de la categoria y lo devuelve.
+
+    Si es el primer producto y la categoria ya tiene datos como linea, lanza
+    ValidationError con MENSAJE_PRIMER_PRODUCTO y no guarda nada (D-H5).
+    """
+    with transaction.atomic():
+        productos = categoria.productos.all()
+        if not productos.exists() and categoria_tiene_datos_como_linea(categoria):
+            raise ValidationError(MENSAJE_PRIMER_PRODUCTO.format(categoria=categoria.nombre))
+        return Producto.objects.create(
+            categoria=categoria,
+            nombre=nombre.strip(),
+            orden=_siguiente_orden(productos),
+        )
+
+
+# Precios (HU-05, TI-05.1).
+
+DOS_DECIMALES = Decimal("0.01")
+
+
+def _lineas_con_precio(presupuesto):
+    """Lineas de la empresa en su orden, con el precio guardado en el presupuesto.
+
+    Devuelve una lista de diccionarios con categoria, producto (None si la linea
+    es la categoria), nombre y precio (Decimal, o None si no tiene). Una
+    categoria con productos no es linea: lo son sus productos.
+    """
+    precios = {
+        (fila.categoria_id, fila.producto_id): fila.precio
+        for fila in presupuesto.precios.all()
+    }
+    lineas = []
+    for categoria in presupuesto.empresa.categorias.prefetch_related("productos"):
+        productos = list(categoria.productos.all()) or [None]
+        for producto in productos:
+            clave = (categoria.id, producto.id if producto else None)
+            lineas.append(
+                {
+                    "categoria": categoria,
+                    "producto": producto,
+                    "nombre": _nombre_linea(categoria, producto),
+                    "precio": precios.get(clave),
+                }
+            )
+    return lineas
+
+
+def obtener_precios(presupuesto):
+    """Todas las lineas de la empresa con su precio (o None), en orden."""
+    return _lineas_con_precio(presupuesto)
+
+
+def lineas_sin_precio(presupuesto):
+    """Lineas que todavia no tienen precio, en orden.
+
+    HU-14 la usa para no calcular las ventas brutas si la lista no esta vacia (D-H6).
+    """
+    return [linea for linea in _lineas_con_precio(presupuesto) if linea["precio"] is None]
+
+
+def guardar_precios(presupuesto, precios):
+    """Guarda los precios de las lineas del presupuesto.
+
+    precios va de (categoria_id, producto_id o None) al precio (Decimal) o a
+    None para dejar la linea sin precio (borra el que tenia). Primero valida
+    todo: si una clave no es linea de la empresa, o un precio no es mayor que 0
+    o tiene mas de 2 decimales, lanza ValidationError y no cambia nada.
+    """
+    lineas = {
+        (linea["categoria"].id, linea["producto"].id if linea["producto"] else None): linea
+        for linea in _lineas_con_precio(presupuesto)
+    }
+    for clave, valor in precios.items():
+        if clave not in lineas:
+            raise ValidationError("Hay precios de líneas que no son de esta empresa.")
+        if valor is None:
+            continue
+        valor = Decimal(valor)
+        nombre = lineas[clave]["nombre"]
+        if valor <= 0:
+            raise ValidationError(f"El precio de «{nombre}» debe ser mayor que 0.")
+        if valor != valor.quantize(DOS_DECIMALES):
+            raise ValidationError(
+                f"El precio de «{nombre}» admite como máximo 2 decimales."
+            )
+
+    with transaction.atomic():
+        for (categoria_id, producto_id), valor in precios.items():
+            filtro = {
+                "presupuesto": presupuesto,
+                "categoria_id": categoria_id,
+                "producto_id": producto_id,
+            }
+            if valor is None:
+                PrecioLinea.objects.filter(**filtro).delete()
+            else:
+                PrecioLinea.objects.update_or_create(**filtro, defaults={"precio": Decimal(valor)})
+
+
+# Historial de ventas (HU-04, TI-04.2).
+
+
+def aviso_historial(presupuesto):
+    """Aviso para la pantalla del historial, o None si ya se puede calcular la recta.
+
+    Con menos de MINIMO_PERIODOS el historial se guarda igual y solo se avisa
+    cuántos periodos faltan (respuesta provisional a D-R2); el cálculo lo
+    bloquea HU-08. Con 5 o más, los periodos deben ser 1, 2, ... n: si no lo
+    son (solo puede pasar con datos cargados desde el admin), se devuelve el
+    motivo de validar_historial, que es la única validación de periodos
+    (acuerdo de HU-08).
+    """
+    numeros = list(
+        presupuesto.periodos_historicos.order_by("numero").values_list("numero", flat=True)
+    )
+    faltan = MINIMO_PERIODOS - len(numeros)
+    if faltan > 0:
+        if faltan == 1:
+            cuantos = "Falta 1 periodo"
+        else:
+            cuantos = f"Faltan {faltan} periodos"
+        return (
+            f"{cuantos} para poder calcular la recta "
+            f"(se necesitan al menos {MINIMO_PERIODOS})."
+        )
+    try:
+        validar_historial(numeros)
+    except HistorialInvalido as error:
+        return str(error)
+    return None
+
+
+# Historial de ventas (HU-04, TI-04.1).
+
+
+def lineas_venta(empresa):
+    """Lineas de venta de la empresa en su orden: cada producto, o la categoria si no tiene.
+
+    Devuelve una lista de diccionarios con categoria, producto (None si la linea
+    es la categoria) y nombre. Es la misma regla de lineas que en precios.
+    """
+    lineas = []
+    for categoria in empresa.categorias.prefetch_related("productos"):
+        productos = list(categoria.productos.all()) or [None]
+        for producto in productos:
+            lineas.append(
+                {
+                    "categoria": categoria,
+                    "producto": producto,
+                    "nombre": _nombre_linea(categoria, producto),
+                }
+            )
+    return lineas
+
+
+def _comprobar_lineas(presupuesto, unidades):
+    """Lanza ValidationError si unidades no trae exactamente las lineas de la empresa."""
+    esperadas = {
+        (linea["categoria"].id, linea["producto"].id if linea["producto"] else None)
+        for linea in lineas_venta(presupuesto.empresa)
+    }
+    recibidas = set(unidades)
+    if recibidas != esperadas:
+        raise ValidationError(
+            "Las categorías o productos de la empresa cambiaron. "
+            "Vuelve a abrir el formulario e ingresa las unidades otra vez."
+        )
+
+
+def agregar_periodo(presupuesto, etiqueta, unidades):
+    """Registra un periodo al final del historial (X = n + 1) con sus unidades por linea.
+
+    unidades es {(categoria_id, producto_id o None): unidades}, como lo devuelve
+    PeriodoHistoricoForm.unidades(). Devuelve el periodo creado.
+    """
+    _comprobar_lineas(presupuesto, unidades)
+    with transaction.atomic():
+        mayor = presupuesto.periodos_historicos.aggregate(mayor=Max("numero"))["mayor"] or 0
+        periodo = PeriodoHistorico.objects.create(
+            presupuesto=presupuesto, numero=mayor + 1, etiqueta=etiqueta
+        )
+        VentaHistorica.objects.bulk_create(
+            VentaHistorica(
+                periodo=periodo, categoria_id=categoria_id, producto_id=producto_id, unidades=valor
+            )
+            for (categoria_id, producto_id), valor in unidades.items()
+        )
+    return periodo
+
+
+def editar_periodo(periodo, etiqueta, unidades):
+    """Cambia la etiqueta y las unidades de un periodo; crea la fila de una linea nueva."""
+    _comprobar_lineas(periodo.presupuesto, unidades)
+    with transaction.atomic():
+        periodo.etiqueta = etiqueta
+        periodo.save(update_fields=["etiqueta"])
+        for (categoria_id, producto_id), valor in unidades.items():
+            VentaHistorica.objects.update_or_create(
+                periodo=periodo,
+                categoria_id=categoria_id,
+                producto_id=producto_id,
+                defaults={"unidades": valor},
+            )
+
+
+def eliminar_ultimo_periodo(presupuesto):
+    """Elimina el periodo de mayor numero (D-R1) y devuelve ese numero.
+
+    Sus ventas se borran en cascada. Así los periodos siguen siendo 1, 2, ... n.
+    """
+    ultimo = presupuesto.periodos_historicos.order_by("-numero").first()
+    if ultimo is None:
+        raise ValidationError("No hay periodos para eliminar.")
+    numero = ultimo.numero
+    ultimo.delete()
+    return numero
+
+
+def unidades_de_periodo(periodo):
+    """Unidades guardadas del periodo: {(categoria_id, producto_id o None): unidades}."""
+    return {
+        (venta.categoria_id, venta.producto_id): venta.unidades for venta in periodo.ventas.all()
+    }
+
+
+def periodos_con_ventas(presupuesto, lineas):
+    """Filas de la tabla del historial: cada periodo con sus unidades en el orden de lineas.
+
+    Una linea sin fila guardada queda en None (la pantalla muestra "—"), a
+    diferencia de obtener_historial, que la cuenta como 0 para el cálculo.
+    """
+    claves = [
+        (linea["categoria"].id, linea["producto"].id if linea["producto"] else None)
+        for linea in lineas
+    ]
+    filas = []
+    for periodo in presupuesto.periodos_historicos.order_by("numero").prefetch_related("ventas"):
+        guardadas = unidades_de_periodo(periodo)
+        filas.append({"periodo": periodo, "valores": [guardadas.get(clave) for clave in claves]})
+    return filas

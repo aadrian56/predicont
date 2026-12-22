@@ -1,3 +1,385 @@
-from django.test import TestCase
+"""Pruebas de la recta por mínimos cuadrados (HU-08, TI-08.2).
 
-# Create your tests here.
+Se escriben antes del código (regla 3.6 del PLAN), con los valores exactos
+de los casos de prueba CP-01, CP-02, CP-04 y CP-14. Los datos de los casos
+solo pueden estar aquí y en fixtures/ (regla 3.3).
+
+Se usa SimpleTestCase porque las funciones de calculos son puras: si alguna
+consultara la base de datos, la prueba fallaría.
+"""
+
+from decimal import ROUND_HALF_UP, Decimal
+
+from django.test import SimpleTestCase
+
+from calculos.servicios import (
+    MINIMO_PERIODOS,
+    HistorialInvalido,
+    calcular_recta,
+    serie_total,
+    validar_historial,
+)
+
+CUATRO_DECIMALES = Decimal("0.0001")
+
+# Caso 1 (sección 6.1): unidades mensuales de enero a mayo.
+CASO_1_SERIE = [850, 920, 980, 1080, 1170]
+
+# Caso 2 (sección 6.2): unidades trimestrales por línea.
+CASO_2_JUGO = [84, 92, 91, 102, 108, 112]
+CASO_2_AGUA = [42, 46, 46, 51, 54, 57]
+CASO_2_SNACKS = [84, 92, 91, 102, 108, 112]
+CASO_2_SERIE = [210, 230, 228, 255, 270, 281]
+
+# CP-04: historial con 4 periodos.
+CP_04_SERIE = [850, 920, 980, 1080]
+
+# CP-14: historial constante.
+CP_14_SERIE = [100, 100, 100, 100, 100]
+
+
+def a_cuatro_decimales(valor):
+    """Redondea como se muestra en pantalla: 4 decimales, 0,5 sube."""
+    return valor.quantize(CUATRO_DECIMALES, rounding=ROUND_HALF_UP)
+
+
+class PruebaRectaCasoImpar(SimpleTestCase):
+    """CP-01: recta del Caso 1 (5 periodos)."""
+
+    def setUp(self):
+        self.recta = calcular_recta(CASO_1_SERIE)
+
+    def test_sumatorias(self):
+        self.assertEqual(self.recta.n, 5)
+        self.assertEqual(self.recta.suma_x, Decimal("15"))
+        self.assertEqual(self.recta.suma_y, Decimal("5000"))
+        self.assertEqual(self.recta.suma_x2, Decimal("55"))
+        self.assertEqual(self.recta.suma_xy, Decimal("15800"))
+
+    def test_pendiente_e_intercepto(self):
+        self.assertEqual(self.recta.b, Decimal("80"))
+        self.assertEqual(self.recta.a, Decimal("760"))
+
+    def test_coeficientes_son_decimal(self):
+        self.assertIsInstance(self.recta.a, Decimal)
+        self.assertIsInstance(self.recta.b, Decimal)
+
+
+class PruebaRectaCasoPar(SimpleTestCase):
+    """CP-02: recta del Caso 2 (6 periodos)."""
+
+    def setUp(self):
+        self.recta = calcular_recta(CASO_2_SERIE)
+
+    def test_sumatorias(self):
+        self.assertEqual(self.recta.n, 6)
+        self.assertEqual(self.recta.suma_x, Decimal("21"))
+        self.assertEqual(self.recta.suma_y, Decimal("1474"))
+        self.assertEqual(self.recta.suma_x2, Decimal("91"))
+        self.assertEqual(self.recta.suma_xy, Decimal("5410"))
+
+    def test_pendiente_e_intercepto_con_cuatro_decimales(self):
+        self.assertEqual(a_cuatro_decimales(self.recta.b), Decimal("14.3429"))
+        self.assertEqual(a_cuatro_decimales(self.recta.a), Decimal("195.4667"))
+
+    def test_coeficientes_sin_redondear(self):
+        # La sección 5 pide calcular con todos los decimales y mostrar con 4.
+        self.assertNotEqual(self.recta.b, Decimal("14.3429"))
+        self.assertNotEqual(self.recta.a, Decimal("195.4667"))
+        self.assertIsInstance(self.recta.a, Decimal)
+        self.assertIsInstance(self.recta.b, Decimal)
+
+
+class PruebaHistorialInsuficiente(SimpleTestCase):
+    """CP-04: con menos de 5 periodos se bloquea el cálculo."""
+
+    def test_minimo_de_periodos(self):
+        self.assertEqual(MINIMO_PERIODOS, 5)
+
+    def test_cuatro_periodos_bloquean_con_motivo(self):
+        with self.assertRaises(HistorialInvalido) as contexto:
+            calcular_recta(CP_04_SERIE)
+        self.assertTrue(str(contexto.exception).strip())
+
+
+class PruebaValidarHistorial(SimpleTestCase):
+    """Paso 1: X consecutiva desde 1, sin huecos y con n >= 5."""
+
+    def test_periodos_consecutivos_desde_uno(self):
+        validar_historial([1, 2, 3, 4, 5])
+
+    def test_rechaza_hueco(self):
+        with self.assertRaises(HistorialInvalido):
+            validar_historial([1, 2, 4, 5, 6])
+
+    def test_rechaza_si_no_empieza_en_uno(self):
+        with self.assertRaises(HistorialInvalido):
+            validar_historial([2, 3, 4, 5, 6])
+
+    def test_rechaza_menos_de_cinco(self):
+        with self.assertRaises(HistorialInvalido):
+            validar_historial([1, 2, 3, 4])
+
+
+class PruebaHistorialConstante(SimpleTestCase):
+    """CP-14: con ventas iguales, b = 0 y a = el valor constante."""
+
+    def test_pendiente_cero(self):
+        recta = calcular_recta(CP_14_SERIE)
+        self.assertEqual(recta.b, Decimal("0"))
+        self.assertEqual(recta.a, Decimal("100"))
+        self.assertEqual(recta.suma_y, Decimal("500"))
+
+
+class PruebaSerieTotal(SimpleTestCase):
+    """Criterio 4: Y es el total de todas las líneas de la empresa."""
+
+    def test_suma_productos_y_categoria_sin_productos(self):
+        serie = serie_total([CASO_2_JUGO, CASO_2_AGUA, CASO_2_SNACKS])
+        self.assertEqual(list(serie), CASO_2_SERIE)
+
+    def test_recta_con_la_serie_total(self):
+        recta = calcular_recta(serie_total([CASO_2_JUGO, CASO_2_AGUA, CASO_2_SNACKS]))
+        self.assertEqual(recta.n, 6)
+        self.assertEqual(recta.suma_y, Decimal("1474"))
+        self.assertEqual(recta.suma_xy, Decimal("5410"))
+
+
+# Pruebas agregadas por TI-08.1 (interpretación y entradas inválidas).
+
+
+class PruebaInterpretarRecta(SimpleTestCase):
+    """Paso 4: texto de la interpretación, con b a 4 decimales."""
+
+    def test_pendiente_positiva(self):
+        from calculos.servicios import interpretar_recta
+
+        self.assertEqual(
+            interpretar_recta(Decimal("80")),
+            "Cada periodo se venden en promedio 80,0000 unidades más.",
+        )
+
+    def test_pendiente_del_caso_par(self):
+        from calculos.servicios import interpretar_recta
+
+        self.assertEqual(
+            interpretar_recta(Decimal(1506) / Decimal(105)),
+            "Cada periodo se venden en promedio 14,3429 unidades más.",
+        )
+
+    def test_pendiente_negativa(self):
+        from calculos.servicios import interpretar_recta
+
+        # Datos de CP-05 (500, 400, 300, 200, 100): b = -100.
+        recta = calcular_recta([500, 400, 300, 200, 100])
+        self.assertEqual(recta.b, Decimal("-100"))
+        self.assertEqual(
+            interpretar_recta(recta.b),
+            "Cada periodo se venden en promedio 100,0000 unidades menos.",
+        )
+
+
+class PruebaEntradasInvalidas(SimpleTestCase):
+    """Controles de entrada: líneas desparejas y float."""
+
+    def test_lineas_con_distintos_periodos(self):
+        with self.assertRaises(HistorialInvalido):
+            serie_total([[1, 2, 3, 4, 5], [1, 2, 3, 4]])
+
+    def test_rechaza_float(self):
+        with self.assertRaises(TypeError):
+            calcular_recta([850.0, 920, 980, 1080, 1170])
+
+
+# Pruebas de la participación (HU-12, TI-12.1). Paso 7 de la sección 5.
+
+
+def _participacion():
+    """Importa aquí para no tocar la línea de imports de HU-08."""
+    from calculos import servicios
+
+    return servicios
+
+
+class PruebaParticipacionCalculada(SimpleTestCase):
+    """Criterio 1 y CP-07: unidades de la línea ÷ unidades del grupo."""
+
+    def test_criterio_1(self):
+        s = _participacion()
+        self.assertEqual(
+            s.calcular_participacion([450, 350, 200]),
+            [Decimal("0.4500"), Decimal("0.3500"), Decimal("0.2000")],
+        )
+
+    def test_cp_07_categorias(self):
+        s = _participacion()
+        bebidas = sum(CASO_2_JUGO) + sum(CASO_2_AGUA)
+        snacks = sum(CASO_2_SNACKS)
+        self.assertEqual((bebidas, snacks), (885, 589))
+        self.assertEqual(
+            s.calcular_participacion([bebidas, snacks]),
+            [Decimal("0.6004"), Decimal("0.3996")],
+        )
+
+    def test_cp_07_productos_de_bebidas(self):
+        s = _participacion()
+        self.assertEqual(
+            s.calcular_participacion([sum(CASO_2_JUGO), sum(CASO_2_AGUA)]),
+            [Decimal("0.6655"), Decimal("0.3345")],
+        )
+
+    def test_la_ultima_recibe_el_remanente(self):
+        s = _participacion()
+        resultado = s.calcular_participacion([1, 1, 1])
+        self.assertEqual(
+            resultado, [Decimal("0.3333"), Decimal("0.3333"), Decimal("0.3334")]
+        )
+        self.assertEqual(sum(resultado), Decimal("1"))
+
+    def test_una_sola_linea(self):
+        s = _participacion()
+        self.assertEqual(s.calcular_participacion([589]), [Decimal("1.0000")])
+
+
+class PruebaParticipacionInvalida(SimpleTestCase):
+    """Casos en que la participación calculada no se puede obtener."""
+
+    def test_grupo_sin_ventas(self):
+        s = _participacion()
+        with self.assertRaises(s.ParticipacionInvalida) as contexto:
+            s.calcular_participacion([0, 0])
+        self.assertTrue(str(contexto.exception).strip())
+
+    def test_ultima_linea_negativa_por_redondeo(self):
+        # Seis líneas de 1/6 dan 0,1667 cada una, suman 1,0002 y la última
+        # quedaría en -0,0002.
+        s = _participacion()
+        with self.assertRaises(s.ParticipacionInvalida):
+            s.calcular_participacion([1, 1, 1, 1, 1, 1, 0])
+
+    def test_rechaza_float(self):
+        s = _participacion()
+        with self.assertRaises(TypeError):
+            s.calcular_participacion([450.0, 350, 200])
+
+
+class PruebaParticipacionManual(SimpleTestCase):
+    """CP-08: los porcentajes manuales de un grupo deben sumar 100 %."""
+
+    def test_cp_08_no_suma_cien(self):
+        s = _participacion()
+        with self.assertRaises(s.ParticipacionInvalida) as contexto:
+            s.validar_participacion_manual(
+                [Decimal("0.45"), Decimal("0.35"), Decimal("0.15")]
+            )
+        self.assertIn("100 %", str(contexto.exception))
+
+    def test_suma_cien(self):
+        s = _participacion()
+        s.validar_participacion_manual(
+            [Decimal("0.45"), Decimal("0.35"), Decimal("0.20")]
+        )
+
+
+# Pruebas de la proyección (HU-09, TI-09.1). Paso 6 de la sección 5.
+
+
+def _servicios():
+    """Importa aquí para no tocar la línea de imports de HU-08."""
+    from calculos import servicios
+
+    return servicios
+
+
+def _unidades(valores):
+    return [valor.unidades for valor in valores]
+
+
+class PruebaProyeccionCasos(SimpleTestCase):
+    """CP-03 y CP-14, con a y b sin redondear tal como los da calcular_recta."""
+
+    def test_cp_03_caso_impar(self):
+        s = _servicios()
+        recta = calcular_recta(CASO_1_SERIE)
+        valores = s.proyectar(recta.a, recta.b, recta.n, 3)
+        self.assertEqual([v.numero for v in valores], [6, 7, 8])
+        self.assertEqual(_unidades(valores), [1240, 1320, 1400])
+
+    def test_cp_03_caso_par(self):
+        s = _servicios()
+        recta = calcular_recta(CASO_2_SERIE)
+        self.assertEqual(_unidades(s.proyectar(recta.a, recta.b, recta.n, 3)), [296, 310, 325])
+        valores = s.proyectar(recta.a, recta.b, recta.n, 4)
+        self.assertEqual([v.numero for v in valores], [7, 8, 9, 10])
+        self.assertEqual(_unidades(valores), [296, 310, 325, 339])
+
+    def test_cp_14_historial_constante(self):
+        s = _servicios()
+        recta = calcular_recta(CP_14_SERIE)
+        self.assertEqual(_unidades(s.proyectar(recta.a, recta.b, recta.n, 3)), [100, 100, 100])
+
+    def test_etiqueta(self):
+        s = _servicios()
+        valores = s.proyectar(Decimal("760"), Decimal("80"), 5, 1)
+        self.assertEqual(valores[0].etiqueta, "Periodo 6")
+
+
+class PruebaProyeccionNegativa(SimpleTestCase):
+    """CP-05: 0 es válido; los negativos tienen advertencia y no se reemplazan por 0."""
+
+    def setUp(self):
+        s = _servicios()
+        self.s = s
+        recta = calcular_recta([500, 400, 300, 200, 100])
+        self.valores = s.proyectar(recta.a, recta.b, recta.n, 3)
+
+    def test_valores(self):
+        self.assertEqual(_unidades(self.valores), [0, -100, -200])
+
+    def test_no_es_valida(self):
+        self.assertFalse(self.s.proyeccion_valida(self.valores))
+
+    def test_advertencias_solo_en_negativos(self):
+        advertencias = self.s.advertencias_proyeccion(self.valores)
+        self.assertEqual(len(advertencias), 2)
+        self.assertIn("X = 7", advertencias[0])
+        self.assertIn("X = 8", advertencias[1])
+        self.assertFalse(any("X = 6" in texto for texto in advertencias))
+
+    def test_cero_es_valido(self):
+        self.assertTrue(self.s.proyeccion_valida(self.valores[:1]))
+
+
+class PruebaRedondeoProyeccion(SimpleTestCase):
+    """Criterio 3: redondeo aritmético (0,5 sube), igual que Excel."""
+
+    def test_medio_sube(self):
+        s = _servicios()
+        self.assertEqual(_unidades(s.proyectar(Decimal("0.5"), Decimal("1"), 1, 1)), [3])
+
+    def test_usa_a_y_b_sin_redondear(self):
+        s = _servicios()
+        recta = calcular_recta(CASO_2_SERIE)
+        self.assertEqual(_unidades(s.proyectar(recta.a, recta.b, recta.n, 1)), [296])
+
+
+class PruebaHorizonte(SimpleTestCase):
+    """Criterio 4: de 1 a 12 periodos, con aviso de incertidumbre."""
+
+    def test_constantes(self):
+        s = _servicios()
+        self.assertEqual(
+            (s.HORIZONTE_MINIMO, s.HORIZONTE_MAXIMO, s.HORIZONTE_POR_DEFECTO), (1, 12, 3)
+        )
+        self.assertTrue(s.AVISO_INCERTIDUMBRE.strip())
+
+    def test_limites_validos(self):
+        s = _servicios()
+        self.assertEqual(len(s.proyectar(Decimal("760"), Decimal("80"), 5, 1)), 1)
+        self.assertEqual(len(s.proyectar(Decimal("760"), Decimal("80"), 5, 12)), 12)
+
+    def test_fuera_de_rango(self):
+        s = _servicios()
+        for h in (0, 13, 3.0):
+            with self.subTest(h=h), self.assertRaises(s.HorizonteInvalido):
+                s.proyectar(Decimal("760"), Decimal("80"), 5, h)

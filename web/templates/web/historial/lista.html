@@ -1,0 +1,82 @@
+{% extends "web/base.html" %}
+
+{% block titulo %}Historial de {{ empresa.nombre }} | Predicont{% endblock %}
+
+{% block ruta %}Historial de ventas{% endblock %}
+
+{% block contenido %}
+
+<div class="encabezado-pagina">
+    <div>
+        <span class="antetitulo">Datos de la empresa</span>
+        <h1 class="titulo-pagina">Historial de {{ empresa.nombre }}</h1>
+        <p class="descripcion-pagina">Unidades vendidas en {{ empresa.unidad_medida }} por periodo. Tipo de periodo: <strong>{{ empresa.get_tipo_periodo_display }}</strong>. Cada periodo es una X: 1, 2, 3…</p>
+    </div>
+    <a href="{% url 'historial_empresas' %}" class="boton boton-secundario">Cambiar de empresa</a>
+</div>
+
+{% if not lineas %}
+    <div class="aviso aviso-info">
+        <span class="aviso-icono" aria-hidden="true">i</span>
+        <div>
+            <strong>Esta empresa todavía no tiene categorías.</strong>
+            <a href="{% url 'categoria_lista' empresa.pk %}">Registra sus categorías y productos</a> para poder cargar las ventas.
+        </div>
+    </div>
+{% else %}
+    {% if aviso %}
+        <div class="aviso aviso-advertencia" role="status">
+            <span class="aviso-icono" aria-hidden="true">!</span>
+            <div>{{ aviso }}</div>
+        </div>
+    {% endif %}
+
+    {% if filas %}
+        <div class="tabla-contenedor">
+            <table class="tabla">
+                <thead>
+                    <tr>
+                        <th scope="col">X</th>
+                        <th scope="col">Periodo</th>
+                        {% for linea in lineas %}<th scope="col">{{ linea.nombre }}</th>{% endfor %}
+                        <th scope="col">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for fila in filas %}
+                        <tr>
+                            <td>{{ fila.periodo.numero }}</td>
+                            <td>{{ fila.periodo.etiqueta }}</td>
+                            {% for valor in fila.valores %}
+                                {% if valor is None %}<td class="sin-dato">—</td>{% else %}<td>{{ valor }}</td>{% endif %}
+                            {% endfor %}
+                            <td><a href="{% url 'historial_periodo_editar' empresa.pk fila.periodo.numero %}" class="boton boton-secundario boton-pequeno">Editar</a></td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p class="descripcion-pagina">Todavía no hay periodos registrados.</p>
+    {% endif %}
+
+    {% if ultimo %}
+        {# El botón de abajo envía este formulario (atributo form), para quedar en la misma fila. #}
+        <form id="eliminar-ultimo" method="post" action="{% url 'historial_eliminar_ultimo' empresa.pk %}"
+              onsubmit="return confirm('¿Eliminar el periodo X = {{ ultimo.numero }} ({{ ultimo.etiqueta|escapejs }}) y sus ventas?');">
+            {% csrf_token %}
+        </form>
+    {% endif %}
+    <p>
+        <a href="{% url 'historial_periodo_nuevo' empresa.pk %}" class="boton">Agregar periodo</a>
+        {% if ultimo %}
+            <button type="submit" form="eliminar-ultimo" class="boton boton-secundario">Eliminar último periodo</button>
+        {% endif %}
+        {% if not aviso %}
+            <a href="{% url 'proyeccion' %}?empresa={{ empresa.pk }}" class="boton boton-amarillo">Ver la recta</a>
+        {% endif %}
+    </p>
+    <small class="ayuda-campo">Solo se puede eliminar el último periodo, para que los periodos sigan siendo 1, 2, 3… Para corregir uno del medio, edítalo.</small>
+{% endif %}
+
+{% endblock %}

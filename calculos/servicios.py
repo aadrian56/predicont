@@ -1,0 +1,243 @@
+"""Recta por mínimos cuadrados (HU-08, pasos 1 a 4 de la sección 5 del PLAN).
+
+Funciones puras: reciben números y devuelven resultados, sin consultar la
+base de datos. La web y la API las llaman, nunca las copian (regla 3.3).
+Todo se calcula con Decimal; nunca se acepta float.
+"""
+
+from dataclasses import dataclass
+from decimal import ROUND_HALF_UP, Decimal
+
+# Paso 1: con menos periodos no se calcula la recta.
+MINIMO_PERIODOS = 5
+
+CUATRO_DECIMALES = Decimal("0.0001")
+
+
+class HistorialInvalido(ValueError):
+    """Bloquea el cálculo. Su mensaje es el motivo que se muestra al usuario."""
+
+
+@dataclass(frozen=True)
+class Recta:
+    """Resultado de los pasos 2 y 3. a y b van sin redondear."""
+
+    n: int
+    suma_x: Decimal
+    suma_y: Decimal
+    suma_x2: Decimal
+    suma_xy: Decimal
+    a: Decimal
+    b: Decimal
+
+
+def validar_historial(numeros):
+    """Paso 1: los periodos deben ser 1, 2, ... n, con n >= MINIMO_PERIODOS.
+
+    Recibe los números de periodo (X) en orden. No devuelve nada si el
+    historial es válido; si no, lanza HistorialInvalido con el motivo.
+    """
+    numeros = list(numeros)
+    if len(numeros) < MINIMO_PERIODOS:
+        raise HistorialInvalido(
+            f"Se necesitan al menos {MINIMO_PERIODOS} periodos de historial "
+            f"para calcular la recta; hay {len(numeros)}."
+        )
+    if numeros != list(range(1, len(numeros) + 1)):
+        raise HistorialInvalido(
+            "Los periodos deben ser consecutivos desde 1, sin huecos."
+        )
+
+
+def serie_total(lineas):
+    """Paso 1: Y de cada periodo = suma de las unidades de todas las líneas.
+
+    Recibe una lista por línea (producto, o categoría sin productos), con
+    sus unidades en orden de periodo. Todas deben tener los mismos periodos.
+    """
+    lineas = [list(linea) for linea in lineas]
+    if len({len(linea) for linea in lineas}) > 1:
+        raise HistorialInvalido(
+            "Todas las líneas deben tener los mismos periodos."
+        )
+    return [sum(valores) for valores in zip(*lineas)]
+
+
+def _a_decimal(valor):
+    """Convierte a Decimal sin pasar por float (regla 3.3)."""
+    if isinstance(valor, float):
+        raise TypeError("El cálculo usa Decimal o enteros, nunca float.")
+    return Decimal(valor)
+
+
+def calcular_recta(y):
+    """Pasos 2 y 3: sumatorias, pendiente b e intercepto a, con X = 1 ... n.
+
+    b = (n·ΣXY − ΣX·ΣY) / (n·ΣX² − (ΣX)²)
+    a = (ΣY − b·ΣX) / n
+
+    El denominador nunca es 0: con X consecutiva y n >= 5 siempre es positivo.
+    """
+    valores_y = [_a_decimal(valor) for valor in y]
+    n = len(valores_y)
+    valores_x = [Decimal(x) for x in range(1, n + 1)]
+    validar_historial(range(1, n + 1))
+
+    suma_x = sum(valores_x, Decimal(0))
+    suma_y = sum(valores_y, Decimal(0))
+    suma_x2 = sum((x * x for x in valores_x), Decimal(0))
+    suma_xy = sum((x * y for x, y in zip(valores_x, valores_y)), Decimal(0))
+
+    b = (n * suma_xy - suma_x * suma_y) / (n * suma_x2 - suma_x * suma_x)
+    a = (suma_y - b * suma_x) / n
+
+    return Recta(
+        n=n,
+        suma_x=suma_x,
+        suma_y=suma_y,
+        suma_x2=suma_x2,
+        suma_xy=suma_xy,
+        a=a,
+        b=b,
+    )
+
+
+def _con_cuatro_decimales(valor):
+    """Texto con 4 decimales, redondeo aritmético (0,5 sube) y coma decimal."""
+    return str(valor.quantize(CUATRO_DECIMALES, rounding=ROUND_HALF_UP)).replace(".", ",")
+
+
+def interpretar_recta(b):
+    """Paso 4: interpretación de la pendiente.
+
+    "Cada periodo se venden en promedio b unidades más (o menos si b es
+    negativa)". Con b = 0 se usa el mismo texto del PLAN hasta que el
+    Product Owner responda D-A1.
+    """
+    b = _a_decimal(b)
+    sentido = "menos" if b < 0 else "más"
+    return (
+        f"Cada periodo se venden en promedio {_con_cuatro_decimales(abs(b))} "
+        f"unidades {sentido}."
+    )
+
+
+# Participación (HU-12, paso 7 de la sección 5 del PLAN).
+
+UNO = Decimal("1")
+
+
+class ParticipacionInvalida(ValueError):
+    """La participación no se puede obtener o no se acepta. El mensaje es el motivo."""
+
+
+def _porcentaje_con_dos_decimales(fraccion):
+    """0.95 -> '95,00 %' (redondeo aritmético y coma decimal)."""
+    valor = (fraccion * 100).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return f"{str(valor).replace('.', ',')} %"
+
+
+def calcular_participacion(unidades):
+    """Participación calculada de las líneas de un grupo.
+
+    Recibe las unidades totales de cada línea del grupo (categorías sobre la
+    empresa, o productos sobre su categoría), ya ordenadas: la última es la
+    de mayor orden y, si empatan, la de mayor id. Todas menos la última se
+    redondean a 4 decimales; la última recibe 1 menos la suma de las demás,
+    así el grupo siempre suma exactamente 1.
+    """
+    valores = [_a_decimal(valor) for valor in unidades]
+    total = sum(valores, Decimal(0))
+    if total == 0:
+        raise ParticipacionInvalida(
+            "El grupo no tiene ventas en el historial, así que no se puede "
+            "calcular la participación; use la participación manual."
+        )
+
+    demas = [
+        (valor / total).quantize(CUATRO_DECIMALES, rounding=ROUND_HALF_UP)
+        for valor in valores[:-1]
+    ]
+    ultima = (UNO - sum(demas, Decimal(0))).quantize(CUATRO_DECIMALES)
+    if ultima < 0:
+        raise ParticipacionInvalida(
+            "Por el redondeo, la última línea del grupo quedaría con "
+            "participación negativa; use la participación manual."
+        )
+    return demas + [ultima]
+
+
+def validar_participacion_manual(porcentajes):
+    """Los porcentajes manuales de un grupo (en fracción) deben sumar exactamente 1."""
+    suma = sum((_a_decimal(valor) for valor in porcentajes), Decimal(0))
+    if suma != UNO:
+        raise ParticipacionInvalida(
+            "Los porcentajes deben sumar 100 %; suman "
+            f"{_porcentaje_con_dos_decimales(suma)}."
+        )
+
+
+# Proyección (HU-09, paso 6 de la sección 5 del PLAN).
+
+HORIZONTE_MINIMO = 1
+HORIZONTE_MAXIMO = 12
+HORIZONTE_POR_DEFECTO = 3
+
+AVISO_INCERTIDUMBRE = "Mientras más lejana es la proyección, mayor es la incertidumbre."
+
+
+class HorizonteInvalido(ValueError):
+    """El horizonte no es un entero de 1 a 12. El mensaje es el motivo."""
+
+
+@dataclass(frozen=True)
+class ValorProyectado:
+    """Unidades proyectadas de un periodo. unidades puede ser negativo."""
+
+    numero: int
+    unidades: int
+    etiqueta: str
+
+
+def _etiqueta_proyectada(numero):
+    # Provisional hasta que el Product Owner responda D-A2.
+    return f"Periodo {numero}"
+
+
+def proyectar(a, b, n, h):
+    """Paso 6: unidades = redondeo(a + b·X) para X = n+1 ... n+h.
+
+    a y b llegan sin redondear, tal como los da calcular_recta. El redondeo
+    es aritmético (0,5 sube; con negativos, -2,5 da -3, igual que Excel).
+    0 es válido y los negativos no se reemplazan por 0.
+    """
+    if (
+        not isinstance(h, int)
+        or isinstance(h, bool)
+        or not HORIZONTE_MINIMO <= h <= HORIZONTE_MAXIMO
+    ):
+        raise HorizonteInvalido(
+            f"El horizonte debe ser de {HORIZONTE_MINIMO} a {HORIZONTE_MAXIMO} periodos."
+        )
+    a = _a_decimal(a)
+    b = _a_decimal(b)
+    valores = []
+    for numero in range(n + 1, n + h + 1):
+        unidades = int((a + b * numero).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+        valores.append(ValorProyectado(numero, unidades, _etiqueta_proyectada(numero)))
+    return valores
+
+
+def proyeccion_valida(valores):
+    """Una proyección es válida si ninguna unidad es negativa (0 es válido)."""
+    return all(valor.unidades >= 0 for valor in valores)
+
+
+def advertencias_proyeccion(valores):
+    """Un texto por cada periodo con unidades negativas."""
+    return [
+        f"El periodo X = {valor.numero} da {valor.unidades} unidades: no se "
+        "reemplaza por 0 y la proyección no se guarda como válida."
+        for valor in valores
+        if valor.unidades < 0
+    ]

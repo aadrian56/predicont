@@ -16,3 +16,23 @@ db.sqlite3
 .idea/
 Thumbs.db
 desktop.ini
+
+# Configuración personal de Claude Code (la del equipo es .claude/settings.json)
+.claude/settings.local.json
+
+# Android (Android Studio abre la carpeta android/)
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/captures/
+android/.externalNativeBuild/
+android/.cxx/
+*.iml
+*.apk
+*.aab
+
+# Claves de firma del APK: nunca se suben (el repositorio es público)
+*.jks
+*.keystore

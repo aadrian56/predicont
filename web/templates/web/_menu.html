@@ -1,0 +1,82 @@
+{% comment %}
+Menú lateral (TI-01.3), incluido por base.html.
+Las opciones cuyas pantallas todavía no existen se muestran sin enlace.
+Cuando una historia crea su pantalla, cambia el <span class="menu-opcion deshabilitada">
+de su opción por un <a class="menu-opcion" href="{% url '<nombre>' %}"> y agrega la
+condición de "activa" con request.resolver_match.url_name.
+{% endcomment %}
+{% with actual=request.resolver_match.url_name %}
+<aside class="menu-lateral" id="menu-lateral">
+    <a class="marca" href="{% url 'inicio' %}">
+        <span class="marca-icono">P</span>
+        <span class="marca-nombre">predicont<span class="marca-punto">.</span></span>
+    </a>
+
+    <nav class="menu" aria-label="Menú principal">
+        <p class="menu-titulo">Menú principal</p>
+        <a href="{% url 'inicio' %}" class="menu-opcion{% if actual == 'inicio' %} activa{% endif %}"{% if actual == 'inicio' %} aria-current="page"{% endif %}>
+            <span class="menu-icono" aria-hidden="true">⌂</span>Inicio
+        </a>
+
+        <p class="menu-titulo">Datos de la empresa</p>
+        {# HU-02 #}
+        {% if actual == 'empresa_lista' or actual == 'empresa_crear' or actual == 'empresa_editar' %}
+        <a href="{% url 'empresa_lista' %}" class="menu-opcion activa" aria-current="page">
+        {% else %}
+        <a href="{% url 'empresa_lista' %}" class="menu-opcion">
+        {% endif %}
+            <span class="menu-icono" aria-hidden="true">E</span>Empresas
+        </a>
+        {# HU-03 (TI-03.2) #}
+        {% if actual == 'categoria_empresas' or actual == 'categoria_lista' or actual == 'categoria_crear' or actual == 'producto_crear' %}
+        <a href="{% url 'categoria_empresas' %}" class="menu-opcion activa" aria-current="page">
+        {% else %}
+        <a href="{% url 'categoria_empresas' %}" class="menu-opcion">
+        {% endif %}
+            <span class="menu-icono" aria-hidden="true">C</span>Categorías y productos
+        </a>
+        {# HU-04 (TI-04.1) #}
+        {% if actual == 'historial_empresas' or actual == 'historial_lista' or actual == 'historial_periodo_nuevo' or actual == 'historial_periodo_editar' or actual == 'historial_eliminar_ultimo' %}
+        <a href="{% url 'historial_empresas' %}" class="menu-opcion activa" aria-current="page">
+        {% else %}
+        <a href="{% url 'historial_empresas' %}" class="menu-opcion">
+        {% endif %}
+            <span class="menu-icono" aria-hidden="true">H</span>Historial de ventas
+        </a>
+        {# HU-05 #}
+        {% if actual == 'precio_empresas' or actual == 'precio_lista' %}
+        <a href="{% url 'precio_empresas' %}" class="menu-opcion activa" aria-current="page">
+        {% else %}
+        <a href="{% url 'precio_empresas' %}" class="menu-opcion">
+        {% endif %}
+            <span class="menu-icono" aria-hidden="true">$</span>Precios
+        </a>
+
+        <p class="menu-titulo">Presupuesto de ventas</p>
+        {# HU-08 (TI-08.3); HU-09 enlaza su pantalla desde la de la recta; HU-12 tiene su propia opción (Participación) #}
+        <a href="{% url 'proyeccion' %}" class="menu-opcion{% if actual == 'proyeccion' %} activa{% endif %}"{% if actual == 'proyeccion' %} aria-current="page"{% endif %}>
+            <span class="menu-icono" aria-hidden="true">↗</span>Proyección
+        </a>
+        {# HU-12 #}
+        {% if actual == 'participacion' %}
+        <a href="{% url 'participacion' %}" class="menu-opcion activa" aria-current="page">
+        {% else %}
+        <a href="{% url 'participacion' %}" class="menu-opcion">
+        {% endif %}
+            <span class="menu-icono" aria-hidden="true">%</span>Participación
+        </a>
+    </nav>
+
+    <div class="menu-usuario">
+        <span class="avatar">{{ user.get_full_name|default:user.get_username|first|upper }}</span>
+        <div class="menu-usuario-datos">
+            <strong>{{ user.get_full_name|default:user.get_username }}</strong>
+            <small>{% if user.is_superuser %}Administrador{% else %}Usuario del sistema{% endif %}</small>
+        </div>
+        <form method="post" action="{% url 'logout' %}" class="menu-salir">
+            {% csrf_token %}
+            <button type="submit" class="boton boton-secundario boton-pequeno">Cerrar sesión</button>
+        </form>
+    </div>
+</aside>
+{% endwith %}

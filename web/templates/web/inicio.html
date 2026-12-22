@@ -1,0 +1,96 @@
+{% extends "web/base.html" %}
+
+{% block titulo %}Inicio | Predicont{% endblock %}
+
+{% block ruta %}Inicio{% endblock %}
+
+{% block contenido %}
+
+<div class="encabezado-pagina">
+    <div>
+        <span class="antetitulo">Panel principal</span>
+        <h1 class="titulo-pagina">Hola, {{ user.first_name|default:user.get_username }}</h1>
+        <p class="descripcion-pagina">Te damos la bienvenida al espacio de planificación del presupuesto de ventas.</p>
+    </div>
+</div>
+
+<div class="aviso">
+    <span class="aviso-icono" aria-hidden="true">i</span>
+    <div>
+        <strong>Plantilla base de la web</strong>
+        Las opciones del menú se habilitan a medida que se completan sus pantallas.
+        Por ahora no hay datos registrados.
+    </div>
+</div>
+
+<hr class="separador">
+
+<section class="bloque-oscuro">
+    <span class="antetitulo">Cómo funciona</span>
+    <h2>Presupuesto de ventas</h2>
+    <p>
+        Registra los datos de la empresa y sus ventas históricas, proyecta las unidades
+        de los próximos períodos y conviértelas en ventas brutas por categoría y producto.
+    </p>
+    <span class="logo-grande" aria-hidden="true">P</span>
+</section>
+
+<hr class="separador">
+
+<h2 class="titulo-seccion">Etapas del presupuesto</h2>
+<p class="descripcion-pagina">El proceso que seguirá el sistema, paso a paso.</p>
+
+<div class="rejilla rejilla-2" style="margin-top: 16px;">
+
+    <article class="tarjeta">
+        <div class="tarjeta-cabecera">
+            <span class="numero-paso">1</span>
+            <span class="insignia insignia-gris">Próximamente</span>
+        </div>
+        <h3>Ventas históricas y proyección</h3>
+        <p>
+            Se registran las unidades vendidas en cada período. El número de período
+            (X = 1, 2, 3 … n) se asigna automáticamente y la tendencia se calcula por
+            el método de mínimos cuadrados.
+        </p>
+    </article>
+
+    <article class="tarjeta">
+        <div class="tarjeta-cabecera">
+            <span class="numero-paso">2</span>
+            <span class="insignia insignia-gris">Próximamente</span>
+        </div>
+        <h3>Productos y participación</h3>
+        <p>
+            Se organizan las categorías, los productos y sus precios, y se obtiene la
+            participación de cada línea en las ventas, que en total suma 100 %.
+        </p>
+    </article>
+
+    <article class="tarjeta">
+        <div class="tarjeta-cabecera">
+            <span class="numero-paso">3</span>
+            <span class="insignia insignia-gris">Próximamente</span>
+        </div>
+        <h3>Unidades proyectadas</h3>
+        <p>
+            Las unidades proyectadas de cada período se distribuyen entre las
+            categorías y los productos según su participación.
+        </p>
+    </article>
+
+    <article class="tarjeta">
+        <div class="tarjeta-cabecera">
+            <span class="numero-paso">4</span>
+            <span class="insignia insignia-gris">Próximamente</span>
+        </div>
+        <h3>Ventas brutas</h3>
+        <p>
+            Las unidades proyectadas de cada línea se multiplican por su precio para
+            obtener las ventas brutas por período y el total del presupuesto.
+        </p>
+    </article>
+
+</div>
+
+{% endblock %}
