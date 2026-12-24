@@ -34,6 +34,7 @@ from core.servicios import (
     editar_periodo,
     eliminar_ultimo_periodo,
     empresas_visibles,
+    guardar_descuentos,
     guardar_participacion_manual,
     guardar_porcentaje_contado,
     guardar_precios,
@@ -41,6 +42,7 @@ from core.servicios import (
     lineas_sin_precio,
     lineas_venta,
     motivo_sin_reparto,
+    obtener_descuentos,
     obtener_distribucion,
     obtener_historial,
     obtener_participacion,
@@ -55,6 +57,7 @@ from core.servicios import (
 from .forms import (
     CategoriaForm,
     ContadoForm,
+    DescuentosForm,
     EmpresaForm,
     HorizonteForm,
     ParticipacionForm,
@@ -268,13 +271,21 @@ def _monto(valor):
     return f"{entero.replace(',', ' ')},{decimales}"
 
 
-def _filas_ventas_brutas(periodos):
-    """Filas de la tabla de ventas brutas (HU-14), con los montos ya formateados."""
-    filas = _filas_por_linea_y_periodo(periodos, 'ventas_brutas')
+def _filas_montos(periodos, campo):
+    """Filas de una tabla de montos por linea y periodo, ya formateados con _monto.
+
+    La usan las ventas brutas (HU-14) y los descuentos y ventas netas (HU-29).
+    """
+    filas = _filas_por_linea_y_periodo(periodos, campo)
     for fila in filas:
         fila['montos'] = [_monto(valor) for valor in fila.pop('valores')]
         fila['total'] = _monto(fila['total'])
     return filas
+
+
+def _filas_ventas_brutas(periodos):
+    """Filas de la tabla de ventas brutas (HU-14), con los montos ya formateados."""
+    return _filas_montos(periodos, 'ventas_brutas')
 
 
 @acceso_contador
@@ -575,6 +586,80 @@ def contado_credito(request):
         'falta_porcentaje': presupuesto.porcentaje_contado is None,
     }
     return render(request, 'web/contado/contado_credito.html', contexto)
+
+
+# HU-29 (TI-29.2): descuentos por linea y periodo, y ventas netas.
+
+
+@acceso_contador
+def descuentos(request):
+    """Descuentos de una empresa por linea y periodo proyectado, y sus ventas netas.
+
+    Sin ?empresa= muestra la lista de empresas. Los periodos son los de la
+    proyeccion vigente: sin ella no hay formulario. La vista solo lee los
+    montos que guarda recalcular_presupuesto; no recalcula en un GET.
+    """
+    id_empresa = request.GET.get('empresa')
+    if not id_empresa:
+        empresas = empresas_visibles(request.user).order_by('nombre')
+        return render(request, 'web/descuentos/descuentos.html', {'empresa': None, 'empresas': empresas})
+    if not id_empresa.isdecimal():
+        raise Http404('Empresa no encontrada.')
+    empresa, presupuesto = _presupuesto_principal(request.user, id_empresa)
+
+    vigente = proyeccion_vigente(presupuesto)
+    contexto = {'empresa': empresa, 'vigente': vigente}
+    if vigente is None:
+        return render(request, 'web/descuentos/descuentos.html', contexto)
+
+    periodos = obtener_distribucion(vigente)
+    lineas = lineas_venta(empresa)
+    if request.method == 'POST':
+        form = DescuentosForm(lineas, periodos, {}, request.POST)
+        if form.is_valid():
+            try:
+                guardar_descuentos(presupuesto, form.descuentos())
+            except ValidationError as error:
+                form.add_error(None, error)
+            else:
+                messages.success(request, 'Descuentos guardados.')
+                return redirect(f"{reverse('descuentos')}?empresa={empresa.pk}")
+    else:
+        form = DescuentosForm(lineas, periodos, obtener_descuentos(presupuesto))
+
+    totales = [periodo['total'] for periodo in periodos]
+    faltan = precios_faltantes(vigente)
+    motivo = motivo_sin_reparto(vigente)
+    calculadas = all(total.ventas_netas is not None for total in totales)
+    contexto.update(
+        form=form,
+        periodos=periodos,
+        faltan_precios=faltan,
+        motivo_sin_reparto=motivo,
+        netas_sin_calcular=not faltan and not motivo and not calculadas,
+    )
+    if not faltan and not motivo and calculadas:
+        contexto.update(
+            resumen=[
+                {
+                    'etiqueta': total.etiqueta,
+                    'brutas': _monto(total.ventas_brutas),
+                    'descuento': _monto(total.descuento),
+                    'netas': _monto(total.ventas_netas),
+                }
+                for total in totales
+            ],
+            resumen_total={
+                'brutas': _monto(sum(total.ventas_brutas for total in totales)),
+                'descuento': _monto(sum(total.descuento for total in totales)),
+                'netas': _monto(sum(total.ventas_netas for total in totales)),
+            },
+            filas_descuentos=_filas_montos(periodos, 'descuento'),
+            filas_netas=_filas_montos(periodos, 'ventas_netas'),
+            descuentos_periodos=[_monto(total.descuento) for total in totales],
+            netas_periodos=[_monto(total.ventas_netas) for total in totales],
+        )
+    return render(request, 'web/descuentos/descuentos.html', contexto)
 
 
 # HU-03 (TI-03.2): categorias con sus productos.

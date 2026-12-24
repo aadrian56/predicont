@@ -1915,3 +1915,152 @@ class PruebaAdminUsuarios(TestCase):
         _usuario("gerente", Rol.GERENTE)
         respuesta = self.client.get(reverse("admin:auth_user_changelist"))
         self.assertContains(respuesta, "Gerente")
+
+
+class PruebaDescuentosGuardados(_BaseDistribucion):
+    """HU-29 (TI-29.2): descuentos y ventas netas dentro de recalcular_presupuesto (CP-11, CP-19)."""
+
+    CASO_1_PRECIOS = {"Damas": "38", "Caballeros": "45", "Niños": "28"}
+    CASO_2_PRECIOS = {"Bebidas / Jugo": "1.25", "Bebidas / Agua": "0.80", "Snacks": "2.10"}
+    # Sección 6.1: Damas 5 % en X = 7; Caballeros 4 % y Niños 3 % en X = 8.
+    CASO_1_DESCUENTOS = {("Damas", 7): "5", ("Caballeros", 8): "4", ("Niños", 8): "3"}
+
+    def precios(self, presupuesto, precios):
+        guardar_precios(presupuesto, {self.claves[n]: Decimal(v) for n, v in precios.items()})
+
+    def descuentos(self, presupuesto, descuentos):
+        from core.servicios import guardar_descuentos
+
+        guardar_descuentos(
+            presupuesto,
+            {
+                (*self.claves[nombre], numero): (None if valor is None else Decimal(valor))
+                for (nombre, numero), valor in descuentos.items()
+            },
+        )
+
+    def totales(self, proyeccion, campo):
+        return list(
+            proyeccion.detalles.filter(categoria__isnull=True)
+            .order_by("numero_periodo")
+            .values_list(campo, flat=True)
+        )
+
+    def fila(self, proyeccion, nombre, numero):
+        categoria_id, producto_id = self.claves[nombre]
+        return proyeccion.detalles.get(
+            categoria_id=categoria_id, producto_id=producto_id, numero_periodo=numero
+        )
+
+    def caso_1_proyectado(self):
+        presupuesto = self.caso_1()
+        self.precios(presupuesto, self.CASO_1_PRECIOS)
+        return presupuesto, self.proyectar(presupuesto, self.CASO_1_SERIE)
+
+    def test_caso_1_cp_11(self):
+        presupuesto, proyeccion = self.caso_1_proyectado()
+        self.descuentos(presupuesto, self.CASO_1_DESCUENTOS)
+        damas = self.fila(proyeccion, "Damas", 7)
+        self.assertEqual(damas.descuento, Decimal("1128.60"))
+        self.assertEqual(damas.ventas_netas, Decimal("21443.40"))
+        descuentos = self.totales(proyeccion, "descuento")
+        netas = self.totales(proyeccion, "ventas_netas")
+        self.assertEqual(descuentos, [Decimal("0.00"), Decimal("1128.60"), Decimal("1117.20")])
+        self.assertEqual(sum(descuentos), Decimal("2245.80"))
+        self.assertEqual(netas, [Decimal("47678.00"), Decimal("49625.40"), Decimal("52712.80")])
+        self.assertEqual(sum(netas), Decimal("150016.20"))
+
+    def test_caso_2_cp_11(self):
+        presupuesto = self.caso_2()
+        self.precios(presupuesto, self.CASO_2_PRECIOS)
+        proyeccion = self.proyectar(presupuesto, self.CASO_2_SERIE, h=4)
+        self.descuentos(presupuesto, {("Snacks", 8): "10"})
+        self.assertEqual(self.fila(proyeccion, "Snacks", 8).descuento, Decimal("26.04"))
+        self.assertEqual(sum(self.totales(proyeccion, "descuento")), Decimal("26.04"))
+        self.assertEqual(
+            self.totales(proyeccion, "ventas_netas"),
+            [Decimal("443.30"), Decimal("438.96"), Decimal("487.50"), Decimal("507.90")],
+        )
+        self.assertEqual(sum(self.totales(proyeccion, "ventas_netas")), Decimal("1877.66"))
+
+    def test_sin_descuentos_las_netas_son_las_brutas(self):
+        _, proyeccion = self.caso_1_proyectado()
+        self.assertEqual(self.totales(proyeccion, "descuento"), [Decimal("0.00")] * 3)
+        self.assertEqual(
+            self.totales(proyeccion, "ventas_netas"), self.totales(proyeccion, "ventas_brutas")
+        )
+        self.assertEqual(self.fila(proyeccion, "Damas", 6).descuento, Decimal("0.00"))
+
+    def test_cambiar_un_precio_recalcula_cp_19(self):
+        presupuesto, proyeccion = self.caso_1_proyectado()
+        self.descuentos(presupuesto, self.CASO_1_DESCUENTOS)
+        unidades = self.reparto(proyeccion)
+        self.precios(presupuesto, {"Damas": "40"})
+        self.assertEqual(self.reparto(proyeccion), unidades)
+        self.assertEqual(sum(self.totales(proyeccion, "descuento")), Decimal("2305.20"))
+        self.assertEqual(sum(self.totales(proyeccion, "ventas_netas")), Decimal("153520.80"))
+
+    def test_guardar_y_quitar_un_descuento_recalcula(self):
+        from core.models import DescuentoLinea
+
+        presupuesto, proyeccion = self.caso_1_proyectado()
+        self.descuentos(presupuesto, {("Damas", 7): "5"})
+        self.assertEqual(self.fila(proyeccion, "Damas", 7).descuento, Decimal("1128.60"))
+        self.descuentos(presupuesto, {("Damas", 7): "0"})
+        self.assertEqual(self.fila(proyeccion, "Damas", 7).descuento, Decimal("0.00"))
+        self.assertFalse(DescuentoLinea.objects.filter(presupuesto=presupuesto).exists())
+        self.descuentos(presupuesto, {("Damas", 7): "5"})
+        self.descuentos(presupuesto, {("Damas", 7): None})
+        self.assertEqual(self.fila(proyeccion, "Damas", 7).descuento, Decimal("0.00"))
+        self.assertFalse(DescuentoLinea.objects.filter(presupuesto=presupuesto).exists())
+
+    def test_obtener_descuentos(self):
+        from core.servicios import obtener_descuentos
+
+        presupuesto, _ = self.caso_1_proyectado()
+        self.descuentos(presupuesto, self.CASO_1_DESCUENTOS)
+        guardados = obtener_descuentos(presupuesto)
+        self.assertEqual(guardados[(*self.claves["Damas"], 7)], Decimal("5.00"))
+        self.assertEqual(len(guardados), 3)
+
+    def test_descuentos_guardados_antes_de_proyectar(self):
+        presupuesto = self.caso_1()
+        self.precios(presupuesto, self.CASO_1_PRECIOS)
+        self.descuentos(presupuesto, self.CASO_1_DESCUENTOS)
+        proyeccion = self.proyectar(presupuesto, self.CASO_1_SERIE)
+        self.assertEqual(sum(self.totales(proyeccion, "descuento")), Decimal("2245.80"))
+        self.assertEqual(sum(self.totales(proyeccion, "ventas_netas")), Decimal("150016.20"))
+
+    def test_descuento_fuera_de_la_proyeccion_no_cambia_nada(self):
+        presupuesto, proyeccion = self.caso_1_proyectado()
+        self.descuentos(presupuesto, {("Damas", 20): "50"})
+        self.assertEqual(sum(self.totales(proyeccion, "descuento")), Decimal("0.00"))
+        self.assertEqual(sum(self.totales(proyeccion, "ventas_netas")), Decimal("152262.00"))
+
+    def test_falta_un_precio_deja_los_montos_vacios(self):
+        presupuesto = self.caso_1()
+        self.precios(presupuesto, {"Damas": "38", "Caballeros": "45"})
+        self.descuentos(presupuesto, self.CASO_1_DESCUENTOS)
+        proyeccion = self.proyectar(presupuesto, self.CASO_1_SERIE)
+        valores = set(proyeccion.detalles.values_list("descuento", "ventas_netas"))
+        self.assertEqual(valores, {(None, None)})
+
+    def test_valores_invalidos_no_guardan_nada(self):
+        from core.models import DescuentoLinea
+        from core.servicios import guardar_descuentos
+
+        presupuesto, _ = self.caso_1_proyectado()
+        otra = crear_empresa("Otra empresa", "unidades", TipoPeriodo.MENSUAL)
+        ajena = crear_categoria(otra, "Ajena")
+        damas = self.claves["Damas"]
+        for descuentos in (
+            {(*damas, 7): Decimal("-1")},
+            {(*damas, 7): Decimal("101")},
+            {(*damas, 7): Decimal("5.125")},
+            {(*damas, 0): Decimal("5")},
+            {(ajena.id, None, 7): Decimal("5")},
+            {(*damas, 7): Decimal("5"), (*damas, 8): Decimal("101")},
+        ):
+            with self.subTest(descuentos=descuentos), self.assertRaises(ValidationError):
+                guardar_descuentos(presupuesto, descuentos)
+        self.assertFalse(DescuentoLinea.objects.exists())
