@@ -7,6 +7,7 @@ no se copie. El cálculo no se hace aquí: se llama a calculos (regla 3.3).
 from contextlib import contextmanager
 from decimal import ROUND_HALF_UP, Decimal
 
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.db import transaction
 from django.db.models import Max, Sum
@@ -37,6 +38,7 @@ from .models import (
     Producto,
     Proyeccion,
     Rol,
+    UsuarioEmpresa,
     VentaHistorica,
 )
 
@@ -502,10 +504,11 @@ def motivo_sin_reparto(proyeccion):
 # Empresas (HU-02, TI-02.1).
 
 
-def crear_empresa(nombre, unidad_medida, tipo_periodo):
+def crear_empresa(nombre, unidad_medida, tipo_periodo, usuario=None):
     """Crea la empresa (moneda USD) y su "Presupuesto principal" en una sola transaccion.
 
-    Si algo falla, no se guarda ni la empresa ni el presupuesto.
+    Si la crea un CONTADOR, se le asigna sola (HU-01). Si algo falla, no se
+    guarda ni la empresa ni el presupuesto ni la asignacion.
     """
     with transaction.atomic():
         empresa = Empresa.objects.create(
@@ -516,6 +519,8 @@ def crear_empresa(nombre, unidad_medida, tipo_periodo):
         )
         # El nombre por defecto del modelo es "Presupuesto principal".
         Presupuesto.objects.create(empresa=empresa)
+        if rol_usuario(usuario) == Rol.CONTADOR:
+            asignar_empresa(usuario, empresa)
     return empresa
 
 
@@ -711,6 +716,30 @@ def guardar_precios(presupuesto, precios):
         recalcular_presupuesto(presupuesto)
 
 
+# Contado y crédito (HU-30, TI-30.1).
+
+
+def guardar_porcentaje_contado(presupuesto, porcentaje):
+    """Guarda qué parte de las ventas netas se cobra al contado y recalcula.
+
+    porcentaje va de 0 a 100, con 2 decimales como máximo. None deja la empresa
+    sin porcentaje; un 0 es un dato y se guarda como 0. Si el valor no es
+    válido, lanza ValidationError y no cambia nada. Las unidades proyectadas y
+    su reparto no cambian.
+    """
+    if porcentaje is not None:
+        porcentaje = Decimal(porcentaje)
+        if not 0 <= porcentaje <= 100:
+            raise ValidationError("El porcentaje debe estar entre 0 y 100.")
+        if porcentaje != porcentaje.quantize(DOS_DECIMALES):
+            raise ValidationError("El porcentaje admite como máximo 2 decimales.")
+
+    with transaction.atomic():
+        presupuesto.porcentaje_contado = porcentaje
+        presupuesto.save(update_fields=["porcentaje_contado", "actualizado_en"])
+        recalcular_presupuesto(presupuesto)
+
+
 # Historial de ventas (HU-04, TI-04.2).
 
 
@@ -899,3 +928,20 @@ def tiene_clave_temporal(usuario):
     """True si otra persona le puso la contraseña y todavía no la cambia."""
     perfil = _perfil(usuario)
     return perfil is not None and perfil.debe_cambiar_clave
+
+
+def buscar_usuario(nombre):
+    """Usuario con ese nombre, sin distinguir mayusculas ni espacios al inicio o al final.
+
+    "Pedro" y "pedro" son el mismo (HU-01). Devuelve None si no existe.
+    """
+    nombre = (nombre or "").strip()
+    if not nombre:
+        return None
+    return get_user_model().objects.filter(username__iexact=nombre).first()
+
+
+def asignar_empresa(usuario, empresa):
+    """Asigna la empresa al usuario; si ya la tenia, no la duplica."""
+    asignacion, _ = UsuarioEmpresa.objects.get_or_create(usuario=usuario, empresa=empresa)
+    return asignacion

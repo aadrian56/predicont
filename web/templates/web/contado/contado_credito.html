@@ -1,0 +1,128 @@
+{% extends "web/base.html" %}
+
+{% block titulo %}Contado y crédito{% if empresa %} de {{ empresa.nombre }}{% endif %} | Predicont{% endblock %}
+
+{% block ruta %}Contado y crédito{% endblock %}
+
+{% block contenido %}
+
+{% if not empresa %}
+
+<div class="encabezado-pagina">
+    <div>
+        <span class="antetitulo">Presupuesto de ventas</span>
+        <h1 class="titulo-pagina">Contado y crédito</h1>
+        <p class="descripcion-pagina">Elige la empresa cuyo porcentaje de contado quieres registrar.</p>
+    </div>
+</div>
+
+{% if empresas %}
+    <div class="tabla-contenedor">
+        <table class="tabla">
+            <thead>
+                <tr>
+                    <th scope="col">Empresa</th>
+                    <th scope="col">Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in empresas %}
+                    <tr>
+                        <td>{{ item.nombre }}</td>
+                        <td><a href="{% url 'contado_credito' %}?empresa={{ item.pk }}" class="boton boton-secundario boton-pequeno">Ver contado y crédito</a></td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% else %}
+    <div class="aviso aviso-info">
+        <span class="aviso-icono" aria-hidden="true">i</span>
+        <div>
+            <strong>Todavía no hay empresas registradas.</strong>
+            <a href="{% url 'empresa_crear' %}">Registra la primera empresa</a> para indicar su porcentaje de contado.
+        </div>
+    </div>
+{% endif %}
+
+{% else %}
+
+<div class="encabezado-pagina">
+    <div>
+        <span class="antetitulo">Presupuesto de ventas</span>
+        <h1 class="titulo-pagina">Contado y crédito de {{ empresa.nombre }}</h1>
+        <p class="descripcion-pagina">Contado = ventas netas × porcentaje de contado. Crédito = ventas netas − contado.</p>
+    </div>
+    <a href="{% url 'contado_credito' %}" class="boton boton-secundario">Cambiar de empresa</a>
+</div>
+
+{# principal.js avisa mientras se escribe; el servidor valida siempre. #}
+<form method="post" novalidate data-porcentajes>
+    {% csrf_token %}
+    <div class="tarjeta">
+        <h2 class="titulo-seccion">Porcentaje de contado</h2>
+        <p class="descripcion-pagina">Qué parte de las ventas netas se cobra al contado, de 0 a 100. Déjalo vacío para quitarlo.</p>
+        <div class="acciones-participacion">
+            {% include "web/participacion/_campo_porcentaje.html" with campo=form.porcentaje %}
+        </div>
+        <div class="acciones-participacion">
+            <button type="submit" class="boton" data-guardar-porcentajes>Guardar porcentaje</button>
+        </div>
+    </div>
+</form>
+
+<div class="seccion-participacion">
+    <h2 class="titulo-seccion">Contado y crédito por periodo</h2>
+
+    {# Un solo aviso con todo lo que falta. Las ventas netas faltan siempre hasta la parte 2 de TI-30.1. #}
+    <div class="aviso aviso-info">
+        <span class="aviso-icono" aria-hidden="true">i</span>
+        <div>
+            <strong>Todavía no hay montos que mostrar.</strong>
+            {% if periodos %}
+                Todavía no se han calculado las ventas netas de esta proyección.
+            {% else %}
+                Esta empresa todavía no tiene una proyección.
+            {% endif %}
+            {% if falta_porcentaje %}Falta registrar el porcentaje de contado.{% endif %}
+            {% if not periodos %}
+                <a class="boton boton-secundario boton-pequeno" href="{% url 'proyeccion_unidades' %}?empresa={{ empresa.pk }}">Proyectar las unidades</a>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if periodos %}
+        <div class="tabla-contenedor">
+            <table class="tabla">
+                <thead>
+                    <tr>
+                        <th scope="col">Periodo</th>
+                        <th scope="col" class="celda-numero">Ventas netas</th>
+                        <th scope="col" class="celda-numero">Contado</th>
+                        <th scope="col" class="celda-numero">Crédito</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for periodo in periodos %}
+                        <tr>
+                            <td>{{ periodo.etiqueta }}</td>
+                            <td class="celda-numero">—</td>
+                            <td class="celda-numero">—</td>
+                            <td class="celda-numero">—</td>
+                        </tr>
+                    {% endfor %}
+                    <tr class="fila-total">
+                        <td>Total</td>
+                        <td class="celda-numero">—</td>
+                        <td class="celda-numero">—</td>
+                        <td class="celda-numero">—</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+</div>
+
+{% endif %}
+
+{% endblock %}

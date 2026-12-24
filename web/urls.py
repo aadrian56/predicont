@@ -42,4 +42,6 @@ urlpatterns = [
     path('empresas/<int:empresa_pk>/precios/', views.precio_lista, name='precio_lista'),
     # HU-12: participacion
     path('participacion/', views.participacion, name='participacion'),
+    # HU-30: contado y credito
+    path('contado-credito/', views.contado_credito, name='contado_credito'),
 ]

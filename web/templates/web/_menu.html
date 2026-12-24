@@ -18,6 +18,8 @@ condición de "activa" con request.resolver_match.url_name.
             <span class="menu-icono" aria-hidden="true">⌂</span>Inicio
         </a>
 
+        {# HU-01 (TI-01.5): las pantallas de empresas son solo del contador y del superadministrador; un superusuario sin perfil cuenta como superadministrador (core.servicios.rol_usuario). #}
+        {% if user.is_superuser or user.perfil.rol == 'CONTADOR' or user.perfil.rol == 'SUPERADMIN' %}
         <p class="menu-titulo">Datos de la empresa</p>
         {# HU-02 #}
         {% if actual == 'empresa_lista' or actual == 'empresa_crear' or actual == 'empresa_editar' %}
@@ -65,13 +67,22 @@ condición de "activa" con request.resolver_match.url_name.
         {% endif %}
             <span class="menu-icono" aria-hidden="true">%</span>Participación
         </a>
+        {# HU-30 #}
+        {% if actual == 'contado_credito' %}
+        <a href="{% url 'contado_credito' %}" class="menu-opcion activa" aria-current="page">
+        {% else %}
+        <a href="{% url 'contado_credito' %}" class="menu-opcion">
+        {% endif %}
+            <span class="menu-icono" aria-hidden="true">◐</span>Contado y crédito
+        </a>
+        {% endif %}
     </nav>
 
     <div class="menu-usuario">
         <span class="avatar">{{ user.get_full_name|default:user.get_username|first|upper }}</span>
         <div class="menu-usuario-datos">
             <strong>{{ user.get_full_name|default:user.get_username }}</strong>
-            <small>{% if user.is_superuser %}Administrador{% else %}Usuario del sistema{% endif %}</small>
+            <small>{% if user.perfil.rol %}{{ user.perfil.get_rol_display }}{% elif user.is_superuser %}Superadministrador{% else %}Sin rol{% endif %}</small>
         </div>
         <form method="post" action="{% url 'logout' %}" class="menu-salir">
             {% csrf_token %}

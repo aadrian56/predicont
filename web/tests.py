@@ -13,11 +13,14 @@ from core.models import (
     Categoria,
     Empresa,
     ParticipacionManual,
+    PerfilUsuario,
     PeriodoHistorico,
     PrecioLinea,
     Presupuesto,
     Producto,
+    Rol,
     TipoPeriodo,
+    UsuarioEmpresa,
     VentaHistorica,
 )
 from core.servicios import (
@@ -31,10 +34,14 @@ from web.forms import CategoriaForm, ParticipacionForm, PreciosForm, ProductoFor
 CLAVE = 'clave-de-prueba-2026'
 
 
-def crear_usuario():
-    return get_user_model().objects.create_user(
-        username='usuario_prueba', password=CLAVE, first_name='Ana', last_name='Prueba'
+def crear_usuario(rol=Rol.SUPERADMIN, username='usuario_prueba'):
+    """Usuario de prueba con perfil. Por defecto es SUPERADMIN, que ve todas las empresas,
+    para que las pruebas de cada pantalla no tengan que asignarlas (HU-01, TI-01.5)."""
+    usuario = get_user_model().objects.create_user(
+        username=username, password=CLAVE, first_name='Ana', last_name='Prueba'
     )
+    PerfilUsuario.objects.create(usuario=usuario, rol=rol)
+    return usuario
 
 
 class RutasYConfiguracionTests(SimpleTestCase):
@@ -146,10 +153,10 @@ class PlantillaBaseYMenuTests(TestCase):
 
     def test_opciones_con_enlace_en_el_menu(self):
         # HU-02 habilito "Empresas", TI-03.2 "Categorías y productos", HU-05 "Precios",
-        # TI-08.3 "Proyección", HU-12 "Participacion" y TI-04.1 "Historial de ventas":
-        # ya no queda ninguna opcion "Proximamente".
+        # TI-08.3 "Proyección", HU-12 "Participacion", TI-04.1 "Historial de ventas" y
+        # HU-30 "Contado y crédito": ya no queda ninguna opcion "Proximamente".
         enlaces = re.findall(r'<a [^>]*class="menu-opcion[^"]*"', self.html)
-        self.assertEqual(len(enlaces), 7)
+        self.assertEqual(len(enlaces), 8)
         self.assertIn('href="/"', enlaces[0])
         self.assertIn('href="/empresas/"', enlaces[1])
         self.assertIn('href="/categorias/"', enlaces[2])
@@ -157,6 +164,7 @@ class PlantillaBaseYMenuTests(TestCase):
         self.assertIn('href="/precios/"', enlaces[4])
         self.assertIn('href="/proyeccion/"', enlaces[5])
         self.assertIn('href="/participacion/"', enlaces[6])
+        self.assertIn('href="/contado-credito/"', enlaces[7])
         self.assertEqual(self.html.count('class="menu-opcion deshabilitada"'), 0)
         self.assertNotIn('href="#"', self.html)
 
@@ -2005,3 +2013,325 @@ class VentasBrutasPantallaTests(TestCase):
         tabla = self.tabla(self.client.get(self.url()))
         self.assertEqual(tabla[4], ['Snacks', '354,00', '372,00', '390,00', '405,00', '1 521,00'])
         self.assertEqual(tabla[-1][-1], '2 360,00')
+
+
+class ContadoCreditoPantallaTests(TestCase):
+    """HU-30 (TI-30.1): porcentaje de contado y tabla por periodo, todavía sin montos."""
+
+    SIN_PROYECCION = 'Esta empresa todavía no tiene una proyección.'
+    SIN_VENTAS_NETAS = 'Todavía no se han calculado las ventas netas de esta proyección.'
+    SIN_PORCENTAJE = 'Falta registrar el porcentaje de contado.'
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = crear_usuario()
+        cls.empresa = crear_empresa('Empresa de prueba', 'unidades', TipoPeriodo.MENSUAL)
+        cls.presupuesto = cls.empresa.presupuestos.get()
+        categoria = crear_categoria(cls.empresa, 'General')
+        for numero in range(1, 6):
+            periodo = PeriodoHistorico.objects.create(
+                presupuesto=cls.presupuesto, numero=numero, etiqueta=f'M{numero}'
+            )
+            VentaHistorica.objects.create(periodo=periodo, categoria=categoria, unidades=10)
+
+    def setUp(self):
+        self.client.force_login(self.usuario)
+        self.url = f"{reverse('contado_credito')}?empresa={self.empresa.pk}"
+
+    def guardar(self, valor):
+        return self.client.post(self.url, {'porcentaje': valor}, follow=True)
+
+    def guardado(self):
+        return Presupuesto.objects.get(pk=self.presupuesto.pk).porcentaje_contado
+
+    def registrar(self, valor):
+        Presupuesto.objects.filter(pk=self.presupuesto.pk).update(porcentaje_contado=valor)
+
+    def proyectar(self):
+        self.client.post(
+            f"{reverse('proyeccion_unidades')}?empresa={self.empresa.pk}", {'horizonte': 3}
+        )
+
+    def casilla(self, respuesta):
+        return re.search(r'<input[^>]*name="porcentaje"[^>]*>', respuesta.content.decode()).group()
+
+    # Rutas y acceso
+
+    def test_exige_sesion(self):
+        self.client.logout()
+        respuesta = self.client.get(reverse('contado_credito'))
+        self.assertRedirects(respuesta, f"{reverse('login')}?next=/contado-credito/")
+
+    def test_sin_empresa_lista_las_empresas(self):
+        respuesta = self.client.get(reverse('contado_credito'))
+        self.assertContains(respuesta, 'Empresa de prueba')
+        self.assertContains(respuesta, f'href="/contado-credito/?empresa={self.empresa.pk}"')
+
+    def test_sin_empresas_muestra_aviso(self):
+        Empresa.objects.all().delete()
+        respuesta = self.client.get(reverse('contado_credito'))
+        self.assertContains(respuesta, 'Todavía no hay empresas registradas.')
+
+    def test_empresa_inexistente_o_no_numerica_da_404(self):
+        for valor in ('99999', 'abc'):
+            with self.subTest(valor=valor):
+                respuesta = self.client.get(f"{reverse('contado_credito')}?empresa={valor}")
+                self.assertEqual(respuesta.status_code, 404)
+
+    def contador_de_otra_empresa(self):
+        """Contador con una empresa propia; la de esta clase le es ajena."""
+        contador = crear_usuario(Rol.CONTADOR, 'contador')
+        propia = crear_empresa('Empresa propia', 'unidades', TipoPeriodo.MENSUAL, usuario=contador)
+        self.client.force_login(contador)
+        return propia
+
+    def test_contador_ve_solo_sus_empresas_en_la_lista(self):
+        self.contador_de_otra_empresa()
+        respuesta = self.client.get(reverse('contado_credito'))
+        self.assertContains(respuesta, 'Empresa propia')
+        self.assertNotContains(respuesta, 'Empresa de prueba')
+
+    def test_contador_no_abre_ni_cambia_una_empresa_ajena_por_la_direccion(self):
+        propia = self.contador_de_otra_empresa()
+        self.registrar(Decimal('45.50'))
+        self.assertEqual(self.client.get(self.url).status_code, 404)
+        self.assertEqual(self.client.post(self.url, {'porcentaje': '10'}).status_code, 404)
+        self.assertEqual(self.guardado(), Decimal('45.50'))
+        respuesta = self.client.get(f"{reverse('contado_credito')}?empresa={propia.pk}")
+        self.assertEqual(respuesta.status_code, 200)
+
+    def test_gerente_no_entra_ni_ve_la_opcion_en_el_menu(self):
+        gerente = crear_usuario(Rol.GERENTE, 'gerente')
+        # Aunque tenga la empresa asignada: el gerente consulta desde la app.
+        UsuarioEmpresa.objects.create(usuario=gerente, empresa=self.empresa)
+        self.registrar(Decimal('45.50'))
+        self.client.force_login(gerente)
+        for respuesta in (
+            self.client.get(reverse('contado_credito')),
+            self.client.get(self.url),
+            self.client.post(self.url, {'porcentaje': '10'}),
+        ):
+            self.assertRedirects(respuesta, reverse('inicio'), fetch_redirect_response=False)
+        self.assertEqual(self.guardado(), Decimal('45.50'))
+        self.assertNotContains(self.client.get(reverse('inicio')), reverse('contado_credito'))
+
+    def test_menu_marca_la_opcion_como_activa(self):
+        respuesta = self.client.get(self.url)
+        self.assertContains(
+            respuesta, '<a href="/contado-credito/" class="menu-opcion activa" aria-current="page">'
+        )
+
+    # Porcentaje
+
+    def test_muestra_el_porcentaje_guardado_con_coma(self):
+        self.assertNotIn('value=', self.casilla(self.client.get(self.url)))
+        self.registrar(Decimal('45.50'))
+        self.assertIn('value="45,50"', self.casilla(self.client.get(self.url)))
+
+    def test_guarda_valores_validos(self):
+        for escrito, esperado in (('45,50', '45.50'), ('0', '0'), ('100', '100')):
+            with self.subTest(escrito=escrito):
+                respuesta = self.guardar(escrito)
+                self.assertRedirects(respuesta, self.url)
+                self.assertContains(respuesta, 'Porcentaje de contado guardado.')
+                self.assertEqual(self.guardado(), Decimal(esperado))
+        self.assertIn('value="100,00"', self.casilla(respuesta))
+
+    def test_vacio_quita_el_porcentaje(self):
+        self.registrar(Decimal('45.50'))
+        respuesta = self.guardar('')
+        self.assertContains(respuesta, 'Porcentaje de contado quitado.')
+        self.assertIsNone(self.guardado())
+
+    def test_no_cambia_el_porcentaje_de_otra_empresa(self):
+        otra = crear_empresa('Otra empresa', 'unidades', TipoPeriodo.MENSUAL).presupuestos.get()
+        self.guardar('45,50')
+        otra.refresh_from_db()
+        self.assertIsNone(otra.porcentaje_contado)
+
+    def test_valores_no_validos_muestran_el_error_y_conservan_lo_escrito(self):
+        self.registrar(Decimal('45.50'))
+        for escrito, mensaje in (
+            ('-1', 'El porcentaje debe estar entre 0 y 100.'),
+            ('100,01', 'El porcentaje debe estar entre 0 y 100.'),
+            ('33,333', 'El porcentaje admite como máximo 2 decimales.'),
+            ('abc', 'Escribe un número, por ejemplo 45,50.'),
+        ):
+            with self.subTest(escrito=escrito):
+                respuesta = self.guardar(escrito)
+                self.assertEqual(respuesta.status_code, 200)
+                self.assertContains(
+                    respuesta,
+                    f'<small class="error-campo" id="id_porcentaje_error">{mensaje}</small>',
+                )
+                self.assertIn(f'value="{escrito}"', self.casilla(respuesta))
+                self.assertEqual(self.guardado(), Decimal('45.50'))
+
+    def test_la_casilla_lleva_los_avisos_del_navegador_sin_el_de_obligatorio(self):
+        respuesta = self.client.get(self.url)
+        casilla = self.casilla(respuesta)
+        for atributo in ('error-invalido', 'error-rango', 'error-decimales'):
+            self.assertIn(f'data-{atributo}="', casilla)
+        self.assertIn('data-minimo="0"', casilla)
+        self.assertIn('data-maximo="100"', casilla)
+        self.assertIn('data-decimales="2"', casilla)
+        self.assertNotIn('data-error-requerido', casilla)
+        self.assertNotIn(' required', casilla)
+        self.assertContains(respuesta, 'data-guardar-porcentajes', count=1)
+
+    # Avisos y tabla
+
+    def comprobar_avisos(self, respuesta, *esperados):
+        for texto in (self.SIN_PROYECCION, self.SIN_VENTAS_NETAS, self.SIN_PORCENTAJE):
+            with self.subTest(texto=texto):
+                self.assertContains(respuesta, texto, count=1 if texto in esperados else 0)
+        self.assertContains(respuesta, 'class="aviso aviso-info"', count=1)
+
+    def test_sin_proyeccion_avisa_con_enlace_y_sin_tabla(self):
+        respuesta = self.client.get(self.url)
+        self.comprobar_avisos(respuesta, self.SIN_PROYECCION, self.SIN_PORCENTAJE)
+        self.assertContains(respuesta, f'href="/proyeccion/unidades/?empresa={self.empresa.pk}"')
+        self.assertNotContains(respuesta, '<table')
+        self.registrar(Decimal('0'))
+        self.comprobar_avisos(self.client.get(self.url), self.SIN_PROYECCION)
+
+    def test_con_proyeccion_muestra_los_periodos_sin_montos(self):
+        self.proyectar()
+        respuesta = self.client.get(self.url)
+        self.comprobar_avisos(respuesta, self.SIN_VENTAS_NETAS, self.SIN_PORCENTAJE)
+        for titulo in ('Periodo', 'Ventas netas', 'Contado', 'Crédito'):
+            self.assertRegex(respuesta.content.decode(), rf'<th scope="col"[^>]*>{titulo}</th>')
+        for numero in (6, 7, 8):
+            self.assertContains(respuesta, f'<td>Periodo {numero}</td>')
+        # Tres montos en cada uno de los 3 periodos y en el total: vacíos, no en 0.
+        self.assertContains(respuesta, '<td class="celda-numero">—</td>', count=12)
+
+    def test_con_proyeccion_y_porcentaje_solo_faltan_las_ventas_netas(self):
+        self.proyectar()
+        # Un 0 % escrito por el usuario es un dato, no un dato que falta.
+        self.comprobar_avisos(self.guardar('0'), self.SIN_VENTAS_NETAS)
+
+
+class AccesoPorEmpresaTests(TestCase):
+    """HU-01 (TI-01.5): cada usuario ve solo sus empresas, también escribiendo la dirección a mano."""
+
+    @classmethod
+    def setUpTestData(cls):
+        from core.servicios import agregar_periodo
+
+        cls.contador = crear_usuario(Rol.CONTADOR, 'contador')
+        cls.gerente = crear_usuario(Rol.GERENTE, 'gerente')
+        cls.superadmin = crear_usuario(Rol.SUPERADMIN, 'superadmin')
+        cls.sin_rol = get_user_model().objects.create_user(username='sin_rol', password=CLAVE)
+        cls.propia = crear_empresa('Ferreteria Sol', 'unidades', TipoPeriodo.MENSUAL, usuario=cls.contador)
+        cls.ajena = crear_empresa('Panaderia Luna', 'unidades', TipoPeriodo.MENSUAL)
+        UsuarioEmpresa.objects.create(usuario=cls.gerente, empresa=cls.propia)
+        cls.categorias = {}
+        for empresa in (cls.propia, cls.ajena):
+            categoria = crear_categoria(empresa, 'General')
+            cls.categorias[empresa.pk] = categoria
+            agregar_periodo(empresa.presupuestos.get(), 'P1', {(categoria.id, None): 10})
+
+    def direcciones(self, empresa):
+        """Direcciones que muestran o cambian los datos de una empresa."""
+        pk = empresa.pk
+        categoria = self.categorias[pk]
+        return [
+            ('get', reverse('empresa_editar', args=[pk])),
+            ('post', reverse('empresa_editar', args=[pk])),
+            ('get', reverse('categoria_lista', args=[pk])),
+            ('post', reverse('categoria_crear', args=[pk])),
+            ('post', reverse('producto_crear', args=[categoria.pk])),
+            ('get', reverse('historial_lista', args=[pk])),
+            ('get', reverse('historial_periodo_nuevo', args=[pk])),
+            ('post', reverse('historial_periodo_nuevo', args=[pk])),
+            ('get', reverse('historial_periodo_editar', args=[pk, 1])),
+            ('post', reverse('historial_periodo_editar', args=[pk, 1])),
+            ('post', reverse('historial_eliminar_ultimo', args=[pk])),
+            ('get', reverse('precio_lista', args=[pk])),
+            ('post', reverse('precio_lista', args=[pk])),
+            ('get', f"{reverse('proyeccion')}?empresa={pk}"),
+            ('get', f"{reverse('proyeccion_unidades')}?empresa={pk}"),
+            ('post', f"{reverse('proyeccion_unidades')}?empresa={pk}"),
+            ('get', f"{reverse('participacion')}?empresa={pk}"),
+            ('post', f"{reverse('participacion')}?empresa={pk}"),
+        ]
+
+    LISTAS = [
+        'empresa_lista', 'categoria_empresas', 'historial_empresas',
+        'precio_empresas', 'proyeccion', 'participacion',
+    ]
+
+    def test_contador_recibe_404_con_la_empresa_de_otro(self):
+        self.client.force_login(self.contador)
+        for metodo, url in self.direcciones(self.ajena):
+            with self.subTest(metodo=metodo, url=url):
+                respuesta = getattr(self.client, metodo)(url, {'nombre': 'Nueva'} if metodo == 'post' else None)
+                self.assertEqual(respuesta.status_code, 404)
+        self.assertEqual(self.ajena.categorias.count(), 1)
+        self.assertEqual(self.ajena.presupuestos.get().periodos_historicos.count(), 1)
+
+    def test_contador_abre_su_empresa(self):
+        self.client.force_login(self.contador)
+        for metodo, url in self.direcciones(self.propia):
+            if metodo == 'get':
+                with self.subTest(url=url):
+                    self.assertEqual(self.client.get(url).status_code, 200)
+
+    def test_contador_ve_solo_sus_empresas_en_las_listas(self):
+        self.client.force_login(self.contador)
+        for nombre in self.LISTAS:
+            with self.subTest(lista=nombre):
+                respuesta = self.client.get(reverse(nombre))
+                self.assertContains(respuesta, 'Ferreteria Sol')
+                self.assertNotContains(respuesta, 'Panaderia Luna')
+
+    def test_superadmin_ve_todas(self):
+        self.client.force_login(self.superadmin)
+        for nombre in self.LISTAS:
+            with self.subTest(lista=nombre):
+                respuesta = self.client.get(reverse(nombre))
+                self.assertContains(respuesta, 'Ferreteria Sol')
+                self.assertContains(respuesta, 'Panaderia Luna')
+        for metodo, url in self.direcciones(self.ajena):
+            if metodo == 'get':
+                with self.subTest(url=url):
+                    self.assertEqual(self.client.get(url).status_code, 200)
+
+    def test_gerente_y_usuario_sin_rol_van_al_inicio(self):
+        for usuario in (self.gerente, self.sin_rol):
+            self.client.force_login(usuario)
+            direcciones = self.direcciones(self.propia) + [
+                ('get', reverse(nombre)) for nombre in self.LISTAS + ['empresa_crear']
+            ]
+            for metodo, url in direcciones:
+                with self.subTest(usuario=usuario.username, metodo=metodo, url=url):
+                    respuesta = getattr(self.client, metodo)(url)
+                    self.assertRedirects(respuesta, reverse('inicio'), fetch_redirect_response=False)
+        self.assertEqual(self.propia.categorias.count(), 1)
+
+    def test_gerente_no_ve_las_opciones_de_empresas_en_el_menu(self):
+        self.client.force_login(self.gerente)
+        respuesta = self.client.get(reverse('inicio'))
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertNotContains(respuesta, reverse('empresa_lista'))
+        self.assertNotContains(respuesta, reverse('historial_empresas'))
+        self.assertContains(respuesta, 'Gerente')
+        self.assertContains(respuesta, 'desde la app')
+
+    def test_contador_ve_las_opciones_y_su_rol(self):
+        self.client.force_login(self.contador)
+        respuesta = self.client.get(reverse('inicio'))
+        self.assertContains(respuesta, reverse('empresa_lista'))
+        self.assertContains(respuesta, 'Contador')
+        self.assertNotContains(respuesta, 'desde la app')
+
+    def test_la_empresa_que_crea_el_contador_se_le_asigna(self):
+        self.client.force_login(self.contador)
+        respuesta = self.client.post(reverse('empresa_crear'), {
+            'nombre': 'Taller Norte', 'unidad_medida': 'unidades', 'tipo_periodo': 'MENSUAL',
+        })
+        self.assertRedirects(respuesta, reverse('empresa_lista'))
+        self.assertTrue(UsuarioEmpresa.objects.filter(
+            usuario=self.contador, empresa__nombre='Taller Norte').exists())
+        self.assertContains(self.client.get(reverse('empresa_lista')), 'Taller Norte')

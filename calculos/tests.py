@@ -779,3 +779,80 @@ class PruebaVentasBrutasEntradas(SimpleTestCase):
             with self.subTest(precio=precio):
                 with self.assertRaises(ValueError):
                     _servicios().ventas_brutas([(1, precio)])
+
+
+# Contado y crédito (HU-30, TI-30.1): CP-12, por periodo.
+# (ventas netas, contado, crédito) de cada periodo (secciones 6.1 y 6.2 del PLAN).
+CP_12 = [
+    (
+        "Caso 1",
+        "60",
+        [
+            ("47678.00", "28606.80", "19071.20"),
+            ("49625.40", "29775.24", "19850.16"),
+            ("52712.80", "31627.68", "21085.12"),
+        ],
+        ("90009.72", "60006.48"),
+    ),
+    (
+        "Caso 2",
+        "70",
+        [
+            ("443.30", "310.31", "132.99"),
+            ("438.96", "307.27", "131.69"),
+            ("487.50", "341.25", "146.25"),
+            ("507.90", "355.53", "152.37"),
+        ],
+        ("1314.36", "563.30"),
+    ),
+]
+
+
+class PruebaContadoCredito(SimpleTestCase):
+    """Paso 11: contado = redondeo(ventas netas × %); crédito = ventas netas − contado."""
+
+    def calcular(self, ventas_netas, porcentaje):
+        return _servicios().contado_credito(Decimal(ventas_netas), Decimal(porcentaje))
+
+    def test_cp_12_por_periodo(self):
+        for caso, porcentaje, periodos, _ in CP_12:
+            for ventas_netas, contado, credito in periodos:
+                with self.subTest(caso=caso, ventas_netas=ventas_netas):
+                    self.assertEqual(
+                        self.calcular(ventas_netas, porcentaje),
+                        (Decimal(contado), Decimal(credito)),
+                    )
+
+    def test_cp_12_totales_sumando_los_periodos(self):
+        for caso, porcentaje, periodos, totales in CP_12:
+            with self.subTest(caso=caso):
+                montos = [self.calcular(netas, porcentaje) for netas, _, _ in periodos]
+                self.assertEqual(
+                    (sum(contado for contado, _ in montos), sum(credito for _, credito in montos)),
+                    (Decimal(totales[0]), Decimal(totales[1])),
+                )
+
+    def test_contado_mas_credito_es_igual_a_las_ventas_netas(self):
+        for caso, porcentaje, periodos, _ in CP_12:
+            # 33,33 obliga a redondear: el crédito absorbe la diferencia.
+            for valor in (porcentaje, "33.33"):
+                for ventas_netas, _, _ in periodos:
+                    with self.subTest(caso=caso, porcentaje=valor, ventas_netas=ventas_netas):
+                        self.assertEqual(
+                            sum(self.calcular(ventas_netas, valor)), Decimal(ventas_netas)
+                        )
+
+    def test_cero_y_cien_por_ciento(self):
+        self.assertEqual(self.calcular("443.30", "0"), (Decimal("0.00"), Decimal("443.30")))
+        self.assertEqual(self.calcular("443.30", "100"), (Decimal("443.30"), Decimal("0.00")))
+
+    def test_medio_centavo_sube(self):
+        # 0,05 al 50 % es 0,025: contado 0,03 (no 0,02, como daría el redondeo bancario).
+        self.assertEqual(self.calcular("0.05", "50"), (Decimal("0.03"), Decimal("0.02")))
+
+    def test_rechaza_float(self):
+        contado_credito = _servicios().contado_credito
+        with self.assertRaises(TypeError):
+            contado_credito(443.30, Decimal("70"))
+        with self.assertRaises(TypeError):
+            contado_credito(Decimal("443.30"), 70.0)
