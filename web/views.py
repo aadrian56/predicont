@@ -383,6 +383,13 @@ def _iniciales_participacion(resultado):
     return {campo: valor.quantize(DOS_DECIMALES, rounding=ROUND_HALF_UP) for campo, valor in iniciales.items()}
 
 
+def _mensaje_modo(presupuesto, texto):
+    """Dice que participacion se usa ahora y, si hay proyeccion vigente, que se repartio."""
+    if proyeccion_vigente(presupuesto) is not None:
+        texto += ' Se actualizó el reparto.'
+    return texto
+
+
 @login_required
 def participacion(request):
     empresa_id = request.GET.get('empresa')
@@ -407,7 +414,9 @@ def participacion(request):
             except ParticipacionInvalida as error:
                 messages.error(request, f'No se cambió la participación. {error}')
             else:
-                messages.success(request, 'Se usa la participación calculada.')
+                messages.success(
+                    request, _mensaje_modo(presupuesto, 'Ahora usas la participación calculada.')
+                )
             return redirect(url)
         if accion == 'usar_manual' and presupuesto.participaciones_manuales.exists():
             try:
@@ -415,7 +424,12 @@ def participacion(request):
             except ParticipacionInvalida as error:
                 messages.error(request, f'No se cambió la participación. {error}')
             else:
-                messages.success(request, 'Se usa la participación manual guardada.')
+                messages.success(
+                    request,
+                    _mensaje_modo(
+                        presupuesto, 'Ahora usas la participación manual que ya habías guardado.'
+                    ),
+                )
             return redirect(url)
         if accion == 'guardar_manual':
             form = ParticipacionForm(categorias, request.POST)
@@ -425,7 +439,13 @@ def participacion(request):
                 except ParticipacionInvalida as error:
                     form.add_error(None, str(error))
                 else:
-                    messages.success(request, 'Participación manual guardada.')
+                    messages.success(
+                        request,
+                        _mensaje_modo(
+                            presupuesto,
+                            'Participación manual guardada. Ahora usas la participación manual.',
+                        ),
+                    )
                     return redirect(url)
 
     try:

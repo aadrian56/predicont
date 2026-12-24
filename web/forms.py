@@ -151,15 +151,18 @@ class ParticipacionForm(forms.Form):
     def __init__(self, categorias, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._claves = {}
+        self._campos_categorias = []
+        self._campos_productos = []
         for categoria in categorias:
-            self._agregar(categoria, None)
-            for producto in categoria.productos.all():
-                self._agregar(categoria, producto)
+            self._campos_categorias.append(self._agregar(categoria, None))
+            campos = [self._agregar(categoria, producto) for producto in categoria.productos.all()]
+            if campos:
+                self._campos_productos.append((categoria.nombre, campos))
 
     def _agregar(self, categoria, producto):
         nombre_campo = f"porcentaje_{categoria.id}_{producto.id if producto else 0}"
         self.fields[nombre_campo] = forms.DecimalField(
-            label=f"{categoria.nombre} / {producto.nombre}" if producto else categoria.nombre,
+            label=producto.nombre if producto else categoria.nombre,
             max_digits=5,
             decimal_places=2,
             min_value=Decimal("0"),
@@ -175,7 +178,32 @@ class ParticipacionForm(forms.Form):
                 "invalid": "Escribe un número, por ejemplo 45,50.",
             },
         )
+        # principal.js avisa antes de guardar con estos mismos textos y limites.
+        campo = self.fields[nombre_campo]
+        campo.widget.attrs.update(
+            {
+                "data-error-requerido": campo.error_messages["required"],
+                "data-error-invalido": campo.error_messages["invalid"],
+                "data-error-rango": campo.error_messages["max_value"],
+                "data-error-decimales": campo.error_messages["max_decimal_places"],
+                "data-minimo": campo.min_value,
+                "data-maximo": campo.max_value,
+                "data-decimales": campo.decimal_places,
+            }
+        )
         self._claves[nombre_campo] = (categoria.id, producto.id if producto else None)
+        return nombre_campo
+
+    def grupo_categorias(self):
+        """Campos de las categorias, que deben sumar 100 %."""
+        return [self[campo] for campo in self._campos_categorias]
+
+    def grupos_productos(self):
+        """Un grupo por categoria con productos: su nombre y los campos de sus productos."""
+        return [
+            {"nombre": nombre, "campos": [self[campo] for campo in campos]}
+            for nombre, campos in self._campos_productos
+        ]
 
     def fracciones(self):
         """(categoria_id, producto_id o None) -> fraccion con 4 decimales."""
