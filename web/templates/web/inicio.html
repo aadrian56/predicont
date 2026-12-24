@@ -14,6 +14,17 @@
     </div>
 </div>
 
+{% if user.perfil.rol == 'GERENTE' %}
+{# HU-01 (TI-01.5): el gerente no usa las pantallas de la web. #}
+<div class="aviso">
+    <span class="aviso-icono" aria-hidden="true">i</span>
+    <div>
+        <strong>Consulta desde la app</strong>
+        Tu usuario es de gerente: consultas el presupuesto de tus empresas desde la app de Predicont.
+    </div>
+</div>
+{% endif %}
+
 <div class="aviso">
     <span class="aviso-icono" aria-hidden="true">i</span>
     <div>

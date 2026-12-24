@@ -23,16 +23,27 @@ Caso 3 (empresa ficticia de la guia del docente) tambien trae solo el total de
 cada trimestre. Se reparte igual: 40 %, 30 % y 20 %, con el remanente en D. Ese
 desglose tambien es derivado, y la participacion queda en modo MANUAL.
 
+Al final crea un usuario por rol (HU-01, TI-01.5): superadmin_prueba,
+contador_prueba (con todas las empresas de los casos) y gerente_prueba (con el
+Caso 1). El repositorio es publico: las contrasenas no estan en este archivo,
+se piden al ejecutarlo. Si el usuario ya existe, no se toca. Este script no se
+corre en el servidor de Render.
+
 Los descuentos por linea y mes del Caso 1 (Damas 5 % en julio, Caballeros 4 %
 y Niños 3 % en agosto) y los del Caso 2 se agregaran cuando exista HU-29.
 """
 
 from decimal import Decimal
+from getpass import getpass
 
+from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.db.models import Q
 
-from core.models import Empresa
+from core.models import Empresa, PerfilUsuario, Rol
 from core.servicios import (
+    asignar_empresa,
+    buscar_usuario,
     agregar_periodo,
     crear_categoria,
     crear_empresa,
@@ -183,5 +194,35 @@ _cargar_empresa("CP-06 - Confiabilidad baja", "unidades", "MENSUAL",
 # CP-14: ventas constantes; b = 0 y R2 no aplica.
 _cargar_empresa("CP-14 - Ventas constantes", "unidades", "MENSUAL",
                 lineas=[("General", [])], historial=_una_linea(M, [100] * 5))
+
+
+
+# Usuarios de prueba, uno por rol (HU-01, TI-01.5).
+
+
+def _crear_usuario(nombre, rol, empresas):
+    if buscar_usuario(nombre) is not None:
+        print(f"Ya existe, no se modifica: usuario {nombre}")
+        return
+    clave = getpass(f"Contraseña para {nombre} (vacía para no crearlo): ")
+    if not clave:
+        print(f"No se creó: usuario {nombre}")
+        return
+    es_superadmin = rol == Rol.SUPERADMIN
+    with transaction.atomic():
+        usuario = get_user_model().objects.create_user(
+            username=nombre, password=clave, is_staff=es_superadmin, is_superuser=es_superadmin,
+        )
+        PerfilUsuario.objects.create(usuario=usuario, rol=rol, debe_cambiar_clave=False)
+        for empresa in empresas:
+            asignar_empresa(usuario, empresa)
+    print(f"Creado: usuario {nombre} ({rol.label}, {len(empresas)} empresas)")
+
+
+empresas_casos = list(Empresa.objects.filter(Q(nombre__startswith="Caso ") | Q(nombre__startswith="CP-")))
+_crear_usuario("superadmin_prueba", Rol.SUPERADMIN, [])
+_crear_usuario("contador_prueba", Rol.CONTADOR, empresas_casos)
+_crear_usuario("gerente_prueba", Rol.GERENTE,
+               [e for e in empresas_casos if e.nombre == "Caso 1 - Calzados Andinos"])
 
 print("Casos de prueba listos.")

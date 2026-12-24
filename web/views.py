@@ -1,4 +1,5 @@
 from decimal import ROUND_HALF_UP, Decimal
+from functools import wraps
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -22,7 +23,7 @@ from calculos.servicios import (
     serie_total,
     validar_historial,
 )
-from core.models import Categoria, Empresa, Presupuesto
+from core.models import Categoria, Presupuesto, Rol
 from core.servicios import (
     agregar_periodo,
     aviso_historial,
@@ -32,6 +33,7 @@ from core.servicios import (
     crear_producto,
     editar_periodo,
     eliminar_ultimo_periodo,
+    empresas_visibles,
     guardar_participacion_manual,
     guardar_precios,
     guardar_proyeccion,
@@ -44,6 +46,7 @@ from core.servicios import (
     obtener_precios,
     periodos_con_ventas,
     proyeccion_vigente,
+    rol_usuario,
     unidades_de_periodo,
 )
 
@@ -58,24 +61,47 @@ from .forms import (
 )
 
 
+# HU-01 (TI-01.5): las pantallas de empresas son solo del contador y del superadministrador.
+
+MENSAJE_SOLO_CONTADOR = 'Tu usuario no tiene acceso a esa pantalla. El gerente consulta sus empresas desde la app.'
+MENSAJE_SIN_ROL = 'Tu usuario todavía no tiene un rol. Pide al superadministrador que te lo asigne.'
+
+
+def acceso_contador(vista):
+    """Exige sesión y rol CONTADOR o SUPERADMIN; a los demás los manda a inicio.
+
+    El filtro por empresa lo hace cada vista con empresas_visibles.
+    """
+    @login_required
+    @wraps(vista)
+    def envoltura(request, *args, **kwargs):
+        rol = rol_usuario(request.user)
+        if rol in (Rol.CONTADOR, Rol.SUPERADMIN):
+            return vista(request, *args, **kwargs)
+        messages.error(request, MENSAJE_SIN_ROL if rol is None else MENSAJE_SOLO_CONTADOR)
+        return redirect('inicio')
+
+    return envoltura
+
+
 @login_required
 def inicio(request):
     return render(request, 'web/inicio.html')
 
 
-@login_required
+@acceso_contador
 def empresa_lista(request):
-    empresas = Empresa.objects.order_by('nombre')
+    empresas = empresas_visibles(request.user).order_by('nombre')
     return render(request, 'web/empresas/lista.html', {'empresas': empresas})
 
 
-@login_required
+@acceso_contador
 def empresa_crear(request):
     if request.method == 'POST':
         form = EmpresaForm(request.POST)
         if form.is_valid():
             # El servicio crea tambien el "Presupuesto principal".
-            crear_empresa(**form.cleaned_data)
+            crear_empresa(**form.cleaned_data, usuario=request.user)
             messages.success(request, 'Empresa registrada.')
             return redirect('empresa_lista')
     else:
@@ -83,9 +109,9 @@ def empresa_crear(request):
     return render(request, 'web/empresas/formulario.html', {'form': form, 'empresa': None})
 
 
-@login_required
+@acceso_contador
 def empresa_editar(request, pk):
-    empresa = get_object_or_404(Empresa, pk=pk)
+    empresa = get_object_or_404(empresas_visibles(request.user), pk=pk)
     if request.method == 'POST':
         form = EmpresaForm(request.POST, instance=empresa)
         if form.is_valid():
@@ -118,7 +144,7 @@ def _ecuacion(recta):
     return f'Y = {_cuatro_decimales(recta.a)} {signo} {_cuatro_decimales(abs(recta.b))}X'
 
 
-@login_required
+@acceso_contador
 def proyeccion(request):
     """Procedimiento de la recta del "Presupuesto principal" de una empresa.
 
@@ -129,12 +155,12 @@ def proyeccion(request):
     id_empresa = request.GET.get('empresa')
 
     if not id_empresa:
-        contexto['empresas'] = Empresa.objects.all()
+        contexto['empresas'] = empresas_visibles(request.user).order_by('nombre')
         return render(request, 'web/proyeccion/recta.html', contexto)
 
     if not id_empresa.isdigit():
         raise Http404('Empresa no encontrada.')
-    empresa = get_object_or_404(Empresa, pk=id_empresa)
+    empresa = get_object_or_404(empresas_visibles(request.user), pk=id_empresa)
     contexto['empresa'] = empresa
 
     presupuesto = empresa.presupuestos.filter(nombre=PRESUPUESTO_PRINCIPAL).first()
@@ -224,7 +250,7 @@ def _filas_distribucion(periodos):
     return filas
 
 
-@login_required
+@acceso_contador
 def proyeccion_unidades(request):
     """Proyecta las unidades de 1 a 12 periodos y guarda la proyeccion si es valida.
 
@@ -236,7 +262,7 @@ def proyeccion_unidades(request):
         return redirect('proyeccion')
     if not id_empresa.isdigit():
         raise Http404('Empresa no encontrada.')
-    empresa = get_object_or_404(Empresa, pk=id_empresa)
+    empresa = get_object_or_404(empresas_visibles(request.user), pk=id_empresa)
     presupuesto = get_object_or_404(empresa.presupuestos, nombre=PRESUPUESTO_PRINCIPAL)
     url = f"{reverse('proyeccion_unidades')}?empresa={empresa.pk}"
     contexto = {
@@ -308,15 +334,15 @@ def proyeccion_unidades(request):
 # HU-05: precios
 
 
-@login_required
+@acceso_contador
 def precio_empresas(request):
-    empresas = Empresa.objects.order_by('nombre')
+    empresas = empresas_visibles(request.user).order_by('nombre')
     return render(request, 'web/precios/empresas.html', {'empresas': empresas})
 
 
-@login_required
+@acceso_contador
 def precio_lista(request, empresa_pk):
-    empresa = get_object_or_404(Empresa, pk=empresa_pk)
+    empresa = get_object_or_404(empresas_visibles(request.user), pk=empresa_pk)
     presupuesto = empresa.presupuestos.get(nombre='Presupuesto principal')
     if request.method == 'POST':
         form = PreciosForm(obtener_precios(presupuesto), request.POST)
@@ -390,17 +416,17 @@ def _mensaje_modo(presupuesto, texto):
     return texto
 
 
-@login_required
+@acceso_contador
 def participacion(request):
     empresa_id = request.GET.get('empresa')
     if empresa_id is None:
-        empresas = Empresa.objects.order_by('nombre')
+        empresas = empresas_visibles(request.user).order_by('nombre')
         return render(
             request, 'web/participacion/participacion.html', {'empresa': None, 'empresas': empresas}
         )
     if not empresa_id.isdigit():
         raise Http404('Empresa no válida.')
-    empresa = get_object_or_404(Empresa, pk=int(empresa_id))
+    empresa = get_object_or_404(empresas_visibles(request.user), pk=int(empresa_id))
     presupuesto = empresa.presupuestos.get(nombre='Presupuesto principal')
     categorias = empresa.categorias.prefetch_related('productos')
     url = f"{reverse('participacion')}?empresa={empresa.pk}"
@@ -472,9 +498,9 @@ def participacion(request):
 # HU-03 (TI-03.2): categorias con sus productos.
 
 
-@login_required
+@acceso_contador
 def categoria_empresas(request):
-    empresas = Empresa.objects.order_by('nombre')
+    empresas = empresas_visibles(request.user).order_by('nombre')
     return render(request, 'web/categorias/empresas.html', {'empresas': empresas})
 
 
@@ -504,16 +530,16 @@ def _mostrar_categorias(request, empresa, form_categoria=None, form_producto=Non
     return render(request, 'web/categorias/lista.html', contexto)
 
 
-@login_required
+@acceso_contador
 def categoria_lista(request, empresa_pk):
-    empresa = get_object_or_404(Empresa, pk=empresa_pk)
+    empresa = get_object_or_404(empresas_visibles(request.user), pk=empresa_pk)
     return _mostrar_categorias(request, empresa)
 
 
-@login_required
+@acceso_contador
 @require_POST
 def categoria_crear(request, empresa_pk):
-    empresa = get_object_or_404(Empresa, pk=empresa_pk)
+    empresa = get_object_or_404(empresas_visibles(request.user), pk=empresa_pk)
     form = CategoriaForm(empresa, request.POST)
     if form.is_valid():
         crear_categoria(empresa, form.cleaned_data['nombre'])
@@ -522,10 +548,12 @@ def categoria_crear(request, empresa_pk):
     return _mostrar_categorias(request, empresa, form_categoria=form)
 
 
-@login_required
+@acceso_contador
 @require_POST
 def producto_crear(request, categoria_pk):
-    categoria = get_object_or_404(Categoria, pk=categoria_pk)
+    categoria = get_object_or_404(
+        Categoria, pk=categoria_pk, empresa__in=empresas_visibles(request.user)
+    )
     empresa = categoria.empresa
     form = ProductoForm(categoria, request.POST, prefix=_prefijo_producto(categoria))
     if form.is_valid():
@@ -543,8 +571,8 @@ def producto_crear(request, categoria_pk):
 # HU-04 (TI-04.1): historial de ventas del "Presupuesto principal".
 
 
-def _presupuesto_principal(empresa_pk):
-    empresa = get_object_or_404(Empresa, pk=empresa_pk)
+def _presupuesto_principal(usuario, empresa_pk):
+    empresa = get_object_or_404(empresas_visibles(usuario), pk=empresa_pk)
     presupuesto = get_object_or_404(empresa.presupuestos, nombre=PRESUPUESTO_PRINCIPAL)
     return empresa, presupuesto
 
@@ -560,15 +588,15 @@ def _mostrar_periodo(request, empresa, form, numero, editando):
     return render(request, 'web/historial/periodo.html', contexto)
 
 
-@login_required
+@acceso_contador
 def historial_empresas(request):
-    empresas = Empresa.objects.order_by('nombre')
+    empresas = empresas_visibles(request.user).order_by('nombre')
     return render(request, 'web/historial/empresas.html', {'empresas': empresas})
 
 
-@login_required
+@acceso_contador
 def historial_lista(request, empresa_pk):
-    empresa, presupuesto = _presupuesto_principal(empresa_pk)
+    empresa, presupuesto = _presupuesto_principal(request.user, empresa_pk)
     lineas = lineas_venta(empresa)
     filas = periodos_con_ventas(presupuesto, lineas)
     contexto = {
@@ -581,9 +609,9 @@ def historial_lista(request, empresa_pk):
     return render(request, 'web/historial/lista.html', contexto)
 
 
-@login_required
+@acceso_contador
 def historial_periodo_nuevo(request, empresa_pk):
-    empresa, presupuesto = _presupuesto_principal(empresa_pk)
+    empresa, presupuesto = _presupuesto_principal(request.user, empresa_pk)
     lineas = lineas_venta(empresa)
     if not lineas:
         messages.warning(request, 'Registra primero las categorías de la empresa.')
@@ -606,9 +634,9 @@ def historial_periodo_nuevo(request, empresa_pk):
     return _mostrar_periodo(request, empresa, form, numero, editando=False)
 
 
-@login_required
+@acceso_contador
 def historial_periodo_editar(request, empresa_pk, numero):
-    empresa, presupuesto = _presupuesto_principal(empresa_pk)
+    empresa, presupuesto = _presupuesto_principal(request.user, empresa_pk)
     periodo = get_object_or_404(presupuesto.periodos_historicos, numero=numero)
     lineas = lineas_venta(empresa)
     if request.method == 'POST':
@@ -629,10 +657,10 @@ def historial_periodo_editar(request, empresa_pk, numero):
     return _mostrar_periodo(request, empresa, form, periodo.numero, editando=True)
 
 
-@login_required
+@acceso_contador
 @require_POST
 def historial_eliminar_ultimo(request, empresa_pk):
-    empresa, presupuesto = _presupuesto_principal(empresa_pk)
+    empresa, presupuesto = _presupuesto_principal(request.user, empresa_pk)
     try:
         numero = eliminar_ultimo_periodo(presupuesto)
     except ValidationError as error:
