@@ -20,7 +20,7 @@ from .models import (
     UsuarioEmpresa,
     VentaHistorica,
 )
-from .servicios import buscar_usuario, rol_usuario
+from .servicios import buscar_usuario, marcar_clave_temporal, rol_usuario, tiene_clave_temporal
 
 admin.site.register([
     Empresa,
@@ -63,12 +63,17 @@ class UsuarioCambiarForm(_NombreSinRepetir, UserChangeForm):
 
 class PerfilUsuarioInline(admin.StackedInline):
     model = PerfilUsuario
-    fields = ["rol"]
+    fields = ["rol", "clave_temporal"]
+    readonly_fields = ["clave_temporal"]
     can_delete = False
     min_num = 1
     max_num = 1
     verbose_name = "Rol"
     verbose_name_plural = "Rol"
+
+    @admin.display(description="Debe cambiar la contraseña", boolean=True)
+    def clave_temporal(self, perfil):
+        return perfil.debe_cambiar_clave
 
 
 class UsuarioEmpresaInline(admin.TabularInline):
@@ -99,6 +104,7 @@ class UsuarioAdmin(UserAdmin):
         return rol.label if rol else "Sin rol"
 
     def save_related(self, request, form, formsets, change):
+        """Al crear un usuario, su contraseña la puso otra persona: queda temporal (TI-01.6)."""
         super().save_related(request, form, formsets, change)
         usuario = form.instance
         # Se lee el rol recién guardado, no el que pudo quedar en memoria antes de guardar.
@@ -106,8 +112,30 @@ class UsuarioAdmin(UserAdmin):
         if usuario.is_staff != es_superadmin or usuario.is_superuser != es_superadmin:
             usuario.is_staff = usuario.is_superuser = es_superadmin
             usuario.save(update_fields=["is_staff", "is_superuser"])
+        if not change:
+            marcar_clave_temporal(usuario, True)
+
+    def user_change_password(self, request, id, form_url=""):
+        """Si el superadministrador le cambia la contraseña a otro, queda temporal (TI-01.6)."""
+        respuesta = super().user_change_password(request, id, form_url)
+        if request.method == "POST" and respuesta.status_code == 302:
+            usuario = Usuario.objects.get(pk=id)
+            # Si la cambió para sí mismo, no es temporal.
+            marcar_clave_temporal(usuario, usuario.pk != request.user.pk)
+        return respuesta
 
 
 Usuario = get_user_model()
 admin.site.unregister(Usuario)
 admin.site.register(Usuario, UsuarioAdmin)
+
+
+# Mientras tenga contraseña temporal, solo puede abrir "Cambiar contraseña" en la web (TI-01.6).
+_permiso_admin = admin.site.has_permission
+
+
+def _permiso_sin_clave_temporal(request):
+    return _permiso_admin(request) and not tiene_clave_temporal(request.user)
+
+
+admin.site.has_permission = _permiso_sin_clave_temporal

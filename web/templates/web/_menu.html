@@ -76,6 +76,17 @@ condición de "activa" con request.resolver_match.url_name.
             <span class="menu-icono" aria-hidden="true">◐</span>Contado y crédito
         </a>
         {% endif %}
+
+        {# HU-01 (TI-01.6): "Gerentes" solo para el contador; "Cambiar contraseña" para todos. #}
+        <p class="menu-titulo">Cuenta</p>
+        {% if user.perfil.rol == 'CONTADOR' %}
+        <a href="{% url 'gerente_lista' %}" class="menu-opcion{% if actual == 'gerente_lista' or actual == 'gerente_crear' %} activa{% endif %}"{% if actual == 'gerente_lista' or actual == 'gerente_crear' %} aria-current="page"{% endif %}>
+            <span class="menu-icono" aria-hidden="true">G</span>Gerentes
+        </a>
+        {% endif %}
+        <a href="{% url 'cambiar_clave' %}" class="menu-opcion{% if actual == 'cambiar_clave' %} activa{% endif %}"{% if actual == 'cambiar_clave' %} aria-current="page"{% endif %}>
+            <span class="menu-icono" aria-hidden="true">*</span>Cambiar contraseña
+        </a>
     </nav>
 
     <div class="menu-usuario">
