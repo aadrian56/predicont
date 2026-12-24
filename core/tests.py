@@ -1,20 +1,27 @@
 from decimal import Decimal
 
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import AnonymousUser
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, transaction
-from django.test import TestCase
+from django.db import IntegrityError, connection, transaction
+from django.db.migrations.executor import MigrationExecutor
+from django.test import TestCase, TransactionTestCase
 
 from .models import (
     Categoria,
+    DescuentoLinea,
     DetalleProyeccion,
     Empresa,
     ParticipacionManual,
+    PerfilUsuario,
     PeriodoHistorico,
     PrecioLinea,
     Presupuesto,
     Producto,
     Proyeccion,
+    Rol,
     TipoPeriodo,
+    UsuarioEmpresa,
     VentaHistorica,
 )
 from .servicios import (
@@ -24,9 +31,12 @@ from .servicios import (
     crear_empresa,
     crear_producto,
     empresa_tiene_datos,
+    empresas_visibles,
     guardar_precios,
     lineas_sin_precio,
     obtener_precios,
+    rol_usuario,
+    tiene_clave_temporal,
 )
 
 
@@ -1403,3 +1413,183 @@ class PruebaLeerDistribucion(_BaseDistribucion):
         proyeccion.detalles.filter(categoria__isnull=False).delete()
         self.assertIn("proyecta otra vez", motivo_sin_reparto(proyeccion))
         self.assertEqual(proyeccion.detalles.count(), 3)
+
+
+# HU-01 (TI-01.4): usuarios, roles, empresas asignadas, descuentos y montos.
+
+
+def _usuario(nombre, rol=None, **extra):
+    usuario = get_user_model().objects.create_user(username=nombre, password="clave-de-prueba", **extra)
+    if rol is not None:
+        PerfilUsuario.objects.create(usuario=usuario, rol=rol)
+    return usuario
+
+
+class PruebaModelosUsuarios(TestCase):
+    def setUp(self):
+        self.empresa = Empresa.objects.create(nombre="Empresa Uno", tipo_periodo=TipoPeriodo.MENSUAL)
+        self.usuario = _usuario("contador", Rol.CONTADOR)
+
+    def test_perfil_empieza_sin_clave_temporal(self):
+        self.assertFalse(self.usuario.perfil.debe_cambiar_clave)
+        self.assertEqual(self.usuario.perfil.rol, Rol.CONTADOR)
+
+    def test_un_usuario_no_tiene_dos_perfiles(self):
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            PerfilUsuario.objects.create(usuario=self.usuario, rol=Rol.GERENTE)
+
+    def test_no_se_repite_la_empresa_del_usuario(self):
+        UsuarioEmpresa.objects.create(usuario=self.usuario, empresa=self.empresa)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            UsuarioEmpresa.objects.create(usuario=self.usuario, empresa=self.empresa)
+
+    def test_rol_invalido_se_rechaza(self):
+        perfil = PerfilUsuario(usuario=_usuario("otro"), rol="JEFE")
+        with self.assertRaises(ValidationError):
+            perfil.full_clean()
+
+    def test_contrasena_se_guarda_con_hash(self):
+        self.assertNotEqual(self.usuario.password, "clave-de-prueba")
+        self.assertNotIn("clave-de-prueba", self.usuario.password)
+        self.assertTrue(self.usuario.check_password("clave-de-prueba"))
+        self.assertFalse(self.usuario.check_password("otra-clave"))
+
+
+class PruebaDescuentosYMontos(TestCase):
+    def setUp(self):
+        self.empresa = Empresa.objects.create(nombre="Empresa Uno", tipo_periodo=TipoPeriodo.MENSUAL)
+        self.presupuesto = Presupuesto.objects.create(empresa=self.empresa)
+        self.categoria = Categoria.objects.create(empresa=self.empresa, nombre="Linea A", orden=1)
+        self.con_productos = Categoria.objects.create(empresa=self.empresa, nombre="Linea B", orden=2)
+        self.producto = Producto.objects.create(categoria=self.con_productos, nombre="Producto 1", orden=1)
+
+    def _descuento(self, porcentaje="5.00", producto=None, categoria=None, numero=6):
+        return DescuentoLinea(
+            presupuesto=self.presupuesto,
+            categoria=categoria or (self.con_productos if producto else self.categoria),
+            producto=producto,
+            numero_periodo=numero,
+            porcentaje=Decimal(porcentaje),
+        )
+
+    def test_un_descuento_por_linea_y_periodo_sin_producto(self):
+        self._descuento().save()
+        self._descuento(numero=7).save()
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            self._descuento("3.00").save()
+
+    def test_un_descuento_por_linea_y_periodo_con_producto(self):
+        self._descuento(producto=self.producto).save()
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            self._descuento("3.00", producto=self.producto).save()
+
+    def test_porcentaje_de_0_a_100(self):
+        self._descuento("0.00").full_clean()
+        self._descuento("100.00").full_clean()
+        for porcentaje in ("-0.01", "100.01"):
+            with self.assertRaises(ValidationError):
+                self._descuento(porcentaje).full_clean()
+
+    def test_detalle_con_montos_vacios(self):
+        usuario = _usuario("contador", Rol.CONTADOR)
+        proyeccion = Proyeccion.objects.create(
+            presupuesto=self.presupuesto, creado_por=usuario, n=5,
+            suma_x=15, suma_y=15, suma_x2=55, suma_xy=55, a=1, b=0, horizonte=1,
+        )
+        detalle = DetalleProyeccion.objects.create(
+            proyeccion=proyeccion, numero_periodo=6, etiqueta="Periodo 6",
+            participacion=Decimal("1.0000"), unidades=10,
+        )
+        detalle.refresh_from_db()
+        for campo in ("ventas_brutas", "descuento", "ventas_netas", "contado", "credito"):
+            self.assertIsNone(getattr(detalle, campo))
+        detalle.ventas_brutas = Decimal("1903.70")
+        detalle.save()
+        detalle.refresh_from_db()
+        self.assertEqual(detalle.ventas_brutas, Decimal("1903.70"))
+
+
+class PruebaRolYEmpresasVisibles(TestCase):
+    def setUp(self):
+        self.uno = Empresa.objects.create(nombre="Empresa Uno", tipo_periodo=TipoPeriodo.MENSUAL)
+        self.dos = Empresa.objects.create(nombre="Empresa Dos", tipo_periodo=TipoPeriodo.MENSUAL)
+        self.tres = Empresa.objects.create(nombre="Empresa Tres", tipo_periodo=TipoPeriodo.MENSUAL)
+
+    def test_rol_de_cada_perfil(self):
+        for rol in Rol:
+            self.assertEqual(rol_usuario(_usuario(f"usuario_{rol}", rol)), rol)
+
+    def test_superusuario_sin_perfil_es_superadmin(self):
+        jefe = get_user_model().objects.create_superuser(username="jefe", password="clave-de-prueba")
+        self.assertEqual(rol_usuario(jefe), Rol.SUPERADMIN)
+
+    def test_usuario_sin_perfil_o_sin_sesion_no_tiene_rol(self):
+        self.assertIsNone(rol_usuario(_usuario("sin_perfil")))
+        self.assertIsNone(rol_usuario(AnonymousUser()))
+
+    def test_superadmin_ve_todas(self):
+        admin = _usuario("admin", Rol.SUPERADMIN)
+        self.assertEqual(set(empresas_visibles(admin)), {self.uno, self.dos, self.tres})
+
+    def test_contador_y_gerente_ven_solo_las_asignadas(self):
+        contador = _usuario("contador", Rol.CONTADOR)
+        gerente = _usuario("gerente", Rol.GERENTE)
+        UsuarioEmpresa.objects.create(usuario=contador, empresa=self.uno)
+        UsuarioEmpresa.objects.create(usuario=gerente, empresa=self.dos)
+        self.assertEqual(list(empresas_visibles(contador)), [self.uno])
+        self.assertEqual(list(empresas_visibles(gerente)), [self.dos])
+
+    def test_gerente_con_empresas_de_dos_contadores(self):
+        # Parte de datos de CP-25: cada contador asigna una empresa suya al mismo gerente.
+        gerente = _usuario("gerente", Rol.GERENTE)
+        for nombre, empresa in (("contador_a", self.uno), ("contador_b", self.dos)):
+            UsuarioEmpresa.objects.create(usuario=_usuario(nombre, Rol.CONTADOR), empresa=empresa)
+            UsuarioEmpresa.objects.create(usuario=gerente, empresa=empresa)
+        self.assertEqual(set(empresas_visibles(gerente)), {self.uno, self.dos})
+
+    def test_usuario_desactivado_o_sin_perfil_no_ve_ninguna(self):
+        desactivado = _usuario("desactivado", Rol.SUPERADMIN, is_active=False)
+        sin_perfil = _usuario("sin_perfil")
+        UsuarioEmpresa.objects.create(usuario=sin_perfil, empresa=self.uno)
+        self.assertFalse(empresas_visibles(desactivado).exists())
+        self.assertFalse(empresas_visibles(sin_perfil).exists())
+        self.assertFalse(empresas_visibles(AnonymousUser()).exists())
+
+    def test_clave_temporal(self):
+        gerente = _usuario("gerente", Rol.GERENTE)
+        self.assertFalse(tiene_clave_temporal(gerente))
+        gerente.perfil.debe_cambiar_clave = True
+        gerente.perfil.save()
+        self.assertTrue(tiene_clave_temporal(gerente))
+        self.assertFalse(tiene_clave_temporal(_usuario("sin_perfil")))
+        self.assertFalse(tiene_clave_temporal(AnonymousUser()))
+
+
+class PruebaMigracionUsuarios(TransactionTestCase):
+    antes = [("core", "0004_precio_mayor_que_cero")]
+    despues = [("core", "0005_usuarios_descuentos_montos")]
+
+    def test_usuarios_existentes_reciben_perfil(self):
+        executor = MigrationExecutor(connection)
+        executor.migrate(self.antes)
+        apps_antes = executor.loader.project_state(self.antes).apps
+        Usuario = apps_antes.get_model("auth", "User")
+        Usuario.objects.create(username="jefe", is_superuser=True, is_staff=True)
+        Usuario.objects.create(username="normal")
+
+        executor = MigrationExecutor(connection)
+        executor.loader.build_graph()
+        executor.migrate(self.despues)
+        apps_despues = executor.loader.project_state(self.despues).apps
+        Perfil = apps_despues.get_model("core", "PerfilUsuario")
+        Asignacion = apps_despues.get_model("core", "UsuarioEmpresa")
+
+        perfiles = {p.usuario.username: p for p in Perfil.objects.select_related("usuario")}
+        self.assertEqual(perfiles["jefe"].rol, "SUPERADMIN")
+        self.assertEqual(perfiles["normal"].rol, "CONTADOR")
+        self.assertFalse(any(p.debe_cambiar_clave for p in perfiles.values()))
+        self.assertFalse(Asignacion.objects.exists())
+
+        executor = MigrationExecutor(connection)
+        executor.loader.build_graph()
+        executor.migrate(executor.loader.graph.leaf_nodes())
