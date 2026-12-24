@@ -637,6 +637,150 @@ class PruebaDistribucionEntradas(SimpleTestCase):
             s.distribuir(3, [], False)
 
 
+# Ventas brutas (HU-14, TI-14.1): paso 9, CP-11, CP-18, CP-19 y CP-20.
+# Unidades por línea de la proyección, tomadas de las secciones 6.1 a 6.3.
+
+CASO_1_PRECIOS = [Decimal("38"), Decimal("45"), Decimal("28")]
+CASO_1_UNIDADES = [[558, 434, 248], [594, 462, 264], [630, 490, 280]]
+
+CASO_2_PRECIOS = [Decimal("1.25"), Decimal("0.80"), Decimal("2.10")]
+CASO_2_UNIDADES = [[118, 60, 118], [124, 62, 124], [130, 65, 130], [136, 68, 135]]
+
+CASO_3_PRECIOS = [Decimal("12.50"), Decimal("8.00"), Decimal("20.00"), Decimal("5.75")]
+CASO_3_UNIDADES = [[118, 89, 59, 30], [124, 93, 62, 31], [130, 98, 65, 32], [136, 102, 68, 33]]
+
+
+def _brutas_por_periodo(unidades, precios):
+    """Llama a ventas_brutas en cada periodo y devuelve la lista de (montos, total)."""
+    return [
+        _servicios().ventas_brutas(list(zip(periodo, precios))) for periodo in unidades
+    ]
+
+
+class PruebaVentasBrutasCaso1(SimpleTestCase):
+    """CP-11 con el Caso 1: 38, 45 y 28 dan 152 262,00 en el trimestre."""
+
+    def test_montos_por_linea_del_primer_periodo(self):
+        montos, total = _servicios().ventas_brutas(list(zip(CASO_1_UNIDADES[0], CASO_1_PRECIOS)))
+        self.assertEqual(montos, [Decimal("21204.00"), Decimal("19530.00"), Decimal("6944.00")])
+        self.assertEqual(total, Decimal("47678.00"))
+
+    def test_totales_por_periodo_y_del_trimestre(self):
+        totales = [total for _, total in _brutas_por_periodo(CASO_1_UNIDADES, CASO_1_PRECIOS)]
+        self.assertEqual(totales, [Decimal("47678.00"), Decimal("50754.00"), Decimal("53830.00")])
+        self.assertEqual(sum(totales), Decimal("152262.00"))
+
+
+class PruebaVentasBrutasCaso2(SimpleTestCase):
+    """CP-11 con el Caso 2: Jugo y Agua dentro de Bebidas, y Snacks sin productos."""
+
+    def test_totales_por_periodo_y_total(self):
+        totales = [total for _, total in _brutas_por_periodo(CASO_2_UNIDADES, CASO_2_PRECIOS)]
+        self.assertEqual(
+            totales,
+            [Decimal("443.30"), Decimal("465.00"), Decimal("487.50"), Decimal("507.90")],
+        )
+        self.assertEqual(sum(totales), Decimal("1903.70"))
+
+
+class PruebaVentasBrutasCaso3(SimpleTestCase):
+    """CP-18: cuatro líneas con precios con centavos."""
+
+    def test_montos_de_x7(self):
+        montos, total = _servicios().ventas_brutas(list(zip(CASO_3_UNIDADES[0], CASO_3_PRECIOS)))
+        self.assertEqual(
+            montos,
+            [Decimal("1475.00"), Decimal("712.00"), Decimal("1180.00"), Decimal("172.50")],
+        )
+        self.assertEqual(total, Decimal("3539.50"))
+
+    def test_totales_por_periodo_y_total(self):
+        totales = [total for _, total in _brutas_por_periodo(CASO_3_UNIDADES, CASO_3_PRECIOS)]
+        self.assertEqual(
+            totales,
+            [Decimal("3539.50"), Decimal("3712.25"), Decimal("3893.00"), Decimal("4065.75")],
+        )
+        self.assertEqual(sum(totales), Decimal("15210.50"))
+
+
+class PruebaVentasBrutasCambioPrecio(SimpleTestCase):
+    """CP-19: con Damas a 40 y las mismas unidades, las ventas brutas son 155 826,00."""
+
+    def test_total_con_el_precio_nuevo(self):
+        precios = [Decimal("40"), Decimal("45"), Decimal("28")]
+        totales = [total for _, total in _brutas_por_periodo(CASO_1_UNIDADES, precios)]
+        self.assertEqual(sum(totales), Decimal("155826.00"))
+
+
+class PruebaPrecioFaltante(SimpleTestCase):
+    """CP-20: si falta un precio no se calcula ningún monto."""
+
+    def test_caso_1_sin_el_precio_de_la_tercera_linea(self):
+        s = _servicios()
+        with self.assertRaises(s.PrecioFaltante) as contexto:
+            s.ventas_brutas(list(zip(CASO_1_UNIDADES[0], CASO_1_PRECIOS[:2] + [None])))
+        self.assertEqual(contexto.exception.posiciones, [2])
+        self.assertEqual(str(contexto.exception), "Falta el precio de una o más líneas.")
+
+    def test_lista_todas_las_posiciones_que_faltan(self):
+        s = _servicios()
+        with self.assertRaises(s.PrecioFaltante) as contexto:
+            s.ventas_brutas([(10, None), (5, Decimal("2.00")), (0, None)])
+        self.assertEqual(contexto.exception.posiciones, [0, 2])
+
+    def test_se_atrapa_como_value_error(self):
+        with self.assertRaises(ValueError):
+            _servicios().ventas_brutas([(1, None)])
+
+
+class PruebaVentasBrutasCuadre(SimpleTestCase):
+    """Criterio 3: la suma por categorías coincide con la suma por periodos."""
+
+    def comprobar(self, unidades, precios, esperado):
+        resultados = _brutas_por_periodo(unidades, precios)
+        por_periodos = sum(total for _, total in resultados)
+        por_lineas = sum(sum(columna) for columna in zip(*(montos for montos, _ in resultados)))
+        self.assertEqual(por_periodos, esperado)
+        self.assertEqual(por_lineas, esperado)
+
+    def test_caso_1(self):
+        self.comprobar(CASO_1_UNIDADES, CASO_1_PRECIOS, Decimal("152262.00"))
+
+    def test_caso_2(self):
+        self.comprobar(CASO_2_UNIDADES, CASO_2_PRECIOS, Decimal("1903.70"))
+
+
+class PruebaVentasBrutasEntradas(SimpleTestCase):
+    """Entradas límite e inválidas (regla 3.3)."""
+
+    def test_lista_vacia(self):
+        self.assertEqual(_servicios().ventas_brutas([]), ([], Decimal("0.00")))
+
+    def test_cero_unidades_dan_cero_y_los_montos_tienen_dos_decimales(self):
+        montos, total = _servicios().ventas_brutas([(0, Decimal("3.5")), (3, "1.1")])
+        self.assertEqual(montos, [Decimal("0.00"), Decimal("3.30")])
+        self.assertEqual(total, Decimal("3.30"))
+        for valor in montos + [total]:
+            self.assertIsInstance(valor, Decimal)
+            self.assertEqual(valor.as_tuple().exponent, -2)
+
+    def test_rechaza_float(self):
+        with self.assertRaises(TypeError):
+            _servicios().ventas_brutas([(1, 2.5)])
+
+    def test_rechaza_unidades_negativas_o_no_enteras(self):
+        for unidades in (-1, True, Decimal("1.5"), "3"):
+            with self.subTest(unidades=unidades):
+                with self.assertRaises(ValueError):
+                    _servicios().ventas_brutas([(unidades, Decimal("1.00"))])
+
+    def test_rechaza_precio_cero_o_negativo(self):
+        for precio in (Decimal("0"), Decimal("-1.00")):
+            with self.subTest(precio=precio):
+                with self.assertRaises(ValueError):
+                    _servicios().ventas_brutas([(1, precio)])
+
+
 # Contado y crédito (HU-30, TI-30.1): CP-12, por periodo.
 # (ventas netas, contado, crédito) de cada periodo (secciones 6.1 y 6.2 del PLAN).
 CP_12 = [
