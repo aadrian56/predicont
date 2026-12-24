@@ -43,6 +43,7 @@ from core.servicios import (
     obtener_participacion,
     obtener_precios,
     periodos_con_ventas,
+    precios_faltantes,
     proyeccion_vigente,
     unidades_de_periodo,
 )
@@ -187,16 +188,17 @@ def proyeccion(request):
 # HU-09, TI-09.2: proyeccion de unidades
 
 
-def _filas_distribucion(periodos):
-    """Filas de la tabla de distribucion: una por linea y un valor por periodo.
+def _filas_por_linea_y_periodo(periodos, campo):
+    """Filas de una tabla por linea: un valor de `campo` por periodo y el total de la fila.
 
     Una categoria con productos lleva primero su subtotal. periodos es lo que
-    devuelve obtener_distribucion; todos tienen las mismas lineas.
+    devuelve obtener_distribucion; todos tienen las mismas lineas. La usan la
+    tabla de unidades (HU-13) y la de ventas brutas (HU-14).
     """
     filas = []
     subtotal = None
     for lineas in zip(*(periodo['lineas'] for periodo in periodos)):
-        unidades = [linea.unidades for linea in lineas]
+        valores = [getattr(linea, campo) for linea in lineas]
         categoria, producto = lineas[0].categoria, lineas[0].producto
         if producto is None:
             nombre = categoria.nombre
@@ -207,20 +209,43 @@ def _filas_distribucion(periodos):
                     'categoria': categoria,
                     'nombre': categoria.nombre,
                     'es_producto': False,
-                    'unidades': [0] * len(unidades),
+                    'valores': [0] * len(valores),
                 }
                 filas.append(subtotal)
-            subtotal['unidades'] = [a + b for a, b in zip(subtotal['unidades'], unidades)]
+            subtotal['valores'] = [a + b for a, b in zip(subtotal['valores'], valores)]
         filas.append(
             {
                 'categoria': categoria,
                 'nombre': nombre,
                 'es_producto': producto is not None,
-                'unidades': unidades,
+                'valores': valores,
             }
         )
     for fila in filas:
-        fila['total'] = sum(fila['unidades'])
+        fila['total'] = sum(fila['valores'])
+    return filas
+
+
+def _filas_distribucion(periodos):
+    """Filas de la tabla de distribucion: una por linea y sus unidades por periodo."""
+    filas = _filas_por_linea_y_periodo(periodos, 'unidades')
+    for fila in filas:
+        fila['unidades'] = fila.pop('valores')
+    return filas
+
+
+def _monto(valor):
+    """Solo presentación: 2 decimales, espacio de miles y coma decimal (152 262,00)."""
+    entero, decimales = f'{Decimal(valor):,.2f}'.split('.')
+    return f"{entero.replace(',', ' ')},{decimales}"
+
+
+def _filas_ventas_brutas(periodos):
+    """Filas de la tabla de ventas brutas (HU-14), con los montos ya formateados."""
+    filas = _filas_por_linea_y_periodo(periodos, 'ventas_brutas')
+    for fila in filas:
+        fila['montos'] = [_monto(valor) for valor in fila.pop('valores')]
+        fila['total'] = _monto(fila['total'])
     return filas
 
 
@@ -300,6 +325,17 @@ def proyeccion_unidades(request):
                 distribucion=_filas_distribucion(periodos),
                 motivo_sin_reparto=motivo_sin_reparto(vigente),
             )
+            # HU-14 (TI-14.2): ventas brutas guardadas; la vista solo las lee.
+            faltan = precios_faltantes(vigente)
+            calculadas = all(d.ventas_brutas is not None for d in detalles)
+            contexto['faltan_precios'] = faltan
+            contexto['brutas_sin_calcular'] = not faltan and not calculadas
+            if not faltan and calculadas:
+                contexto.update(
+                    ventas_brutas=_filas_ventas_brutas(periodos),
+                    brutas_periodos=[_monto(d.ventas_brutas) for d in detalles],
+                    brutas_total=_monto(sum(d.ventas_brutas for d in detalles)),
+                )
 
     contexto['form'] = form
     return render(request, 'web/proyeccion/unidades.html', contexto)

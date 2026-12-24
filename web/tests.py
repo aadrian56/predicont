@@ -1896,3 +1896,112 @@ class DistribucionPantallaTests(TestCase):
         self.assertEqual(self.modo(), 'CALCULADA')
         self.assertFalse(ParticipacionManual.objects.exists())
         self.assertEqual(self.tabla_guardada(), antes)
+
+
+class VentasBrutasPantallaTests(TestCase):
+    """HU-14 (TI-14.2): ventas brutas por línea y periodo en la pantalla de unidades."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = crear_usuario()
+
+    def setUp(self):
+        self.client.force_login(self.usuario)
+
+    def crear(self, lineas):
+        """lineas: lista de (categoria, producto o None, unidades por periodo)."""
+        self.empresa = crear_empresa('Empresa de prueba', 'unidades', TipoPeriodo.TRIMESTRAL)
+        self.presupuesto = self.empresa.presupuestos.get()
+        self.claves = {}
+        categorias = {}
+        periodos = [
+            PeriodoHistorico.objects.create(presupuesto=self.presupuesto, numero=x, etiqueta=f'T{x}')
+            for x in range(1, len(lineas[0][2]) + 1)
+        ]
+        for nombre, nombre_producto, unidades in lineas:
+            if nombre not in categorias:
+                categorias[nombre] = crear_categoria(self.empresa, nombre)
+            categoria = categorias[nombre]
+            producto = crear_producto(categoria, nombre_producto) if nombre_producto else None
+            clave = f'{nombre} / {nombre_producto}' if nombre_producto else nombre
+            self.claves[clave] = (categoria.id, producto.id if producto else None)
+            for periodo, valor in zip(periodos, unidades):
+                VentaHistorica.objects.create(
+                    periodo=periodo, categoria=categoria, producto=producto, unidades=valor
+                )
+
+    def caso_2(self, precios=True):
+        self.crear([
+            ('Bebidas', 'Jugo', [84, 92, 91, 102, 108, 112]),
+            ('Bebidas', 'Agua', [42, 46, 46, 51, 54, 57]),
+            ('Snacks', None, [84, 92, 91, 102, 108, 112]),
+        ])
+        valores = {'Bebidas / Jugo': '1.25', 'Bebidas / Agua': '0.80', 'Snacks': '2.10'}
+        if not precios:
+            del valores['Snacks']
+        self.precios(valores)
+
+    def precios(self, valores):
+        from core.servicios import guardar_precios
+
+        guardar_precios(self.presupuesto, {self.claves[n]: Decimal(v) for n, v in valores.items()})
+
+    def url(self):
+        return f"{reverse('proyeccion_unidades')}?empresa={self.empresa.pk}"
+
+    def proyectar(self, horizonte):
+        return self.client.post(self.url(), {'horizonte': horizonte}, follow=True)
+
+    def tabla(self, respuesta):
+        """Filas de la tabla de ventas brutas: [[nombre, valores...], ...]."""
+        html = respuesta.content.decode().split('Ventas brutas (USD)')[1].split('</table>')[0]
+        filas = []
+        for fila in re.findall(r'<tr[^>]*>(.*?)</tr>', html, re.S):
+            celdas = re.findall(r'<t[hd][^>]*>(.*?)</t[hd]>', fila, re.S)
+            filas.append([re.sub(r'<[^>]+>|&nbsp;|↳', '', celda).strip() for celda in celdas])
+        return filas
+
+    def test_tabla_de_ventas_brutas_caso_2(self):
+        self.caso_2()
+        respuesta = self.proyectar(4)
+        self.assertEqual(self.tabla(respuesta), [
+            ['Línea', 'Periodo 7', 'Periodo 8', 'Periodo 9', 'Periodo 10', 'Total'],
+            ['Bebidas', '195,50', '204,60', '214,50', '224,40', '839,00'],
+            ['Jugo', '147,50', '155,00', '162,50', '170,00', '635,00'],
+            ['Agua', '48,00', '49,60', '52,00', '54,40', '204,00'],
+            ['Snacks', '247,80', '260,40', '273,00', '283,50', '1 064,70'],
+            ['Total', '443,30', '465,00', '487,50', '507,90', '1 903,70'],
+        ])
+
+    def test_falta_un_precio(self):
+        self.caso_2(precios=False)
+        respuesta = self.proyectar(4)
+        self.assertContains(respuesta, 'Ventas brutas (USD)')
+        self.assertContains(respuesta, 'Falta el precio de Snacks.')
+        self.assertContains(respuesta, f'href="{reverse("precio_lista", args=[self.empresa.pk])}"')
+        self.assertNotContains(respuesta, '443,30')
+        # Las unidades por línea se siguen viendo.
+        self.assertContains(respuesta, 'Distribución por línea')
+
+    def test_sin_reparto_no_hay_ventas_brutas(self):
+        self.crear([
+            (nombre, None, [3 if i == j else 0 for j in range(5)])
+            for i, nombre in enumerate('ABCDE')
+        ])
+        self.precios({n: '1.00' for n in 'ABCDE'})
+        respuesta = self.proyectar(1)
+        self.assertContains(respuesta, 'No se pudieron repartir las unidades por línea.')
+        self.assertNotContains(respuesta, 'Ventas brutas (USD)')
+
+    def test_guardar_un_precio_en_la_pantalla_de_precios_cambia_los_montos(self):
+        self.caso_2()
+        self.proyectar(4)
+        datos = {
+            f'precio_{c}_{p or 0}': valor
+            for (c, p), valor in zip(self.claves.values(), ['1,25', '0,80', '3,00'])
+        }
+        respuesta = self.client.post(reverse('precio_lista', args=[self.empresa.pk]), datos, follow=True)
+        self.assertContains(respuesta, 'Precios guardados.')
+        tabla = self.tabla(self.client.get(self.url()))
+        self.assertEqual(tabla[4], ['Snacks', '354,00', '372,00', '390,00', '405,00', '1 521,00'])
+        self.assertEqual(tabla[-1][-1], '2 360,00')
