@@ -1072,6 +1072,13 @@ class _BaseDistribucion(TestCase):
         ventas = {n: [3 if i == j else 0 for j in range(5)] for i, n in enumerate("ABCDE")}
         return self.crear({n: [] for n in "ABCDE"}, ventas)
 
+    def solo_vende_la_primera(self):
+        """Cinco categorías y solo vende A: 3 unidades calculadas dan 3, 0, 0, 0 y 0."""
+        return self.crear({n: [] for n in "ABCDE"}, {"A": [3] * 5})
+
+    # Con 3 unidades el remanente manual es -1 (CP-10 a).
+    VEINTE_CADA_UNA = {n: "0.2" for n in "ABCDE"}
+
     def manual(self, presupuesto, porcentajes):
         from core.servicios import guardar_participacion_manual
 
@@ -1145,9 +1152,16 @@ class PruebaGuardarDistribucion(_BaseDistribucion):
         )
         self.assertEqual([sum(fila) for fila in reparto], self.totales(proyeccion))
 
-    def test_cp_10_al_proyectar_quedan_solo_los_totales(self):
+    def test_cp_10_linea_con_cero_por_ciento(self):
         presupuesto = self.tres_iguales()
         self.manual(presupuesto, {"A": "0.5", "B": "0.5", "C": "0"})
+        proyeccion = self.proyectar(presupuesto, [3] * 5)
+        self.assertEqual(self.reparto(proyeccion), [[2, 1, 0]] * 3)
+        self.assertEqual(self.totales(proyeccion), [3, 3, 3])
+
+    def test_cp_10_al_proyectar_quedan_solo_los_totales(self):
+        presupuesto = self.cinco_iguales()
+        self.manual(presupuesto, self.VEINTE_CADA_UNA)
         proyeccion = self.proyectar(presupuesto, [3] * 5)
         self.assertTrue(proyeccion.vigente)
         self.assertEqual(self.totales(proyeccion), [3, 3, 3])
@@ -1253,15 +1267,33 @@ class PruebaCambiarParticipacion(_BaseDistribucion):
     def test_cp_10_al_guardar_porcentajes_no_cambia_nada(self):
         from calculos.servicios import DistribucionInvalida
 
-        presupuesto = self.tres_iguales()
+        presupuesto = self.solo_vende_la_primera()
         proyeccion = self.proyectar(presupuesto, [3] * 5)
+        self.assertEqual(self.reparto(proyeccion), [[3, 0, 0, 0, 0]] * 3)
         with self.assertRaises(DistribucionInvalida):
-            self.manual(presupuesto, {"A": "0.5", "B": "0.5", "C": "0"})
+            self.manual(presupuesto, self.VEINTE_CADA_UNA)
         self.assertEqual(presupuesto.modo_participacion, "CALCULADA")
         presupuesto.refresh_from_db()
         self.assertEqual(presupuesto.modo_participacion, "CALCULADA")
         self.assertFalse(ParticipacionManual.objects.exists())
-        self.assertEqual(self.reparto(proyeccion), [[1, 1, 1]] * 3)
+        self.assertEqual(self.reparto(proyeccion), [[3, 0, 0, 0, 0]] * 3)
+
+    def test_cp_10_al_guardar_conserva_los_porcentajes_anteriores(self):
+        from calculos.servicios import DistribucionInvalida
+
+        presupuesto = self.cinco_iguales()
+        self.manual(presupuesto, {"A": "0", "B": "1", "C": "0", "D": "0", "E": "0"})
+        proyeccion = self.proyectar(presupuesto, [3] * 5)
+        with self.assertRaises(DistribucionInvalida):
+            self.manual(presupuesto, self.VEINTE_CADA_UNA)
+        presupuesto.refresh_from_db()
+        self.assertEqual(presupuesto.modo_participacion, "MANUAL")
+        guardados = presupuesto.participaciones_manuales.order_by("categoria_id")
+        self.assertEqual(
+            list(guardados.values_list("porcentaje", flat=True)),
+            [Decimal(valor) for valor in (0, 1, 0, 0, 0)],
+        )
+        self.assertEqual(self.reparto(proyeccion), [[0, 3, 0, 0, 0]] * 3)
 
     def rechaza_modo(self, presupuesto, proyeccion, modo, texto):
         """El modo no cambia (ni en memoria ni en la base) y el reparto se conserva."""
@@ -1282,8 +1314,8 @@ class PruebaCambiarParticipacion(_BaseDistribucion):
     def test_usar_manual_con_remanente_negativo(self):
         from core.servicios import cambiar_modo_participacion
 
-        presupuesto = self.tres_iguales()
-        self.manual(presupuesto, {"A": "0.5", "B": "0.5", "C": "0"})
+        presupuesto = self.solo_vende_la_primera()
+        self.manual(presupuesto, self.VEINTE_CADA_UNA)
         cambiar_modo_participacion(presupuesto, "CALCULADA")
         proyeccion = self.proyectar(presupuesto, [3] * 5)
         self.rechaza_modo(presupuesto, proyeccion, "MANUAL", "corrige los porcentajes")
@@ -1348,10 +1380,10 @@ class PruebaLeerDistribucion(_BaseDistribucion):
     def test_motivo_con_remanente_negativo_manual(self):
         from core.servicios import motivo_sin_reparto
 
-        presupuesto = self.tres_iguales()
-        self.manual(presupuesto, {"A": "0.5", "B": "0.5", "C": "0"})
+        presupuesto = self.cinco_iguales()
+        self.manual(presupuesto, self.VEINTE_CADA_UNA)
         motivo = motivo_sin_reparto(self.proyectar(presupuesto, [3] * 5))
-        self.assertIn("«C» quedaría con -1", motivo)
+        self.assertIn("«E» quedaría con -1", motivo)
         self.assertIn("corrige los porcentajes", motivo)
 
     def test_motivo_con_participacion_calculada_recomienda_la_manual(self):

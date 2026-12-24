@@ -427,7 +427,7 @@ CASOS_2_Y_3_PROYECTADO = [296, 310, 325, 339]
 
 
 class PruebaDistribucionManual(SimpleTestCase):
-    """CP-09 (Caso 1) y CP-18 (Caso 3): la última del grupo recibe el remanente."""
+    """CP-09 (Caso 1) y CP-18 (Caso 3): la última con porcentaje recibe el remanente."""
 
     def test_cp_09_caso_1(self):
         s = _servicios()
@@ -460,6 +460,49 @@ class PruebaDistribucionManual(SimpleTestCase):
         productos = [_linea("P1", "0.5", 10), _linea("P2", "0.5", 10)]
         categorias = [_linea("A", "0", 20, productos), _linea("B", "1")]
         self.assertEqual(s.distribuir(10, categorias, False), [(0, [0, 0]), (10, [])])
+
+
+class PruebaDistribucionManualConCero(SimpleTestCase):
+    """CP-10 b): en modo manual, las líneas con 0 % reciben 0 y no entran en el reparto."""
+
+    # (unidades, porcentajes, reparto esperado)
+    CASOS = [
+        (3, ["0.5", "0.5", "0"], [2, 1, 0]),
+        (301, ["0.5", "0.5", "0"], [151, 150, 0]),
+        (3, ["0", "0.5", "0.5"], [0, 2, 1]),
+        (3, ["0.5", "0", "0.5"], [2, 0, 1]),
+        (3, ["0.5", "0.5", "0", "0"], [2, 1, 0, 0]),
+    ]
+
+    def lineas(self, porcentajes):
+        # Con ventas en el historial: en modo manual manda el porcentaje.
+        return [_linea(f"L{i}", valor, 10) for i, valor in enumerate(porcentajes)]
+
+    def test_entre_categorias(self):
+        s = _servicios()
+        for unidades, porcentajes, esperado in self.CASOS:
+            with self.subTest(unidades=unidades, porcentajes=porcentajes):
+                self.assertEqual(
+                    s.distribuir(unidades, self.lineas(porcentajes), False),
+                    [(valor, []) for valor in esperado],
+                )
+
+    def test_entre_los_productos_de_una_categoria(self):
+        s = _servicios()
+        for unidades, porcentajes, esperado in self.CASOS:
+            with self.subTest(unidades=unidades, porcentajes=porcentajes):
+                categorias = [_linea("A", "1", 10, self.lineas(porcentajes))]
+                self.assertEqual(
+                    s.distribuir(unidades, categorias, False), [(unidades, esperado)]
+                )
+
+    def test_ultima_categoria_con_cero_y_productos(self):
+        s = _servicios()
+        productos = [_linea("P1", "0.5", 10), _linea("P2", "0.5", 10)]
+        categorias = [_linea("A", "0.5"), _linea("B", "0.5"), _linea("C", "0", 20, productos)]
+        self.assertEqual(
+            s.distribuir(301, categorias, False), [(151, []), (150, []), (0, [0, 0])]
+        )
 
 
 class PruebaDistribucionCalculada(SimpleTestCase):
@@ -537,16 +580,18 @@ class PruebaDistribucionInvalida(SimpleTestCase):
         return str(contexto.exception)
 
     def test_cp_10_remanente_negativo(self):
-        categorias = [_linea("A", "0.5"), _linea("B", "0.5"), _linea("C", "0")]
+        # a): cinco líneas al 20 % darían 1, 1, 1, 1 y -1.
+        categorias = [_linea(nombre, "0.2") for nombre in "ABCDE"]
         motivo = self.rechazo(3, categorias, False)
-        self.assertIn("«C»", motivo)
+        self.assertIn("«E»", motivo)
         self.assertIn("-1", motivo)
         self.assertIn("corrige los porcentajes", motivo)
 
     def test_remanente_negativo_entre_productos(self):
-        productos = [_linea("P1", "0.5"), _linea("P2", "0.5"), _linea("P3", "0")]
+        productos = [_linea(f"P{i}", "0.2") for i in range(1, 6)]
         motivo = self.rechazo(3, [_linea("A", "1", 0, productos)], False)
-        self.assertIn("«A / P3»", motivo)
+        self.assertIn("«A / P5»", motivo)
+        self.assertIn("-1", motivo)
         self.assertIn("corrige los porcentajes", motivo)
 
     def test_remanente_negativo_calculado_recomienda_la_manual(self):

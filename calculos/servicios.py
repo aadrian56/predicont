@@ -268,13 +268,16 @@ class LineaReparto:
 def _repartir_grupo(unidades, lineas, calculada, prefijo=""):
     """Reparte unidades entre las líneas de un grupo, en su orden.
 
-    En modo calculado solo participan las líneas con ventas y las demás
-    reciben 0; en modo manual participan todas. Cada una recibe
-    redondeo(unidades × participación), salvo la última que participa, que
-    recibe el remanente. prefijo es el nombre de la categoría en los mensajes.
+    En modo calculado solo participan las líneas con ventas; en modo manual,
+    las que tienen un porcentaje mayor que 0. Las demás reciben 0. Cada una
+    recibe redondeo(unidades × participación), salvo la última que participa,
+    que recibe el remanente. prefijo es el nombre de la categoría en los
+    mensajes.
     """
     participan = [
-        i for i, linea in enumerate(lineas) if not calculada or linea.unidades_vendidas > 0
+        i
+        for i, linea in enumerate(lineas)
+        if (linea.unidades_vendidas if calculada else linea.participacion) > 0
     ]
     reparto = [0] * len(lineas)
     if not participan:
@@ -304,8 +307,10 @@ def distribuir(unidades, categorias, calculada):
     Recibe las unidades del periodo, las categorías en orden (LineaReparto) y
     si la participación es calculada (True) o manual (False). Devuelve, en el
     mismo orden, un par por categoría: sus unidades y la lista de unidades de
-    sus productos. La última línea con ventas se decide por unidades_vendidas
-    y no por la participación, que puede quedar en 0,0000 por el redondeo.
+    sus productos. En modo calculado, la última línea con ventas se decide por
+    unidades_vendidas y no por la participación, que puede quedar en 0,0000 por
+    el redondeo. En modo manual, la última es la última con porcentaje mayor
+    que 0, y las líneas con 0 % reciben 0.
     Lanza DistribucionInvalida con el motivo si no se puede repartir.
     """
     if not categorias:

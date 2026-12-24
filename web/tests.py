@@ -1777,6 +1777,16 @@ class DistribucionPantallaTests(TestCase):
             for i, nombre in enumerate('ABCDE')
         ])
 
+    def solo_vende_la_primera(self):
+        """3 unidades: la calculada da 3, 0, 0, 0 y 0; la manual al 20 % se rechaza."""
+        self.crear([(nombre, None, [3 if nombre == 'A' else 0] * 5) for nombre in 'ABCDE'])
+
+    def tabla_guardada(self):
+        """La tabla de distribucion al volver a abrir la proyeccion."""
+        return self.tabla(
+            self.client.get(f"{reverse('proyeccion_unidades')}?empresa={self.empresa.pk}")
+        )
+
     def proyectar(self, horizonte=3):
         return self.client.post(
             f"{reverse('proyeccion_unidades')}?empresa={self.empresa.pk}",
@@ -1855,28 +1865,34 @@ class DistribucionPantallaTests(TestCase):
     def test_usar_calculada_que_no_se_puede_repartir(self):
         self.cinco_iguales()
         self.manual('100', '0', '0', '0', '0')
-        self.proyectar()
+        antes = self.tabla(self.proyectar())
+        self.assertEqual(antes[1], ['A', '3', '3', '3', '9'])
         respuesta = self.participacion({'accion': 'usar_calculada'})
         self.assertContains(respuesta, 'quedaría con -1')
         self.assertNotContains(respuesta, 'Ahora usas la participación calculada.')
         self.assertContains(respuesta, 'value="usar_calculada"')
         self.assertEqual(self.modo(), 'MANUAL')
+        self.assertEqual(self.tabla_guardada(), antes)
 
     def test_usar_manual_que_no_se_puede_repartir(self):
-        self.tres_iguales()
-        self.manual('50', '50', '0')
+        self.solo_vende_la_primera()
+        self.manual('20', '20', '20', '20', '20')
         self.participacion({'accion': 'usar_calculada'})
-        self.proyectar()
+        antes = self.tabla(self.proyectar())
+        self.assertEqual(antes[1], ['A', '3', '3', '3', '9'])
         respuesta = self.participacion({'accion': 'usar_manual'})
         self.assertContains(respuesta, 'corrige los porcentajes')
         self.assertNotContains(respuesta, 'Ahora usas la participación manual que ya habías guardado.')
         self.assertEqual(self.modo(), 'CALCULADA')
+        self.assertEqual(self.tabla_guardada(), antes)
 
     def test_guardar_porcentajes_que_no_se_pueden_repartir(self):
-        self.tres_iguales()
-        self.proyectar()
-        respuesta = self.manual('50', '50', '0')
+        self.solo_vende_la_primera()
+        antes = self.tabla(self.proyectar())
+        self.assertEqual(antes[1], ['A', '3', '3', '3', '9'])
+        respuesta = self.manual('20', '20', '20', '20', '20')
         self.assertContains(respuesta, 'corrige los porcentajes')
         self.assertContains(respuesta, 'Participación calculada:')
         self.assertEqual(self.modo(), 'CALCULADA')
         self.assertFalse(ParticipacionManual.objects.exists())
+        self.assertEqual(self.tabla_guardada(), antes)
