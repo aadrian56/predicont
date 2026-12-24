@@ -7,7 +7,7 @@ no se copie. El cálculo no se hace aquí: se llama a calculos (regla 3.3).
 from contextlib import contextmanager
 from decimal import ROUND_HALF_UP, Decimal
 
-from django.core.exceptions import ValidationError
+from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.db import transaction
 from django.db.models import Max, Sum
 
@@ -34,6 +34,7 @@ from .models import (
     Presupuesto,
     Producto,
     Proyeccion,
+    Rol,
     VentaHistorica,
 )
 
@@ -781,3 +782,50 @@ def periodos_con_ventas(presupuesto, lineas):
         guardadas = unidades_de_periodo(periodo)
         filas.append({"periodo": periodo, "valores": [guardadas.get(clave) for clave in claves]})
     return filas
+
+
+# Usuarios, roles y empresas visibles (HU-01, TI-01.4). Los usan la web y la API.
+
+
+def _perfil(usuario):
+    if not getattr(usuario, "is_authenticated", False):
+        return None
+    try:
+        return usuario.perfil
+    except ObjectDoesNotExist:
+        return None
+
+
+def rol_usuario(usuario):
+    """Rol del usuario según su perfil. Un superusuario sin perfil es SUPERADMIN.
+
+    Devuelve None si no tiene sesión, o si no tiene perfil y no es superusuario:
+    así un usuario creado a mano sin perfil no ve ninguna empresa.
+    """
+    perfil = _perfil(usuario)
+    if perfil is not None:
+        return Rol(perfil.rol)
+    if getattr(usuario, "is_authenticated", False) and usuario.is_superuser:
+        return Rol.SUPERADMIN
+    return None
+
+
+def empresas_visibles(usuario):
+    """QuerySet de las empresas que el usuario puede ver.
+
+    SUPERADMIN: todas. Contador y gerente: solo las asignadas. Ninguna si el
+    usuario no está activo o no tiene rol. Siempre es un QuerySet, para poder
+    usarlo con get_object_or_404.
+    """
+    rol = rol_usuario(usuario)
+    if rol is None or not usuario.is_active:
+        return Empresa.objects.none()
+    if rol == Rol.SUPERADMIN:
+        return Empresa.objects.all()
+    return Empresa.objects.filter(usuarios_asignados__usuario=usuario)
+
+
+def tiene_clave_temporal(usuario):
+    """True si otra persona le puso la contraseña y todavía no la cambia."""
+    perfil = _perfil(usuario)
+    return perfil is not None and perfil.debe_cambiar_clave

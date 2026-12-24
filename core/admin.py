@@ -2,6 +2,7 @@ from django.contrib import admin
 
 from .models import (
     Categoria,
+    DescuentoLinea,
     DetalleProyeccion,
     Empresa,
     ParticipacionManual,
@@ -24,4 +25,5 @@ admin.site.register([
     ParticipacionManual,
     Proyeccion,
     DetalleProyeccion,
+    DescuentoLinea,
 ])
