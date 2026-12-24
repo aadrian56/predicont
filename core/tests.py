@@ -1007,3 +1007,367 @@ class PruebaServiciosHistorial(TestCase):
         self.assertEqual(len(filas), 1)
         self.assertEqual(filas[0]["periodo"], periodo)
         self.assertEqual(filas[0]["valores"], [10, 20, 30, None])
+
+
+# Distribución por línea y recálculo (HU-13, TI-13.2).
+
+
+class _BaseDistribucion(TestCase):
+    """Empresas pequeñas, con historial opcional, para repartir su proyección."""
+
+    CASO_1_SERIE = [850, 920, 980, 1080, 1170]
+    CASO_2_SERIE = [210, 230, 228, 255, 270, 281]
+
+    def crear(self, categorias, ventas=None):
+        """categorias: {nombre: [productos]}. ventas: {nombre o "Cat / Prod": [unidades]}.
+
+        Deja en self.claves la clave (categoria_id, producto_id) de cada línea.
+        """
+        empresa = crear_empresa("Empresa de prueba", "unidades", TipoPeriodo.MENSUAL)
+        presupuesto = empresa.presupuestos.get()
+        self.claves = {}
+        for nombre, productos in categorias.items():
+            categoria = crear_categoria(empresa, nombre)
+            self.claves[nombre] = (categoria.id, None)
+            for nombre_producto in productos:
+                producto = crear_producto(categoria, nombre_producto)
+                self.claves[f"{nombre} / {nombre_producto}"] = (categoria.id, producto.id)
+        periodos = {}
+        for nombre, serie in (ventas or {}).items():
+            categoria_id, producto_id = self.claves[nombre]
+            for numero, unidades in enumerate(serie, start=1):
+                if numero not in periodos:
+                    periodos[numero] = PeriodoHistorico.objects.create(
+                        presupuesto=presupuesto, numero=numero, etiqueta=f"P{numero}"
+                    )
+                VentaHistorica.objects.create(
+                    periodo=periodos[numero],
+                    categoria_id=categoria_id,
+                    producto_id=producto_id,
+                    unidades=unidades,
+                )
+        return presupuesto
+
+    def caso_1(self):
+        presupuesto = self.crear({"Damas": [], "Caballeros": [], "Niños": []})
+        self.manual(presupuesto, {"Damas": "0.45", "Caballeros": "0.35", "Niños": "0.20"})
+        return presupuesto
+
+    def caso_2(self):
+        return self.crear(
+            {"Bebidas": ["Jugo", "Agua"], "Snacks": []},
+            {
+                "Bebidas / Jugo": [84, 92, 91, 102, 108, 112],
+                "Bebidas / Agua": [42, 46, 46, 51, 54, 57],
+                "Snacks": [84, 92, 91, 102, 108, 112],
+            },
+        )
+
+    def tres_iguales(self):
+        """Tres categorías con las mismas ventas: 3 unidades se reparten 1, 1 y 1."""
+        return self.crear({n: [] for n in "ABC"}, {n: [1] * 5 for n in "ABC"})
+
+    def cinco_iguales(self):
+        """Cinco categorías al 20 %: con 3 unidades el remanente calculado es -1."""
+        ventas = {n: [3 if i == j else 0 for j in range(5)] for i, n in enumerate("ABCDE")}
+        return self.crear({n: [] for n in "ABCDE"}, ventas)
+
+    def manual(self, presupuesto, porcentajes):
+        from core.servicios import guardar_participacion_manual
+
+        guardar_participacion_manual(
+            presupuesto, {self.claves[n]: Decimal(v) for n, v in porcentajes.items()}
+        )
+
+    def proyectar(self, presupuesto, serie, h=3):
+        from calculos.servicios import calcular_recta, proyectar
+        from core.servicios import guardar_proyeccion
+
+        recta = calcular_recta(serie)
+        valores = proyectar(recta.a, recta.b, recta.n, h)
+        return guardar_proyeccion(presupuesto, recta, valores, None)
+
+    def reparto(self, proyeccion):
+        """Unidades por línea de cada periodo, en orden: [[...], [...]]."""
+        from core.servicios import obtener_distribucion
+
+        return [
+            [fila.unidades for fila in periodo["lineas"]]
+            for periodo in obtener_distribucion(proyeccion)
+        ]
+
+    def totales(self, proyeccion):
+        return list(
+            proyeccion.detalles.filter(categoria__isnull=True)
+            .order_by("numero_periodo")
+            .values_list("unidades", flat=True)
+        )
+
+
+class PruebaGuardarDistribucion(_BaseDistribucion):
+    def test_cp_09_caso_1(self):
+        proyeccion = self.proyectar(self.caso_1(), self.CASO_1_SERIE)
+        self.assertEqual(
+            self.reparto(proyeccion), [[558, 434, 248], [594, 462, 264], [630, 490, 280]]
+        )
+        self.assertEqual(self.totales(proyeccion), [1240, 1320, 1400])
+        self.assertEqual(proyeccion.detalles.count(), 12)
+
+    def test_cp_09_caso_2(self):
+        proyeccion = self.proyectar(self.caso_2(), self.CASO_2_SERIE, 4)
+        self.assertEqual(
+            self.reparto(proyeccion),
+            [[118, 60, 118], [124, 62, 124], [130, 65, 130], [136, 68, 135]],
+        )
+        # En un producto se guarda la participación de su categoría (paso 7).
+        filas = proyeccion.detalles.filter(numero_periodo=7, categoria__isnull=False)
+        partes = {
+            (fila.categoria_id, fila.producto_id): (fila.participacion, fila.etiqueta)
+            for fila in filas
+        }
+        self.assertEqual(
+            partes,
+            {
+                self.claves["Bebidas / Jugo"]: (Decimal("0.6655"), "Periodo 7"),
+                self.claves["Bebidas / Agua"]: (Decimal("0.3345"), "Periodo 7"),
+                self.claves["Snacks"]: (Decimal("0.3996"), "Periodo 7"),
+            },
+        )
+
+    def test_cp_18_caso_3(self):
+        presupuesto = self.crear({n: [] for n in "ABCD"})
+        self.manual(presupuesto, {"A": "0.40", "B": "0.30", "C": "0.20", "D": "0.10"})
+        proyeccion = self.proyectar(presupuesto, self.CASO_2_SERIE, 4)
+        reparto = self.reparto(proyeccion)
+        self.assertEqual(
+            reparto,
+            [[118, 89, 59, 30], [124, 93, 62, 31], [130, 98, 65, 32], [136, 102, 68, 33]],
+        )
+        self.assertEqual([sum(fila) for fila in reparto], self.totales(proyeccion))
+
+    def test_cp_10_al_proyectar_quedan_solo_los_totales(self):
+        presupuesto = self.tres_iguales()
+        self.manual(presupuesto, {"A": "0.5", "B": "0.5", "C": "0"})
+        proyeccion = self.proyectar(presupuesto, [3] * 5)
+        self.assertTrue(proyeccion.vigente)
+        self.assertEqual(self.totales(proyeccion), [3, 3, 3])
+        self.assertEqual(proyeccion.detalles.count(), 3)
+        presupuesto.refresh_from_db()
+        self.assertEqual(presupuesto.modo_participacion, "MANUAL")
+
+    def test_falta_un_porcentaje_quedan_solo_los_totales(self):
+        presupuesto = self.caso_1()
+        crear_categoria(presupuesto.empresa, "Gorras")
+        proyeccion = self.proyectar(presupuesto, self.CASO_1_SERIE)
+        self.assertEqual(self.totales(proyeccion), [1240, 1320, 1400])
+        self.assertEqual(proyeccion.detalles.count(), 3)
+
+    def test_un_error_inesperado_en_las_lineas_deshace_todo(self):
+        from unittest import mock
+
+        presupuesto = self.caso_1()
+        anterior = self.proyectar(presupuesto, self.CASO_1_SERIE)
+        with mock.patch("core.servicios._filas_por_linea", side_effect=RuntimeError("falla")):
+            with self.assertRaises(RuntimeError):
+                self.proyectar(presupuesto, self.CASO_1_SERIE)
+        anterior.refresh_from_db()
+        self.assertTrue(anterior.vigente)
+        self.assertEqual(Proyeccion.objects.count(), 1)
+        self.assertEqual(DetalleProyeccion.objects.count(), 12)
+
+
+class PruebaRecalcularPresupuesto(_BaseDistribucion):
+    def test_sin_vigente_no_hace_nada(self):
+        from core.servicios import proyeccion_vigente, recalcular_presupuesto
+
+        presupuesto = self.caso_1()
+        self.assertIsNone(proyeccion_vigente(presupuesto))
+        recalcular_presupuesto(presupuesto, repartir=True)
+        recalcular_presupuesto(presupuesto)
+        self.assertFalse(Proyeccion.objects.exists())
+
+    def test_repartir_reemplaza_las_lineas_y_conserva_los_totales(self):
+        from core.servicios import recalcular_presupuesto
+
+        presupuesto = self.caso_1()
+        proyeccion = self.proyectar(presupuesto, self.CASO_1_SERIE)
+        valores_nuevos = {"Damas": "0.20", "Caballeros": "0.35", "Niños": "0.45"}
+        for nombre, valor in valores_nuevos.items():
+            presupuesto.participaciones_manuales.filter(
+                categoria_id=self.claves[nombre][0]
+            ).update(porcentaje=Decimal(valor))
+        ids_totales = set(
+            proyeccion.detalles.filter(categoria__isnull=True).values_list("id", flat=True)
+        )
+        recalcular_presupuesto(presupuesto, repartir=True)
+        self.assertEqual(
+            self.reparto(proyeccion), [[248, 434, 558], [264, 462, 594], [280, 490, 630]]
+        )
+        self.assertEqual(self.totales(proyeccion), [1240, 1320, 1400])
+        self.assertEqual(
+            set(proyeccion.detalles.filter(categoria__isnull=True).values_list("id", flat=True)),
+            ids_totales,
+        )
+        self.assertEqual(Proyeccion.objects.count(), 1)
+
+    def test_sin_repartir_conserva_las_unidades(self):
+        from core.servicios import recalcular_presupuesto
+
+        presupuesto = self.caso_2()
+        proyeccion = self.proyectar(presupuesto, self.CASO_2_SERIE, 4)
+        antes = self.reparto(proyeccion)
+        VentaHistorica.objects.filter(categoria_id=self.claves["Snacks"][0]).update(unidades=900)
+        recalcular_presupuesto(presupuesto)
+        self.assertEqual(self.reparto(proyeccion), antes)
+
+    def test_reparte_una_proyeccion_que_solo_tenia_totales(self):
+        from core.servicios import recalcular_presupuesto
+
+        presupuesto = self.caso_1()
+        proyeccion = self.proyectar(presupuesto, self.CASO_1_SERIE)
+        proyeccion.detalles.filter(categoria__isnull=False).delete()
+        recalcular_presupuesto(presupuesto, repartir=True)
+        self.assertEqual(self.reparto(proyeccion)[0], [558, 434, 248])
+
+
+class PruebaCambiarParticipacion(_BaseDistribucion):
+    def test_guardar_porcentajes_reparte_la_vigente(self):
+        presupuesto = self.tres_iguales()
+        proyeccion = self.proyectar(presupuesto, [3] * 5)
+        self.assertEqual(self.reparto(proyeccion), [[1, 1, 1]] * 3)
+        self.manual(presupuesto, {"A": "1", "B": "0", "C": "0"})
+        self.assertEqual(self.reparto(proyeccion), [[3, 0, 0]] * 3)
+
+    def test_cambiar_de_modo_reparte_la_vigente(self):
+        from core.servicios import cambiar_modo_participacion
+
+        presupuesto = self.tres_iguales()
+        self.manual(presupuesto, {"A": "1", "B": "0", "C": "0"})
+        proyeccion = self.proyectar(presupuesto, [3] * 5)
+        cambiar_modo_participacion(presupuesto, "CALCULADA")
+        self.assertEqual(self.reparto(proyeccion), [[1, 1, 1]] * 3)
+        cambiar_modo_participacion(presupuesto, "MANUAL")
+        self.assertEqual(self.reparto(proyeccion), [[3, 0, 0]] * 3)
+        self.assertEqual(presupuesto.participaciones_manuales.count(), 3)
+
+    def test_cp_10_al_guardar_porcentajes_no_cambia_nada(self):
+        from calculos.servicios import DistribucionInvalida
+
+        presupuesto = self.tres_iguales()
+        proyeccion = self.proyectar(presupuesto, [3] * 5)
+        with self.assertRaises(DistribucionInvalida):
+            self.manual(presupuesto, {"A": "0.5", "B": "0.5", "C": "0"})
+        self.assertEqual(presupuesto.modo_participacion, "CALCULADA")
+        presupuesto.refresh_from_db()
+        self.assertEqual(presupuesto.modo_participacion, "CALCULADA")
+        self.assertFalse(ParticipacionManual.objects.exists())
+        self.assertEqual(self.reparto(proyeccion), [[1, 1, 1]] * 3)
+
+    def rechaza_modo(self, presupuesto, proyeccion, modo, texto):
+        """El modo no cambia (ni en memoria ni en la base) y el reparto se conserva."""
+        from calculos.servicios import ParticipacionInvalida
+        from core.servicios import cambiar_modo_participacion
+
+        modo_antes, reparto_antes = presupuesto.modo_participacion, self.reparto(proyeccion)
+        self.assertNotEqual(modo_antes, modo)
+        with self.assertRaises(ParticipacionInvalida) as contexto:
+            cambiar_modo_participacion(presupuesto, modo)
+        self.assertIn(texto, str(contexto.exception))
+        self.assertEqual(presupuesto.modo_participacion, modo_antes)
+        presupuesto.refresh_from_db()
+        self.assertEqual(presupuesto.modo_participacion, modo_antes)
+        self.assertTrue(any(reparto_antes))
+        self.assertEqual(self.reparto(proyeccion), reparto_antes)
+
+    def test_usar_manual_con_remanente_negativo(self):
+        from core.servicios import cambiar_modo_participacion
+
+        presupuesto = self.tres_iguales()
+        self.manual(presupuesto, {"A": "0.5", "B": "0.5", "C": "0"})
+        cambiar_modo_participacion(presupuesto, "CALCULADA")
+        proyeccion = self.proyectar(presupuesto, [3] * 5)
+        self.rechaza_modo(presupuesto, proyeccion, "MANUAL", "corrige los porcentajes")
+
+    def test_usar_calculada_con_remanente_negativo(self):
+        presupuesto = self.cinco_iguales()
+        self.manual(presupuesto, {"A": "1", "B": "0", "C": "0", "D": "0", "E": "0"})
+        proyeccion = self.proyectar(presupuesto, [3] * 5)
+        self.rechaza_modo(presupuesto, proyeccion, "CALCULADA", "usa la participación manual")
+
+    def test_usar_manual_con_un_porcentaje_que_falta(self):
+        from core.servicios import cambiar_modo_participacion
+
+        presupuesto = self.tres_iguales()
+        self.manual(presupuesto, {"A": "1", "B": "0", "C": "0"})
+        cambiar_modo_participacion(presupuesto, "CALCULADA")
+        proyeccion = self.proyectar(presupuesto, [3] * 5)
+        crear_categoria(presupuesto.empresa, "Gorras")
+        self.rechaza_modo(presupuesto, proyeccion, "MANUAL", "Gorras")
+
+    def test_usar_calculada_sin_ventas(self):
+        presupuesto = self.caso_1()
+        proyeccion = self.proyectar(presupuesto, self.CASO_1_SERIE)
+        self.rechaza_modo(presupuesto, proyeccion, "CALCULADA", "no tiene ventas")
+
+    def test_sin_vigente_solo_cambia_el_modo(self):
+        from core.servicios import cambiar_modo_participacion
+
+        presupuesto = self.caso_1()
+        cambiar_modo_participacion(presupuesto, "CALCULADA")
+        presupuesto.refresh_from_db()
+        self.assertEqual(presupuesto.modo_participacion, "CALCULADA")
+        self.assertFalse(Proyeccion.objects.exists())
+
+
+class PruebaLeerDistribucion(_BaseDistribucion):
+    def test_obtener_distribucion(self):
+        from core.servicios import obtener_distribucion
+
+        proyeccion = self.proyectar(self.caso_2(), self.CASO_2_SERIE, 2)
+        periodos = obtener_distribucion(proyeccion)
+        self.assertEqual([p["numero"] for p in periodos], [7, 8])
+        self.assertEqual([p["etiqueta"] for p in periodos], ["Periodo 7", "Periodo 8"])
+        self.assertEqual([p["total"].unidades for p in periodos], [296, 310])
+        for periodo in periodos:
+            self.assertEqual(
+                [(fila.categoria_id, fila.producto_id) for fila in periodo["lineas"]],
+                [self.claves[n] for n in ("Bebidas / Jugo", "Bebidas / Agua", "Snacks")],
+            )
+
+    def test_las_lineas_siguen_el_orden_de_las_categorias(self):
+        presupuesto = self.caso_1()
+        proyeccion = self.proyectar(presupuesto, self.CASO_1_SERIE)
+        Categoria.objects.filter(pk=self.claves["Damas"][0]).update(orden=99)
+        self.assertEqual(self.reparto(proyeccion)[0], [434, 248, 558])
+
+    def test_motivo_con_reparto(self):
+        from core.servicios import motivo_sin_reparto
+
+        self.assertIsNone(motivo_sin_reparto(self.proyectar(self.caso_1(), self.CASO_1_SERIE)))
+
+    def test_motivo_con_remanente_negativo_manual(self):
+        from core.servicios import motivo_sin_reparto
+
+        presupuesto = self.tres_iguales()
+        self.manual(presupuesto, {"A": "0.5", "B": "0.5", "C": "0"})
+        motivo = motivo_sin_reparto(self.proyectar(presupuesto, [3] * 5))
+        self.assertIn("«C» quedaría con -1", motivo)
+        self.assertIn("corrige los porcentajes", motivo)
+
+    def test_motivo_con_participacion_calculada_recomienda_la_manual(self):
+        from core.servicios import motivo_sin_reparto
+
+        presupuesto = self.cinco_iguales()
+        proyeccion = self.proyectar(presupuesto, [3] * 5)
+        self.assertEqual(self.reparto(proyeccion), [[], [], []])
+        self.assertIn("usa la participación manual", motivo_sin_reparto(proyeccion))
+        presupuesto.refresh_from_db()
+        self.assertEqual(presupuesto.modo_participacion, "CALCULADA")
+
+    def test_motivo_si_ahora_ya_se_puede_repartir(self):
+        from core.servicios import motivo_sin_reparto
+
+        proyeccion = self.proyectar(self.caso_1(), self.CASO_1_SERIE)
+        proyeccion.detalles.filter(categoria__isnull=False).delete()
+        self.assertIn("proyecta otra vez", motivo_sin_reparto(proyeccion))
+        self.assertEqual(proyeccion.detalles.count(), 3)

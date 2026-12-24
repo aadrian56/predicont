@@ -84,6 +84,48 @@
             <span class="aviso-icono" aria-hidden="true">i</span>
             <div>{{ aviso_incertidumbre }}</div>
         </div>
+
+        {% if vigente %}
+            <h2>Distribución por línea</h2>
+            {% if motivo_sin_reparto %}
+                <div class="aviso aviso-advertencia" role="status">
+                    <span class="aviso-icono" aria-hidden="true">!</span>
+                    <div>
+                        <strong>No se pudieron repartir las unidades por línea.</strong>
+                        {{ motivo_sin_reparto }}
+                        <a href="{% url 'participacion' %}?empresa={{ empresa.pk }}">Ver la participación</a>
+                    </div>
+                </div>
+            {% else %}
+                <div class="tabla-contenedor">
+                    <table class="tabla">
+                        <thead>
+                            <tr>
+                                <th scope="col">Línea</th>
+                                {% for fila in filas %}<th scope="col">{{ fila.etiqueta }}</th>{% endfor %}
+                                <th scope="col">Total</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for linea in distribucion %}
+                                <tr>
+                                    <td>{% if linea.es_producto %}&nbsp;&nbsp;↳ {% endif %}{{ linea.nombre }}</td>
+                                    {% for valor in linea.unidades %}<td>{{ valor }}</td>{% endfor %}
+                                    <td>{{ linea.total }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                        <tfoot>
+                            <tr>
+                                <th scope="row">Total</th>
+                                {% for fila in filas %}<th>{{ fila.unidades }}</th>{% endfor %}
+                                <th>{{ total }}</th>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            {% endif %}
+        {% endif %}
     {% endif %}
 
 {% endif %}

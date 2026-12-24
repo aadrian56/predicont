@@ -1207,7 +1207,8 @@ class ProyeccionUnidadesTests(TestCase):
         self.assertContains(respuesta, 'Periodo 6')
         proyeccion = presupuesto.proyecciones.get()
         self.assertTrue(proyeccion.vigente)
-        self.assertEqual(proyeccion.detalles.count(), 3)
+        # Por periodo: la fila del total y la de su unica linea (HU-13).
+        self.assertEqual(proyeccion.detalles.count(), 6)
         presupuesto.refresh_from_db()
         self.assertEqual(presupuesto.horizonte, 3)
 
@@ -1540,3 +1541,148 @@ class HistorialPantallaTests(TestCase):
             respuesta,
             '<a href="/historial/" class="menu-opcion activa" aria-current="page">',
         )
+
+
+class DistribucionPantallaTests(TestCase):
+    """HU-13 (TI-13.2): reparto por linea en la proyeccion y botones de modo."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = crear_usuario()
+
+    def setUp(self):
+        self.client.force_login(self.usuario)
+
+    def crear(self, lineas):
+        """lineas: lista de (categoria, producto o None, unidades por periodo)."""
+        self.empresa = crear_empresa('Empresa de prueba', 'unidades', TipoPeriodo.MENSUAL)
+        self.presupuesto = self.empresa.presupuestos.get()
+        self.categorias = {}
+        periodos = [
+            PeriodoHistorico.objects.create(presupuesto=self.presupuesto, numero=x, etiqueta=f'M{x}')
+            for x in range(1, len(lineas[0][2]) + 1)
+        ]
+        for nombre, nombre_producto, unidades in lineas:
+            if nombre not in self.categorias:
+                self.categorias[nombre] = crear_categoria(self.empresa, nombre)
+            categoria = self.categorias[nombre]
+            producto = crear_producto(categoria, nombre_producto) if nombre_producto else None
+            for periodo, valor in zip(periodos, unidades):
+                VentaHistorica.objects.create(
+                    periodo=periodo, categoria=categoria, producto=producto, unidades=valor
+                )
+
+    def caso_2(self):
+        self.crear([
+            ('Bebidas', 'Jugo', [84, 92, 91, 102, 108, 112]),
+            ('Bebidas', 'Agua', [42, 46, 46, 51, 54, 57]),
+            ('Snacks', None, [84, 92, 91, 102, 108, 112]),
+        ])
+
+    def tres_iguales(self):
+        self.crear([(nombre, None, [1] * 5) for nombre in 'ABC'])
+
+    def cinco_iguales(self):
+        self.crear([
+            (nombre, None, [3 if i == j else 0 for j in range(5)])
+            for i, nombre in enumerate('ABCDE')
+        ])
+
+    def proyectar(self, horizonte=3):
+        return self.client.post(
+            f"{reverse('proyeccion_unidades')}?empresa={self.empresa.pk}",
+            {'horizonte': horizonte},
+            follow=True,
+        )
+
+    def participacion(self, datos):
+        return self.client.post(
+            f"{reverse('participacion')}?empresa={self.empresa.pk}", datos, follow=True
+        )
+
+    def manual(self, *valores):
+        datos = {'accion': 'guardar_manual'}
+        for categoria, valor in zip(self.categorias.values(), valores):
+            datos[f'porcentaje_{categoria.id}_0'] = valor
+        return self.participacion(datos)
+
+    def modo(self):
+        self.presupuesto.refresh_from_db()
+        return self.presupuesto.modo_participacion
+
+    def tabla(self, respuesta):
+        """Filas de la tabla de distribucion: [[nombre, valores...], ...]."""
+        html = respuesta.content.decode().split('Distribución por línea')[1].split('</table>')[0]
+        filas = []
+        for fila in re.findall(r'<tr[^>]*>(.*?)</tr>', html, re.S):
+            celdas = re.findall(r'<t[hd][^>]*>(.*?)</t[hd]>', fila, re.S)
+            filas.append([re.sub(r'<[^>]+>|&nbsp;|↳', '', celda).strip() for celda in celdas])
+        return filas
+
+    def test_tabla_del_caso_2_con_subtotal_y_totales(self):
+        self.caso_2()
+        self.assertEqual(self.tabla(self.proyectar(4)), [
+            ['Línea', 'Periodo 7', 'Periodo 8', 'Periodo 9', 'Periodo 10', 'Total'],
+            ['Bebidas', '178', '186', '195', '204', '763'],
+            ['Jugo', '118', '124', '130', '136', '508'],
+            ['Agua', '60', '62', '65', '68', '255'],
+            ['Snacks', '118', '124', '130', '135', '507'],
+            ['Total', '296', '310', '325', '339', '1270'],
+        ])
+
+    def test_aviso_si_no_hay_reparto(self):
+        self.cinco_iguales()
+        respuesta = self.proyectar()
+        self.assertContains(respuesta, 'Proyección guardada.')
+        self.assertContains(respuesta, 'No se pudieron repartir las unidades por línea.')
+        self.assertContains(respuesta, 'usa la participación manual')
+        self.assertContains(respuesta, '<th>9</th>')
+        self.assertNotContains(respuesta, '<th scope="col">Línea</th>')
+        self.assertEqual(self.modo(), 'CALCULADA')
+
+    def test_proyeccion_negativa_no_muestra_la_distribucion(self):
+        self.crear([('Linea', None, [500, 400, 300, 200, 100])])
+        respuesta = self.proyectar()
+        self.assertContains(respuesta, 'no se guardó')
+        self.assertNotContains(respuesta, 'Distribución por línea')
+
+    def test_los_botones_recalculan(self):
+        self.tres_iguales()
+        self.manual('100', '0', '0')
+        self.proyectar()
+        url = f"{reverse('proyeccion_unidades')}?empresa={self.empresa.pk}"
+        self.assertEqual(self.tabla(self.client.get(url))[1], ['A', '3', '3', '3', '9'])
+        respuesta = self.participacion({'accion': 'usar_calculada'})
+        self.assertContains(respuesta, 'Se usa la participación calculada.')
+        self.assertEqual(self.tabla(self.client.get(url))[1], ['A', '1', '1', '1', '3'])
+        self.participacion({'accion': 'usar_manual'})
+        self.assertEqual(self.tabla(self.client.get(url))[1], ['A', '3', '3', '3', '9'])
+
+    def test_usar_calculada_que_no_se_puede_repartir(self):
+        self.cinco_iguales()
+        self.manual('100', '0', '0', '0', '0')
+        self.proyectar()
+        respuesta = self.participacion({'accion': 'usar_calculada'})
+        self.assertContains(respuesta, 'quedaría con -1')
+        self.assertNotContains(respuesta, 'Se usa la participación calculada.')
+        self.assertContains(respuesta, 'value="usar_calculada"')
+        self.assertEqual(self.modo(), 'MANUAL')
+
+    def test_usar_manual_que_no_se_puede_repartir(self):
+        self.tres_iguales()
+        self.manual('50', '50', '0')
+        self.participacion({'accion': 'usar_calculada'})
+        self.proyectar()
+        respuesta = self.participacion({'accion': 'usar_manual'})
+        self.assertContains(respuesta, 'corrige los porcentajes')
+        self.assertNotContains(respuesta, 'Se usa la participación manual guardada.')
+        self.assertEqual(self.modo(), 'CALCULADA')
+
+    def test_guardar_porcentajes_que_no_se_pueden_repartir(self):
+        self.tres_iguales()
+        self.proyectar()
+        respuesta = self.manual('50', '50', '0')
+        self.assertContains(respuesta, 'corrige los porcentajes')
+        self.assertContains(respuesta, 'Participación calculada:')
+        self.assertEqual(self.modo(), 'CALCULADA')
+        self.assertFalse(ParticipacionManual.objects.exists())
