@@ -26,7 +26,9 @@ from .models import (
     VentaHistorica,
 )
 from .servicios import (
+    MENSAJE_NO_ES_GERENTE,
     MENSAJE_PRIMER_PRODUCTO,
+    agregar_gerente,
     asignar_empresa,
     buscar_usuario,
     categoria_tiene_datos_como_linea,
@@ -38,6 +40,7 @@ from .servicios import (
     guardar_precios,
     lineas_sin_precio,
     obtener_precios,
+    quitar_empresa,
     rol_usuario,
     tiene_clave_temporal,
 )
@@ -1727,3 +1730,106 @@ class PruebaAdminUsuarios(TestCase):
         _usuario("gerente", Rol.GERENTE)
         respuesta = self.client.get(reverse("admin:auth_user_changelist"))
         self.assertContains(respuesta, "Gerente")
+
+
+# HU-01 (TI-01.6): gerentes del contador, D-H7 y contraseña temporal en el admin.
+
+
+class PruebaAgregarGerente(TestCase):
+    def setUp(self):
+        self.uno = Empresa.objects.create(nombre="Empresa Uno", tipo_periodo=TipoPeriodo.MENSUAL)
+        self.dos = Empresa.objects.create(nombre="Empresa Dos", tipo_periodo=TipoPeriodo.MENSUAL)
+
+    def test_quitar_empresa(self):
+        gerente = _usuario("gerente", Rol.GERENTE)
+        asignar_empresa(gerente, self.uno)
+        asignar_empresa(gerente, self.dos)
+        quitar_empresa(gerente, self.uno)
+        quitar_empresa(gerente, self.uno)
+        self.assertEqual(list(empresas_visibles(gerente)), [self.dos])
+
+    def test_crea_gerente_con_clave_temporal_y_hash(self):
+        gerente, creado = agregar_gerente("Pedro", "Clave-segura-2026", self.uno)
+        self.assertTrue(creado)
+        self.assertEqual(rol_usuario(gerente), Rol.GERENTE)
+        self.assertTrue(tiene_clave_temporal(gerente))
+        self.assertTrue(gerente.check_password("Clave-segura-2026"))
+        self.assertNotIn("Clave-segura-2026", gerente.password)
+        self.assertEqual(list(empresas_visibles(gerente)), [self.uno])
+
+    def test_gerente_existente_solo_recibe_la_empresa(self):
+        pedro = _usuario("Pedro", Rol.GERENTE)
+        asignar_empresa(pedro, self.uno)
+        clave_antes = pedro.password
+        gerente, creado = agregar_gerente(" pedro ", "Otra-clave-2026", self.dos)
+        self.assertFalse(creado)
+        self.assertEqual(gerente, pedro)
+        gerente.refresh_from_db()
+        self.assertEqual(gerente.password, clave_antes)
+        self.assertFalse(tiene_clave_temporal(gerente))
+        self.assertEqual(set(empresas_visibles(gerente)), {self.uno, self.dos})
+        self.assertEqual(get_user_model().objects.count(), 1)
+
+    def test_rechaza_usuario_que_no_es_gerente_activo(self):
+        # D-H7: se rechaza sin agregar la empresa, sin cambiar el rol y sin reactivar.
+        casos = [
+            _usuario("contador", Rol.CONTADOR),
+            _usuario("jefe", Rol.SUPERADMIN),
+            _usuario("inactivo", Rol.GERENTE, is_active=False),
+            _usuario("sin_perfil"),
+        ]
+        for usuario in casos:
+            with self.subTest(usuario=usuario.username):
+                with self.assertRaisesMessage(ValidationError, MENSAJE_NO_ES_GERENTE):
+                    agregar_gerente(usuario.username.upper(), "Clave-segura-2026", self.uno)
+                usuario.refresh_from_db()
+                self.assertFalse(UsuarioEmpresa.objects.filter(usuario=usuario).exists())
+                self.assertEqual(rol_usuario(usuario), {"contador": Rol.CONTADOR, "jefe": Rol.SUPERADMIN,
+                                                        "inactivo": Rol.GERENTE, "sin_perfil": None}[usuario.username])
+        self.assertFalse(get_user_model().objects.get(username="inactivo").is_active)
+
+    def test_usuario_nuevo_sin_contrasena_da_error(self):
+        with self.assertRaises(ValidationError):
+            agregar_gerente("nuevo", "", self.uno)
+        self.assertFalse(get_user_model().objects.filter(username="nuevo").exists())
+
+
+class PruebaClaveTemporalAdmin(TestCase):
+    def setUp(self):
+        self.admin = _usuario("admin", Rol.SUPERADMIN, is_staff=True, is_superuser=True)
+        self.client.force_login(self.admin)
+
+    def _cambiar_clave(self, usuario):
+        return self.client.post(
+            reverse("admin:auth_user_password_change", args=[usuario.pk]),
+            {"password1": "Nueva-clave-2026", "password2": "Nueva-clave-2026", "usable_password": "true"},
+        )
+
+    def test_crear_usuario_en_el_admin_deja_clave_temporal(self):
+        datos = PruebaAdminUsuarios._datos_nuevo(None, "gerente", Rol.GERENTE, [])
+        self.client.post(reverse("admin:auth_user_add"), datos)
+        self.assertTrue(tiene_clave_temporal(get_user_model().objects.get(username="gerente")))
+
+    def test_cambiar_la_clave_de_otro_la_deja_temporal(self):
+        contador = _usuario("contador", Rol.CONTADOR)
+        respuesta = self._cambiar_clave(contador)
+        self.assertEqual(respuesta.status_code, 302)
+        contador.refresh_from_db()
+        self.assertTrue(contador.check_password("Nueva-clave-2026"))
+        self.assertTrue(tiene_clave_temporal(contador))
+
+    def test_cambiar_la_propia_no_la_deja_temporal(self):
+        self._cambiar_clave(self.admin)
+        self.admin.refresh_from_db()
+        self.assertFalse(tiene_clave_temporal(self.admin))
+
+    def test_con_clave_temporal_no_entra_al_admin(self):
+        self.admin.perfil.debe_cambiar_clave = True
+        self.admin.perfil.save()
+        respuesta = self.client.get(reverse("admin:auth_user_changelist"))
+        self.assertEqual(respuesta.status_code, 302)
+
+    def test_el_admin_muestra_la_marca(self):
+        contador = _usuario("contador", Rol.CONTADOR)
+        respuesta = self.client.get(reverse("admin:auth_user_change", args=[contador.pk]))
+        self.assertContains(respuesta, "Debe cambiar la contraseña")
