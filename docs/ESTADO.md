@@ -2,7 +2,7 @@
 
 Este archivo lo editan los tres integrantes, y también las skills. Para que no haya conflictos al unir ramas, cada persona cambia solo las filas de sus historias y escribe solo en su propia subsección de dudas y de faltas. Nadie agrega filas al final de las tablas de avance: las historias ya están listadas y solo se actualizan sus columnas.
 
-Las historias de los Sprints 2 y 3 y de la reserva aparecen "Por asignar": su responsable y sus tareas se reparten entre los tres en la Sprint Planning de cada sprint.
+Las historias del Sprint 3 y de la reserva aparecen "Por asignar": su responsable y sus tareas se reparten entre los tres en la Sprint Planning de cada sprint.
 
 Estados de una historia: Pendiente, Especificada, Planificada, En progreso, En revisión, Hecha y "Pasa al Sprint n". Una historia solo está Hecha cuando cumple la Definición de Hecho (sección 3.7 del PLAN).
 
@@ -23,21 +23,30 @@ Tareas comunes del sprint (no tienen ficha; se registran aquí):
 
 | Tarea | Nombre | Responsable | Estado | Resultado y evidencia |
 |---|---|---|---|---|
-| TI-00.1 | Prueba completa con los datos del Excel y correcciones | Rosa | Pendiente | — |
+| TI-00.1 | Prueba completa con los datos del Excel y correcciones | Anthony | Hecha | Hecha por Anthony y aprobada por Heidy y Rosa |
 | TI-00.2 | Actualizar el tablero y el documento, y preparar la Sprint Review | Anthony | Hecha | Tablero y acta actualizados; Sprint Review 1 realizada el 22/12/2026 |
+| TI-00.3 | Script con los casos de prueba comunes | Anthony | Hecha | `fixtures/cargar_casos_prueba.py`, pull request #26 |
 
-## 2. Sprint 2 (22/12 al 29/12/2026), 37 puntos
+## 2. Sprint 2 (22/12 al 29/12/2026), 40 puntos
 
 | Historia | Nombre | Responsable | Puntos | Estado | Ficha | Pull requests | Fecha de cierre |
 |---|---|---|---|---|---|---|---|
-| HU-13 | Distribuir las unidades proyectadas | Por asignar | 5 | Pendiente | — | — | — |
-| HU-14 | Calcular las ventas brutas | Por asignar | 3 | Pendiente | — | — | — |
-| HU-29 | Descuentos y ventas netas | Por asignar | 5 | Pendiente | — | — | — |
-| HU-30 | Ventas al contado y a crédito | Por asignar | 2 | Pendiente | — | — | — |
-| HU-15 | Resumen del presupuesto en la web | Por asignar | 8 | Pendiente | — | — | — |
-| HU-01 | Gestionar usuarios y roles | Por asignar | 3 | Pendiente | — | — | — |
-| HU-18 | Autenticación por token | Por asignar | 3 | Pendiente | — | — | — |
-| HU-19 | Endpoints de consulta | Por asignar | 8 | Pendiente | — | — | — |
+| HU-13 | Distribuir las unidades proyectadas | Anthony | 5 | Pendiente | — | — | — |
+| HU-14 | Calcular las ventas brutas | Rosa | 3 | Pendiente | — | — | — |
+| HU-29 | Descuentos y ventas netas | Rosa | 5 | Pendiente | — | — | — |
+| HU-30 | Ventas al contado y a crédito | Anthony | 2 | Pendiente | — | — | — |
+| HU-15 | Resumen del presupuesto en la web | Heidy | 8 | Pendiente | — | — | — |
+| HU-01 | Gestionar usuarios y roles | Heidy | 3 | Pendiente | — | — | — |
+| HU-18 | Autenticación por token | Rosa | 3 | Pendiente | — | — | — |
+| HU-19 | Endpoints de consulta | Anthony | 8 | Pendiente | — | — | — |
+| HU-33 | Ajustes de la Sprint Review 1 | Heidy | 3 | Pendiente | — | — | — |
+
+Tareas comunes del sprint (no tienen ficha; se registran aquí). Responsable del cierre: Anthony.
+
+| Tarea | Nombre | Responsable | Estado | Resultado y evidencia |
+|---|---|---|---|---|
+| TI-00.4 | Prueba completa en la web y en la API con los Casos 1, 2 y 3, y correcciones | Heidy | Pendiente | — |
+| TI-00.5 | Cierre del Sprint 2: tablero, documento, burndown, Sprint Review 2, Retrospectiva 2 y pull request a `main` | Anthony | Pendiente | — |
 
 ## 3. Sprint 3 (30/12/2026 al 07/01/2027), 33 puntos
 
@@ -73,7 +82,7 @@ No se lleva una tabla aparte: el burndown sale de las tablas de avance. Los punt
 | Sprint | Puntos planificados | Puntos terminados | Cumplimiento |
 |---|---|---|---|
 | Sprint 1 | 34 | 34 | 100 % |
-| Sprint 2 | 37 | — | — |
+| Sprint 2 | 40 | — | — |
 | Sprint 3 | 33 | — | — |
 
 ## 6. Dudas
