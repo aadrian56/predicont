@@ -383,3 +383,210 @@ class PruebaHorizonte(SimpleTestCase):
         for h in (0, 13, 3.0):
             with self.subTest(h=h), self.assertRaises(s.HorizonteInvalido):
                 s.proyectar(Decimal("760"), Decimal("80"), 5, h)
+
+
+# Pruebas de la distribución (HU-13, TI-13.1). Paso 8 de la sección 5.
+
+
+def _linea(nombre, participacion, vendidas=0, productos=()):
+    """LineaReparto a partir de textos, para que las pruebas se lean fácil."""
+    return _servicios().LineaReparto(
+        nombre=nombre,
+        participacion=Decimal(participacion),
+        unidades_vendidas=vendidas,
+        productos=list(productos),
+    )
+
+
+def _caso_1():
+    """Caso 1 (sección 6.1): tres categorías con participación manual."""
+    return [_linea("Damas", "0.45"), _linea("Caballeros", "0.35"), _linea("Niños", "0.20")]
+
+
+def _caso_2():
+    """Caso 2 (sección 6.2): dos niveles con participación calculada (CP-07)."""
+    jugo, agua, snacks = sum(CASO_2_JUGO), sum(CASO_2_AGUA), sum(CASO_2_SNACKS)
+    return [
+        _linea(
+            "Bebidas",
+            "0.6004",
+            jugo + agua,
+            [_linea("Jugo", "0.6655", jugo), _linea("Agua", "0.3345", agua)],
+        ),
+        _linea("Snacks", "0.3996", snacks),
+    ]
+
+
+def _caso_3():
+    """Caso 3 (sección 6.3): cuatro categorías con participación manual."""
+    return [_linea("A", "0.40"), _linea("B", "0.30"), _linea("C", "0.20"), _linea("D", "0.10")]
+
+
+CASO_1_PROYECTADO = [1240, 1320, 1400]
+CASOS_2_Y_3_PROYECTADO = [296, 310, 325, 339]
+
+
+class PruebaDistribucionManual(SimpleTestCase):
+    """CP-09 (Caso 1) y CP-18 (Caso 3): la última del grupo recibe el remanente."""
+
+    def test_cp_09_caso_1(self):
+        s = _servicios()
+        esperado = {1240: [558, 434, 248], 1320: [594, 462, 264], 1400: [630, 490, 280]}
+        for unidades, lineas in esperado.items():
+            with self.subTest(unidades=unidades):
+                self.assertEqual(
+                    s.distribuir(unidades, _caso_1(), False),
+                    [(valor, []) for valor in lineas],
+                )
+
+    def test_cp_18_caso_3(self):
+        s = _servicios()
+        esperado = {
+            296: [118, 89, 59, 30],
+            310: [124, 93, 62, 31],
+            325: [130, 98, 65, 32],
+            339: [136, 102, 68, 33],
+        }
+        for unidades, lineas in esperado.items():
+            with self.subTest(unidades=unidades):
+                self.assertEqual(
+                    s.distribuir(unidades, _caso_3(), False),
+                    [(valor, []) for valor in lineas],
+                )
+
+    def test_categoria_con_cero_por_ciento(self):
+        # Tiene ventas en el historial, pero en modo manual manda el porcentaje.
+        s = _servicios()
+        productos = [_linea("P1", "0.5", 10), _linea("P2", "0.5", 10)]
+        categorias = [_linea("A", "0", 20, productos), _linea("B", "1")]
+        self.assertEqual(s.distribuir(10, categorias, False), [(0, [0, 0]), (10, [])])
+
+
+class PruebaDistribucionCalculada(SimpleTestCase):
+    """CP-09 (Caso 2, dos niveles) y CP-15 (líneas sin ventas)."""
+
+    def test_cp_09_caso_2(self):
+        s = _servicios()
+        esperado = {
+            296: [(178, [118, 60]), (118, [])],
+            310: [(186, [124, 62]), (124, [])],
+            325: [(195, [130, 65]), (130, [])],
+            339: [(204, [136, 68]), (135, [])],
+        }
+        for unidades, lineas in esperado.items():
+            with self.subTest(unidades=unidades):
+                self.assertEqual(s.distribuir(unidades, _caso_2(), True), lineas)
+
+    def test_cp_15_linea_sin_ventas(self):
+        s = _servicios()
+        categorias = [_linea("A", "0.5", 100), _linea("B", "0.5", 100), _linea("C", "0", 0)]
+        self.assertEqual(s.distribuir(301, categorias, True), [(151, []), (150, []), (0, [])])
+
+    def test_categoria_sin_ventas_con_productos(self):
+        s = _servicios()
+        productos = [_linea("P1", "0", 0), _linea("P2", "0", 0)]
+        categorias = [_linea("A", "1", 50), _linea("B", "0", 0, productos)]
+        self.assertEqual(s.distribuir(7, categorias, True), [(7, []), (0, [0, 0])])
+
+
+class PruebaUltimaLineaConVentas(SimpleTestCase):
+    """D-A4: la última línea sale de las unidades vendidas, no de la participación."""
+
+    def test_participacion_cero_por_redondeo_con_ventas(self):
+        s = _servicios()
+        ventas = [3333, 3333, 3334, 1]
+        partes = s.calcular_participacion(ventas)
+        self.assertEqual(partes[-1], Decimal("0"))
+        categorias = [
+            _linea(f"L{i}", parte, vendidas)
+            for i, (parte, vendidas) in enumerate(zip(partes, ventas))
+        ]
+        self.assertEqual(
+            s.distribuir(10, categorias, True), [(3, []), (3, []), (3, []), (1, [])]
+        )
+
+
+class PruebaDistribucionSumaTotal(SimpleTestCase):
+    """Criterio 3: la suma repartida es igual al total en los dos niveles."""
+
+    def test_casos_1_2_y_3(self):
+        s = _servicios()
+        casos = [
+            ("Caso 1", _caso_1(), False, CASO_1_PROYECTADO),
+            ("Caso 2", _caso_2(), True, CASOS_2_Y_3_PROYECTADO),
+            ("Caso 3", _caso_3(), False, CASOS_2_Y_3_PROYECTADO),
+        ]
+        for nombre, categorias, calculada, proyectado in casos:
+            for unidades in proyectado:
+                with self.subTest(caso=nombre, unidades=unidades):
+                    reparto = s.distribuir(unidades, categorias, calculada)
+                    self.assertEqual(sum(total for total, _ in reparto), unidades)
+                    for total, productos in reparto:
+                        if productos:
+                            self.assertEqual(sum(productos), total)
+
+
+class PruebaDistribucionInvalida(SimpleTestCase):
+    """CP-10, CP-17 y demás casos en que no se puede repartir."""
+
+    def rechazo(self, unidades, categorias, calculada):
+        """Comprueba que se rechaza y devuelve el motivo."""
+        s = _servicios()
+        with self.assertRaises(s.DistribucionInvalida) as contexto:
+            s.distribuir(unidades, categorias, calculada)
+        return str(contexto.exception)
+
+    def test_cp_10_remanente_negativo(self):
+        categorias = [_linea("A", "0.5"), _linea("B", "0.5"), _linea("C", "0")]
+        motivo = self.rechazo(3, categorias, False)
+        self.assertIn("«C»", motivo)
+        self.assertIn("-1", motivo)
+        self.assertIn("corrige los porcentajes", motivo)
+
+    def test_remanente_negativo_entre_productos(self):
+        productos = [_linea("P1", "0.5"), _linea("P2", "0.5"), _linea("P3", "0")]
+        motivo = self.rechazo(3, [_linea("A", "1", 0, productos)], False)
+        self.assertIn("«A / P3»", motivo)
+        self.assertIn("corrige los porcentajes", motivo)
+
+    def test_remanente_negativo_calculado_recomienda_la_manual(self):
+        categorias = [_linea(f"L{i}", "0.2", 3) for i in range(5)]
+        motivo = self.rechazo(3, categorias, True)
+        self.assertIn("usa la participación manual", motivo)
+        self.assertNotIn("corrige", motivo)
+
+    def test_cp_17_empresa_sin_ventas(self):
+        categorias = [_linea("A", "0", 0), _linea("B", "0", 0)]
+        self.assertIn("no tiene ventas", self.rechazo(100, categorias, True))
+
+    def test_sin_categorias(self):
+        for calculada in (True, False):
+            with self.subTest(calculada=calculada):
+                self.assertIn("categorías", self.rechazo(100, [], calculada))
+
+
+class PruebaDistribucionEntradas(SimpleTestCase):
+    """Tipos de entrada y de salida."""
+
+    def test_cero_unidades(self):
+        s = _servicios()
+        self.assertEqual(s.distribuir(0, _caso_2(), True), [(0, [0, 0]), (0, [])])
+
+    def test_rechaza_float(self):
+        s = _servicios()
+        with self.assertRaises(TypeError):
+            s.distribuir(1240.0, _caso_1(), False)
+        con_float = [s.LineaReparto("A", 0.5, 0), s.LineaReparto("B", 0.5, 0)]
+        with self.assertRaises(TypeError):
+            s.distribuir(10, con_float, False)
+
+    def test_devuelve_enteros(self):
+        s = _servicios()
+        for total, productos in s.distribuir(296, _caso_2(), True):
+            for valor in [total, *productos]:
+                self.assertIs(type(valor), int)
+
+    def test_se_atrapa_como_participacion_invalida(self):
+        s = _servicios()
+        with self.assertRaises(s.ParticipacionInvalida):
+            s.distribuir(3, [], False)

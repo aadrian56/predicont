@@ -5,7 +5,7 @@ base de datos. La web y la API las llaman, nunca las copian (regla 3.3).
 Todo se calcula con Decimal; nunca se acepta float.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
 
 # Paso 1: con menos periodos no se calcula la recta.
@@ -240,4 +240,86 @@ def advertencias_proyeccion(valores):
         "reemplaza por 0 y la proyección no se guarda como válida."
         for valor in valores
         if valor.unidades < 0
+    ]
+
+
+# Distribución (HU-13, paso 8 de la sección 5 del PLAN).
+
+
+class DistribucionInvalida(ParticipacionInvalida):
+    """Las unidades no se pueden repartir. El mensaje es el motivo."""
+
+
+@dataclass(frozen=True)
+class LineaReparto:
+    """Una categoría o un producto, con lo necesario para repartir.
+
+    participacion es la fracción sobre su grupo (paso 7) y unidades_vendidas,
+    el total del historial. nombre solo se usa en los mensajes. productos
+    queda vacío si la línea es la categoría.
+    """
+
+    nombre: str
+    participacion: Decimal
+    unidades_vendidas: int
+    productos: list["LineaReparto"] = field(default_factory=list)
+
+
+def _repartir_grupo(unidades, lineas, calculada, prefijo=""):
+    """Reparte unidades entre las líneas de un grupo, en su orden.
+
+    En modo calculado solo participan las líneas con ventas y las demás
+    reciben 0; en modo manual participan todas. Cada una recibe
+    redondeo(unidades × participación), salvo la última que participa, que
+    recibe el remanente. prefijo es el nombre de la categoría en los mensajes.
+    """
+    participan = [
+        i for i, linea in enumerate(lineas) if not calculada or linea.unidades_vendidas > 0
+    ]
+    reparto = [0] * len(lineas)
+    if not participan:
+        return reparto
+
+    *demas, ultima = participan
+    total = _a_decimal(unidades)
+    for i in demas:
+        parte = total * _a_decimal(lineas[i].participacion)
+        reparto[i] = int(parte.quantize(UNO, rounding=ROUND_HALF_UP))
+    remanente = int(total) - sum(reparto)
+    if remanente < 0:
+        solucion = (
+            "usa la participación manual" if calculada else "corrige los porcentajes"
+        )
+        raise DistribucionInvalida(
+            f"Al repartir {unidades} unidades, «{prefijo}{lineas[ultima].nombre}» "
+            f"quedaría con {remanente} por el redondeo; {solucion}."
+        )
+    reparto[ultima] = remanente
+    return reparto
+
+
+def distribuir(unidades, categorias, calculada):
+    """Paso 8: reparte las unidades de un periodo en dos niveles.
+
+    Recibe las unidades del periodo, las categorías en orden (LineaReparto) y
+    si la participación es calculada (True) o manual (False). Devuelve, en el
+    mismo orden, un par por categoría: sus unidades y la lista de unidades de
+    sus productos. La última línea con ventas se decide por unidades_vendidas
+    y no por la participación, que puede quedar en 0,0000 por el redondeo.
+    Lanza DistribucionInvalida con el motivo si no se puede repartir.
+    """
+    if not categorias:
+        raise DistribucionInvalida(
+            "La empresa no tiene categorías entre las que repartir las unidades."
+        )
+    if calculada and all(categoria.unidades_vendidas == 0 for categoria in categorias):
+        raise DistribucionInvalida(
+            "La empresa no tiene ventas en el historial, así que no se puede hacer "
+            "la distribución calculada; usa la participación manual."
+        )
+
+    totales = _repartir_grupo(unidades, categorias, calculada)
+    return [
+        (total, _repartir_grupo(total, categoria.productos, calculada, f"{categoria.nombre} / "))
+        for total, categoria in zip(totales, categorias)
     ]
