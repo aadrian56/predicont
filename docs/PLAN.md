@@ -1,6 +1,6 @@
 # Predicont: plan maestro del sistema
 
-Grupo 3, Computación Móvil y Presupuestos, ESPOCH Sede Morona Santiago. Versión 1 (parte 1), 18/12/2026.
+Grupo 3, Computación Móvil y Presupuestos, ESPOCH Sede Morona Santiago. Versión 2, 22/12/2026: agrega el Sprint 2 y el diseño de la API.
 
 ## 0. Cómo usar este plan
 
@@ -10,7 +10,7 @@ El avance diario, las dudas y las faltas no van aquí sino en `docs/ESTADO.md`. 
 
 La fuente para el docente es el Word del entregable. Si cambia algo de la especificación, se actualizan los dos en la misma fecha.
 
-Partes pendientes de este plan: las secciones 7 (API), 8 (pantallas) y 9 (despliegue), y las historias de los Sprints 2 y 3 y de la reserva (10.2 a 10.4), se escriben antes de la Sprint Review del 21/12/2026.
+Partes pendientes de este plan: las secciones 8 (pantallas) y 9 (despliegue) y las historias del Sprint 3 y de la reserva (10.3 y 10.4). Se escriben a más tardar en la Sprint Planning del 30/12/2026.
 
 ## 1. Resumen del proyecto
 
@@ -22,7 +22,7 @@ El Excel de Calzados Andinos es el caso de referencia, no el límite: el sistema
 
 Roles del proyecto: el Product Owner es el Ing. Guido Logroño (Presupuestos); el coach y evaluador es el Ing. Paúl Machado (Computación Móvil); Anthony Martínez es Scrum Master y desarrollador (cálculo, integración y despliegue); Heidy Bacacela desarrolla la web y la base de datos; Rosa Chimbolema desarrolla la API y la app. "Responsable" de una historia significa quien coordina y responde por ella, no quien la hace sola.
 
-Roles del sistema: el superadministrador crea usuarios y empresas y asigna qué empresas ve cada uno; el contador registra datos, calcula y revisa en la web, y puede tener varias empresas; el gerente solo consulta sus empresas desde la app.
+Roles del sistema: el superadministrador tiene acceso total: ve todas las empresas, crea usuarios de cualquier rol y asigna qué empresas ve cada uno; el contador crea empresas (la que crea se le asigna sola), crea gerentes y los asigna a sus empresas, registra datos, calcula y revisa en la web, y ve solo las que tiene asignadas; el gerente puede tener varias empresas y solo las consulta desde la app; en la web solo puede cambiar su contraseña.
 
 Fuera de alcance en esta versión: impuestos, presupuesto de cobros, otros métodos de pronóstico, conversión automática entre tipos de periodo, varias monedas, subcategorías, facturación e inventarios, iOS, notificaciones y edición desde el celular.
 
@@ -123,8 +123,8 @@ Todos los modelos van en la app `core`. Los nombres de campo de esta tabla son l
 
 | Modelo | Campos | Reglas |
 |---|---|---|
-| `PerfilUsuario` | `usuario` (1:1 con el usuario de Django), `rol` (SUPERADMIN, CONTADOR, GERENTE) | Contraseña con el hash de Django |
-| `UsuarioEmpresa` | `usuario`, `empresa` | Único por usuario y empresa; un usuario ve solo sus empresas |
+| `PerfilUsuario` | `usuario` (1:1 con el usuario de Django), `rol` (SUPERADMIN, CONTADOR, GERENTE), `debe_cambiar_clave` (sí o no, por defecto no) | Contraseña con el hash de Django. En la migración, los superusuarios existentes pasan a SUPERADMIN y los demás a CONTADOR, sin empresas asignadas. Un superusuario sin perfil se trata como SUPERADMIN. `debe_cambiar_clave` se activa cuando otra persona le pone la contraseña al usuario y se apaga cuando él la cambia; a los usuarios existentes no se les pide |
+| `UsuarioEmpresa` | `usuario`, `empresa` | Único por usuario y empresa; un usuario ve solo sus empresas, y el SUPERADMIN ve todas |
 | `Empresa` | `nombre`, `unidad_medida` (por defecto "unidades"), `moneda` (USD), `tipo_periodo` (SEMANAL, MENSUAL, TRIMESTRAL, ANUAL), `creado_en` | Nombre único; un solo tipo de periodo para todos sus cálculos |
 | `Categoria` | `empresa`, `nombre`, `orden` | Nombre único dentro de la empresa; puede tener o no productos |
 | `Producto` | `categoria`, `nombre`, `orden` | Nombre único dentro de la categoría; no tiene tipo de periodo propio (HU-06 eliminada) |
@@ -135,8 +135,8 @@ Todos los modelos van en la app `core`. Los nombres de campo de esta tabla son l
 | `ParticipacionManual` | `presupuesto`, `categoria`, `producto` (opcional), `porcentaje` (fracción con 4 decimales, por ejemplo 0,4500) | Solo se usa en modo MANUAL; categorías suman 1, y los productos de cada categoría suman 1 |
 | `DescuentoLinea` | `presupuesto`, `categoria`, `producto` (opcional), `numero_periodo` (X proyectado), `porcentaje` (0 a 100, 2 decimales) | Si no hay fila, el descuento es 0 |
 | `Disponibilidad` | `presupuesto`, `numero_periodo` (X proyectado), `unidades` | Opcional; se compara con el total proyectado del periodo |
-| `Proyeccion` | `presupuesto`, `creado_por`, `fecha_calculo`, `n`, `suma_x`, `suma_y`, `suma_x2`, `suma_xy`, `a`, `b` (8 decimales), `r2` (6 decimales, vacío si no aplica), `confiabilidad` (ALTA, MEDIA, BAJA, NO_APLICA), `horizonte`, `vigente` (sí o no) | Cada cálculo crea una fila; la última válida es la vigente |
-| `DetalleProyeccion` | `proyeccion`, `numero_periodo`, `etiqueta`, `categoria` y `producto` (los dos vacíos en la fila del total), `participacion` (4 decimales), `unidades` (entero ≥ 0; una proyección con valores negativos no se guarda, ver paso 6 de la sección 5), `ventas_brutas`, `descuento`, `ventas_netas`, `contado`, `credito` (2 decimales), `faltante_disponibilidad` (opcional) | Una fila por línea y periodo, más la del total |
+| `Proyeccion` | `presupuesto`, `creado_por`, `fecha_calculo`, `n`, `suma_x`, `suma_y`, `suma_x2`, `suma_xy`, `a`, `b` (8 decimales), `r2` (6 decimales, vacío si no aplica), `confiabilidad` (ALTA, MEDIA, BAJA, NO_APLICA), `horizonte`, `vigente` (sí o no) | Cada proyección crea una fila; la última válida es la vigente. El recálculo del dinero actualiza el detalle de la vigente y no crea otra |
+| `DetalleProyeccion` | `proyeccion`, `numero_periodo`, `etiqueta`, `categoria` y `producto` (los dos vacíos en la fila del total), `participacion` (4 decimales), `unidades` (entero ≥ 0; una proyección con valores negativos no se guarda, ver paso 6 de la sección 5), `ventas_brutas`, `descuento`, `ventas_netas`, `contado`, `credito` (2 decimales), `faltante_disponibilidad` (opcional) | Una fila por línea y periodo, más la del total. Los montos aceptan vacío: quedan vacíos, no en 0, si falta un precio; contado y crédito, también si no hay % de contado |
 
 Cuándo se crea cada tabla: el Sprint 1 crea `Empresa`, `Categoria`, `Producto`, `Presupuesto`, `PeriodoHistorico`, `VentaHistorica`, `PrecioLinea`, `ParticipacionManual`, `Proyeccion` y `DetalleProyeccion` (solo con unidades y participación); el Sprint 2 agrega `DescuentoLinea`, los montos de `DetalleProyeccion`, `PerfilUsuario` y `UsuarioEmpresa`; el Sprint 3 agrega `Disponibilidad` y el uso de `pendiente_recalculo`.
 
@@ -152,13 +152,27 @@ Todos los datos de un cálculo usan el mismo tipo de periodo y todas las líneas
 | 4 | Ecuación | Y = a + b·X. Interpretación: "cada periodo se venden en promedio b unidades más (o menos si b es negativa)". Un valor de referencia (por ejemplo a = 766) se muestra aparte y no reemplaza al calculado | `calcular_recta` | HU-08 |
 | 5 | Confiabilidad | R² = 1 − Σ(Y − Ŷ)² / Σ(Y − Ȳ)². Alta si R² ≥ 0,90; Media de 0,70 a menos de 0,90; Baja si es menor a 0,70, con advertencia. Si todas las ventas son iguales, b = 0 y R² "no aplica" con aviso | `calcular_r2`, `clasificar_confiabilidad` | HU-11 |
 | 6 | Proyección | Para X = n+1 … n+h (h de 1 a 12, 3 por defecto): redondeo(a + b·X). 0 es válido. Un valor negativo muestra advertencia, no se reemplaza por 0 y la proyección no se guarda como válida | `proyectar` | HU-09 |
-| 7 | Participación | Manual (categorías suman 100 % y los productos de cada categoría también) o calculada: unidades totales de la línea ÷ unidades totales del grupo (categorías sobre la empresa; productos sobre su categoría). Se redondea a 4 decimales; la última línea del grupo recibe 1 menos la suma de las demás | `calcular_participacion`, `validar_participacion_manual` | HU-12 |
-| 8 | Distribución | Primero por categorías y luego por productos. Todas las líneas excepto la última: redondeo(unidades × participación); la última recibe el remanente. Si el remanente es negativo, se rechaza y se piden porcentajes corregidos | `distribuir` | HU-13 |
+| 7 | Participación | Manual (categorías suman 100 % y los productos de cada categoría también) o calculada: unidades totales de la línea ÷ unidades totales del grupo (categorías sobre la empresa; productos sobre su categoría). Se redondea a 4 decimales; la última línea del grupo recibe 1 menos la suma de las demás. En modo calculado, "última línea" es la última con ventas mayores que 0, y las líneas sin ventas quedan en 0. Un grupo sin ventas queda en 0 % sin error | `calcular_participacion`, `validar_participacion_manual` | HU-12 |
+| 8 | Distribución | Primero por categorías y luego por productos. Todas las líneas excepto la última: redondeo(unidades × participación); la última recibe el remanente. En modo calculado, "última línea" es la última con ventas mayores que 0, y las líneas sin ventas reciben 0 unidades; en modo manual es la última del grupo. Si el remanente es negativo, se rechaza y se piden porcentajes corregidos. Si toda la empresa está sin ventas, se informa que no se puede distribuir | `distribuir` | HU-13 |
 | 9 | Ventas brutas | Unidades de la línea × precio de la línea | `ventas_brutas` | HU-14 |
 | 10 | Descuentos y netas | Descuento = redondeo(ventas brutas de la línea × % de la línea en ese periodo, 2 decimales); ventas netas = brutas − descuentos | `aplicar_descuentos` | HU-29 |
 | 11 | Contado y crédito | Contado del periodo = redondeo(ventas netas del periodo × % de contado, 2 decimales); crédito = ventas netas − contado | `contado_credito` | HU-30 |
 | 12 | Disponibilidad | Si las unidades proyectadas del periodo superan la disponibilidad, alerta con la diferencia; no se modifica la proyección | `comparar_disponibilidad` | HU-28 |
 | 13 | Cuadre e indicadores | Suma de líneas = total; brutas − descuentos = netas; contado + crédito = netas. Precio promedio = ventas brutas ÷ unidades; crecimiento de las ventas netas entre el primer y el último periodo; línea líder = mayores ventas brutas; % de descuento = descuentos ÷ ventas brutas | `controles_cuadre`, `indicadores` | HU-15 |
+
+Recálculo del dinero: al guardar un precio, un descuento, el % de contado o la participación, un solo servicio de `core` vuelve a calcular los pasos 9 a 11 de la proyección vigente; si cambió la participación, también el paso 8. Las unidades totales proyectadas no cambian. Se bloquea solo lo que depende del dato que falta, y se avisa cuál es:
+
+| Qué falta | Sigue funcionando | Queda vacío |
+|---|---|---|
+| El precio de una línea de la proyección | Recta, total proyectado y unidades por línea | Todos los montos, incluidos los totales |
+| El % de una línea en participación manual (por ejemplo, se agregó una categoría) | Guardar precios y descuentos, recta y total proyectado | Unidades por línea y montos |
+| El % de contado | Todo lo anterior y las ventas netas | Contado y crédito |
+
+Un 0 escrito por el usuario (0 % de contado o de descuento) es un dato válido, no un dato que falta.
+
+El recálculo de precios, descuentos y contado usa las unidades por línea ya guardadas; no las reparte otra vez, porque el historial pudo cambiar después de proyectar. Si cambia el historial o se agrega una categoría o un producto, hay que proyectar otra vez para que se refleje (el aviso es de HU-31). Los descuentos se guardan por número de periodo; los de periodos fuera de la proyección vigente no se usan.
+
+Indicadores sin división entre 0: el precio promedio queda vacío si no hay unidades; el % de descuento, si no hay ventas brutas; el crecimiento, si el horizonte es de 1 periodo o las ventas netas del primero son 0. Si dos categorías empatan como líder, se muestra la primera en orden.
 
 La X centrada (método abreviado de clase) da la misma proyección y puede mostrarse como alternativa, pero el cálculo oficial usa X consecutiva.
 
@@ -200,7 +214,19 @@ Resultados: n = 6; ΣX = 21; ΣY = 1 474; ΣX² = 91; ΣXY = 5 410; b = 14,3429;
 
 Los valores de los Casos 1 y 2 se recalcularon de forma independiente el 18/12/2026 y coinciden.
 
-### 6.3 Casos de prueba del sistema
+### 6.3 Caso 3: empresa ficticia de la guía (4 líneas)
+
+Es el Caso 2 de la guía del docente. Tiene los mismos totales trimestrales que el Caso 2 del grupo (210, 230, 228, 255, 270 y 281), con cuatro líneas sin productos y participación manual: A 40 % a 12,50 USD, B 30 % a 8,00 USD, C 20 % a 20,00 USD y D 10 % a 5,75 USD. Sin descuentos. Horizonte de 4 trimestres. La recta es la del Caso 2.
+
+| Concepto | X = 7 | X = 8 | X = 9 | X = 10 | Total |
+|---|---|---|---|---|---|
+| Unidades | 296 | 310 | 325 | 339 | 1 270 |
+| A / B / C / D | 118 / 89 / 59 / 30 | 124 / 93 / 62 / 31 | 130 / 98 / 65 / 32 | 136 / 102 / 68 / 33 | 508 / 382 / 254 / 126 |
+| Ventas brutas | 3 539,50 | 3 712,25 | 3 893,00 | 4 065,75 | 15 210,50 |
+
+Los valores se recalcularon el 22/12/2026 y coinciden con los de la guía.
+
+### 6.4 Casos de prueba del sistema
 
 | ID | Qué prueba | Datos | Resultado esperado | Historia |
 |---|---|---|---|---|
@@ -218,20 +244,191 @@ Los valores de los Casos 1 y 2 se recalcularon de forma independiente el 18/12/2
 | CP-12 | Contado y crédito | Casos 1 y 2 | 90 009,72 y 60 006,48 / 1 314,36 y 563,30 | HU-30 |
 | CP-13 | Disponibilidad | Caso 1 con 1 300 al mes; Caso 2 con 320 | Caso 1: alerta en julio (faltan 20) y agosto (faltan 100); Caso 2: alerta en X = 9 y 10 | HU-28 |
 | CP-14 | Historial constante | 100, 100, 100, 100, 100 | b = 0; proyección de 100; R² "no aplica" con aviso | HU-08, HU-11 |
+| CP-15 | Línea sin ventas, distribución calculada | Ventas totales de 100, 100 y 0; 301 unidades | Participación 50 %, 50 % y 0 %; 151, 150 y 0 unidades | HU-13, HU-33 |
+| CP-16 | Línea sin ventas, participación calculada | Ventas totales de 1, 1, 4 y 0 | 0,1667, 0,1667, 0,6666 y 0; no da error | HU-33 |
+| CP-17 | Empresa sin ventas | Todas las líneas en 0 | Participación en 0 % sin error; al distribuir se informa que no es posible | HU-13, HU-33 |
+| CP-18 | Cuatro líneas y precios con centavos | Caso 3 | X = 7: 118 / 89 / 59 / 30; ventas brutas 15 210,50 | HU-13, HU-14 |
+| CP-19 | Recálculo al cambiar un precio | Caso 1 con el precio de Damas de 38 a 40, sin volver a proyectar | Unidades iguales; brutas 155 826,00; descuentos 2 305,20; netas 153 520,80; contado 92 112,48; crédito 61 408,32 | HU-14, HU-29, HU-30 |
+| CP-20 | Falta un precio | Caso 1 sin el precio de Niños | Se ven las unidades; todos los montos vacíos (`null` en la API) y se indica que falta el precio de Niños | HU-14, HU-19 |
+| CP-21 | API sin token o con token vencido | Petición a un endpoint de consulta | 401 | HU-18 |
+| CP-22 | API con empresa no asignada | Gerente pide una empresa que no tiene | 403 | HU-18 |
+| CP-23 | Proyección con valores de referencia | Caso 1 con a = 766 y b = 80; h = 3 | Segunda tabla, aparte: 1 246, 1 326 y 1 406; total 3 978. La proyección oficial y el presupuesto siguen con a = 760 | Sprint 3 |
+| CP-24 | Usuario desactivado o con contraseña cambiada | Se usa un token emitido antes, directamente y después de renovarlo | 401 al consultar en los dos casos | HU-18 |
+| CP-25 | Gerente con varias empresas | Dos contadores asignan una empresa cada uno al mismo gerente | El gerente ve las dos; cada contador ve y quita solo la suya | HU-01 |
+| CP-26 | Contraseña temporal | Un contador crea un gerente y este intenta entrar a la app; luego cambia su contraseña en la web | Primero 403 con el aviso de cambiarla; después entra con la nueva, y la temporal ya no sirve | HU-01, HU-18 |
 
 En el Sprint 1, la HU-08 verifica b, a y las sumatorias de CP-01, CP-02, CP-04 y CP-14; los valores de R² de esos casos los verifica la HU-11.
 
+### 6.5 Relación con los casos de la guía
+
+La rúbrica final usa la numeración de la guía. Esta tabla dice con qué caso del grupo se comprueba cada uno.
+
+| CP de la guía | CP del grupo |
+|---|---|
+| CP-01 y CP-02 | CP-01 |
+| CP-03 | CP-03 |
+| CP-04 | CP-09 |
+| CP-05 | CP-11 |
+| CP-06 | CP-02 |
+| CP-07 | CP-03 |
+| CP-08 y CP-09 | CP-18 |
+| CP-10 (coeficientes manuales) | CP-23, en el Sprint 3 |
+| CP-11 | CP-08 |
+| CP-12 | CP-04 |
+| CP-13 | CP-21 |
+| CP-14 | CP-22 |
+| CP-15 (app sin conexión) | HU-25, en la reserva |
+
 ## 7. API REST
 
-Pendiente (parte 2, antes del 21/12/2026).
+### 7.1 Reglas generales
+
+La API es solo de consulta: la app no modifica datos. Todas las direcciones piden token, salvo iniciar sesión, renovarla y ver la documentación. La API no calcula: entrega lo que guardó la web, del "Presupuesto principal" y su proyección vigente.
+
+El token se maneja con `djangorestframework-simplejwt` y la documentación con `drf-spectacular`. El token de acceso dura 30 minutos y el de renovación 30 días; al renovar se entrega también un token de renovación nuevo, así la sesión solo se cierra tras 30 días sin usar la app. La API acepta solo autenticación por token, no la sesión de la web, para que una petición sin token responda 401 y no 403.
+
+Configuración obligatoria de `simplejwt`: `ROTATE_REFRESH_TOKENS` y `CHECK_REVOKE_TOKEN` activados. Sin el segundo, cambiar la contraseña no cierra las sesiones abiertas y un celular perdido seguiría entrando hasta 30 días. Desactivar al usuario también las cierra. Si se cambió la contraseña, renovar todavía puede responder 200, pero el token que entrega ya no sirve: la consulta siguiente responde 401. Por eso la app, si recibe 401 justo después de renovar, vuelve a la pantalla de inicio de sesión. Se comprueba con CP-24.
+
+Puede consultar la API cualquier usuario activo, de cualquier rol, y ve las mismas empresas que le corresponden en la sección 1. La asignación se lee de la base de datos en cada petición, no del token: si a un gerente se le quita una empresa, deja de verla en ese momento.
+
+| Método | Dirección | Entrega | Tarea |
+|---|---|---|---|
+| POST | `/api/sesion/` | Token de acceso y de renovación | TI-18.1 |
+| POST | `/api/sesion/renovar/` | Tokens nuevos | TI-18.1 |
+| GET | `/api/empresas/` | Empresas asignadas al usuario | TI-19.1 |
+| GET | `/api/empresas/<id>/datos/` | Categorías, productos, precios e historial | TI-19.1 |
+| GET | `/api/empresas/<id>/proyeccion/` | Sumatorias, a, b, ecuación y unidades proyectadas | TI-19.1 |
+| GET | `/api/empresas/<id>/presupuesto/` | Unidades y montos por línea y periodo | TI-19.2 |
+| GET | `/api/empresas/<id>/resumen/` | Totales, indicadores y controles de cuadre | TI-19.2 |
+| GET | `/api/docs/` | Documentación navegable | TI-19.3 |
+
+Formato: los montos, precios, porcentajes, participaciones, coeficientes y sumatorias van como texto con punto decimal, para no perder decimales; las unidades, como número entero; las fechas, en ISO 8601. Un dato que todavía no se puede calcular va en `null`, nunca en 0. `r2` y `confiabilidad` van en `null` hasta HU-11, y `pendiente_recalculo` hasta HU-31.
+
+`fecha_calculo` es la fecha de la proyección; no cambia al recalcular el dinero.
+
+| Código | Cuándo |
+|---|---|
+| 200 | Respuesta correcta |
+| 400 | Faltan el usuario o la contraseña |
+| 401 | Credenciales incorrectas, sin token o con token vencido |
+| 403 | La empresa existe, pero no está asignada al usuario; o, al iniciar sesión, el usuario todavía tiene una contraseña temporal |
+| 404 | La empresa no existe, o se pide su proyección, presupuesto o resumen y todavía no tiene una proyección guardada |
+
+Los errores llevan el motivo en `detail`, como en Django REST Framework.
+
+### 7.2 Respuestas
+
+Los ejemplos usan el Caso 1. Los `id` son de muestra.
+
+`POST /api/sesion/` recibe `username` y `password`, y devuelve `access` y `refresh`. `POST /api/sesion/renovar/` recibe `refresh` y devuelve `access` y `refresh`. Son los nombres de la librería. Si el usuario tiene una contraseña temporal, iniciar sesión responde 403, sin tokens, con el motivo "Cambia tu contraseña en la web antes de usar la app.". Esta comprobación va en TI-18.2, porque usa el campo que crea TI-01.4.
+
+`GET /api/empresas/`
+
+```json
+[
+  {"id": 1, "nombre": "Calzados Andinos", "unidad_medida": "pares", "moneda": "USD", "tipo_periodo": "MENSUAL", "tiene_proyeccion": true}
+]
+```
+
+`GET /api/empresas/1/datos/`. Una categoría con productos lleva `precio` en `null` y los precios en sus productos. En el historial, `producto_id` es `null` si la línea es la categoría.
+
+```json
+{
+  "empresa": {"id": 1, "nombre": "Calzados Andinos", "unidad_medida": "pares", "moneda": "USD", "tipo_periodo": "MENSUAL"},
+  "categorias": [
+    {"id": 1, "nombre": "Damas", "precio": "38.00", "productos": []}
+  ],
+  "historial": [
+    {"numero": 1, "etiqueta": "Enero", "total_unidades": 850,
+     "lineas": [{"categoria_id": 1, "producto_id": null, "nombre": "Damas", "unidades": 383}]}
+  ]
+}
+```
+
+`GET /api/empresas/1/proyeccion/`. `ecuacion` es el mismo texto que muestra la web.
+
+```json
+{
+  "empresa_id": 1,
+  "fecha_calculo": "2026-12-29T15:00:00-05:00",
+  "n": 5,
+  "suma_x": "15.000000",
+  "suma_y": "5000.000000",
+  "suma_x2": "55.000000",
+  "suma_xy": "15800.000000",
+  "a": "760.00000000",
+  "b": "80.00000000",
+  "ecuacion": "Y = 760,0000 + 80,0000X",
+  "r2": null,
+  "confiabilidad": null,
+  "pendiente_recalculo": null,
+  "horizonte": 3,
+  "periodos": [
+    {"numero": 6, "etiqueta": "Periodo 6", "unidades": 1240},
+    {"numero": 7, "etiqueta": "Periodo 7", "unidades": 1320},
+    {"numero": 8, "etiqueta": "Periodo 8", "unidades": 1400}
+  ],
+  "total_unidades": 3960
+}
+```
+
+`GET /api/empresas/1/presupuesto/`. Cada periodo trae una fila por línea y su total. El contado y el crédito se calculan sobre el total del periodo, por eso no van en las líneas.
+
+```json
+{
+  "empresa_id": 1,
+  "fecha_calculo": "2026-12-29T15:00:00-05:00",
+  "pendiente_recalculo": null,
+  "porcentaje_contado": "60.00",
+  "lineas_sin_precio": [],
+  "mensaje": null,
+  "periodos": [
+    {
+      "numero": 6,
+      "etiqueta": "Periodo 6",
+      "lineas": [
+        {"categoria_id": 1, "categoria": "Damas", "producto_id": null, "producto": null, "participacion": "0.4500", "unidades": 558, "ventas_brutas": "21204.00", "descuento": "0.00", "ventas_netas": "21204.00"}
+      ],
+      "total": {"unidades": 1240, "ventas_brutas": "47678.00", "descuento": "0.00", "ventas_netas": "47678.00", "contado": "28606.80", "credito": "19071.20"}
+    }
+  ]
+}
+```
+
+Si falta un precio, se entregan las unidades, todos los montos van en `null`, `lineas_sin_precio` lista los nombres (`["Niños"]`) y `mensaje` dice "Falta el precio de Niños.". Si no hay % de contado, solo `contado` y `credito` van en `null`.
+
+Una proyección sin reparto (guardada en el Sprint 1, o con la participación manual incompleta) devuelve cada periodo con `lineas` vacía (`[]`), el total de unidades, los montos en `null` y el motivo en `mensaje`, por ejemplo "Falta el porcentaje de Gorras.". No responde 404.
+
+`GET /api/empresas/1/resumen/`
+
+```json
+{
+  "empresa_id": 1,
+  "fecha_calculo": "2026-12-29T15:00:00-05:00",
+  "ecuacion": "Y = 760,0000 + 80,0000X",
+  "r2": null,
+  "confiabilidad": null,
+  "pendiente_recalculo": null,
+  "lineas_sin_precio": [],
+  "mensaje": null,
+  "periodos": [
+    {"numero": 6, "etiqueta": "Periodo 6", "unidades": 1240, "ventas_brutas": "47678.00", "descuento": "0.00", "ventas_netas": "47678.00", "contado": "28606.80", "credito": "19071.20"}
+  ],
+  "totales": {"unidades": 3960, "ventas_brutas": "152262.00", "descuento": "2245.80", "ventas_netas": "150016.20", "contado": "90009.72", "credito": "60006.48"},
+  "indicadores": {"precio_promedio": "38.45", "crecimiento_ventas_netas": "10.56", "porcentaje_descuento": "1.47", "categoria_lider": "Damas"},
+  "cuadre": {"unidades": true, "descuentos": true, "contado_credito": true}
+}
+```
+
+`crecimiento_ventas_netas` y `porcentaje_descuento` son porcentajes con 2 decimales. Los controles de cuadre van en `null` si no hay montos, y los indicadores, en los casos sin división de la sección 5.
 
 ## 8. Pantallas
 
-Pendiente (parte 2, antes del 21/12/2026).
+Pendiente. Las maquetas de la app se escriben para el 30/12/2026.
 
 ## 9. Entorno y despliegue
 
-La instalación local está en el README del repositorio. Lo demás queda pendiente (parte 2, antes del 21/12/2026).
+La instalación local está en el README del repositorio. El despliegue en Render se escribe con IT-02, en el Sprint 3.
 
 ## 10. Historias por sprint
 
@@ -424,7 +621,7 @@ Criterios de aceptación:
 4. La recta se calcula con el total de unidades de la empresa (suma de todas sus categorías y productos).
 5. Si se registra un valor de referencia (por ejemplo a = 766 del enunciado), se muestra aparte, identificado, sin reemplazar el calculado.
 
-Casos de prueba: CP-01, CP-02, CP-04 y CP-14 (sección 6.3). Pasos del modelo de cálculo: 1 a 4.
+Casos de prueba: CP-01, CP-02, CP-04 y CP-14 (sección 6.4). Pasos del modelo de cálculo: 1 a 4.
 
 Tareas de ingeniería:
 
@@ -532,20 +729,281 @@ Las tareas TI-00.n no pertenecen a una historia: no tienen ficha ni pasan por la
 
 | Tarea | Nombre | Tipo | Horas | Responsable | Fechas |
 |---|---|---|---|---|---|
-| TI-00.1 | Prueba completa con los datos del Excel y correcciones | Corrección | 2 | Rosa | 20/12 |
+| TI-00.1 | Prueba completa con los datos del Excel y correcciones | Corrección | 2 | Anthony | 20/12 |
 | TI-00.2 | Actualizar el tablero y el documento, y preparar la Sprint Review | Otra | 2 | Anthony | 20/12 al 21/12 |
+| TI-00.3 | Script con los casos de prueba comunes (`fixtures/cargar_casos_prueba.py`) | Otra | 1 | Anthony | 22/12 |
 
 ### 10.2 Sprint 2 (22/12 al 29/12/2026)
 
-Historias: HU-13, HU-14, HU-29, HU-30, HU-15, HU-01, HU-18 y HU-19 (37 puntos). Especificación pendiente (parte 2).
+Objetivo: el contador convierte la proyección en presupuesto (unidades por línea, ventas brutas, descuentos, ventas netas, contado y crédito), lo revisa en un resumen que cuadra con el Excel, y esos resultados quedan disponibles en una API protegida por usuario y empresa. Compromiso: 40 puntos y 63 horas. No se trabaja el 25/12. Todo debe estar en `develop` el 28/12 en la noche; solo TI-19.3 queda para la mañana del 29/12. Sprint Review 2: 29/12, de 15:00 a 17:00.
+
+| Integrante | Responsable de | Puntos | Horas de sus tareas |
+|---|---|---|---|
+| Anthony | HU-13, HU-30, HU-19 | 15 | 20 |
+| Heidy | HU-01, HU-33, HU-15 | 14 | 22 |
+| Rosa | HU-18, HU-14, HU-29 | 11 | 21 |
+
+Orden: HU-13 → HU-14 → HU-29 → HU-30 → HU-15 → HU-19. En paralelo: HU-01 → HU-18, y HU-33. Las funciones de cálculo (TI-14.1, TI-29.1, TI-30.1 y TI-15.1) no usan la base de datos, por eso pueden adelantarse a la historia anterior.
+
+Si hay atraso, sale primero TI-33.1 y después TI-01.6 (mientras tanto, el superadministrador crea y asigna a los gerentes, y les cambia la contraseña). TI-33.2 no sale, porque de ella depende la participación calculada.
+
+El 27/12, TI-29.2 (Rosa) y TI-30.1 (Anthony) agregan su monto al mismo servicio de recálculo. Para no chocar, Rosa sube primero TI-29.2; Anthony adelanta la función y su prueba, actualiza su rama y recién entonces la conecta.
+
+Datos de prueba: quien agrega un dato nuevo actualiza `fixtures/cargar_casos_prueba.py` en la misma tarea. TI-13.2 agrega el Caso 3; TI-29.2, los descuentos de los Casos 1 y 2; TI-01.5, un usuario por rol. El repositorio es público: las contraseñas de prueba no se escriben en el archivo, se piden al ejecutarlo, y el script no se corre en el servidor de Render.
+
+Migraciones: las tablas y los campos nuevos del sprint se crean en una sola tarea (TI-01.4), para que no choquen las migraciones de tres ramas. Heidy la sube el mismo 23/12, porque TI-18.2 la necesita el 24/12.
+
+### HU-13 Distribuir las unidades proyectadas
+
+Responsable: Anthony. Puntos: 5. Depende de: HU-09 y HU-12. Épica: E4.
+
+Historia: Como contador, quiero repartir las unidades proyectadas entre categorías y productos según su participación, para planificar cada línea.
+
+Criterios de aceptación:
+
+1. Con 1 240 unidades y participaciones de 45 %, 35 % y 20 % se obtiene 558, 434 y 248.
+2. La última categoría o producto recibe el remanente del redondeo. En modo calculado es la última con ventas, y las líneas sin ventas reciben 0.
+3. La suma repartida es igual al total proyectado en todos los periodos.
+4. Si el remanente de la última línea sale negativo, no se acepta y se pide corregir los porcentajes.
+5. Si toda la empresa está sin ventas, se informa que no se puede hacer la distribución calculada.
+
+Además: TI-13.2 crea en `core/servicios.py` el servicio único de recálculo (sección 5). TI-14.2, TI-29.2 y TI-30.1 le agregan su monto; nadie crea otro. Si no hay proyección vigente, el servicio no hace nada. Si el remanente sale negativo al guardar una participación, no se guarda ningún cambio.
+
+Si falta un dato, se bloquea solo lo que depende de él (tabla de la sección 5): el precio se guarda igual y se avisa qué falta.
+
+CP-15 y CP-17 se prueban aquí con la participación ya dada (función `distribuir`). El recorrido completo desde el historial se prueba en TI-33.2, para que HU-13 pueda cerrarse el 24/12.
+
+Casos de prueba: CP-09, CP-10, CP-15, CP-17 y CP-18. Paso del modelo de cálculo: 8.
+
+Tareas de ingeniería:
+
+| Tarea | Nombre | Tipo | Horas | Responsable | Fechas |
+|---|---|---|---|---|---|
+| TI-13.1 | Función `distribuir` en dos niveles, con remanente y pruebas | Desarrollo | 4 | Anthony | 23/12 |
+| TI-13.2 | Guardar la distribución en `DetalleProyeccion`, mostrarla por periodo y crear el servicio de recálculo | Desarrollo | 4 | Anthony | 24/12 |
+
+### HU-14 Calcular las ventas brutas
+
+Responsable: Rosa. Puntos: 3. Depende de: HU-13 y HU-05. Épica: E4.
+
+Historia: Como contador, quiero calcular las ventas brutas por categoría, producto y periodo, para conocer los ingresos esperados.
+
+Criterios de aceptación:
+
+1. Ventas brutas = unidades × precio.
+2. Con los precios del Excel (38, 45 y 28) el total del trimestre es 152 262,00.
+3. La suma por categorías coincide con la suma por periodos.
+
+Además: si falta un precio se bloquea el cálculo en dinero y se indica qué líneas no lo tienen, con `lineas_sin_precio` de HU-05 (D-H6, ratificada por el PO). Solo cuentan las líneas que están en la proyección vigente: un producto agregado después no borra los montos ya calculados. La proyección de unidades no se bloquea y los montos quedan vacíos, no en 0. Al guardar un precio, los montos se recalculan solos.
+
+Casos de prueba: CP-11 (ventas brutas), CP-18, CP-19 y CP-20. Paso del modelo de cálculo: 9.
+
+Tareas de ingeniería:
+
+| Tarea | Nombre | Tipo | Horas | Responsable | Fechas |
+|---|---|---|---|---|---|
+| TI-14.1 | Función `ventas_brutas` con pruebas y bloqueo por falta de precio | Desarrollo | 2 | Rosa | 24/12 |
+| TI-14.2 | Mostrar las ventas brutas por línea y periodo | Desarrollo | 2 | Rosa | 26/12 |
+
+### HU-29 Descuentos y ventas netas
+
+Responsable: Rosa. Puntos: 5. Depende de: HU-14. Épica: E4.
+
+Historia: Como contador, quiero registrar un porcentaje de descuento por categoría o producto y por periodo, para obtener las ventas netas.
+
+Criterios de aceptación:
+
+1. El descuento admite de 0 % a 100 %, con 0 % por defecto.
+2. Descuento = ventas brutas × %; con el Excel, Damas en el periodo 2 con 5 % da 1 128,60 y el total del trimestre es 2 245,80.
+3. Ventas netas = ventas brutas − descuentos; en el trimestre suman 150 016,20.
+
+Además: al guardar un descuento, los montos se recalculan solos.
+
+Casos de prueba: CP-11 y CP-19. Paso del modelo de cálculo: 10.
+
+Tareas de ingeniería:
+
+| Tarea | Nombre | Tipo | Horas | Responsable | Fechas |
+|---|---|---|---|---|---|
+| TI-29.1 | Función `aplicar_descuentos` con pruebas | Desarrollo | 3 | Rosa | 26/12 |
+| TI-29.2 | Pantalla para registrar los descuentos por línea y periodo, y ver las ventas netas | Desarrollo | 4 | Rosa | 27/12 |
+
+### HU-30 Ventas al contado y a crédito
+
+Responsable: Anthony. Puntos: 2. Depende de: HU-29. Épica: E4.
+
+Historia: Como contador, quiero indicar qué porcentaje de las ventas netas se cobra al contado, para conocer cuánto queda a crédito.
+
+Criterios de aceptación:
+
+1. Cada empresa registra su porcentaje de contado, entre 0 % y 100 %.
+2. Con 60 % se obtiene 90 009,72 al contado y 60 006,48 a crédito en el trimestre.
+3. Contado + crédito = ventas netas en cada periodo.
+
+Además: al guardar el porcentaje, los montos se recalculan solos. Sin porcentaje registrado, contado y crédito quedan vacíos.
+
+Casos de prueba: CP-12 y CP-19. Paso del modelo de cálculo: 11.
+
+Tareas de ingeniería:
+
+| Tarea | Nombre | Tipo | Horas | Responsable | Fechas |
+|---|---|---|---|---|---|
+| TI-30.1 | Función `contado_credito` con pruebas, y campo del porcentaje en la web | Desarrollo | 3 | Anthony | 27/12 |
+
+### HU-15 Resumen del presupuesto en la web
+
+Responsable: Heidy. Puntos: 8. Depende de: HU-14, HU-29 y HU-30. Épica: E4.
+
+Historia: Como contador, quiero ver un resumen con la ecuación, las unidades, las ventas brutas, los indicadores y los controles de cuadre, para revisar lo que verá el gerente.
+
+Criterios de aceptación:
+
+1. Muestra la ecuación, las unidades, las ventas brutas, los descuentos, las ventas netas y las ventas al contado y a crédito por periodo.
+2. Muestra el crecimiento, el precio promedio por unidad y la categoría líder.
+3. Muestra si los controles de cuadre se cumplen.
+
+Además: los indicadores que dividen entre 0 quedan vacíos, y se define el empate de la categoría líder (sección 5).
+
+Casos de prueba: CP-11 y CP-12. Paso del modelo de cálculo: 13.
+
+Tareas de ingeniería:
+
+| Tarea | Nombre | Tipo | Horas | Responsable | Fechas |
+|---|---|---|---|---|---|
+| TI-15.1 | Funciones `controles_cuadre` e `indicadores` con pruebas | Desarrollo | 3 | Heidy | 26/12 |
+| TI-15.2 | Pantalla del resumen, con totales, indicadores y cuadre | Desarrollo | 6 | Heidy | 27/12 al 28/12 |
+
+### HU-01 Gestionar usuarios y roles
+
+Responsable: Heidy. Puntos: 3. Depende de: IT-01. Épica: E1.
+
+Historia: Como superadministrador, quiero crear usuarios con rol (contador o gerente) y asignarles empresas, para que cada persona vea solo la información que le corresponde.
+
+Criterios de aceptación:
+
+1. Se crea un usuario con rol y una o varias empresas asignadas.
+2. Un gerente no ve empresas que no tiene asignadas.
+3. Las contraseñas se guardan cifradas con hash.
+
+Además:
+
+- Un contador ve solo sus empresas en todas las pantallas ya construidas, también si escribe la dirección a mano. El superadministrador ve todas.
+- La empresa que crea un contador se le asigna sola.
+- El gerente puede tener varias empresas. En la web solo ve la página para cambiar su contraseña.
+- El contador crea gerentes, no otros roles, y los asigna solo a sus empresas. Si el gerente ya existe, escribe su usuario y le agrega la empresa, sin crear otra cuenta.
+- Un contador puede quitarle a un gerente el acceso a una empresa suya. No ve ni cambia las demás empresas del gerente.
+- Solo el superadministrador cambia la contraseña de otra persona o desactiva usuarios. Cada usuario puede cambiar la suya.
+- La contraseña que pone otra persona es temporal: así el contador que creó a un gerente no puede entrar después con su cuenta. Mientras no la cambie, el usuario solo puede abrir la página "Cambiar contraseña" y la app no lo deja entrar. Se usa la vista de Django para cambiar contraseñas.
+- El nombre de usuario no se repite aunque cambien las mayúsculas ("Pedro" y "pedro" son el mismo). Django no lo impide solo; hay que validarlo.
+- Al limitar las pantallas hay que revisar todas las vistas de `web/views.py` y actualizar sus pruebas, que hoy usan un usuario sin rol.
+- Los usuarios actuales se convierten como dice la sección 4. Los que pasan a CONTADOR empiezan sin empresas, hasta que el superadministrador se las asigne.
+- La función que devuelve las empresas visibles de un usuario va en `core/servicios.py` y se crea en TI-01.4, porque la usan la web (TI-01.5) y la API (TI-18.2).
+
+Casos de prueba: CP-25 y CP-26.
+
+Las tareas siguen la numeración de IT-01 (TI-01.1 a TI-01.3) para no repetir códigos.
+
+Tareas de ingeniería:
+
+| Tarea | Nombre | Tipo | Horas | Responsable | Fechas |
+|---|---|---|---|---|---|
+| TI-01.4 | Modelos y migración del Sprint 2: `PerfilUsuario`, `UsuarioEmpresa`, `DescuentoLinea` y montos de `DetalleProyeccion`; empresas visibles de un usuario | Desarrollo | 3 | Heidy | 23/12 |
+| TI-01.5 | Crear usuarios con rol y empresas, y limitar cada pantalla a las empresas del usuario | Desarrollo | 4 | Heidy | 24/12 |
+| TI-01.6 | El contador crea gerentes y los asigna a sus empresas; contraseña temporal y página para cambiarla | Desarrollo | 3 | Heidy | 27/12 |
+
+### HU-33 Ajustes de la Sprint Review 1
+
+Responsable: Heidy. Puntos: 3. Prioridad: Should. Depende de: HU-02 y HU-12. Épica: E2.
+
+Historia: Como contador, quiero que el sistema me sugiera la unidad de medida y no falle cuando un grupo no tiene ventas, para registrar y calcular sin interrupciones.
+
+Criterios de aceptación:
+
+1. Al escribir la unidad de medida se sugieren unidades de referencia, y se puede guardar otra que no esté en la lista.
+2. Si un grupo suma 0 unidades en todo el historial, su participación calculada queda en 0 % y no aparece un error.
+3. Los resultados de CP-07 y CP-08 no cambian.
+
+La regla de la última línea con ventas está en el paso 7 de la sección 5. TI-33.2 cambia `calcular_participacion`, que hoy da error con un grupo en 0 y puede darlo si la última línea no vendió.
+
+Casos de prueba: CP-07, CP-08, CP-15, CP-16 y CP-17.
+
+Tareas de ingeniería:
+
+| Tarea | Nombre | Tipo | Horas | Responsable | Fechas |
+|---|---|---|---|---|---|
+| TI-33.1 | Lista de sugerencias en el campo "Unidad de medida" | Desarrollo | 1 | Heidy | 26/12 |
+| TI-33.2 | Participación en 0 para un grupo sin ventas, con pruebas | Corrección | 2 | Anthony | 26/12 |
+
+### HU-18 Autenticación por token
+
+Responsable: Rosa. Puntos: 3. Depende de: HU-01. Épica: E5.
+
+Historia: Como gerente, quiero autenticarme en la API con mis credenciales, para que la información de la empresa esté protegida.
+
+Criterios de aceptación:
+
+1. Credenciales válidas devuelven un token con duración limitada que la app renueva sola mientras se usa.
+2. Sin token o con un token vencido la API responde 401.
+3. Un gerente que pide una empresa no asignada recibe 403.
+
+TI-18.1 agrega las dos librerías a `requirements.txt`; probadas con Django 5.2.20 y Django REST Framework 3.18.3: `djangorestframework-simplejwt==5.5.1` y `drf-spectacular==0.30.0`. Al actualizar la rama, los tres corren `pip install -r requirements.txt`.
+
+Diseño: sección 7. Casos de prueba: CP-21, CP-22, CP-24 y CP-26.
+
+Tareas de ingeniería:
+
+| Tarea | Nombre | Tipo | Horas | Responsable | Fechas |
+|---|---|---|---|---|---|
+| TI-18.1 | Iniciar sesión y renovar el token (criterios 1 y 2) con pruebas | Desarrollo | 3 | Rosa | 23/12 |
+| TI-18.2 | Permiso por empresa (criterio 3) y aviso de contraseña temporal, con pruebas; necesita TI-01.4 | Desarrollo | 2 | Rosa | 24/12 |
+
+### HU-19 Endpoints de consulta
+
+Responsable: Anthony. Puntos: 8. Depende de: HU-15 y HU-18. Épica: E5.
+
+Historia: Como gerente, quiero consultar por API mis empresas, los datos ingresados, la proyección, el presupuesto y el resumen, para usarlos desde la app.
+
+Criterios de aceptación:
+
+1. Los endpoints responden JSON con los valores del caso de prueba.
+2. Los resultados coinciden con la web.
+3. Los endpoints están documentados en una página navegable.
+
+Diseño: sección 7. Casos de prueba: CP-01, CP-03, CP-09, CP-11, CP-12 y CP-20, comparados con la web. El R² de CP-01 se comprueba con HU-11.
+
+TI-19.1 mueve `_ecuacion`, que hoy está en `web/views.py`, a `core/servicios.py`, para que la web y la API muestren el mismo texto sin copiar el código.
+
+Tareas de ingeniería:
+
+| Tarea | Nombre | Tipo | Horas | Responsable | Fechas |
+|---|---|---|---|---|---|
+| TI-19.1 | Endpoints de empresas, datos y proyección | Desarrollo | 4 | Rosa | 28/12 |
+| TI-19.2 | Endpoints de presupuesto y resumen | Desarrollo | 4 | Anthony | 28/12 |
+| TI-19.3 | Página de documentación de la API | Documentación | 1 | Rosa | 29/12 |
+
+### Tareas comunes del Sprint 2
+
+Responsable del cierre: Anthony. Siguen las mismas reglas que las del Sprint 1: no tienen ficha y su resultado se registra en `docs/ESTADO.md`. La numeración continúa desde TI-00.3.
+
+| Tarea | Nombre | Tipo | Horas | Responsable | Fechas |
+|---|---|---|---|---|---|
+| TI-00.4 | Prueba completa en la web y en la API con los Casos 1, 2 y 3, y correcciones | Corrección | 2 | Heidy | 29/12 |
+| TI-00.5 | Cierre del Sprint 2: tablero, documento, burndown, Sprint Review 2, Retrospectiva 2 y pull request de `develop` a `main` | Otra | 3 | Anthony | 29/12 |
 
 ### 10.3 Sprint 3 (30/12/2026 al 07/01/2027)
 
-Historias: HU-20, HU-21, HU-22, HU-24, HU-10, HU-28, HU-31, HU-11 e IT-02 (33 puntos). Especificación pendiente (parte 2).
+Historias: HU-20, HU-21, HU-22, HU-24, HU-10, HU-28, HU-31, HU-11 e IT-02 (33 puntos). Especificación pendiente.
+
+Para revisar en su Sprint Planning:
+
+- Segunda tabla "Proyección con valores de referencia" (CP-23), para cumplir el CP-10 de la guía, con un campo en la web para registrar el valor de referencia, que hoy solo se escribe en el admin.
+- HU-26, desbloqueo con huella, rostro o PIN del teléfono, hoy en la reserva.
+- HU-25, falta de conexión, hoy en la reserva: la rúbrica final evalúa el manejo de errores de la app (CP-15 de la guía).
+- Límite de intentos de inicio de sesión en la API, con el despliegue (IT-02).
 
 ### 10.4 Reserva
 
-Historias: HU-16, HU-23, HU-25, HU-17, HU-26, HU-07, HU-27 y HU-32 (37 puntos). Especificación pendiente (parte 2). HU-06 fue eliminada el 18/12/2026.
+Historias: HU-16, HU-23, HU-25, HU-17, HU-26, HU-07, HU-27 y HU-32 (37 puntos). Especificación pendiente. HU-06 fue eliminada el 18/12/2026.
 
 ## 11. Inventario de lo construido
 
@@ -640,3 +1098,15 @@ Trabajo previo que sirve como idea para las historias pendientes. No cuenta como
 | 22/12/2026 | Los periodos proyectados se nombran "Periodo X"; no se agrega un texto especial para b = 0 | Sprint Review 1, D-A1 y D-A2 |
 | 22/12/2026 | La participación de un grupo sin ventas queda en 0, en lugar de mostrar un error | Sprint Review 1, D-A3 |
 | 22/12/2026 | Al registrar una empresa, la unidad de medida se puede escribir y el sistema sugiere unidades de referencia | Sprint Review 1, pedido del PO |
+| 22/12/2026 | Sprint 2 con 40 puntos: se agrega HU-33, ajustes de la Sprint Review 1 (3 puntos). Reparto: Anthony HU-13, HU-30 y HU-19; Heidy HU-01, HU-33 y HU-15; Rosa HU-18, HU-14 y HU-29 | Equipo, Sprint Planning 2 |
+| 22/12/2026 | Calendario del Sprint 2: TI-19.1 y TI-19.3 pasan a Rosa y TI-00.4 a Heidy; y se agrega TI-01.6 para Heidy; 63 horas en total | Equipo, Sprint Planning 2 |
+| 22/12/2026 | En modo calculado, el remanente va a la última línea con ventas; las líneas sin ventas reciben 0 | Equipo; se informa al PO en la Sprint Review 2, porque ajusta su respuesta sobre el remanente |
+| 22/12/2026 | Al guardar un precio, un descuento, el % de contado o la participación, los montos se recalculan solos; si falta un precio, quedan vacíos | Equipo |
+| 22/12/2026 | El contador ve solo sus empresas y la que crea se le asigna sola; el superadministrador ve todas; el gerente consulta desde la app | Equipo |
+| 22/12/2026 | La API usa `simplejwt` y `drf-spectacular`; los datos que no se pueden calcular van en `null` | Equipo |
+| 22/12/2026 | El Caso 2 de la guía entra como Caso 3 del grupo | Equipo |
+| 22/12/2026 | El contador crea gerentes y los asigna solo a sus empresas; un gerente puede tener varias; solo el superadministrador cambia la contraseña de otros o desactiva usuarios | Equipo |
+| 22/12/2026 | La sesión de la app dura 30 días sin usarla | Equipo |
+| 22/12/2026 | El CP-10 de la guía se cumple en el Sprint 3 con una segunda tabla de valores de referencia; el oficial sigue siendo el calculado | Equipo |
+| 22/12/2026 | Si falta un dato, se bloquea solo lo que depende de él y se avisa cuál es | Equipo |
+| 23/12/2026 | La contraseña que pone otra persona es temporal, y el usuario debe cambiarla en la web antes de usar el sistema | Equipo |
