@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
+from datetime import timedelta
 from pathlib import Path
 
 import environ
@@ -44,6 +45,8 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     "rest_framework",
+    "rest_framework_simplejwt",
+    "drf_spectacular",
     "core",
     "calculos",
     "web",
@@ -120,6 +123,27 @@ AUTH_PASSWORD_VALIDATORS = [
 
 # Internationalization
 # https://docs.djangoproject.com/en/5.2/topics/i18n/
+
+# API (sección 7 del PLAN, HU-18). La web no usa Django REST Framework.
+# Solo token, no la sesión de la web: así una petición sin token responde 401 y no 403.
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
+    ],
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+}
+
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=30),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=30),
+    # Al renovar se entrega también un refresh nuevo: la sesión solo se cierra
+    # tras 30 días sin usar la app.
+    "ROTATE_REFRESH_TOKENS": True,
+    # Cambiar la contraseña anula los tokens ya emitidos.
+    "CHECK_REVOKE_TOKEN": True,
+}
+
 
 LANGUAGE_CODE = "es-ec"
 
