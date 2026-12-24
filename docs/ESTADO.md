@@ -31,7 +31,7 @@ Tareas comunes del sprint (no tienen ficha; se registran aquí):
 
 | Historia | Nombre | Responsable | Puntos | Estado | Ficha | Pull requests | Fecha de cierre |
 |---|---|---|---|---|---|---|---|
-| HU-13 | Distribuir las unidades proyectadas | Anthony | 5 | En revisión | [HU-13](historias/HU-13.md) | — | — |
+| HU-13 | Distribuir las unidades proyectadas | Anthony | 5 | Hecha | [HU-13](historias/HU-13.md) | #30 | 24/12/2026 |
 | HU-14 | Calcular las ventas brutas | Rosa | 3 | Pendiente | — | — | — |
 | HU-29 | Descuentos y ventas netas | Rosa | 5 | Pendiente | — | — | — |
 | HU-30 | Ventas al contado y a crédito | Anthony | 2 | Pendiente | — | — | — |
