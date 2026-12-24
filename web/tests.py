@@ -13,11 +13,14 @@ from core.models import (
     Categoria,
     Empresa,
     ParticipacionManual,
+    PerfilUsuario,
     PeriodoHistorico,
     PrecioLinea,
     Presupuesto,
     Producto,
+    Rol,
     TipoPeriodo,
+    UsuarioEmpresa,
     VentaHistorica,
 )
 from core.servicios import (
@@ -31,10 +34,14 @@ from web.forms import CategoriaForm, ParticipacionForm, PreciosForm, ProductoFor
 CLAVE = 'clave-de-prueba-2026'
 
 
-def crear_usuario():
-    return get_user_model().objects.create_user(
-        username='usuario_prueba', password=CLAVE, first_name='Ana', last_name='Prueba'
+def crear_usuario(rol=Rol.SUPERADMIN, username='usuario_prueba'):
+    """Usuario de prueba con perfil. Por defecto es SUPERADMIN, que ve todas las empresas,
+    para que las pruebas de cada pantalla no tengan que asignarlas (HU-01, TI-01.5)."""
+    usuario = get_user_model().objects.create_user(
+        username=username, password=CLAVE, first_name='Ana', last_name='Prueba'
     )
+    PerfilUsuario.objects.create(usuario=usuario, rol=rol)
+    return usuario
 
 
 class RutasYConfiguracionTests(SimpleTestCase):
@@ -1896,3 +1903,128 @@ class DistribucionPantallaTests(TestCase):
         self.assertEqual(self.modo(), 'CALCULADA')
         self.assertFalse(ParticipacionManual.objects.exists())
         self.assertEqual(self.tabla_guardada(), antes)
+
+
+class AccesoPorEmpresaTests(TestCase):
+    """HU-01 (TI-01.5): cada usuario ve solo sus empresas, también escribiendo la dirección a mano."""
+
+    @classmethod
+    def setUpTestData(cls):
+        from core.servicios import agregar_periodo
+
+        cls.contador = crear_usuario(Rol.CONTADOR, 'contador')
+        cls.gerente = crear_usuario(Rol.GERENTE, 'gerente')
+        cls.superadmin = crear_usuario(Rol.SUPERADMIN, 'superadmin')
+        cls.sin_rol = get_user_model().objects.create_user(username='sin_rol', password=CLAVE)
+        cls.propia = crear_empresa('Ferreteria Sol', 'unidades', TipoPeriodo.MENSUAL, usuario=cls.contador)
+        cls.ajena = crear_empresa('Panaderia Luna', 'unidades', TipoPeriodo.MENSUAL)
+        UsuarioEmpresa.objects.create(usuario=cls.gerente, empresa=cls.propia)
+        cls.categorias = {}
+        for empresa in (cls.propia, cls.ajena):
+            categoria = crear_categoria(empresa, 'General')
+            cls.categorias[empresa.pk] = categoria
+            agregar_periodo(empresa.presupuestos.get(), 'P1', {(categoria.id, None): 10})
+
+    def direcciones(self, empresa):
+        """Direcciones que muestran o cambian los datos de una empresa."""
+        pk = empresa.pk
+        categoria = self.categorias[pk]
+        return [
+            ('get', reverse('empresa_editar', args=[pk])),
+            ('post', reverse('empresa_editar', args=[pk])),
+            ('get', reverse('categoria_lista', args=[pk])),
+            ('post', reverse('categoria_crear', args=[pk])),
+            ('post', reverse('producto_crear', args=[categoria.pk])),
+            ('get', reverse('historial_lista', args=[pk])),
+            ('get', reverse('historial_periodo_nuevo', args=[pk])),
+            ('post', reverse('historial_periodo_nuevo', args=[pk])),
+            ('get', reverse('historial_periodo_editar', args=[pk, 1])),
+            ('post', reverse('historial_periodo_editar', args=[pk, 1])),
+            ('post', reverse('historial_eliminar_ultimo', args=[pk])),
+            ('get', reverse('precio_lista', args=[pk])),
+            ('post', reverse('precio_lista', args=[pk])),
+            ('get', f"{reverse('proyeccion')}?empresa={pk}"),
+            ('get', f"{reverse('proyeccion_unidades')}?empresa={pk}"),
+            ('post', f"{reverse('proyeccion_unidades')}?empresa={pk}"),
+            ('get', f"{reverse('participacion')}?empresa={pk}"),
+            ('post', f"{reverse('participacion')}?empresa={pk}"),
+        ]
+
+    LISTAS = [
+        'empresa_lista', 'categoria_empresas', 'historial_empresas',
+        'precio_empresas', 'proyeccion', 'participacion',
+    ]
+
+    def test_contador_recibe_404_con_la_empresa_de_otro(self):
+        self.client.force_login(self.contador)
+        for metodo, url in self.direcciones(self.ajena):
+            with self.subTest(metodo=metodo, url=url):
+                respuesta = getattr(self.client, metodo)(url, {'nombre': 'Nueva'} if metodo == 'post' else None)
+                self.assertEqual(respuesta.status_code, 404)
+        self.assertEqual(self.ajena.categorias.count(), 1)
+        self.assertEqual(self.ajena.presupuestos.get().periodos_historicos.count(), 1)
+
+    def test_contador_abre_su_empresa(self):
+        self.client.force_login(self.contador)
+        for metodo, url in self.direcciones(self.propia):
+            if metodo == 'get':
+                with self.subTest(url=url):
+                    self.assertEqual(self.client.get(url).status_code, 200)
+
+    def test_contador_ve_solo_sus_empresas_en_las_listas(self):
+        self.client.force_login(self.contador)
+        for nombre in self.LISTAS:
+            with self.subTest(lista=nombre):
+                respuesta = self.client.get(reverse(nombre))
+                self.assertContains(respuesta, 'Ferreteria Sol')
+                self.assertNotContains(respuesta, 'Panaderia Luna')
+
+    def test_superadmin_ve_todas(self):
+        self.client.force_login(self.superadmin)
+        for nombre in self.LISTAS:
+            with self.subTest(lista=nombre):
+                respuesta = self.client.get(reverse(nombre))
+                self.assertContains(respuesta, 'Ferreteria Sol')
+                self.assertContains(respuesta, 'Panaderia Luna')
+        for metodo, url in self.direcciones(self.ajena):
+            if metodo == 'get':
+                with self.subTest(url=url):
+                    self.assertEqual(self.client.get(url).status_code, 200)
+
+    def test_gerente_y_usuario_sin_rol_van_al_inicio(self):
+        for usuario in (self.gerente, self.sin_rol):
+            self.client.force_login(usuario)
+            direcciones = self.direcciones(self.propia) + [
+                ('get', reverse(nombre)) for nombre in self.LISTAS + ['empresa_crear']
+            ]
+            for metodo, url in direcciones:
+                with self.subTest(usuario=usuario.username, metodo=metodo, url=url):
+                    respuesta = getattr(self.client, metodo)(url)
+                    self.assertRedirects(respuesta, reverse('inicio'), fetch_redirect_response=False)
+        self.assertEqual(self.propia.categorias.count(), 1)
+
+    def test_gerente_no_ve_las_opciones_de_empresas_en_el_menu(self):
+        self.client.force_login(self.gerente)
+        respuesta = self.client.get(reverse('inicio'))
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertNotContains(respuesta, reverse('empresa_lista'))
+        self.assertNotContains(respuesta, reverse('historial_empresas'))
+        self.assertContains(respuesta, 'Gerente')
+        self.assertContains(respuesta, 'desde la app')
+
+    def test_contador_ve_las_opciones_y_su_rol(self):
+        self.client.force_login(self.contador)
+        respuesta = self.client.get(reverse('inicio'))
+        self.assertContains(respuesta, reverse('empresa_lista'))
+        self.assertContains(respuesta, 'Contador')
+        self.assertNotContains(respuesta, 'desde la app')
+
+    def test_la_empresa_que_crea_el_contador_se_le_asigna(self):
+        self.client.force_login(self.contador)
+        respuesta = self.client.post(reverse('empresa_crear'), {
+            'nombre': 'Taller Norte', 'unidad_medida': 'unidades', 'tipo_periodo': 'MENSUAL',
+        })
+        self.assertRedirects(respuesta, reverse('empresa_lista'))
+        self.assertTrue(UsuarioEmpresa.objects.filter(
+            usuario=self.contador, empresa__nombre='Taller Norte').exists())
+        self.assertContains(self.client.get(reverse('empresa_lista')), 'Taller Norte')
