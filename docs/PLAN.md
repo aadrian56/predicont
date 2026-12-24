@@ -168,6 +168,15 @@ Recálculo del dinero: al guardar un precio, un descuento, el % de contado o la 
 | El % de una línea en participación manual (por ejemplo, se agregó una categoría) | Guardar precios y descuentos, recta y total proyectado | Unidades por línea y montos |
 | El % de contado | Todo lo anterior y las ventas netas | Contado y crédito |
 
+El mismo criterio se aplica si el remanente sale negativo:
+
+| Cuándo sale negativo | Qué pasa |
+|---|---|
+| Al proyectar, con una participación ya guardada | Se guarda el total de cada periodo; las unidades por línea y los montos quedan vacíos, con un aviso del motivo |
+| Al guardar porcentajes manuales, o al pulsar "usar calculada" o "usar manual" | No se guarda ningún cambio, el modo sigue igual y se muestra el motivo |
+
+Si la participación es calculada, el aviso recomienda usar la manual; el sistema no cambia de modo solo.
+
 Un 0 escrito por el usuario (0 % de contado o de descuento) es un dato válido, no un dato que falta.
 
 El recálculo de precios, descuentos y contado usa las unidades por línea ya guardadas; no las reparte otra vez, porque el historial pudo cambiar después de proyectar. Si cambia el historial o se agrega una categoría o un producto, hay que proyectar otra vez para que se refleje (el aviso es de HU-31). Los descuentos se guardan por número de periodo; los de periodos fuera de la proyección vigente no se usan.
@@ -767,7 +776,9 @@ Criterios de aceptación:
 4. Si el remanente de la última línea sale negativo, no se acepta y se pide corregir los porcentajes.
 5. Si toda la empresa está sin ventas, se informa que no se puede hacer la distribución calculada.
 
-Además: TI-13.2 crea en `core/servicios.py` el servicio único de recálculo (sección 5). TI-14.2, TI-29.2 y TI-30.1 le agregan su monto; nadie crea otro. Si no hay proyección vigente, el servicio no hace nada. Si el remanente sale negativo al guardar una participación, no se guarda ningún cambio.
+Además: TI-13.2 crea en `core/servicios.py` el servicio único de recálculo (sección 5). TI-14.2, TI-29.2 y TI-30.1 le agregan su monto; nadie crea otro. Si no hay proyección vigente, el servicio no hace nada. Si el remanente sale negativo, se aplica la tabla de la sección 5. Los botones "usar calculada" y "usar manual" pasan por un servicio de `core` que cambia el modo y ejecuta el recálculo; si no hay proyección vigente, solo cambia el modo.
+
+La última línea con ventas se determina por las unidades vendidas en el historial (`unidades`, que ya devuelve `obtener_participacion`), no por la participación redondeada: una línea con muy pocas ventas puede quedar en 0,0000 y aun así tiene ventas.
 
 Si falta un dato, se bloquea solo lo que depende de él (tabla de la sección 5): el precio se guarda igual y se avisa qué falta.
 
@@ -1110,3 +1121,5 @@ Trabajo previo que sirve como idea para las historias pendientes. No cuenta como
 | 22/12/2026 | El CP-10 de la guía se cumple en el Sprint 3 con una segunda tabla de valores de referencia; el oficial sigue siendo el calculado | Equipo |
 | 22/12/2026 | Si falta un dato, se bloquea solo lo que depende de él y se avisa cuál es | Equipo |
 | 23/12/2026 | La contraseña que pone otra persona es temporal, y el usuario debe cambiarla en la web antes de usar el sistema | Equipo |
+| 24/12/2026 | Si el remanente sale negativo al proyectar, se guarda solo el total de cada periodo, sin reparto ni montos y con un aviso; al guardar porcentajes o cambiar de modo, no se guarda nada | Equipo (D-A4); se informa al PO en la Sprint Review 2 |
+| 24/12/2026 | La última línea con ventas se determina por las unidades del historial. Los botones de modo de participación también recalculan | Equipo (D-A4) |
