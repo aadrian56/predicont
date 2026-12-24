@@ -38,6 +38,7 @@ from .models import (
     PrecioLinea,
     Presupuesto,
     Producto,
+    PerfilUsuario,
     Proyeccion,
     Rol,
     UsuarioEmpresa,
@@ -1046,3 +1047,41 @@ def asignar_empresa(usuario, empresa):
     """Asigna la empresa al usuario; si ya la tenia, no la duplica."""
     asignacion, _ = UsuarioEmpresa.objects.get_or_create(usuario=usuario, empresa=empresa)
     return asignacion
+
+
+def quitar_empresa(usuario, empresa):
+    """Le quita al usuario el acceso a la empresa; si no lo tenía, no hace nada."""
+    UsuarioEmpresa.objects.filter(usuario=usuario, empresa=empresa).delete()
+
+
+MENSAJE_NO_ES_GERENTE = "Ese usuario ya existe y no es un gerente activo; no se puede agregar."
+MENSAJE_FALTA_CLAVE = "Escribe una contraseña para el gerente nuevo."
+
+
+def agregar_gerente(nombre, clave, empresa):
+    """El contador agrega un gerente a una empresa suya (HU-01, TI-01.6).
+
+    Si el gerente ya existe (sin distinguir mayúsculas), solo se le asigna la
+    empresa: no se cambia su contraseña ni sus otras empresas. Si el usuario
+    existe pero no es un gerente activo, se rechaza sin cambiar nada (D-H7).
+    Si no existe, se crea con rol GERENTE y la contraseña queda temporal,
+    porque la puso otra persona. Devuelve (usuario, creado).
+    """
+    existente = buscar_usuario(nombre)
+    if existente is not None:
+        if not existente.is_active or rol_usuario(existente) != Rol.GERENTE:
+            raise ValidationError(MENSAJE_NO_ES_GERENTE)
+        asignar_empresa(existente, empresa)
+        return existente, False
+    if not clave:
+        raise ValidationError(MENSAJE_FALTA_CLAVE)
+    with transaction.atomic():
+        usuario = get_user_model().objects.create_user(username=nombre.strip(), password=clave)
+        PerfilUsuario.objects.create(usuario=usuario, rol=Rol.GERENTE, debe_cambiar_clave=True)
+        asignar_empresa(usuario, empresa)
+    return usuario, True
+
+
+def marcar_clave_temporal(usuario, temporal):
+    """Activa o apaga la marca de contraseña temporal del perfil del usuario."""
+    PerfilUsuario.objects.filter(usuario=usuario).update(debe_cambiar_clave=temporal)
