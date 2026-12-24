@@ -6,6 +6,7 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, connection, transaction
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TestCase, TransactionTestCase
+from django.urls import reverse
 
 from .models import (
     Categoria,
@@ -26,6 +27,8 @@ from .models import (
 )
 from .servicios import (
     MENSAJE_PRIMER_PRODUCTO,
+    asignar_empresa,
+    buscar_usuario,
     categoria_tiene_datos_como_linea,
     crear_categoria,
     crear_empresa,
@@ -1667,3 +1670,134 @@ class PruebaGuardarPorcentajeContado(_BaseDistribucion):
             with self.assertRaises(RuntimeError):
                 self.guardar(presupuesto, "80")
         self.assertEqual(self.guardado(presupuesto), Decimal("70"))
+
+
+# HU-01 (TI-01.5): buscar y asignar usuarios, empresa del contador y admin de usuarios.
+
+
+class PruebaBuscarYAsignar(TestCase):
+    def setUp(self):
+        self.pedro = _usuario("Pedro", Rol.GERENTE)
+        self.empresa = Empresa.objects.create(nombre="Empresa Uno", tipo_periodo=TipoPeriodo.MENSUAL)
+
+    def test_buscar_usuario_sin_mayusculas_ni_espacios(self):
+        self.assertEqual(buscar_usuario("pedro"), self.pedro)
+        self.assertEqual(buscar_usuario("  PEDRO "), self.pedro)
+        self.assertIsNone(buscar_usuario("pablo"))
+        self.assertIsNone(buscar_usuario(""))
+
+    def test_asignar_empresa_no_duplica(self):
+        asignar_empresa(self.pedro, self.empresa)
+        asignar_empresa(self.pedro, self.empresa)
+        self.assertEqual(UsuarioEmpresa.objects.filter(usuario=self.pedro).count(), 1)
+
+    def test_empresa_creada_por_contador_se_le_asigna(self):
+        contador = _usuario("contador", Rol.CONTADOR)
+        empresa = crear_empresa("Empresa Dos", "unidades", TipoPeriodo.MENSUAL, usuario=contador)
+        self.assertEqual(list(empresas_visibles(contador)), [empresa])
+
+    def test_empresa_creada_por_superadmin_o_sin_usuario_no_se_asigna(self):
+        admin = _usuario("admin", Rol.SUPERADMIN)
+        crear_empresa("Empresa Dos", "unidades", TipoPeriodo.MENSUAL, usuario=admin)
+        crear_empresa("Empresa Tres", "unidades", TipoPeriodo.MENSUAL)
+        self.assertFalse(UsuarioEmpresa.objects.exists())
+
+
+class PruebaAdminUsuarios(TestCase):
+    def setUp(self):
+        self.admin = _usuario("admin", Rol.SUPERADMIN, is_staff=True, is_superuser=True)
+        self.client.force_login(self.admin)
+        self.uno = Empresa.objects.create(nombre="Empresa Uno", tipo_periodo=TipoPeriodo.MENSUAL)
+        self.dos = Empresa.objects.create(nombre="Empresa Dos", tipo_periodo=TipoPeriodo.MENSUAL)
+
+    def _datos_nuevo(self, nombre, rol, empresas):
+        datos = {
+            "username": nombre,
+            "password1": "Clave-segura-2026",
+            "password2": "Clave-segura-2026",
+            "usable_password": "true",
+            "perfil-TOTAL_FORMS": "1",
+            "perfil-INITIAL_FORMS": "0",
+            "perfil-MIN_NUM_FORMS": "1",
+            "perfil-MAX_NUM_FORMS": "1",
+            "perfil-0-rol": rol,
+            "empresas_asignadas-TOTAL_FORMS": str(len(empresas)),
+            "empresas_asignadas-INITIAL_FORMS": "0",
+            "empresas_asignadas-MIN_NUM_FORMS": "0",
+            "empresas_asignadas-MAX_NUM_FORMS": "1000",
+        }
+        for i, empresa in enumerate(empresas):
+            datos[f"empresas_asignadas-{i}-empresa"] = str(empresa.pk)
+        return datos
+
+    def _crear(self, nombre, rol, empresas=()):
+        return self.client.post(
+            reverse("admin:auth_user_add"), self._datos_nuevo(nombre, rol, list(empresas))
+        )
+
+    def test_crea_usuario_con_rol_y_varias_empresas(self):
+        # Criterio 1 (PA-01.1).
+        respuesta = self._crear("gerente", Rol.GERENTE, [self.uno, self.dos])
+        self.assertEqual(respuesta.status_code, 302)
+        gerente = get_user_model().objects.get(username="gerente")
+        self.assertEqual(rol_usuario(gerente), Rol.GERENTE)
+        self.assertEqual(set(empresas_visibles(gerente)), {self.uno, self.dos})
+        self.assertTrue(gerente.check_password("Clave-segura-2026"))
+        self.assertNotIn("Clave-segura-2026", gerente.password)
+
+    def test_rol_obligatorio(self):
+        datos = self._datos_nuevo("sinrol", "", [])
+        respuesta = self.client.post(reverse("admin:auth_user_add"), datos)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertFalse(get_user_model().objects.filter(username="sinrol").exists())
+
+    def test_nombre_repetido_sin_distinguir_mayusculas(self):
+        _usuario("Pedro", Rol.GERENTE)
+        respuesta = self._crear("pedro", Rol.CONTADOR)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, "Ya existe un usuario con ese nombre")
+        self.assertEqual(get_user_model().objects.filter(username__iexact="pedro").count(), 1)
+
+    def test_nombre_repetido_al_editar(self):
+        _usuario("Pedro", Rol.GERENTE)
+        otro = _usuario("otro", Rol.CONTADOR)
+        respuesta = self.client.get(reverse("admin:auth_user_change", args=[otro.pk]))
+        self.assertEqual(respuesta.status_code, 200)
+        formulario = respuesta.context["adminform"].form
+        datos = {campo: formulario[campo].value() or "" for campo in formulario.fields if campo != "password"}
+        datos.update({
+            "username": "PEDRO",
+            "is_active": "on",
+            "date_joined_0": otro.date_joined.strftime("%Y-%m-%d"),
+            "date_joined_1": otro.date_joined.strftime("%H:%M:%S"),
+            "perfil-TOTAL_FORMS": "1", "perfil-INITIAL_FORMS": "1",
+            "perfil-MIN_NUM_FORMS": "1", "perfil-MAX_NUM_FORMS": "1",
+            "perfil-0-id": str(otro.perfil.pk), "perfil-0-usuario": str(otro.pk),
+            "perfil-0-rol": Rol.CONTADOR,
+            "empresas_asignadas-TOTAL_FORMS": "0", "empresas_asignadas-INITIAL_FORMS": "0",
+            "empresas_asignadas-MIN_NUM_FORMS": "0", "empresas_asignadas-MAX_NUM_FORMS": "1000",
+        })
+        datos.pop("last_login", None)
+        respuesta = self.client.post(reverse("admin:auth_user_change", args=[otro.pk]), datos)
+        self.assertContains(respuesta, "Ya existe un usuario con ese nombre")
+        otro.refresh_from_db()
+        self.assertEqual(otro.username, "otro")
+
+    def test_el_rol_decide_el_acceso_al_admin(self):
+        self._crear("jefe", Rol.SUPERADMIN)
+        self._crear("contador", Rol.CONTADOR, [self.uno])
+        jefe = get_user_model().objects.get(username="jefe")
+        contador = get_user_model().objects.get(username="contador")
+        self.assertTrue(jefe.is_staff and jefe.is_superuser)
+        self.assertFalse(contador.is_staff or contador.is_superuser)
+
+    def test_contador_no_entra_al_admin(self):
+        contador = _usuario("contador", Rol.CONTADOR)
+        self.client.force_login(contador)
+        respuesta = self.client.get(reverse("admin:auth_user_changelist"))
+        self.assertEqual(respuesta.status_code, 302)
+
+    def test_lista_muestra_el_rol(self):
+        _usuario("gerente", Rol.GERENTE)
+        respuesta = self.client.get(reverse("admin:auth_user_changelist"))
+        self.assertContains(respuesta, "Gerente")
