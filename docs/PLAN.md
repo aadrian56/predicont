@@ -946,6 +946,29 @@ Tareas de ingeniería:
 |---|---|---|---|---|---|
 | TI-30.1 | Función `contado_credito` con pruebas, y campo del porcentaje en la web | Desarrollo | 3 | Anthony | 27/12 |
 
+#### Implementado
+
+Hecha el 24/12/2026. Pull requests #33 (parte 1 de TI-30.1) y #38 (parte 2, revisión y cierre). Ficha: [HU-30](historias/HU-30.md).
+
+TI-30.1 (Anthony): `contado_credito` en `calculos/servicios.py`; `guardar_porcentaje_contado` y el contado y crédito dentro de `recalcular_presupuesto` en `core/servicios.py`; `ContadoForm` en `web/forms.py`; pantalla "Contado y crédito" (`/contado-credito/`) con su opción en el menú; pruebas con CP-12 y CP-19 en `calculos/tests.py`, `core/tests.py` y `web/tests.py`.
+
+Funciones que usan las historias siguientes:
+
+| Función | Qué hace |
+|---|---|
+| `contado_credito(ventas_netas, porcentaje)` (`calculos/servicios.py`) | Recibe las ventas netas de un periodo y el porcentaje de 0 a 100, y devuelve `(contado, credito)`: contado = redondeo(ventas netas × porcentaje ÷ 100, 2 decimales, `ROUND_HALF_UP`) y crédito = ventas netas − contado. Rechaza `float` |
+| `guardar_porcentaje_contado(presupuesto, porcentaje)` (`core/servicios.py`) | Valida de 0 a 100 con 2 decimales como máximo, guarda y llama a `recalcular_presupuesto`. `None` quita el porcentaje. Funciona sin proyección vigente |
+
+La fila del total de cada periodo de `DetalleProyeccion` lleva ahora `contado` y `credito`: HU-15 y HU-19 los leen con `obtener_distribucion`, sin volver a calcular.
+
+Decisiones al construir:
+- `recalcular_presupuesto` calcula el contado y crédito al final, después de los descuentos y ventas netas. Las filas por línea dejan `contado` y `credito` vacíos.
+- Si faltan las ventas netas o el porcentaje, los dos montos quedan vacíos, no en 0. Un 0 % es un dato y sí se calcula.
+- El total del presupuesto es la suma de los periodos ya redondeados, no el porcentaje aplicado al total.
+- El porcentaje se puede quitar dejando la casilla vacía, igual que un precio.
+- La pantalla solo lee: no recalcula en un GET. Un solo aviso dice lo que falta: la proyección, el reparto, un precio o el porcentaje. Si la proyección se guardó antes de HU-30, avisa que hay que guardar el porcentaje o proyectar otra vez. Sin porcentaje, las ventas netas se siguen viendo.
+- Sin modelos ni migraciones nuevas.
+
 ### HU-15 Resumen del presupuesto en la web
 
 Responsable: Heidy. Puntos: 8. Depende de: HU-14, HU-29 y HU-30. Épica: E4.
@@ -1144,8 +1167,8 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Modelos del Sprint 1 en el admin de Django, y `DescuentoLinea` desde HU-01 | Admin | `core/admin.py` | IT-01 (TI-01.2), HU-01 (TI-01.4) | 20/12/2026; modificado el 24/12/2026 |
 | Diagrama entidad-relación | Documentación | `docs/diagrama_er_predicont.jpg` | IT-01 (TI-01.2) | 20/12/2026 |
 | Plantilla base (bloques `titulo` y `contenido`) | Plantilla | `web/templates/web/base.html` | IT-01 (TI-01.3) | 21/12/2026 |
-| Menú de la web ("Empresas" habilitada por HU-02, "Categorías y productos" por HU-03, "Historial de ventas" por HU-04, "Precios" por HU-05, "Proyección" por HU-08 y "Participación" agregada por HU-12; "Descuentos" por HU-29; desde HU-13, "Proyección" también se marca como activa en `proyeccion_unidades`; desde HU-01, las opciones de empresas solo para CONTADOR y SUPERADMIN, el rol debajo del nombre y la sección "Cuenta" con "Gerentes" y "Cambiar contraseña") | Plantilla | `web/templates/web/_menu.html` | IT-01 (TI-01.3), HU-02 (TI-02.1), HU-03 (TI-03.2), HU-04 (TI-04.1), HU-05 (TI-05.1), HU-08 (TI-08.3), HU-12 (TI-12.2), HU-13 (TI-13.2, F-A1), HU-29 (TI-29.2), HU-01 (TI-01.5 y TI-01.6) | 21/12/2026; modificado el 24/12/2026 |
-| Estilos y script del menú; suma en vivo y avisos del formulario de participación, agregados por HU-13 | Estático | `web/static/web/css/estilos.css`, `web/static/web/js/principal.js` | IT-01 (TI-01.3), HU-13 (TI-13.2, F-A3) | 21/12/2026; modificado el 24/12/2026 |
+| Menú de la web ("Empresas" habilitada por HU-02, "Categorías y productos" por HU-03, "Historial de ventas" por HU-04, "Precios" por HU-05, "Proyección" por HU-08 y "Participación" agregada por HU-12; "Contado y crédito" por HU-30; "Descuentos" por HU-29; desde HU-13, "Proyección" también se marca como activa en `proyeccion_unidades`; desde HU-01, las opciones de empresas solo para CONTADOR y SUPERADMIN, el rol debajo del nombre y la sección "Cuenta" con "Gerentes" y "Cambiar contraseña") | Plantilla | `web/templates/web/_menu.html` | IT-01 (TI-01.3), HU-02 (TI-02.1), HU-03 (TI-03.2), HU-04 (TI-04.1), HU-05 (TI-05.1), HU-08 (TI-08.3), HU-12 (TI-12.2), HU-13 (TI-13.2, F-A1), HU-30 (TI-30.1), HU-29 (TI-29.2), HU-01 (TI-01.5 y TI-01.6) | 21/12/2026; modificado el 24/12/2026 |
+| Estilos y script del menú; suma en vivo y avisos del formulario de participación, agregados por HU-13; desde HU-30, los avisos valen también para formularios de porcentajes sin suma | Estático | `web/static/web/css/estilos.css`, `web/static/web/js/principal.js` | IT-01 (TI-01.3), HU-13 (TI-13.2, F-A3), HU-30 (TI-30.1) | 21/12/2026; modificado el 24/12/2026 |
 | Inicio de sesión, cierre de sesión e inicio (URL `login`, `logout`, `inicio`); desde HU-01 el inicio lleva a "Cambiar contraseña" si es temporal y muestra un aviso al gerente | Vista y plantilla | `web/urls.py`, `web/views.py`, `web/templates/web/login.html`, `web/templates/web/inicio.html` | IT-01 (TI-01.3), HU-01 (TI-01.5 y TI-01.6) | 21/12/2026; modificado el 24/12/2026 |
 | Configuración de sesión (`LOGIN_URL`, `LOGIN_REDIRECT_URL`, `LOGOUT_REDIRECT_URL`) y rutas de la web | Configuración | `config/settings.py`, `config/urls.py` | IT-01 (TI-01.3) | 21/12/2026 |
 | Crear empresa con su "Presupuesto principal" (`crear_empresa`); desde HU-01 recibe `usuario` y, si es CONTADOR, le asigna la empresa | Servicio | `core/servicios.py` | HU-02 (TI-02.1), HU-01 (TI-01.5) | 21/12/2026; modificado el 24/12/2026 |
@@ -1185,14 +1208,14 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Validación de la participación manual (`validar_participacion_manual`) | Cálculo | `calculos/servicios.py` | HU-12 (TI-12.1) | 21/12/2026 |
 | Participación de un presupuesto, calculada o manual (`obtener_participacion`) | Servicio | `core/servicios.py` | HU-12 (TI-12.1) | 21/12/2026 |
 | Guardado de la participación manual (`guardar_participacion_manual`), que desde HU-13 reparte otra vez la proyección vigente | Servicio | `core/servicios.py` | HU-12 (TI-12.1), HU-13 (TI-13.2) | 21/12/2026; modificado el 24/12/2026 |
-| Formulario de participación manual (`ParticipacionForm`), con los campos agrupados en categorías y productos desde HU-13 (`grupo_categorias`, `grupos_productos`) | Formulario | `web/forms.py` | HU-12 (TI-12.2), HU-13 (TI-13.2, F-A3) | 21/12/2026; modificado el 24/12/2026 |
+| Formulario de participación manual (`ParticipacionForm`), con los campos agrupados en categorías y productos desde HU-13 (`grupo_categorias`, `grupos_productos`); desde HU-30, sus casillas salen de `_campo_porcentaje` | Formulario | `web/forms.py` | HU-12 (TI-12.2), HU-13 (TI-13.2, F-A3), HU-30 (TI-30.1) | 21/12/2026; modificado el 24/12/2026 |
 | Pantalla de participación (URL `participacion`), con la barra del modo en uso y el formulario en tarjetas desde HU-13 | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/participacion/participacion.html` | HU-12 (TI-12.2), HU-13 (TI-13.2, F-A3) | 21/12/2026; modificado el 24/12/2026 |
 | Distribución de las unidades de un periodo en dos niveles, con remanente (`DistribucionInvalida`, `LineaReparto`, `distribuir`) | Cálculo | `calculos/servicios.py` | HU-13 (TI-13.1) | 24/12/2026 |
-| Servicio único de recálculo de la proyección vigente (`recalcular_presupuesto`); TI-14.2, TI-29.2 y TI-30.1 le agregan sus montos (las ventas brutas, desde HU-14; los descuentos y ventas netas, desde HU-29) | Servicio | `core/servicios.py` | HU-13 (TI-13.2), HU-14 (TI-14.2), HU-29 (TI-29.2) | 24/12/2026 |
+| Servicio único de recálculo de la proyección vigente (`recalcular_presupuesto`); TI-14.2, TI-29.2 y TI-30.1 le agregan sus montos (las ventas brutas, desde HU-14; los descuentos y ventas netas, desde HU-29; el contado y crédito, desde HU-30) | Servicio | `core/servicios.py` | HU-13 (TI-13.2), HU-14 (TI-14.2), HU-29 (TI-29.2), HU-30 (TI-30.1) | 24/12/2026 |
 | Cambio entre participación calculada y manual, con recálculo (`cambiar_modo_participacion`) | Servicio | `core/servicios.py` | HU-13 (TI-13.2) | 24/12/2026 |
 | Proyección vigente de un presupuesto (`proyeccion_vigente`) | Servicio | `core/servicios.py` | HU-13 (TI-13.2) | 24/12/2026 |
 | Lectura del reparto por periodo y motivo si no lo hay (`obtener_distribucion`, `motivo_sin_reparto`) | Servicio | `core/servicios.py` | HU-13 (TI-13.2) | 24/12/2026 |
-| Casilla de un porcentaje en el formulario de participación | Plantilla | `web/templates/web/participacion/_campo_porcentaje.html` | HU-13 (TI-13.2, F-A3) | 24/12/2026 |
+| Casilla de un porcentaje en el formulario de participación; desde HU-30, también en el de contado | Plantilla | `web/templates/web/participacion/_campo_porcentaje.html` | HU-13 (TI-13.2, F-A3), HU-30 (TI-30.1) | 24/12/2026 |
 | Caso 3 en el script de casos de prueba | Datos de prueba | `fixtures/cargar_casos_prueba.py` | HU-13 (TI-13.2) | 24/12/2026 |
 | Ventas brutas de un periodo, con bloqueo por falta de precio (`DOS_DECIMALES`, `PrecioFaltante`, `ventas_brutas`) | Cálculo | `calculos/servicios.py` | HU-14 (TI-14.1) | 24/12/2026 |
 | Ventas brutas guardadas en `DetalleProyeccion` dentro del recálculo (`_calcular_ventas_brutas`, `_filas_por_linea_guardadas`) | Servicio | `core/servicios.py` | HU-14 (TI-14.2) | 24/12/2026 |
@@ -1215,6 +1238,11 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Formulario para agregar un gerente (`GerenteForm`, `MENSAJE_CLAVES_DISTINTAS`) | Formulario | `web/forms.py` | HU-01 (TI-01.6) | 24/12/2026 |
 | Pantallas de gerentes del contador: lista, agregar y quitar acceso (URL `gerente_lista`, `gerente_crear`, `gerente_quitar_empresa`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/gerentes/lista.html`, `web/templates/web/gerentes/nuevo.html` | HU-01 (TI-01.6) | 24/12/2026 |
 | Usuarios de prueba por rol en el script de casos de prueba | Datos de prueba | `fixtures/cargar_casos_prueba.py` | HU-01 (TI-01.5) | 24/12/2026 |
+| Contado y crédito de un periodo (`contado_credito`) | Cálculo | `calculos/servicios.py` | HU-30 (TI-30.1) | 24/12/2026 |
+| Guardar o quitar el porcentaje de contado (`guardar_porcentaje_contado`) | Servicio | `core/servicios.py` | HU-30 (TI-30.1) | 24/12/2026 |
+| Contado y crédito guardados dentro del recálculo (`_calcular_contado_credito`) | Servicio | `core/servicios.py` | HU-30 (TI-30.1) | 24/12/2026 |
+| Formulario del porcentaje de contado (`ContadoForm`) y casilla de porcentaje común a los formularios (`_campo_porcentaje`) | Formulario | `web/forms.py` | HU-30 (TI-30.1) | 24/12/2026 |
+| Pantalla de contado y crédito (URL `contado_credito`), con su tabla por periodo (`_tabla_contado`, `_monto_o_vacio`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/contado/contado_credito.html` | HU-30 (TI-30.1) | 24/12/2026 |
 
 ## 12. Material de referencia
 
