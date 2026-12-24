@@ -34,11 +34,11 @@ Tareas comunes del sprint (no tienen ficha; se registran aquí):
 | HU-13 | Distribuir las unidades proyectadas | Anthony | 5 | Hecha | [HU-13](historias/HU-13.md) | #30 | 24/12/2026 |
 | HU-14 | Calcular las ventas brutas | Rosa | 3 | Pendiente | — | — | — |
 | HU-29 | Descuentos y ventas netas | Rosa | 5 | Pendiente | — | — | — |
-| HU-30 | Ventas al contado y a crédito | Anthony | 2 | Pendiente | — | — | — |
+| HU-30 | Ventas al contado y a crédito | Anthony | 2 | En progreso | [HU-30](historias/HU-30.md) | — | — |
 | HU-15 | Resumen del presupuesto en la web | Heidy | 8 | Pendiente | — | — | — |
 | HU-01 | Gestionar usuarios y roles | Heidy | 3 | Planificada | [HU-01](historias/HU-01.md) | — | — |
 | HU-18 | Autenticación por token | Rosa | 3 | Pendiente | — | — | — |
-| HU-19 | Endpoints de consulta | Anthony | 8 | Pendiente | — | — | — |
+| HU-19 | Endpoints de consulta | Anthony | 8 | Especificada | [HU-19](historias/HU-19.md) | — | — |
 | HU-33 | Ajustes de la Sprint Review 1 | Heidy | 3 | Pendiente | — | — | — |
 
 Tareas comunes del sprint (no tienen ficha; se registran aquí). Responsable del cierre: Anthony.

@@ -67,6 +67,14 @@ condición de "activa" con request.resolver_match.url_name.
         {% endif %}
             <span class="menu-icono" aria-hidden="true">%</span>Participación
         </a>
+        {# HU-30 #}
+        {% if actual == 'contado_credito' %}
+        <a href="{% url 'contado_credito' %}" class="menu-opcion activa" aria-current="page">
+        {% else %}
+        <a href="{% url 'contado_credito' %}" class="menu-opcion">
+        {% endif %}
+            <span class="menu-icono" aria-hidden="true">◐</span>Contado y crédito
+        </a>
         {% endif %}
     </nav>
 

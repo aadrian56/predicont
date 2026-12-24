@@ -646,6 +646,30 @@ def guardar_precios(presupuesto, precios):
                 PrecioLinea.objects.update_or_create(**filtro, defaults={"precio": Decimal(valor)})
 
 
+# Contado y crédito (HU-30, TI-30.1).
+
+
+def guardar_porcentaje_contado(presupuesto, porcentaje):
+    """Guarda qué parte de las ventas netas se cobra al contado y recalcula.
+
+    porcentaje va de 0 a 100, con 2 decimales como máximo. None deja la empresa
+    sin porcentaje; un 0 es un dato y se guarda como 0. Si el valor no es
+    válido, lanza ValidationError y no cambia nada. Las unidades proyectadas y
+    su reparto no cambian.
+    """
+    if porcentaje is not None:
+        porcentaje = Decimal(porcentaje)
+        if not 0 <= porcentaje <= 100:
+            raise ValidationError("El porcentaje debe estar entre 0 y 100.")
+        if porcentaje != porcentaje.quantize(DOS_DECIMALES):
+            raise ValidationError("El porcentaje admite como máximo 2 decimales.")
+
+    with transaction.atomic():
+        presupuesto.porcentaje_contado = porcentaje
+        presupuesto.save(update_fields=["porcentaje_contado", "actualizado_en"])
+        recalcular_presupuesto(presupuesto)
+
+
 # Historial de ventas (HU-04, TI-04.2).
 
 

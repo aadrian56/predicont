@@ -1598,6 +1598,80 @@ class PruebaMigracionUsuarios(TransactionTestCase):
         executor.migrate(executor.loader.graph.leaf_nodes())
 
 
+class PruebaGuardarPorcentajeContado(_BaseDistribucion):
+    """HU-30 (TI-30.1): porcentaje de contado de cada empresa, de 0 a 100 o vacío."""
+
+    def guardar(self, presupuesto, valor):
+        from core.servicios import guardar_porcentaje_contado
+
+        guardar_porcentaje_contado(presupuesto, None if valor is None else Decimal(valor))
+
+    def guardado(self, presupuesto):
+        """El porcentaje leído de la base, no el del objeto en memoria."""
+        return Presupuesto.objects.get(pk=presupuesto.pk).porcentaje_contado
+
+    def test_guarda_valores_validos_sin_proyeccion(self):
+        presupuesto = self.crear({"A": []})
+        for valor in ("0", "100", "33.33"):
+            with self.subTest(valor=valor):
+                self.guardar(presupuesto, valor)
+                self.assertEqual(self.guardado(presupuesto), Decimal(valor))
+        self.assertFalse(Proyeccion.objects.exists())
+
+    def test_cero_es_un_dato_y_none_lo_quita(self):
+        presupuesto = self.crear({"A": []})
+        self.guardar(presupuesto, "0")
+        self.assertIsNotNone(self.guardado(presupuesto))
+        self.guardar(presupuesto, None)
+        self.assertIsNone(self.guardado(presupuesto))
+
+    def test_rechaza_valores_no_validos_y_conserva_el_anterior(self):
+        presupuesto = self.crear({"A": []})
+        self.guardar(presupuesto, "60")
+        for valor, motivo in (
+            ("-0.01", "entre 0 y 100"),
+            ("100.01", "entre 0 y 100"),
+            ("33.333", "2 decimales"),
+        ):
+            with self.subTest(valor=valor):
+                with self.assertRaises(ValidationError) as contexto:
+                    self.guardar(presupuesto, valor)
+                self.assertIn(motivo, contexto.exception.messages[0])
+                self.assertEqual(self.guardado(presupuesto), Decimal("60"))
+                self.assertEqual(presupuesto.porcentaje_contado, Decimal("60"))
+
+    def test_no_cambia_el_de_otra_empresa(self):
+        presupuesto = self.crear({"A": []})
+        otra = crear_empresa("Otra empresa", "unidades", TipoPeriodo.MENSUAL).presupuestos.get()
+        self.guardar(otra, "70")
+        self.guardar(presupuesto, "60")
+        self.assertEqual(self.guardado(otra), Decimal("70"))
+
+    def test_con_proyeccion_no_cambian_las_unidades_ni_el_reparto(self):
+        presupuesto = self.caso_2()
+        proyeccion = self.proyectar(presupuesto, self.CASO_2_SERIE, 4)
+        reparto, totales = self.reparto(proyeccion), self.totales(proyeccion)
+        # El historial cambia después de proyectar: si repartiera otra vez, se notaría.
+        VentaHistorica.objects.filter(categoria_id=self.claves["Snacks"][0]).update(unidades=900)
+        self.guardar(presupuesto, "70")
+        self.assertEqual(self.guardado(presupuesto), Decimal("70"))
+        self.assertEqual(self.reparto(proyeccion), reparto)
+        self.assertEqual(self.totales(proyeccion), totales)
+
+    def test_llama_al_recalculo_y_si_falla_no_guarda(self):
+        from unittest import mock
+
+        presupuesto = self.crear({"A": []})
+        self.guardar(presupuesto, "60")
+        with mock.patch("core.servicios.recalcular_presupuesto") as recalculo:
+            self.guardar(presupuesto, "70")
+        recalculo.assert_called_once_with(presupuesto)
+        with mock.patch("core.servicios.recalcular_presupuesto", side_effect=RuntimeError("falla")):
+            with self.assertRaises(RuntimeError):
+                self.guardar(presupuesto, "80")
+        self.assertEqual(self.guardado(presupuesto), Decimal("70"))
+
+
 # HU-01 (TI-01.5): buscar y asignar usuarios, empresa del contador y admin de usuarios.
 
 
