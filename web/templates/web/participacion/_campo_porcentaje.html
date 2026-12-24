@@ -1,0 +1,7 @@
+{# Un porcentaje en una fila: nombre, casilla corta y símbolo %. Debajo, su error (uno solo). #}
+<div class="grupo-formulario campo-porcentaje">
+    <label for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+    {{ campo }}
+    <span>%</span>
+    {% if campo.errors %}<small class="error-campo" id="{{ campo.id_for_label }}_error">{{ campo.errors.0 }}</small>{% endif %}
+</div>

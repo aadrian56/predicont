@@ -26,6 +26,7 @@ from core.models import Categoria, Empresa, Presupuesto
 from core.servicios import (
     agregar_periodo,
     aviso_historial,
+    cambiar_modo_participacion,
     crear_categoria,
     crear_empresa,
     crear_producto,
@@ -36,10 +37,13 @@ from core.servicios import (
     guardar_proyeccion,
     lineas_sin_precio,
     lineas_venta,
+    motivo_sin_reparto,
+    obtener_distribucion,
     obtener_historial,
     obtener_participacion,
     obtener_precios,
     periodos_con_ventas,
+    proyeccion_vigente,
     unidades_de_periodo,
 )
 
@@ -183,6 +187,43 @@ def proyeccion(request):
 # HU-09, TI-09.2: proyeccion de unidades
 
 
+def _filas_distribucion(periodos):
+    """Filas de la tabla de distribucion: una por linea y un valor por periodo.
+
+    Una categoria con productos lleva primero su subtotal. periodos es lo que
+    devuelve obtener_distribucion; todos tienen las mismas lineas.
+    """
+    filas = []
+    subtotal = None
+    for lineas in zip(*(periodo['lineas'] for periodo in periodos)):
+        unidades = [linea.unidades for linea in lineas]
+        categoria, producto = lineas[0].categoria, lineas[0].producto
+        if producto is None:
+            nombre = categoria.nombre
+        else:
+            nombre = producto.nombre
+            if subtotal is None or subtotal['categoria'] != categoria:
+                subtotal = {
+                    'categoria': categoria,
+                    'nombre': categoria.nombre,
+                    'es_producto': False,
+                    'unidades': [0] * len(unidades),
+                }
+                filas.append(subtotal)
+            subtotal['unidades'] = [a + b for a, b in zip(subtotal['unidades'], unidades)]
+        filas.append(
+            {
+                'categoria': categoria,
+                'nombre': nombre,
+                'es_producto': producto is not None,
+                'unidades': unidades,
+            }
+        )
+    for fila in filas:
+        fila['total'] = sum(fila['unidades'])
+    return filas
+
+
 @login_required
 def proyeccion_unidades(request):
     """Proyecta las unidades de 1 a 12 periodos y guarda la proyeccion si es valida.
@@ -244,11 +285,10 @@ def proyeccion_unidades(request):
                 )
     else:
         form = HorizonteForm(initial={'horizonte': presupuesto.horizonte})
-        vigente = presupuesto.proyecciones.filter(vigente=True).order_by('-fecha_calculo', '-id').first()
+        vigente = proyeccion_vigente(presupuesto)
         if vigente is not None:
-            detalles = vigente.detalles.filter(
-                categoria__isnull=True, producto__isnull=True
-            ).order_by('numero_periodo')
+            periodos = obtener_distribucion(vigente)
+            detalles = [periodo['total'] for periodo in periodos]
             contexto.update(
                 filas=[
                     {'etiqueta': d.etiqueta, 'x': d.numero_periodo, 'unidades': d.unidades,
@@ -257,6 +297,8 @@ def proyeccion_unidades(request):
                 ],
                 total=sum(d.unidades for d in detalles),
                 vigente=vigente,
+                distribucion=_filas_distribucion(periodos),
+                motivo_sin_reparto=motivo_sin_reparto(vigente),
             )
 
     contexto['form'] = form
@@ -341,6 +383,13 @@ def _iniciales_participacion(resultado):
     return {campo: valor.quantize(DOS_DECIMALES, rounding=ROUND_HALF_UP) for campo, valor in iniciales.items()}
 
 
+def _mensaje_modo(presupuesto, texto):
+    """Dice que participacion se usa ahora y, si hay proyeccion vigente, que se repartio."""
+    if proyeccion_vigente(presupuesto) is not None:
+        texto += ' Se actualizó el reparto.'
+    return texto
+
+
 @login_required
 def participacion(request):
     empresa_id = request.GET.get('empresa')
@@ -360,14 +409,27 @@ def participacion(request):
     if request.method == 'POST':
         accion = request.POST.get('accion')
         if accion == 'usar_calculada':
-            presupuesto.modo_participacion = Presupuesto.ModoParticipacion.CALCULADA
-            presupuesto.save(update_fields=['modo_participacion', 'actualizado_en'])
-            messages.success(request, 'Se usa la participación calculada.')
+            try:
+                cambiar_modo_participacion(presupuesto, Presupuesto.ModoParticipacion.CALCULADA)
+            except ParticipacionInvalida as error:
+                messages.error(request, f'No se cambió la participación. {error}')
+            else:
+                messages.success(
+                    request, _mensaje_modo(presupuesto, 'Ahora usas la participación calculada.')
+                )
             return redirect(url)
         if accion == 'usar_manual' and presupuesto.participaciones_manuales.exists():
-            presupuesto.modo_participacion = Presupuesto.ModoParticipacion.MANUAL
-            presupuesto.save(update_fields=['modo_participacion', 'actualizado_en'])
-            messages.success(request, 'Se usa la participación manual guardada.')
+            try:
+                cambiar_modo_participacion(presupuesto, Presupuesto.ModoParticipacion.MANUAL)
+            except ParticipacionInvalida as error:
+                messages.error(request, f'No se cambió la participación. {error}')
+            else:
+                messages.success(
+                    request,
+                    _mensaje_modo(
+                        presupuesto, 'Ahora usas la participación manual que ya habías guardado.'
+                    ),
+                )
             return redirect(url)
         if accion == 'guardar_manual':
             form = ParticipacionForm(categorias, request.POST)
@@ -377,7 +439,13 @@ def participacion(request):
                 except ParticipacionInvalida as error:
                     form.add_error(None, str(error))
                 else:
-                    messages.success(request, 'Participación manual guardada.')
+                    messages.success(
+                        request,
+                        _mensaje_modo(
+                            presupuesto,
+                            'Participación manual guardada. Ahora usas la participación manual.',
+                        ),
+                    )
                     return redirect(url)
 
     try:

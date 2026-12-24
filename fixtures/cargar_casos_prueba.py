@@ -19,6 +19,10 @@ remanente en Niños). Ese desglose es derivado, no viene del enunciado; los
 totales mensuales son identicos a los del Excel, asi que la recta y la
 proyeccion no cambian. La participacion queda en modo MANUAL con 45/35/20.
 
+Caso 3 (empresa ficticia de la guia del docente) tambien trae solo el total de
+cada trimestre. Se reparte igual: 40 %, 30 % y 20 %, con el remanente en D. Ese
+desglose tambien es derivado, y la participacion queda en modo MANUAL.
+
 Los descuentos por linea y mes del Caso 1 (Damas 5 % en julio, Caballeros 4 %
 y Niños 3 % en agosto) y los del Caso 2 se agregaran cuando exista HU-29.
 """
@@ -140,6 +144,26 @@ _cargar_empresa(
     ],
     precios={"Bebidas / Jugo": "1.25", "Bebidas / Agua": "0.80", "Snacks": "2.10"},
     ajustes={"horizonte": 4, "porcentaje_contado": Decimal("70.00")},
+)
+
+# Caso 3: empresa ficticia de la guia (cuatro lineas sin productos, trimestral). CP-18.
+_cargar_empresa(
+    "Caso 3 - Empresa de la guia",
+    "unidades",
+    "TRIMESTRAL",
+    lineas=[("A", []), ("B", []), ("C", []), ("D", [])],
+    historial=[
+        # Totales del enunciado: 210, 230, 228, 255, 270 y 281 (los mismos del Caso 2).
+        ("T1", {"A": 84, "B": 63, "C": 42, "D": 21}),
+        ("T2", {"A": 92, "B": 69, "C": 46, "D": 23}),
+        ("T3", {"A": 91, "B": 68, "C": 46, "D": 23}),
+        ("T4", {"A": 102, "B": 77, "C": 51, "D": 25}),
+        ("T5", {"A": 108, "B": 81, "C": 54, "D": 27}),
+        ("T6", {"A": 112, "B": 84, "C": 56, "D": 29}),
+    ],
+    precios={"A": "12.50", "B": "8.00", "C": "20.00", "D": "5.75"},
+    participacion={"A": "0.40", "B": "0.30", "C": "0.20", "D": "0.10"},
+    ajustes={"horizonte": 4},
 )
 
 # CP-04: historial con 4 periodos; bloquea el calculo de la recta.

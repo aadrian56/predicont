@@ -54,7 +54,7 @@ condición de "activa" con request.resolver_match.url_name.
 
         <p class="menu-titulo">Presupuesto de ventas</p>
         {# HU-08 (TI-08.3); HU-09 enlaza su pantalla desde la de la recta; HU-12 tiene su propia opción (Participación) #}
-        <a href="{% url 'proyeccion' %}" class="menu-opcion{% if actual == 'proyeccion' %} activa{% endif %}"{% if actual == 'proyeccion' %} aria-current="page"{% endif %}>
+        <a href="{% url 'proyeccion' %}" class="menu-opcion{% if actual == 'proyeccion' or actual == 'proyeccion_unidades' %} activa{% endif %}"{% if actual == 'proyeccion' or actual == 'proyeccion_unidades' %} aria-current="page"{% endif %}>
             <span class="menu-icono" aria-hidden="true">↗</span>Proyección
         </a>
         {# HU-12 #}

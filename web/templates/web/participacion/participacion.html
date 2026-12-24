@@ -71,74 +71,135 @@
 {% else %}
 
     {% if error_lectura %}
-        <div class="aviso aviso-advertencia" role="status">
-            <span class="aviso-icono" aria-hidden="true">!</span>
-            <div>
-                <strong>No se puede mostrar la participación.</strong>
-                {{ error_lectura }} Puedes escribirla a mano en el formulario de abajo.
+        <div class="mensajes">
+            <div class="aviso aviso-advertencia" role="status">
+                <span class="aviso-icono" aria-hidden="true">!</span>
+                <div>
+                    <strong>No se puede mostrar la participación.</strong>
+                    {{ error_lectura }} Puedes escribirla a mano en el formulario de abajo.
+                </div>
             </div>
-        </div>
-    {% else %}
-        <h2>Procedimiento</h2>
-        <div class="tabla-contenedor">
-            <table class="tabla">
-                <thead>
-                    <tr>
-                        <th scope="col">Línea</th>
-                        <th scope="col">Unidades</th>
-                        <th scope="col">Unidades del grupo</th>
-                        <th scope="col">División</th>
-                        <th scope="col">Participación</th>
-                        <th scope="col">Origen</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for fila in filas %}
-                        <tr>
-                            <td>{% if fila.es_producto %}&nbsp;&nbsp;↳ {% endif %}{{ fila.nombre }}</td>
-                            <td>{{ fila.unidades }}</td>
-                            <td>{{ fila.unidades_grupo }}</td>
-                            <td>
-                                {% if fila.manual %}—{% else %}{{ fila.unidades }} ÷ {{ fila.unidades_grupo }}{% if fila.ultima %}<br><small class="ayuda-campo">Recibe 100 % menos la suma de las demás</small>{% endif %}{% endif %}
-                            </td>
-                            <td>{{ fila.porcentaje }} %</td>
-                            <td>{% if fila.manual %}Manual{% else %}Calculado{% endif %}</td>
-                        </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
         </div>
     {% endif %}
 
-    <h2>Participación manual</h2>
-    <div class="tarjeta">
-        <form method="post" novalidate>
+    {# Barra del modo en uso. En calculada, la barra abre y cierra el formulario; con errores queda abierto (F-A3). #}
+    {% if manual %}
+        <form method="post" class="tarjeta barra-modo">
             {% csrf_token %}
-
-            {% if form.non_field_errors %}
-                <div class="aviso aviso-error" role="alert">
-                    {% for error in form.non_field_errors %}{{ error }}{% endfor %}
-                </div>
-            {% endif %}
-
-            <p class="ayuda-campo">Las categorías deben sumar 100 %, y los productos de cada categoría también.</p>
-
-            {% for campo in form %}
-                <div class="grupo-formulario">
-                    <label for="{{ campo.id_for_label }}">{{ campo.label }} (%)</label>
-                    {{ campo }}
-                    {% for error in campo.errors %}<small class="error-campo">{{ error }}</small>{% endfor %}
-                </div>
-            {% endfor %}
-
-            <button type="submit" name="accion" value="guardar_manual" class="boton">Guardar participación manual</button>
-            {% if manual %}
-                <button type="submit" name="accion" value="usar_calculada" class="boton boton-secundario" formnovalidate>Usar la participación calculada</button>
-            {% elif hay_manual_guardada %}
-                <button type="submit" name="accion" value="usar_manual" class="boton boton-secundario" formnovalidate>Volver a la participación manual guardada</button>
-            {% endif %}
+            <div>
+                <span class="antetitulo">Estás usando</span>
+                <strong class="titulo-seccion">Participación manual</strong>
+                <span class="descripcion-pagina">Los porcentajes los escribiste tú.</span>
+            </div>
+            <button type="submit" name="accion" value="usar_calculada" class="boton boton-secundario">Usar la participación calculada</button>
         </form>
-    </div>
+    {% else %}
+        <details{% if form.errors %} open{% endif %}>
+            <summary class="tarjeta barra-modo">
+                <span>
+                    <span class="antetitulo">Estás usando</span>
+                    <strong class="titulo-seccion">Participación calculada</strong>
+                    <span class="descripcion-pagina">Los porcentajes salen de tu historial de ventas.</span>
+                </span>
+                <span class="boton boton-secundario">
+                    <span class="barra-modo-abrir">Usar porcentajes manuales</span>
+                    <span class="barra-modo-cerrar">Cerrar</span>
+                </span>
+            </summary>
+    {% endif %}
+
+    <form method="post" novalidate data-porcentajes>
+        {% csrf_token %}
+
+        {# La suma de cada tarjeta y los avisos antes de guardar los hace principal.js; el servidor valida siempre. #}
+        <div class="seccion-participacion">
+            {% if form.non_field_errors %}
+                <div class="mensajes">
+                    <div class="aviso aviso-error" role="alert">
+                        {% for error in form.non_field_errors %}{{ error }}{% endfor %}
+                    </div>
+                </div>
+            {% endif %}
+            <h2 class="titulo-seccion" id="titulo-categorias">Categorías</h2>
+            <p class="descripcion-pagina">Cuánto representa cada una en las ventas de la empresa. Deben sumar 100 %.</p>
+            <div class="tarjeta" role="group" aria-labelledby="titulo-categorias" data-suma-grupo>
+                <div class="rejilla-porcentajes">
+                    {% for campo in form.grupo_categorias %}
+                        {% include "web/participacion/_campo_porcentaje.html" %}
+                    {% endfor %}
+                </div>
+                <div class="suma-porcentajes" data-suma-total aria-live="polite" hidden></div>
+            </div>
+        </div>
+
+        {% if form.grupos_productos %}
+            <div class="seccion-participacion">
+                <h2 class="titulo-seccion">Productos de cada categoría</h2>
+                <p class="descripcion-pagina">Cómo se reparte cada categoría entre sus productos. Cada tarjeta debe sumar 100 %.</p>
+                <div class="rejilla-porcentajes">
+                    {% for grupo in form.grupos_productos %}
+                        <div class="tarjeta" role="group" aria-labelledby="titulo-productos-{{ forloop.counter }}" data-suma-grupo>
+                            <h3 id="titulo-productos-{{ forloop.counter }}">{{ grupo.nombre }}</h3>
+                            <div class="rejilla-porcentajes">
+                                {% for campo in grupo.campos %}
+                                    {% include "web/participacion/_campo_porcentaje.html" %}
+                                {% endfor %}
+                            </div>
+                            <div class="suma-porcentajes" data-suma-total aria-live="polite" hidden></div>
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+        {% endif %}
+
+        <div class="acciones-participacion">
+            <button type="submit" name="accion" value="guardar_manual" class="boton" data-guardar-porcentajes>Guardar participación manual</button>
+            {% if not manual %}
+                <span class="descripcion-pagina">Al guardar, dejarás de usar la participación calculada.</span>
+                {% if hay_manual_guardada %}
+                    <button type="submit" name="accion" value="usar_manual" class="boton boton-secundario" formnovalidate>Volver a los porcentajes que ya guardé</button>
+                {% endif %}
+            {% endif %}
+            <span class="error-campo" data-pendientes aria-live="polite"></span>
+        </div>
+    </form>
+    {% if not manual %}
+        </details>
+    {% endif %}
+
+    {% if not error_lectura %}
+        <div class="seccion-participacion">
+            <h2 class="titulo-seccion">Procedimiento</h2>
+            <div class="tabla-contenedor">
+                <table class="tabla">
+                    <thead>
+                        <tr>
+                            <th scope="col">Línea</th>
+                            <th scope="col">Unidades</th>
+                            <th scope="col">Unidades del grupo</th>
+                            <th scope="col">División</th>
+                            <th scope="col">Participación</th>
+                            <th scope="col">Origen</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for fila in filas %}
+                            <tr>
+                                <td>{% if fila.es_producto %}&nbsp;&nbsp;↳ {% endif %}{{ fila.nombre }}</td>
+                                <td>{{ fila.unidades }}</td>
+                                <td>{{ fila.unidades_grupo }}</td>
+                                <td>
+                                    {% if fila.manual %}—{% else %}{{ fila.unidades }} ÷ {{ fila.unidades_grupo }}{% if fila.ultima %}<br><small class="ayuda-campo">Recibe 100 % menos la suma de las demás</small>{% endif %}{% endif %}
+                                </td>
+                                <td>{{ fila.porcentaje }} %</td>
+                                <td>{% if fila.manual %}Manual{% else %}Calculado{% endif %}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    {% endif %}
 
 {% endif %}
 

@@ -4,6 +4,7 @@ La lógica que necesitan por igual la web y la futura API va aquí, para que
 no se copie. El cálculo no se hace aquí: se llama a calculos (regla 3.3).
 """
 
+from contextlib import contextmanager
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.core.exceptions import ValidationError
@@ -14,8 +15,10 @@ from calculos.servicios import (
     CUATRO_DECIMALES,
     MINIMO_PERIODOS,
     HistorialInvalido,
+    LineaReparto,
     ParticipacionInvalida,
     calcular_participacion,
+    distribuir,
     proyeccion_valida,
     validar_historial,
     validar_participacion_manual,
@@ -143,7 +146,8 @@ def guardar_participacion_manual(presupuesto, porcentajes):
     (0,4500 = 45 %). Debe haber una fracción por cada categoría y una por cada
     producto de la empresa, con 4 decimales como máximo; las categorías deben
     sumar 1 y los productos de cada categoría también. Si algo no cumple,
-    lanza ParticipacionInvalida y no cambia nada.
+    lanza ParticipacionInvalida y no cambia nada. Lo mismo pasa si hay una
+    proyección vigente y con estos porcentajes no se puede repartir (HU-13).
     """
     lineas = _lineas(presupuesto)
     esperadas = {}
@@ -186,7 +190,7 @@ def guardar_participacion_manual(presupuesto, porcentajes):
                     f"Productos de «{categoria.nombre}»: {error}"
                 ) from error
 
-    with transaction.atomic():
+    with _conservar_modo_si_falla(presupuesto), transaction.atomic():
         presupuesto.participaciones_manuales.all().delete()
         ParticipacionManual.objects.bulk_create(
             ParticipacionManual(
@@ -199,6 +203,34 @@ def guardar_participacion_manual(presupuesto, porcentajes):
         )
         presupuesto.modo_participacion = Presupuesto.ModoParticipacion.MANUAL
         presupuesto.save(update_fields=["modo_participacion", "actualizado_en"])
+        recalcular_presupuesto(presupuesto, repartir=True)
+
+
+@contextmanager
+def _conservar_modo_si_falla(presupuesto):
+    """Si algo falla, el objeto en memoria vuelve a su modo anterior.
+
+    transaction.atomic() solo deshace la base de datos, y la pantalla vuelve
+    a usar el mismo objeto para mostrar la participación.
+    """
+    modo_anterior = presupuesto.modo_participacion
+    try:
+        yield
+    except Exception:
+        presupuesto.modo_participacion = modo_anterior
+        raise
+
+
+def cambiar_modo_participacion(presupuesto, modo):
+    """Cambia entre CALCULADA y MANUAL y vuelve a repartir la proyección vigente.
+
+    Sin proyección vigente solo cambia el modo. Si con el modo nuevo no se
+    puede repartir, lanza ParticipacionInvalida con el motivo y no cambia nada.
+    """
+    with _conservar_modo_si_falla(presupuesto), transaction.atomic():
+        presupuesto.modo_participacion = modo
+        presupuesto.save(update_fields=["modo_participacion", "actualizado_en"])
+        recalcular_presupuesto(presupuesto, repartir=True)
 
 
 # Proyección (HU-09, TI-09.1).
@@ -227,9 +259,10 @@ def guardar_proyeccion(presupuesto, recta, valores, usuario):
     eso significa "confiabilidad pendiente": la web, la API y la app no
     deben mostrar "No aplica" en ese caso (acuerdo de HU-09).
 
-    Por ahora solo se guarda la fila del total de cada periodo (sin
-    categoría ni producto, participación 1.0000); el reparto por líneas es
-    de HU-13.
+    Guarda la fila del total de cada periodo (sin categoría ni producto,
+    participación 1.0000) y después las filas por línea (HU-13). Si no se
+    puede repartir, la proyección queda solo con los totales (D-A4);
+    motivo_sin_reparto dice por qué.
     """
     with transaction.atomic():
         if not valores or not proyeccion_valida(valores):
@@ -263,7 +296,138 @@ def guardar_proyeccion(presupuesto, recta, valores, usuario):
             )
             for valor in valores
         )
+        try:
+            recalcular_presupuesto(presupuesto, repartir=True)
+        except ParticipacionInvalida:
+            pass
     return proyeccion
+
+
+# Distribución por línea y recálculo (HU-13, TI-13.2).
+
+
+def proyeccion_vigente(presupuesto):
+    """La proyección vigente del presupuesto, o None si todavía no hay."""
+    return (
+        presupuesto.proyecciones.filter(vigente=True).order_by("-fecha_calculo", "-id").first()
+    )
+
+
+def _filas_totales(proyeccion):
+    return proyeccion.detalles.filter(categoria__isnull=True).order_by("numero_periodo")
+
+
+def _filas_por_linea(presupuesto, proyeccion):
+    """Filas de DetalleProyeccion de cada línea y periodo, sin guardarlas.
+
+    Reparte con distribuir el total guardado de cada periodo. Una categoría
+    con productos no tiene fila propia. Lanza ParticipacionInvalida con el
+    motivo si no se puede repartir.
+    """
+    participacion = obtener_participacion(presupuesto)
+    lineas = [
+        LineaReparto(
+            nombre=dato["categoria"].nombre,
+            participacion=dato["participacion"],
+            unidades_vendidas=dato["unidades"],
+            productos=[
+                LineaReparto(
+                    nombre=producto["producto"].nombre,
+                    participacion=producto["participacion"],
+                    unidades_vendidas=producto["unidades"],
+                )
+                for producto in dato["productos"]
+            ],
+        )
+        for dato in participacion
+    ]
+    calculada = presupuesto.modo_participacion == Presupuesto.ModoParticipacion.CALCULADA
+
+    filas = []
+    for total in _filas_totales(proyeccion):
+        reparto = distribuir(total.unidades, lineas, calculada)
+        for dato, (unidades, unidades_productos) in zip(participacion, reparto):
+            if dato["productos"]:
+                partes = [
+                    (producto["producto"], producto["participacion"], valor)
+                    for producto, valor in zip(dato["productos"], unidades_productos)
+                ]
+            else:
+                partes = [(None, dato["participacion"], unidades)]
+            filas.extend(
+                DetalleProyeccion(
+                    proyeccion=proyeccion,
+                    numero_periodo=total.numero_periodo,
+                    etiqueta=total.etiqueta,
+                    categoria=dato["categoria"],
+                    producto=producto,
+                    participacion=parte,
+                    unidades=valor,
+                )
+                for producto, parte, valor in partes
+            )
+    return filas
+
+
+def recalcular_presupuesto(presupuesto, repartir=False):
+    """Servicio único de recálculo de la proyección vigente (sección 5 del PLAN).
+
+    Sin proyección vigente no hace nada. Con repartir=True (cambió la
+    participación) reemplaza las filas por línea; si no, conserva las unidades
+    guardadas. Los totales por periodo no cambian nunca. Si no se puede
+    repartir, lanza ParticipacionInvalida y no cambia nada.
+    """
+    with transaction.atomic():
+        proyeccion = proyeccion_vigente(presupuesto)
+        if proyeccion is None:
+            return
+        if repartir:
+            filas = _filas_por_linea(presupuesto, proyeccion)
+            proyeccion.detalles.filter(categoria__isnull=False).delete()
+            DetalleProyeccion.objects.bulk_create(filas)
+        # Aquí se agregan los montos, en este orden: ventas brutas (TI-14.2),
+        # descuentos y ventas netas (TI-29.2), contado y crédito (TI-30.1).
+
+
+def obtener_distribucion(proyeccion):
+    """Periodos de la proyección, cada uno con su total y sus líneas.
+
+    Devuelve una lista de diccionarios con numero, etiqueta, total (la fila
+    del total) y lineas (las filas por línea, en el orden de las categorías y
+    los productos; vacía si no hay reparto).
+    """
+    lineas = {}
+    filas = (
+        proyeccion.detalles.filter(categoria__isnull=False)
+        .select_related("categoria", "producto")
+        .order_by("categoria__orden", "categoria_id", "producto__orden", "producto_id")
+    )
+    for fila in filas:
+        lineas.setdefault(fila.numero_periodo, []).append(fila)
+    return [
+        {
+            "numero": total.numero_periodo,
+            "etiqueta": total.etiqueta,
+            "total": total,
+            "lineas": lineas.get(total.numero_periodo, []),
+        }
+        for total in _filas_totales(proyeccion)
+    ]
+
+
+def motivo_sin_reparto(proyeccion):
+    """Por qué la proyección no tiene filas por línea; None si las tiene.
+
+    El motivo no se guarda: se vuelve a intentar el reparto, sin guardarlo,
+    con la participación actual.
+    """
+    if proyeccion.detalles.filter(categoria__isnull=False).exists():
+        return None
+    try:
+        _filas_por_linea(proyeccion.presupuesto, proyeccion)
+    except ParticipacionInvalida as error:
+        return str(error)
+    return "Esta proyección se guardó sin reparto; proyecta otra vez para verlo."
 
 
 # Empresas (HU-02, TI-02.1).
