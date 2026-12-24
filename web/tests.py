@@ -153,11 +153,12 @@ class PlantillaBaseYMenuTests(TestCase):
 
     def test_opciones_con_enlace_en_el_menu(self):
         # HU-02 habilito "Empresas", TI-03.2 "Categorías y productos", HU-05 "Precios",
-        # TI-08.3 "Proyección", HU-12 "Participacion", TI-04.1 "Historial de ventas" y
-        # HU-30 "Contado y crédito": ya no queda ninguna opcion "Proximamente". HU-01 (TI-01.6)
-        # agrega "Cambiar contraseña" para todos (el usuario de prueba es SUPERADMIN, que no ve "Gerentes").
+        # TI-08.3 "Proyección", HU-12 "Participacion", TI-04.1 "Historial de ventas",
+        # HU-29 "Descuentos" y HU-30 "Contado y crédito": ya no queda ninguna opcion "Proximamente".
+        # HU-01 (TI-01.6) agrega "Cambiar contraseña" para todos (el usuario de prueba es SUPERADMIN,
+        # que no ve "Gerentes").
         enlaces = re.findall(r'<a [^>]*class="menu-opcion[^"]*"', self.html)
-        self.assertEqual(len(enlaces), 9)
+        self.assertEqual(len(enlaces), 10)
         self.assertIn('href="/"', enlaces[0])
         self.assertIn('href="/empresas/"', enlaces[1])
         self.assertIn('href="/categorias/"', enlaces[2])
@@ -165,8 +166,9 @@ class PlantillaBaseYMenuTests(TestCase):
         self.assertIn('href="/precios/"', enlaces[4])
         self.assertIn('href="/proyeccion/"', enlaces[5])
         self.assertIn('href="/participacion/"', enlaces[6])
-        self.assertIn('href="/contado-credito/"', enlaces[7])
-        self.assertIn('href="/cambiar-clave/"', enlaces[8])
+        self.assertIn('href="/descuentos/"', enlaces[7])
+        self.assertIn('href="/contado-credito/"', enlaces[8])
+        self.assertIn('href="/cambiar-clave/"', enlaces[9])
         self.assertEqual(self.html.count('class="menu-opcion deshabilitada"'), 0)
         self.assertNotIn('href="#"', self.html)
 
@@ -2337,6 +2339,135 @@ class AccesoPorEmpresaTests(TestCase):
         self.assertTrue(UsuarioEmpresa.objects.filter(
             usuario=self.contador, empresa__nombre='Taller Norte').exists())
         self.assertContains(self.client.get(reverse('empresa_lista')), 'Taller Norte')
+
+
+class DescuentosPantallaTests(TestCase):
+    """HU-29 (TI-29.2): pantalla de descuentos por línea y periodo, y ventas netas."""
+
+    SIN_PROYECCION = 'Primero proyecta las unidades'
+    ERROR_RANGO = 'El porcentaje debe estar entre 0 y 100.'
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = crear_usuario()
+
+    def setUp(self):
+        self.client.force_login(self.usuario)
+
+    def caso_1(self, precios=True):
+        """Caso 1 de la sección 6.1, con participación manual 45 / 35 / 20."""
+        from core.servicios import guardar_participacion_manual, guardar_precios
+
+        self.empresa = crear_empresa('Empresa de prueba', 'pares', TipoPeriodo.MENSUAL)
+        self.presupuesto = self.empresa.presupuestos.get()
+        self.claves = {}
+        historial = {
+            'Damas': [383, 414, 441, 486, 527],
+            'Caballeros': [298, 322, 343, 378, 410],
+            'Niños': [169, 184, 196, 216, 233],
+        }
+        periodos = [
+            PeriodoHistorico.objects.create(presupuesto=self.presupuesto, numero=x, etiqueta=f'M{x}')
+            for x in range(1, 6)
+        ]
+        for nombre, unidades in historial.items():
+            categoria = crear_categoria(self.empresa, nombre)
+            self.claves[nombre] = (categoria.id, None)
+            for periodo, valor in zip(periodos, unidades):
+                VentaHistorica.objects.create(periodo=periodo, categoria=categoria, unidades=valor)
+        guardar_participacion_manual(self.presupuesto, {
+            self.claves['Damas']: Decimal('0.45'),
+            self.claves['Caballeros']: Decimal('0.35'),
+            self.claves['Niños']: Decimal('0.20'),
+        })
+        valores = {'Damas': '38', 'Caballeros': '45', 'Niños': '28'}
+        if not precios:
+            del valores['Niños']
+        guardar_precios(self.presupuesto, {self.claves[n]: Decimal(v) for n, v in valores.items()})
+
+    def proyectar(self):
+        self.client.post(
+            f"{reverse('proyeccion_unidades')}?empresa={self.empresa.pk}", {'horizonte': 3}
+        )
+
+    def url(self):
+        return f"{reverse('descuentos')}?empresa={self.empresa.pk}"
+
+    def campo(self, nombre, numero):
+        categoria_id, producto_id = self.claves[nombre]
+        return f'descuento_{categoria_id}_{producto_id or 0}_{numero}'
+
+    def guardar(self, valores):
+        datos = {self.campo(nombre, numero): valor for (nombre, numero), valor in valores.items()}
+        return self.client.post(self.url(), datos, follow=True)
+
+    # Rutas y estados
+
+    def test_sin_empresa_muestra_la_lista(self):
+        self.caso_1()
+        respuesta = self.client.get(reverse('descuentos'))
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, f"{reverse('descuentos')}?empresa={self.empresa.pk}")
+
+    def test_sin_proyeccion_muestra_el_aviso_y_no_el_formulario(self):
+        self.caso_1()
+        respuesta = self.client.get(self.url())
+        self.assertContains(respuesta, self.SIN_PROYECCION)
+        self.assertNotContains(respuesta, 'name="descuento_')
+
+    def test_menu_marca_descuentos(self):
+        self.caso_1()
+        respuesta = self.client.get(self.url())
+        self.assertRegex(
+            respuesta.content.decode(), r'<a href="/descuentos/" class="menu-opcion activa"'
+        )
+
+    # Formulario y montos
+
+    def test_casillas_por_linea_y_periodo_con_cero_por_defecto(self):
+        self.caso_1()
+        self.proyectar()
+        html = self.client.get(self.url()).content.decode()
+        for nombre in ('Damas', 'Caballeros', 'Niños'):
+            for numero in (6, 7, 8):
+                self.assertIn(f'name="{self.campo(nombre, numero)}"', html)
+        self.assertIn('47 678,00', html)
+        self.assertIn('152 262,00', html)
+
+    def test_guardar_un_descuento_muestra_el_monto(self):
+        self.caso_1()
+        self.proyectar()
+        respuesta = self.guardar({('Damas', 7): '5'})
+        self.assertContains(respuesta, 'Descuentos guardados.')
+        self.assertContains(respuesta, '1 128,60')
+        self.assertContains(respuesta, '49 625,40')
+
+    def test_descuentos_del_caso_1_cp_11(self):
+        self.caso_1()
+        self.proyectar()
+        respuesta = self.guardar({('Damas', 7): '5', ('Caballeros', 8): '4', ('Niños', 8): '3,00'})
+        self.assertContains(respuesta, '1 117,20')
+        self.assertContains(respuesta, '2 245,80')
+        self.assertContains(respuesta, '150 016,20')
+
+    def test_fuera_de_rango_no_guarda(self):
+        from core.models import DescuentoLinea
+
+        self.caso_1()
+        self.proyectar()
+        for valor in ('101', '-1'):
+            with self.subTest(valor=valor):
+                respuesta = self.guardar({('Damas', 7): valor})
+                self.assertContains(respuesta, self.ERROR_RANGO)
+        self.assertFalse(DescuentoLinea.objects.exists())
+
+    def test_falta_un_precio(self):
+        self.caso_1(precios=False)
+        self.proyectar()
+        respuesta = self.client.get(self.url())
+        self.assertContains(respuesta, 'Falta el precio de Niños.')
+        self.assertContains(respuesta, reverse('precio_lista', args=[self.empresa.pk]))
+        self.assertNotContains(respuesta, '47 678,00')
 
 
 class GerentesYClaveTemporalTests(TestCase):

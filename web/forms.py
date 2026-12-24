@@ -241,6 +241,44 @@ class ContadoForm(forms.Form):
     porcentaje = _campo_porcentaje("Se cobra al contado", obligatorio=False)
 
 
+class DescuentosForm(forms.Form):
+    """Descuentos por linea y periodo (HU-29): una casilla de 0 a 100 por cada par.
+
+    lineas es lo que devuelve lineas_venta; periodos, lo que devuelve
+    obtener_distribucion (numero y etiqueta); iniciales, lo que devuelve
+    obtener_descuentos. Vacio cuenta como 0 %. No guarda: la vista llama a
+    guardar_descuentos con descuentos().
+    """
+
+    def __init__(self, lineas, periodos, iniciales, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._claves = {}
+        self._filas = []
+        for linea in lineas:
+            categoria_id = linea["categoria"].id
+            producto_id = linea["producto"].id if linea["producto"] else None
+            nombres = []
+            for periodo in periodos:
+                numero = periodo["numero"]
+                nombre_campo = f"descuento_{categoria_id}_{producto_id or 0}_{numero}"
+                campo = _campo_porcentaje(f"{linea['nombre']}, {periodo['etiqueta']}", obligatorio=False)
+                campo.initial = iniciales.get((categoria_id, producto_id, numero), Decimal("0"))
+                # La tabla muestra la linea y el periodo en sus encabezados; el lector de pantalla los lee aqui.
+                campo.widget.attrs["aria-label"] = campo.label
+                self.fields[nombre_campo] = campo
+                self._claves[nombre_campo] = (categoria_id, producto_id, numero)
+                nombres.append(nombre_campo)
+            self._filas.append((linea["nombre"], nombres))
+
+    def filas(self):
+        """Para la plantilla: (nombre de la linea, [casillas de cada periodo])."""
+        return [(nombre, [self[campo] for campo in campos]) for nombre, campos in self._filas]
+
+    def descuentos(self):
+        """Listo para guardar_descuentos: (categoria_id, producto_id o None, numero) -> Decimal o None."""
+        return {clave: self.cleaned_data.get(campo) for campo, clave in self._claves.items()}
+
+
 MENSAJE_HORIZONTE = (
     f"El horizonte debe ser de {HORIZONTE_MINIMO} a {HORIZONTE_MAXIMO} periodos."
 )

@@ -29,8 +29,11 @@ Caso 1). El repositorio es publico: las contrasenas no estan en este archivo,
 se piden al ejecutarlo. Si el usuario ya existe, no se toca. Este script no se
 corre en el servidor de Render.
 
-Los descuentos por linea y mes del Caso 1 (Damas 5 % en julio, Caballeros 4 %
-y Niños 3 % en agosto) y los del Caso 2 se agregaran cuando exista HU-29.
+Los descuentos por linea y periodo (HU-29) se guardan por numero de periodo
+proyectado: Caso 1, Damas 5 % en julio (X = 7), Caballeros 4 % y Niños 3 % en
+agosto (X = 8); Caso 2, Snacks 10 % en X = 8; Caso 3 sin descuentos. Como el
+script no modifica una empresa que ya existe, en una base ya cargada se
+registran desde la pantalla de descuentos.
 """
 
 from decimal import Decimal
@@ -48,13 +51,14 @@ from core.servicios import (
     crear_categoria,
     crear_empresa,
     crear_producto,
+    guardar_descuentos,
     guardar_participacion_manual,
     guardar_precios,
 )
 
 
 def _cargar_empresa(nombre, unidad, tipo_periodo, lineas, historial, precios=None,
-                    participacion=None, ajustes=None):
+                    participacion=None, ajustes=None, descuentos=None):
     """Crea una empresa completa a partir de datos simples.
 
     lineas: lista de (categoria, [productos]); una categoria sin productos es una linea.
@@ -63,6 +67,7 @@ def _cargar_empresa(nombre, unidad, tipo_periodo, lineas, historial, precios=Non
     precios: {nombre_linea: "precio"}.
     participacion: {nombre_linea o nombre_categoria: "fraccion"} (modo MANUAL).
     ajustes: campos del presupuesto (horizonte, porcentaje_contado, a_referencia...).
+    descuentos: {(nombre_linea, numero_periodo): "porcentaje"} (HU-29).
     """
     if Empresa.objects.filter(nombre__iexact=nombre).exists():
         print(f"Ya existe, no se modifica: {nombre}")
@@ -91,6 +96,15 @@ def _cargar_empresa(nombre, unidad, tipo_periodo, lineas, historial, precios=Non
             guardar_precios(
                 presupuesto,
                 {claves[linea]: Decimal(valor) for linea, valor in precios.items()},
+            )
+
+        if descuentos:
+            guardar_descuentos(
+                presupuesto,
+                {
+                    (*claves[linea], numero): Decimal(valor)
+                    for (linea, numero), valor in descuentos.items()
+                },
             )
 
         if participacion:
@@ -132,6 +146,7 @@ _cargar_empresa(
     ],
     precios={"Damas": "38.00", "Caballeros": "45.00", "Niños": "28.00"},
     participacion={"Damas": "0.45", "Caballeros": "0.35", "Niños": "0.20"},
+    descuentos={("Damas", 7): "5", ("Caballeros", 8): "4", ("Niños", 8): "3"},
     ajustes={
         "horizonte": 3,
         "porcentaje_contado": Decimal("60.00"),
@@ -155,6 +170,7 @@ _cargar_empresa(
     ],
     precios={"Bebidas / Jugo": "1.25", "Bebidas / Agua": "0.80", "Snacks": "2.10"},
     ajustes={"horizonte": 4, "porcentaje_contado": Decimal("70.00")},
+    descuentos={("Snacks", 8): "10"},
 )
 
 # Caso 3: empresa ficticia de la guia (cuatro lineas sin productos, trimestral). CP-18.

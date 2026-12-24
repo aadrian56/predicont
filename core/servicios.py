@@ -19,6 +19,7 @@ from calculos.servicios import (
     LineaReparto,
     ParticipacionInvalida,
     PrecioFaltante,
+    aplicar_descuentos,
     calcular_participacion,
     distribuir,
     proyeccion_valida,
@@ -29,6 +30,7 @@ from calculos.servicios import (
 
 from .models import (
     Categoria,
+    DescuentoLinea,
     DetalleProyeccion,
     Empresa,
     ParticipacionManual,
@@ -392,8 +394,8 @@ def recalcular_presupuesto(presupuesto, repartir=False):
             proyeccion.detalles.filter(categoria__isnull=False).delete()
             DetalleProyeccion.objects.bulk_create(filas)
         _calcular_ventas_brutas(presupuesto, proyeccion)
-        # Aquí se agregan los montos que siguen, en este orden: descuentos y
-        # ventas netas (TI-29.2), contado y crédito (TI-30.1).
+        _calcular_descuentos(presupuesto, proyeccion)
+        # Aquí se agrega el monto que sigue: contado y crédito (TI-30.1).
 
 
 def _filas_por_linea_guardadas(proyeccion):
@@ -440,6 +442,51 @@ def _calcular_ventas_brutas(presupuesto, proyeccion):
         for fila in filas + list(totales.values()):
             fila.ventas_brutas = None
     DetalleProyeccion.objects.bulk_update(filas + list(totales.values()), ["ventas_brutas"])
+
+
+def _calcular_descuentos(presupuesto, proyeccion):
+    """Paso 10 (HU-29, TI-29.2): descuentos y ventas netas de las filas guardadas.
+
+    Usa las ventas brutas que acaba de guardar _calcular_ventas_brutas y el
+    porcentaje de DescuentoLinea de cada línea y periodo (0 si no hay fila). La
+    fila del total lleva la suma del periodo. Si las ventas brutas están vacías
+    (falta un precio o no hay reparto), descuento y ventas_netas también quedan
+    vacíos en todas las filas, incluidas las del total.
+    """
+    porcentajes = {
+        (fila.categoria_id, fila.producto_id, fila.numero_periodo): fila.porcentaje
+        for fila in presupuesto.descuentos.all()
+    }
+    filas = list(_filas_por_linea_guardadas(proyeccion))
+    totales = {total.numero_periodo: total for total in _filas_totales(proyeccion)}
+    por_periodo = {}
+    for fila in filas:
+        por_periodo.setdefault(fila.numero_periodo, []).append(fila)
+
+    calculadas = bool(filas) and all(fila.ventas_brutas is not None for fila in filas)
+    if calculadas:
+        for numero, lineas in por_periodo.items():
+            descuentos, netas, total_descuentos, total_netas = aplicar_descuentos(
+                [
+                    (
+                        fila.ventas_brutas,
+                        porcentajes.get((fila.categoria_id, fila.producto_id, numero), Decimal("0")),
+                    )
+                    for fila in lineas
+                ]
+            )
+            for fila, descuento, neta in zip(lineas, descuentos, netas):
+                fila.descuento = descuento
+                fila.ventas_netas = neta
+            totales[numero].descuento = total_descuentos
+            totales[numero].ventas_netas = total_netas
+    else:
+        for fila in filas + list(totales.values()):
+            fila.descuento = None
+            fila.ventas_netas = None
+    DetalleProyeccion.objects.bulk_update(
+        filas + list(totales.values()), ["descuento", "ventas_netas"]
+    )
 
 
 def precios_faltantes(proyeccion):
@@ -714,6 +761,60 @@ def guardar_precios(presupuesto, precios):
             else:
                 PrecioLinea.objects.update_or_create(**filtro, defaults={"precio": Decimal(valor)})
         # HU-14 (TI-14.2): los montos se recalculan solos al guardar un precio.
+        recalcular_presupuesto(presupuesto)
+
+
+# Descuentos por línea y periodo (HU-29, TI-29.2).
+
+
+def obtener_descuentos(presupuesto):
+    """Descuentos guardados: (categoria_id, producto_id o None, numero_periodo) -> porcentaje."""
+    return {
+        (fila.categoria_id, fila.producto_id, fila.numero_periodo): fila.porcentaje
+        for fila in presupuesto.descuentos.all()
+    }
+
+
+def guardar_descuentos(presupuesto, descuentos):
+    """Guarda los descuentos por línea y periodo y recalcula los montos.
+
+    descuentos va de (categoria_id, producto_id o None, numero_periodo) al
+    porcentaje (Decimal de 0 a 100) o a None. Un 0 o None borra la fila: sin
+    fila el descuento es 0 %. Primero valida todo: si una línea no es de la
+    empresa, el periodo es menor que 1 o el porcentaje está fuera de 0 a 100 o
+    tiene más de 2 decimales, lanza ValidationError y no cambia nada. Funciona
+    aunque no haya proyección vigente.
+    """
+    lineas = {
+        (linea["categoria"].id, linea["producto"].id if linea["producto"] else None)
+        for linea in lineas_venta(presupuesto.empresa)
+    }
+    limpios = {}
+    for (categoria_id, producto_id, numero), valor in descuentos.items():
+        if (categoria_id, producto_id) not in lineas:
+            raise ValidationError("Hay descuentos de líneas que no son de esta empresa.")
+        if numero < 1:
+            raise ValidationError("El periodo del descuento debe ser 1 o mayor.")
+        if valor is not None:
+            valor = Decimal(valor)
+            if not 0 <= valor <= 100:
+                raise ValidationError("El descuento debe estar entre 0 % y 100 %.")
+            if valor != valor.quantize(DOS_DECIMALES):
+                raise ValidationError("El descuento admite como máximo 2 decimales.")
+        limpios[(categoria_id, producto_id, numero)] = valor
+
+    with transaction.atomic():
+        for (categoria_id, producto_id, numero), valor in limpios.items():
+            filtro = {
+                "presupuesto": presupuesto,
+                "categoria_id": categoria_id,
+                "producto_id": producto_id,
+                "numero_periodo": numero,
+            }
+            if not valor:
+                DescuentoLinea.objects.filter(**filtro).delete()
+            else:
+                DescuentoLinea.objects.update_or_create(**filtro, defaults={"porcentaje": valor})
         recalcular_presupuesto(presupuesto)
 
 
