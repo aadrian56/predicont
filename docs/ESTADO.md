@@ -36,7 +36,7 @@ Tareas comunes del sprint (no tienen ficha; se registran aquí):
 | HU-29 | Descuentos y ventas netas | Rosa | 5 | Pendiente | — | — | — |
 | HU-30 | Ventas al contado y a crédito | Anthony | 2 | En progreso | [HU-30](historias/HU-30.md) | — | — |
 | HU-15 | Resumen del presupuesto en la web | Heidy | 8 | Pendiente | — | — | — |
-| HU-01 | Gestionar usuarios y roles | Heidy | 3 | En progreso | [HU-01](historias/HU-01.md) | — | — |
+| HU-01 | Gestionar usuarios y roles | Heidy | 3 | En revisión | [HU-01](historias/HU-01.md) | — | — |
 | HU-18 | Autenticación por token | Rosa | 3 | Pendiente | — | — | — |
 | HU-19 | Endpoints de consulta | Anthony | 8 | Especificada | [HU-19](historias/HU-19.md) | — | — |
 | HU-33 | Ajustes de la Sprint Review 1 | Heidy | 3 | Pendiente | — | — | — |
