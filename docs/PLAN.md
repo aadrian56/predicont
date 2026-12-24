@@ -153,7 +153,7 @@ Todos los datos de un cálculo usan el mismo tipo de periodo y todas las líneas
 | 5 | Confiabilidad | R² = 1 − Σ(Y − Ŷ)² / Σ(Y − Ȳ)². Alta si R² ≥ 0,90; Media de 0,70 a menos de 0,90; Baja si es menor a 0,70, con advertencia. Si todas las ventas son iguales, b = 0 y R² "no aplica" con aviso | `calcular_r2`, `clasificar_confiabilidad` | HU-11 |
 | 6 | Proyección | Para X = n+1 … n+h (h de 1 a 12, 3 por defecto): redondeo(a + b·X). 0 es válido. Un valor negativo muestra advertencia, no se reemplaza por 0 y la proyección no se guarda como válida | `proyectar` | HU-09 |
 | 7 | Participación | Manual (categorías suman 100 % y los productos de cada categoría también) o calculada: unidades totales de la línea ÷ unidades totales del grupo (categorías sobre la empresa; productos sobre su categoría). Se redondea a 4 decimales; la última línea del grupo recibe 1 menos la suma de las demás. En modo calculado, "última línea" es la última con ventas mayores que 0, y las líneas sin ventas quedan en 0. Un grupo sin ventas queda en 0 % sin error | `calcular_participacion`, `validar_participacion_manual` | HU-12 |
-| 8 | Distribución | Primero por categorías y luego por productos. Todas las líneas excepto la última: redondeo(unidades × participación); la última recibe el remanente. En modo calculado, "última línea" es la última con ventas mayores que 0, y las líneas sin ventas reciben 0 unidades; en modo manual es la última del grupo. Si el remanente es negativo, se rechaza y se piden porcentajes corregidos. Si toda la empresa está sin ventas, se informa que no se puede distribuir | `distribuir` | HU-13 |
+| 8 | Distribución | Primero por categorías y luego por productos. Todas las líneas excepto la última: redondeo(unidades × participación); la última recibe el remanente. En modo calculado, "última línea" es la última con ventas mayores que 0, y las líneas sin ventas reciben 0 unidades; en modo manual es la última con porcentaje mayor que 0, y las líneas con 0 % reciben 0 unidades. Si el remanente es negativo, se rechaza y se piden porcentajes corregidos. Si toda la empresa está sin ventas, se informa que no se puede distribuir | `distribuir` | HU-13 |
 | 9 | Ventas brutas | Unidades de la línea × precio de la línea | `ventas_brutas` | HU-14 |
 | 10 | Descuentos y netas | Descuento = redondeo(ventas brutas de la línea × % de la línea en ese periodo, 2 decimales); ventas netas = brutas − descuentos | `aplicar_descuentos` | HU-29 |
 | 11 | Contado y crédito | Contado del periodo = redondeo(ventas netas del periodo × % de contado, 2 decimales); crédito = ventas netas − contado | `contado_credito` | HU-30 |
@@ -248,7 +248,7 @@ Los valores se recalcularon el 22/12/2026 y coinciden con los de la guía.
 | CP-07 | Participación calculada | Caso 2 | 60,04 % / 39,96 %; 66,55 % / 33,45 % | HU-12 |
 | CP-08 | Participación manual inválida | 45 %, 35 %, 15 % | Se rechaza porque no suma 100 % | HU-12 |
 | CP-09 | Distribución con remanente | Casos 1 y 2 | 558 / 434 / 248; 178 (118 / 60) y 118 | HU-13 |
-| CP-10 | Remanente negativo | 3 unidades al 50 %, 50 % y 0 % | 2, 2 y −1: se rechaza | HU-13 |
+| CP-10 | Remanente negativo y línea en 0 % (participación manual) | 3 unidades: a) cinco líneas al 20 %; b) 50 %, 50 % y 0 % | a) 1, 1, 1, 1 y −1: se rechaza; b) 2, 1 y 0: se acepta | HU-13 |
 | CP-11 | Brutas, descuentos y netas | Casos 1 y 2 | 152 262,00 − 2 245,80 = 150 016,20 / 1 903,70 − 26,04 = 1 877,66 | HU-14, HU-29 |
 | CP-12 | Contado y crédito | Casos 1 y 2 | 90 009,72 y 60 006,48 / 1 314,36 y 563,30 | HU-30 |
 | CP-13 | Disponibilidad | Caso 1 con 1 300 al mes; Caso 2 con 320 | Caso 1: alerta en julio (faltan 20) y agosto (faltan 100); Caso 2: alerta en X = 9 y 10 | HU-28 |
@@ -771,7 +771,7 @@ Historia: Como contador, quiero repartir las unidades proyectadas entre categor�
 Criterios de aceptación:
 
 1. Con 1 240 unidades y participaciones de 45 %, 35 % y 20 % se obtiene 558, 434 y 248.
-2. La última categoría o producto recibe el remanente del redondeo. En modo calculado es la última con ventas, y las líneas sin ventas reciben 0.
+2. La última categoría o producto recibe el remanente del redondeo. En modo calculado es la última con ventas, y las líneas sin ventas reciben 0. En modo manual es la última con porcentaje mayor que 0, y las líneas con 0 % reciben 0.
 3. La suma repartida es igual al total proyectado en todos los periodos.
 4. Si el remanente de la última línea sale negativo, no se acepta y se pide corregir los porcentajes.
 5. Si toda la empresa está sin ventas, se informa que no se puede hacer la distribución calculada.
@@ -1124,3 +1124,4 @@ Trabajo previo que sirve como idea para las historias pendientes. No cuenta como
 | 24/12/2026 | Si el remanente sale negativo al proyectar, se guarda solo el total de cada periodo, sin reparto ni montos y con un aviso; al guardar porcentajes o cambiar de modo, no se guarda nada | Equipo (D-A4); se informa al PO en la Sprint Review 2 |
 | 24/12/2026 | La última línea con ventas se determina por las unidades del historial. Los botones de modo de participación también recalculan | Equipo (D-A4) |
 | 24/12/2026 | Si al pulsar "usar calculada" o "usar manual" no se puede repartir por cualquier motivo (falta un % o no hay ventas) y hay una proyección vigente, el modo no cambia, se conserva el reparto anterior y se muestra el motivo | Equipo, plan de HU-13 |
+| 24/12/2026 | En modo manual, el remanente va a la última línea con porcentaje mayor que 0; las líneas con 0 % reciben 0. Cambia el CP-10 | Equipo; se informa al PO en la Sprint Review 2, porque ajusta su respuesta sobre el remanente |
