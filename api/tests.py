@@ -1,8 +1,8 @@
-"""Pruebas de la API (HU-18, TI-18.1): iniciar sesión, renovar el token y 401.
+"""Pruebas de la API (HU-18): sesión por token y permiso por empresa.
 
 La API todavía no tiene endpoints de consulta (son de HU-19), así que la
-protección se prueba con VistaProtegida, que solo existe en este archivo y se
-publica cambiando ROOT_URLCONF.
+protección se prueba con VistaProtegida y VistaDeEmpresa, que solo existen en
+este archivo y se publican cambiando ROOT_URLCONF.
 """
 
 from datetime import timedelta
@@ -11,11 +11,14 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import include, path, reverse
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
-from core.models import PerfilUsuario, Rol
+from api.permisos import AccesoEmpresa
+from core.models import Empresa, PerfilUsuario, Rol, UsuarioEmpresa
+from core.servicios import agregar_gerente
 
 CLAVE = "Clave-de-prueba-2026"
 TREINTA_MINUTOS = 30 * 60
@@ -29,9 +32,19 @@ class VistaProtegida(APIView):
         return Response({"usuario": request.user.get_username()})
 
 
+class VistaDeEmpresa(APIView):
+    """Endpoint de mentira de una empresa, como los que creará HU-19."""
+
+    permission_classes = [IsAuthenticated, AccesoEmpresa]
+
+    def get(self, request, empresa_id):
+        return Response({"empresa": Empresa.objects.get(pk=empresa_id).nombre})
+
+
 urlpatterns = [
     path("api/", include("api.urls")),
     path("api/prueba/", VistaProtegida.as_view(), name="prueba"),
+    path("api/prueba/empresas/<int:empresa_id>/", VistaDeEmpresa.as_view(), name="prueba_empresa"),
 ]
 
 
@@ -192,3 +205,110 @@ class TokenAnuladoTests(_BaseApiTests):
             self.usuario.save()
 
         self.comprobar_anulado(cambiar)
+
+
+@override_settings(ROOT_URLCONF="api.tests")
+class AccesoEmpresaTests(_BaseApiTests):
+    """Criterio 3 y CP-22: cada usuario solo consulta las empresas que puede ver."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.propia = Empresa.objects.create(nombre="Empresa propia")
+        cls.ajena = Empresa.objects.create(nombre="Empresa ajena")
+        cls.asignacion = UsuarioEmpresa.objects.create(usuario=cls.usuario, empresa=cls.propia)
+
+    def pedir(self, empresa_id, username="gerente"):
+        access = self.iniciar(username).json()["access"]
+        return self.client.get(
+            f"/api/prueba/empresas/{empresa_id}/",
+            headers={"Authorization": f"Bearer {access}"},
+        )
+
+    def test_gerente_y_contador_ven_su_empresa(self):
+        contador = crear_usuario("contador", Rol.CONTADOR)
+        UsuarioEmpresa.objects.create(usuario=contador, empresa=self.propia)
+        for username in ("gerente", "contador"):
+            with self.subTest(username=username):
+                respuesta = self.pedir(self.propia.pk, username)
+                self.assertEqual(respuesta.status_code, 200)
+                self.assertEqual(respuesta.json(), {"empresa": "Empresa propia"})
+
+    def test_superadministrador_ve_cualquier_empresa(self):
+        crear_usuario("admin", Rol.SUPERADMIN)
+        self.assertEqual(self.pedir(self.ajena.pk, "admin").status_code, 200)
+
+    def test_empresa_no_asignada_responde_403(self):
+        respuesta = self.pedir(self.ajena.pk)
+        self.assertEqual(respuesta.status_code, 403)
+        self.assertEqual(respuesta.json(), {"detail": "No tienes acceso a esta empresa."})
+
+    def test_usuario_sin_rol_responde_403(self):
+        sin_rol = get_user_model().objects.create_user(username="sinrol", password=CLAVE)
+        UsuarioEmpresa.objects.create(usuario=sin_rol, empresa=self.propia)
+        self.assertEqual(self.pedir(self.propia.pk, "sinrol").status_code, 403)
+
+    def test_empresa_inexistente_responde_404(self):
+        crear_usuario("admin", Rol.SUPERADMIN)
+        inexistente = self.ajena.pk + 1000
+        for username in ("gerente", "admin"):
+            with self.subTest(username=username):
+                respuesta = self.pedir(inexistente, username)
+                self.assertEqual(respuesta.status_code, 404)
+                self.assertEqual(respuesta.json(), {"detail": "La empresa no existe."})
+
+    def test_sin_token_responde_401_exista_o_no_la_empresa(self):
+        for empresa_id in (self.propia.pk, self.ajena.pk, self.ajena.pk + 1000):
+            with self.subTest(empresa_id=empresa_id):
+                respuesta = self.client.get(f"/api/prueba/empresas/{empresa_id}/")
+                self.assertEqual(respuesta.status_code, 401)
+
+    def test_quitar_la_asignacion_se_nota_con_el_mismo_token(self):
+        access = self.iniciar().json()["access"]
+        ruta = f"/api/prueba/empresas/{self.propia.pk}/"
+        cabeceras = {"Authorization": f"Bearer {access}"}
+        self.assertEqual(self.client.get(ruta, headers=cabeceras).status_code, 200)
+        self.asignacion.delete()
+        self.assertEqual(self.client.get(ruta, headers=cabeceras).status_code, 403)
+
+
+class ClaveTemporalTests(_BaseApiTests):
+    """CP-26, parte de la app: con contraseña temporal no se entregan tokens."""
+
+    AVISO = "Cambia tu contraseña en la web antes de usar la app."
+    CLAVE_NUEVA = "Otra-clave-propia-2026"
+
+    def marcar_temporal(self):
+        PerfilUsuario.objects.filter(usuario=self.usuario).update(debe_cambiar_clave=True)
+
+    def test_con_clave_temporal_responde_403_sin_tokens(self):
+        self.marcar_temporal()
+        respuesta = self.iniciar()
+        self.assertEqual(respuesta.status_code, 403)
+        self.assertEqual(respuesta.json(), {"detail": self.AVISO})
+
+    def test_con_clave_temporal_e_incorrecta_responde_401(self):
+        self.marcar_temporal()
+        respuesta = self.iniciar(password="otra-clave")
+        self.assertEqual(respuesta.status_code, 401)
+        self.assertNotEqual(respuesta.json()["detail"], self.AVISO)
+
+    def test_gerente_nuevo_cambia_la_clave_en_la_web_y_entra(self):
+        empresa = Empresa.objects.create(nombre="Empresa del gerente nuevo")
+        nuevo, creado = agregar_gerente("gerente_nuevo", CLAVE, empresa)
+        self.assertTrue(creado)
+        self.assertEqual(self.iniciar("gerente_nuevo").status_code, 403)
+
+        self.client.force_login(nuevo)
+        respuesta = self.client.post(reverse("cambiar_clave"), {
+            "old_password": CLAVE,
+            "new_password1": self.CLAVE_NUEVA,
+            "new_password2": self.CLAVE_NUEVA,
+        })
+        self.assertEqual(respuesta.status_code, 302)
+        self.client.logout()
+
+        con_nueva = self.iniciar("gerente_nuevo", self.CLAVE_NUEVA)
+        self.assertEqual(con_nueva.status_code, 200)
+        self.assertEqual(set(con_nueva.json()), {"access", "refresh"})
+        self.assertEqual(self.iniciar("gerente_nuevo").status_code, 401)
