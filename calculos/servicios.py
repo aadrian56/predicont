@@ -394,3 +394,42 @@ def contado_credito(ventas_netas, porcentaje):
         Decimal("0.01"), rounding=ROUND_HALF_UP
     )
     return contado, ventas_netas - contado
+
+
+# Descuentos y ventas netas (HU-29, paso 10 de la sección 5 del PLAN).
+
+
+def aplicar_descuentos(lineas):
+    """Paso 10: descuentos y ventas netas de las líneas de un periodo.
+
+    lineas es la lista de pares (ventas_brutas, porcentaje), con el porcentaje
+    de 0 a 100 como se guarda en DescuentoLinea (no es una fracción).
+    Descuento = redondeo(ventas brutas × porcentaje ÷ 100, 2 decimales); la
+    venta neta se obtiene restando, sin otro redondeo, así neta + descuento es
+    siempre la venta bruta. Primero revisa todas las líneas, para no devolver
+    resultados parciales.
+    Devuelve (descuentos, netas, total_descuentos, total_netas).
+    """
+    valores = []
+    for bruta, porcentaje in lineas:
+        if bruta is None:
+            raise ValueError("Las ventas brutas deben ser un número mayor o igual a 0.")
+        bruta = _a_decimal(bruta)
+        if bruta < 0:
+            raise ValueError("Las ventas brutas deben ser un número mayor o igual a 0.")
+        if porcentaje is None:
+            raise ValueError("El descuento debe estar entre 0 % y 100 %.")
+        porcentaje = _a_decimal(porcentaje)
+        if not 0 <= porcentaje <= 100:
+            raise ValueError("El descuento debe estar entre 0 % y 100 %.")
+        valores.append((bruta, porcentaje))
+
+    descuentos = [
+        (bruta * porcentaje / 100).quantize(DOS_DECIMALES, rounding=ROUND_HALF_UP)
+        for bruta, porcentaje in valores
+    ]
+    netas = [
+        (bruta - descuento).quantize(DOS_DECIMALES, rounding=ROUND_HALF_UP)
+        for (bruta, _), descuento in zip(valores, descuentos)
+    ]
+    return descuentos, netas, sum(descuentos, Decimal("0.00")), sum(netas, Decimal("0.00"))
