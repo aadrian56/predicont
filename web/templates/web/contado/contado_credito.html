@@ -72,26 +72,37 @@
 </form>
 
 <div class="seccion-participacion">
-    <h2 class="titulo-seccion">Contado y crédito por periodo</h2>
+    <h2 class="titulo-seccion">Contado y crédito por periodo ({{ empresa.moneda }})</h2>
 
-    {# Un solo aviso con todo lo que falta. Las ventas netas faltan siempre hasta la parte 2 de TI-30.1. #}
-    <div class="aviso aviso-info">
-        <span class="aviso-icono" aria-hidden="true">i</span>
-        <div>
-            <strong>Todavía no hay montos que mostrar.</strong>
-            {% if periodos %}
-                Todavía no se han calculado las ventas netas de esta proyección.
-            {% else %}
-                Esta empresa todavía no tiene una proyección.
-            {% endif %}
-            {% if falta_porcentaje %}Falta registrar el porcentaje de contado.{% endif %}
-            {% if not periodos %}
-                <a class="boton boton-secundario boton-pequeno" href="{% url 'proyeccion_unidades' %}?empresa={{ empresa.pk }}">Proyectar las unidades</a>
-            {% endif %}
+    {# Un solo aviso, con todo lo que falta y nada más. #}
+    {% if falta_algo %}
+        <div class="aviso aviso-info" role="status">
+            <span class="aviso-icono" aria-hidden="true">i</span>
+            <div>
+                {% if not vigente %}
+                    <strong>Esta empresa todavía no tiene una proyección.</strong>
+                {% elif motivo_sin_reparto %}
+                    <strong>No se pudieron repartir las unidades por línea.</strong>
+                    {{ motivo_sin_reparto }}
+                {% elif faltan_precios %}
+                    <strong>Falta el precio de {{ faltan_precios|join:", " }}.</strong>
+                    Sin todos los precios no se calcula ningún monto.
+                {% elif sin_actualizar %}
+                    Esta proyección se guardó antes de calcular el contado y el crédito. Guarda el porcentaje o proyecta otra vez para verlos.
+                {% endif %}
+                {% if falta_porcentaje %}Falta registrar el porcentaje de contado.{% endif %}
+                {% if not vigente %}
+                    <a class="boton boton-secundario boton-pequeno" href="{% url 'proyeccion_unidades' %}?empresa={{ empresa.pk }}">Proyectar las unidades</a>
+                {% elif motivo_sin_reparto %}
+                    <a class="boton boton-secundario boton-pequeno" href="{% url 'participacion' %}?empresa={{ empresa.pk }}">Ver la participación</a>
+                {% elif faltan_precios %}
+                    <a class="boton boton-secundario boton-pequeno" href="{% url 'precio_lista' empresa.pk %}">Registrar los precios</a>
+                {% endif %}
+            </div>
         </div>
-    </div>
+    {% endif %}
 
-    {% if periodos %}
+    {% if vigente %}
         <div class="tabla-contenedor">
             <table class="tabla">
                 <thead>
@@ -103,19 +114,15 @@
                     </tr>
                 </thead>
                 <tbody>
-                    {% for periodo in periodos %}
+                    {% for fila in filas %}
                         <tr>
-                            <td>{{ periodo.etiqueta }}</td>
-                            <td class="celda-numero">—</td>
-                            <td class="celda-numero">—</td>
-                            <td class="celda-numero">—</td>
+                            <td>{{ fila.etiqueta }}</td>
+                            {% for monto in fila.montos %}<td class="celda-numero">{{ monto }}</td>{% endfor %}
                         </tr>
                     {% endfor %}
                     <tr class="fila-total">
                         <td>Total</td>
-                        <td class="celda-numero">—</td>
-                        <td class="celda-numero">—</td>
-                        <td class="celda-numero">—</td>
+                        {% for monto in sumas %}<td class="celda-numero">{{ monto }}</td>{% endfor %}
                     </tr>
                 </tbody>
             </table>
