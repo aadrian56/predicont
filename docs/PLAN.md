@@ -793,6 +793,41 @@ Tareas de ingeniería:
 | TI-13.1 | Función `distribuir` en dos niveles, con remanente y pruebas | Desarrollo | 4 | Anthony | 23/12 |
 | TI-13.2 | Guardar la distribución en `DetalleProyeccion`, mostrarla por periodo y crear el servicio de recálculo | Desarrollo | 4 | Anthony | 24/12 |
 
+#### Implementado
+
+Hecha el 24/12/2026. Pull request #30 (TI-13.1, TI-13.2 y revisión) y un pull request aparte para el cierre, hecho después de unir el #30. Ficha: [HU-13](historias/HU-13.md).
+
+TI-13.1 (Anthony): `DistribucionInvalida`, `LineaReparto` y `distribuir` en `calculos/servicios.py`; pruebas con CP-09, CP-10, CP-15, CP-17 y las unidades de CP-18 en `calculos/tests.py`.
+
+TI-13.2 (Anthony): servicio de recálculo y lectura del reparto en `core/servicios.py` (tabla siguiente); `guardar_proyeccion` y `guardar_participacion_manual` ahora también reparten; sección "Distribución por línea" en la pantalla `proyeccion_unidades` (`web/templates/web/proyeccion/unidades.html`); Caso 3 en `fixtures/cargar_casos_prueba.py`; pruebas en `core/tests.py` y `web/tests.py`.
+
+Servicios de `core/servicios.py` que usan las historias siguientes:
+
+| Función | Qué hace |
+|---|---|
+| `recalcular_presupuesto(presupuesto, repartir=False)` | Servicio único de recálculo. Sin proyección vigente no hace nada. Con `repartir=True` (cambió la participación) reemplaza las filas por línea; con `repartir=False` conserva las unidades guardadas. No cambia los totales de unidades por periodo. Si no se puede repartir, lanza `ParticipacionInvalida` y no cambia nada |
+| `cambiar_modo_participacion(presupuesto, modo)` | Cambia el modo y llama a `recalcular_presupuesto` con `repartir=True` en la misma transacción. Lo usan los botones "usar calculada" y "usar manual" |
+| `proyeccion_vigente(presupuesto)` | Devuelve la proyección vigente o `None` |
+| `obtener_distribucion(proyeccion)` | Devuelve los periodos, cada uno con `numero`, `etiqueta`, `total` y `lineas` (vacía si no hay reparto); `total` y `lineas` son filas de `DetalleProyeccion` |
+| `motivo_sin_reparto(proyeccion)` | Devuelve `None` si hay reparto; si no, el texto del aviso |
+
+TI-14.2, TI-29.2 y TI-30.1 agregan su monto dentro de `recalcular_presupuesto`, después del reparto y en ese orden (el lugar está señalado con un comentario). Cada una llama a `recalcular_presupuesto(presupuesto)` al guardar su dato (precio, descuento y % de contado). Hoy el servicio solo reparte unidades y `guardar_precios` todavía no lo llama.
+
+Cambios en la pantalla de Participación, que es de HU-12 (falta F-A3, corregida en TI-13.2):
+- Una barra muestra el modo en uso y el botón para cambiarlo. En modo calculado, el formulario manual queda plegado; con errores queda abierto con lo escrito.
+- El formulario separa las categorías y los productos de cada categoría en tarjetas (`grupo_categorias` y `grupos_productos` en `ParticipacionForm`, plantilla `_campo_porcentaje.html`). Los nombres de los campos enviados no cambian.
+- `principal.js` muestra la suma de cada tarjeta al escribir y avisa de los errores antes de guardar. Es solo una ayuda: el servidor siempre valida.
+- Los mensajes dicen qué participación se usa ahora y si se actualizó el reparto. El procedimiento pasó debajo del formulario.
+
+También se corrigió F-A1, de HU-09: la opción "Proyección" del menú se marca como activa en `proyeccion_unidades`.
+
+Decisiones al construir:
+- Líneas con 0 % en modo manual: reciben 0 y no entran en el reparto; el remanente va a la última con porcentaje mayor que 0. Vale para las categorías y para los productos de cada una. Por ejemplo, 3 unidades al 50 %, 50 % y 0 % dan 2, 1 y 0 (CP-10 b).
+- Una categoría con productos no tiene fila propia en `DetalleProyeccion`: su subtotal es la suma de sus productos. La `participacion` de un producto es la de su categoría, no la de toda la empresa.
+- El motivo de una proyección sin reparto no se guarda, se obtiene al consultarla. Las proyecciones del Sprint 1 no tienen reparto: hay que proyectar otra vez.
+- El reparto se muestra en `proyeccion_unidades`; no hay URL, migraciones ni opción de menú nuevas.
+- Hasta TI-33.2, un grupo sin ventas en modo calculado se trata como "no se puede repartir", y una última línea sin ventas puede guardar una participación de 0,0001, aunque sus unidades quedan en 0.
+
 ### HU-14 Calcular las ventas brutas
 
 Responsable: Rosa. Puntos: 3. Depende de: HU-13 y HU-05. Épica: E4.
@@ -1031,8 +1066,8 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Modelos del Sprint 1 en el admin de Django | Admin | `core/admin.py` | IT-01 (TI-01.2) | 20/12/2026 |
 | Diagrama entidad-relación | Documentación | `docs/diagrama_er_predicont.jpg` | IT-01 (TI-01.2) | 20/12/2026 |
 | Plantilla base (bloques `titulo` y `contenido`) | Plantilla | `web/templates/web/base.html` | IT-01 (TI-01.3) | 21/12/2026 |
-| Menú de la web ("Empresas" habilitada por HU-02, "Categorías y productos" por HU-03, "Historial de ventas" por HU-04, "Precios" por HU-05, "Proyección" por HU-08 y "Participación" agregada por HU-12) | Plantilla | `web/templates/web/_menu.html` | IT-01 (TI-01.3), HU-02 (TI-02.1), HU-03 (TI-03.2), HU-04 (TI-04.1), HU-05 (TI-05.1), HU-08 (TI-08.3), HU-12 (TI-12.2) | 21/12/2026 |
-| Estilos y script del menú | Estático | `web/static/web/css/estilos.css`, `web/static/web/js/principal.js` | IT-01 (TI-01.3) | 21/12/2026 |
+| Menú de la web ("Empresas" habilitada por HU-02, "Categorías y productos" por HU-03, "Historial de ventas" por HU-04, "Precios" por HU-05, "Proyección" por HU-08 y "Participación" agregada por HU-12; desde HU-13, "Proyección" también se marca como activa en `proyeccion_unidades`) | Plantilla | `web/templates/web/_menu.html` | IT-01 (TI-01.3), HU-02 (TI-02.1), HU-03 (TI-03.2), HU-04 (TI-04.1), HU-05 (TI-05.1), HU-08 (TI-08.3), HU-12 (TI-12.2), HU-13 (TI-13.2, F-A1) | 21/12/2026; modificado el 24/12/2026 |
+| Estilos y script del menú; suma en vivo y avisos del formulario de participación, agregados por HU-13 | Estático | `web/static/web/css/estilos.css`, `web/static/web/js/principal.js` | IT-01 (TI-01.3), HU-13 (TI-13.2, F-A3) | 21/12/2026; modificado el 24/12/2026 |
 | Inicio de sesión, cierre de sesión e inicio (URL `login`, `logout`, `inicio`) | Vista y plantilla | `web/urls.py`, `web/views.py`, `web/templates/web/login.html`, `web/templates/web/inicio.html` | IT-01 (TI-01.3) | 21/12/2026 |
 | Configuración de sesión (`LOGIN_URL`, `LOGIN_REDIRECT_URL`, `LOGOUT_REDIRECT_URL`) y rutas de la web | Configuración | `config/settings.py`, `config/urls.py` | IT-01 (TI-01.3) | 21/12/2026 |
 | Crear empresa con su "Presupuesto principal" (`crear_empresa`) | Servicio | `core/servicios.py` | HU-02 (TI-02.1) | 21/12/2026 |
@@ -1065,15 +1100,22 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Horizonte de la proyección y aviso de incertidumbre (`HORIZONTE_MINIMO`, `HORIZONTE_MAXIMO`, `HORIZONTE_POR_DEFECTO`, `HorizonteInvalido`, `AVISO_INCERTIDUMBRE`) | Cálculo | `calculos/servicios.py` | HU-09 (TI-09.1) | 21/12/2026 |
 | Proyección de unidades de 1 a 12 periodos con `ROUND_HALF_UP` (`ValorProyectado`, `proyectar`) | Cálculo | `calculos/servicios.py` | HU-09 (TI-09.1) | 21/12/2026 |
 | Validez y advertencias de una proyección con negativos (`proyeccion_valida`, `advertencias_proyeccion`) | Cálculo | `calculos/servicios.py` | HU-09 (TI-09.1) | 21/12/2026 |
-| Guardado de la proyección vigente con la fila del total por periodo (`guardar_proyeccion`) | Servicio | `core/servicios.py` | HU-09 (TI-09.1) | 21/12/2026 |
+| Guardado de la proyección vigente con la fila del total por periodo y, desde HU-13, las filas por línea (`guardar_proyeccion`) | Servicio | `core/servicios.py` | HU-09 (TI-09.1), HU-13 (TI-13.2) | 21/12/2026; modificado el 24/12/2026 |
 | Formulario del horizonte (`HorizonteForm`, `MENSAJE_HORIZONTE`) | Formulario | `web/forms.py` | HU-09 (TI-09.2) | 21/12/2026 |
-| Pantalla de proyección de unidades (URL `proyeccion_unidades`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/proyeccion/unidades.html` | HU-09 (TI-09.2) | 21/12/2026 |
+| Pantalla de proyección de unidades (URL `proyeccion_unidades`), con la sección "Distribución por línea" agregada por HU-13 | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/proyeccion/unidades.html` | HU-09 (TI-09.2), HU-13 (TI-13.2) | 21/12/2026; modificado el 24/12/2026 |
 | Participación calculada de un grupo (`ParticipacionInvalida`, `calcular_participacion`) | Cálculo | `calculos/servicios.py` | HU-12 (TI-12.1) | 21/12/2026 |
 | Validación de la participación manual (`validar_participacion_manual`) | Cálculo | `calculos/servicios.py` | HU-12 (TI-12.1) | 21/12/2026 |
 | Participación de un presupuesto, calculada o manual (`obtener_participacion`) | Servicio | `core/servicios.py` | HU-12 (TI-12.1) | 21/12/2026 |
-| Guardado de la participación manual (`guardar_participacion_manual`) | Servicio | `core/servicios.py` | HU-12 (TI-12.1) | 21/12/2026 |
-| Formulario de participación manual (`ParticipacionForm`) | Formulario | `web/forms.py` | HU-12 (TI-12.2) | 21/12/2026 |
-| Pantalla de participación (URL `participacion`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/participacion/participacion.html` | HU-12 (TI-12.2) | 21/12/2026 |
+| Guardado de la participación manual (`guardar_participacion_manual`), que desde HU-13 reparte otra vez la proyección vigente | Servicio | `core/servicios.py` | HU-12 (TI-12.1), HU-13 (TI-13.2) | 21/12/2026; modificado el 24/12/2026 |
+| Formulario de participación manual (`ParticipacionForm`), con los campos agrupados en categorías y productos desde HU-13 (`grupo_categorias`, `grupos_productos`) | Formulario | `web/forms.py` | HU-12 (TI-12.2), HU-13 (TI-13.2, F-A3) | 21/12/2026; modificado el 24/12/2026 |
+| Pantalla de participación (URL `participacion`), con la barra del modo en uso y el formulario en tarjetas desde HU-13 | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/participacion/participacion.html` | HU-12 (TI-12.2), HU-13 (TI-13.2, F-A3) | 21/12/2026; modificado el 24/12/2026 |
+| Distribución de las unidades de un periodo en dos niveles, con remanente (`DistribucionInvalida`, `LineaReparto`, `distribuir`) | Cálculo | `calculos/servicios.py` | HU-13 (TI-13.1) | 24/12/2026 |
+| Servicio único de recálculo de la proyección vigente (`recalcular_presupuesto`); TI-14.2, TI-29.2 y TI-30.1 le agregan sus montos | Servicio | `core/servicios.py` | HU-13 (TI-13.2) | 24/12/2026 |
+| Cambio entre participación calculada y manual, con recálculo (`cambiar_modo_participacion`) | Servicio | `core/servicios.py` | HU-13 (TI-13.2) | 24/12/2026 |
+| Proyección vigente de un presupuesto (`proyeccion_vigente`) | Servicio | `core/servicios.py` | HU-13 (TI-13.2) | 24/12/2026 |
+| Lectura del reparto por periodo y motivo si no lo hay (`obtener_distribucion`, `motivo_sin_reparto`) | Servicio | `core/servicios.py` | HU-13 (TI-13.2) | 24/12/2026 |
+| Casilla de un porcentaje en el formulario de participación | Plantilla | `web/templates/web/participacion/_campo_porcentaje.html` | HU-13 (TI-13.2, F-A3) | 24/12/2026 |
+| Caso 3 en el script de casos de prueba | Datos de prueba | `fixtures/cargar_casos_prueba.py` | HU-13 (TI-13.2) | 24/12/2026 |
 
 ## 12. Material de referencia
 
