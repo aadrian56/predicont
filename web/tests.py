@@ -11,6 +11,7 @@ from django.urls import reverse
 
 from core.models import (
     Categoria,
+    DetalleProyeccion,
     Empresa,
     ParticipacionManual,
     PerfilUsuario,
@@ -2020,10 +2021,10 @@ class VentasBrutasPantallaTests(TestCase):
 
 
 class ContadoCreditoPantallaTests(TestCase):
-    """HU-30 (TI-30.1): porcentaje de contado y tabla por periodo, todavía sin montos."""
+    """HU-30 (TI-30.1): porcentaje de contado y tabla por periodo de una empresa sin precios."""
 
     SIN_PROYECCION = 'Esta empresa todavía no tiene una proyección.'
-    SIN_VENTAS_NETAS = 'Todavía no se han calculado las ventas netas de esta proyección.'
+    SIN_PRECIO = 'Falta el precio de General.'
     SIN_PORCENTAJE = 'Falta registrar el porcentaje de contado.'
 
     @classmethod
@@ -2186,7 +2187,7 @@ class ContadoCreditoPantallaTests(TestCase):
     # Avisos y tabla
 
     def comprobar_avisos(self, respuesta, *esperados):
-        for texto in (self.SIN_PROYECCION, self.SIN_VENTAS_NETAS, self.SIN_PORCENTAJE):
+        for texto in (self.SIN_PROYECCION, self.SIN_PRECIO, self.SIN_PORCENTAJE):
             with self.subTest(texto=texto):
                 self.assertContains(respuesta, texto, count=1 if texto in esperados else 0)
         self.assertContains(respuesta, 'class="aviso aviso-info"', count=1)
@@ -2202,7 +2203,7 @@ class ContadoCreditoPantallaTests(TestCase):
     def test_con_proyeccion_muestra_los_periodos_sin_montos(self):
         self.proyectar()
         respuesta = self.client.get(self.url)
-        self.comprobar_avisos(respuesta, self.SIN_VENTAS_NETAS, self.SIN_PORCENTAJE)
+        self.comprobar_avisos(respuesta, self.SIN_PRECIO, self.SIN_PORCENTAJE)
         for titulo in ('Periodo', 'Ventas netas', 'Contado', 'Crédito'):
             self.assertRegex(respuesta.content.decode(), rf'<th scope="col"[^>]*>{titulo}</th>')
         for numero in (6, 7, 8):
@@ -2210,10 +2211,243 @@ class ContadoCreditoPantallaTests(TestCase):
         # Tres montos en cada uno de los 3 periodos y en el total: vacíos, no en 0.
         self.assertContains(respuesta, '<td class="celda-numero">—</td>', count=12)
 
-    def test_con_proyeccion_y_porcentaje_solo_faltan_las_ventas_netas(self):
+    def test_con_proyeccion_y_porcentaje_solo_falta_el_precio(self):
         self.proyectar()
         # Un 0 % escrito por el usuario es un dato, no un dato que falta.
-        self.comprobar_avisos(self.guardar('0'), self.SIN_VENTAS_NETAS)
+        self.comprobar_avisos(self.guardar('0'), self.SIN_PRECIO)
+
+
+class ContadoCreditoMontosTests(TestCase):
+    """HU-30 (TI-30.1, parte 2): los montos en la pantalla, de principio a fin (CP-12, CP-19)."""
+
+    SIN_PROYECCION = 'Esta empresa todavía no tiene una proyección.'
+    SIN_REPARTO = 'No se pudieron repartir las unidades por línea.'
+    SIN_PRECIO = 'Falta el precio de'
+    SIN_ACTUALIZAR = 'Esta proyección se guardó antes de calcular el contado y el crédito.'
+    SIN_PORCENTAJE = 'Falta registrar el porcentaje de contado.'
+    ENCABEZADO = ['Periodo', 'Ventas netas', 'Contado', 'Crédito']
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = crear_usuario()
+
+    def setUp(self):
+        self.client.force_login(self.usuario)
+
+    def crear(self, lineas):
+        """lineas: {"Categoria" o "Categoria / Producto": [unidades por periodo]}."""
+        self.empresa = crear_empresa('Empresa de prueba', 'unidades', TipoPeriodo.MENSUAL)
+        self.presupuesto = self.empresa.presupuestos.get()
+        self.claves, categorias, periodos = {}, {}, {}
+        for linea, serie in lineas.items():
+            nombre, _, nombre_producto = linea.partition(' / ')
+            if nombre not in categorias:
+                categorias[nombre] = crear_categoria(self.empresa, nombre)
+            categoria = categorias[nombre]
+            producto = crear_producto(categoria, nombre_producto) if nombre_producto else None
+            self.claves[linea] = (categoria.id, producto.id if producto else 0)
+            for numero, unidades in enumerate(serie, start=1):
+                if numero not in periodos:
+                    periodos[numero] = PeriodoHistorico.objects.create(
+                        presupuesto=self.presupuesto, numero=numero, etiqueta=f'M{numero}'
+                    )
+                VentaHistorica.objects.create(
+                    periodo=periodos[numero], categoria=categoria, producto=producto, unidades=unidades
+                )
+
+    # Cada dato se guarda desde su pantalla, como lo hace el contador.
+
+    def enviar(self, url, datos, mensaje):
+        respuesta = self.client.post(url, datos, follow=True)
+        self.assertContains(respuesta, mensaje)
+        return respuesta
+
+    def url_de(self, nombre):
+        return f'{reverse(nombre)}?empresa={self.empresa.pk}'
+
+    def campos(self, prefijo, valores, sufijo=''):
+        return {
+            f'{prefijo}_{self.claves[n][0]}_{self.claves[n][1]}{sufijo}': v for n, v in valores.items()
+        }
+
+    def guardar_precios(self, valores):
+        url = reverse('precio_lista', args=[self.empresa.pk])
+        self.enviar(url, self.campos('precio', valores), 'Precios guardados.')
+
+    def guardar_descuentos(self, valores):
+        datos = {}
+        for (nombre, numero), valor in valores.items():
+            datos.update(self.campos('descuento', {nombre: valor}, f'_{numero}'))
+        self.enviar(self.url_de('descuentos'), datos, 'Descuentos guardados.')
+
+    def guardar_participacion(self, valores):
+        datos = {'accion': 'guardar_manual', **self.campos('porcentaje', valores)}
+        self.enviar(self.url_de('participacion'), datos, 'Participación manual guardada.')
+
+    def guardar_porcentaje(self, valor):
+        mensaje = 'Porcentaje de contado guardado.' if valor else 'Porcentaje de contado quitado.'
+        return self.enviar(self.url_de('contado_credito'), {'porcentaje': valor}, mensaje)
+
+    def proyectar(self, horizonte=3):
+        self.enviar(
+            self.url_de('proyeccion_unidades'), {'horizonte': horizonte}, 'Proyección guardada.'
+        )
+
+    def ver(self):
+        return self.client.get(self.url_de('contado_credito'))
+
+    def caso_1(self, porcentaje='60'):
+        self.crear({
+            'Damas': [383, 414, 441, 486, 527],
+            'Caballeros': [298, 322, 343, 378, 410],
+            'Niños': [169, 184, 196, 216, 233],
+        })
+        self.guardar_participacion({'Damas': '45', 'Caballeros': '35', 'Niños': '20'})
+        self.guardar_precios({'Damas': '38', 'Caballeros': '45', 'Niños': '28'})
+        self.proyectar()
+        self.guardar_descuentos({('Damas', 7): '5', ('Caballeros', 8): '4', ('Niños', 8): '3'})
+        if porcentaje is not None:
+            self.guardar_porcentaje(porcentaje)
+
+    def tabla(self, respuesta):
+        html = respuesta.content.decode().split('Contado y crédito por periodo (USD)')[1]
+        filas = re.findall(r'<tr[^>]*>(.*?)</tr>', html.split('</table>')[0], re.S)
+        return [
+            [celda.strip() for celda in re.findall(r'<t[hd][^>]*>(.*?)</t[hd]>', fila, re.S)]
+            for fila in filas
+        ]
+
+    def comprobar_aviso(self, respuesta, *esperados):
+        """Un solo aviso, con los textos esperados y ninguno de los demás."""
+        for texto in (
+            self.SIN_PROYECCION, self.SIN_REPARTO, self.SIN_PRECIO,
+            self.SIN_ACTUALIZAR, self.SIN_PORCENTAJE,
+        ):
+            with self.subTest(texto=texto):
+                self.assertContains(respuesta, texto, count=1 if texto in esperados else 0)
+        self.assertContains(respuesta, 'class="aviso aviso-info"', count=1 if esperados else 0)
+
+    # Montos
+
+    def test_caso_1_cp_12(self):
+        self.caso_1()
+        respuesta = self.ver()
+        self.assertEqual(self.tabla(respuesta), [
+            self.ENCABEZADO,
+            ['Periodo 6', '47 678,00', '28 606,80', '19 071,20'],
+            ['Periodo 7', '49 625,40', '29 775,24', '19 850,16'],
+            ['Periodo 8', '52 712,80', '31 627,68', '21 085,12'],
+            ['Total', '150 016,20', '90 009,72', '60 006,48'],
+        ])
+        self.comprobar_aviso(respuesta)
+
+    def test_caso_2_cp_12(self):
+        self.crear({
+            'Bebidas / Jugo': [84, 92, 91, 102, 108, 112],
+            'Bebidas / Agua': [42, 46, 46, 51, 54, 57],
+            'Snacks': [84, 92, 91, 102, 108, 112],
+        })
+        self.guardar_precios({'Bebidas / Jugo': '1,25', 'Bebidas / Agua': '0,80', 'Snacks': '2,10'})
+        self.guardar_porcentaje('70')
+        self.proyectar(4)
+        self.guardar_descuentos({('Snacks', 8): '10'})
+        self.assertEqual(self.tabla(self.ver()), [
+            self.ENCABEZADO,
+            ['Periodo 7', '443,30', '310,31', '132,99'],
+            ['Periodo 8', '438,96', '307,27', '131,69'],
+            ['Periodo 9', '487,50', '341,25', '146,25'],
+            ['Periodo 10', '507,90', '355,53', '152,37'],
+            ['Total', '1 877,66', '1 314,36', '563,30'],
+        ])
+
+    def test_cambiar_un_precio_cp_19(self):
+        self.caso_1()
+        self.guardar_precios({'Damas': '40', 'Caballeros': '45', 'Niños': '28'})
+        self.assertEqual(
+            self.tabla(self.ver())[-1], ['Total', '153 520,80', '92 112,48', '61 408,32']
+        )
+
+    def test_cambiar_un_descuento(self):
+        self.caso_1()
+        self.guardar_descuentos({('Damas', 7): '0', ('Caballeros', 8): '4', ('Niños', 8): '3'})
+        self.assertEqual(
+            self.tabla(self.ver())[-1], ['Total', '151 144,80', '90 686,88', '60 457,92']
+        )
+
+    def test_cambiar_la_participacion(self):
+        self.caso_1()
+        self.guardar_participacion({'Damas': '50', 'Caballeros': '30', 'Niños': '20'})
+        self.assertEqual(
+            self.tabla(self.ver())[-1], ['Total', '148 630,80', '89 178,48', '59 452,32']
+        )
+
+    def test_cambiar_el_porcentaje_incluye_cero_y_cien(self):
+        self.caso_1()
+        for escrito, contado, credito in (
+            ('50', '75 008,10', '75 008,10'),
+            ('0', '0,00', '150 016,20'),
+            ('100', '150 016,20', '0,00'),
+        ):
+            with self.subTest(escrito=escrito):
+                respuesta = self.guardar_porcentaje(escrito)
+                self.assertEqual(
+                    self.tabla(respuesta)[-1], ['Total', '150 016,20', contado, credito]
+                )
+                self.comprobar_aviso(respuesta)
+
+    # Lo que falta
+
+    def test_sin_porcentaje_se_ven_las_ventas_netas(self):
+        self.caso_1(porcentaje=None)
+        respuesta = self.ver()
+        self.assertEqual(self.tabla(respuesta)[1], ['Periodo 6', '47 678,00', '—', '—'])
+        self.assertEqual(self.tabla(respuesta)[-1], ['Total', '150 016,20', '—', '—'])
+        self.comprobar_aviso(respuesta, self.SIN_PORCENTAJE)
+        # Quitar un porcentaje ya guardado deja la pantalla igual.
+        self.guardar_porcentaje('60')
+        respuesta = self.guardar_porcentaje('')
+        self.assertEqual(self.tabla(respuesta)[-1], ['Total', '150 016,20', '—', '—'])
+        self.comprobar_aviso(respuesta, self.SIN_PORCENTAJE)
+
+    def test_sin_un_precio(self):
+        self.caso_1()
+        self.guardar_precios({'Damas': '38', 'Caballeros': '45', 'Niños': ''})
+        respuesta = self.ver()
+        self.assertEqual(self.tabla(respuesta)[-1], ['Total', '—', '—', '—'])
+        self.comprobar_aviso(respuesta, self.SIN_PRECIO)
+        self.assertContains(respuesta, 'Falta el precio de Niños.')
+        self.assertContains(respuesta, f'href="{reverse("precio_lista", args=[self.empresa.pk])}"')
+
+    def test_sin_reparto(self):
+        self.crear({n: [3 if i == j else 0 for j in range(5)] for i, n in enumerate('ABCDE')})
+        self.guardar_precios({n: '1' for n in 'ABCDE'})
+        self.guardar_porcentaje('60')
+        self.proyectar(1)
+        respuesta = self.ver()
+        self.assertEqual(self.tabla(respuesta)[-1], ['Total', '—', '—', '—'])
+        self.comprobar_aviso(respuesta, self.SIN_REPARTO)
+        self.assertContains(respuesta, 'boton-pequeno" href="' + self.url_de('participacion'))
+
+    def test_proyeccion_guardada_antes_de_este_cambio(self):
+        self.caso_1()
+        detalles = DetalleProyeccion.objects.filter(proyeccion__presupuesto=self.presupuesto)
+        # Guardada después de HU-29: tiene ventas netas, pero no contado ni crédito.
+        detalles.update(contado=None, credito=None)
+        respuesta = self.ver()
+        self.assertEqual(self.tabla(respuesta)[-1], ['Total', '150 016,20', '—', '—'])
+        self.comprobar_aviso(respuesta, self.SIN_ACTUALIZAR)
+        self.assertContains(respuesta, 'Guarda el porcentaje o proyecta otra vez para verlos.')
+        # Guardada antes de HU-14: no tiene ningún monto.
+        detalles.update(ventas_brutas=None, descuento=None, ventas_netas=None)
+        respuesta = self.ver()
+        self.assertEqual(self.tabla(respuesta)[-1], ['Total', '—', '—', '—'])
+        self.comprobar_aviso(respuesta, self.SIN_ACTUALIZAR)
+        # Hacer lo que dice el aviso los calcula.
+        respuesta = self.guardar_porcentaje('60')
+        self.assertEqual(
+            self.tabla(respuesta)[-1], ['Total', '150 016,20', '90 009,72', '60 006,48']
+        )
+        self.comprobar_aviso(respuesta)
 
 
 class AccesoPorEmpresaTests(TestCase):

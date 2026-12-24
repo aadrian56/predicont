@@ -2069,6 +2069,151 @@ class PruebaDescuentosGuardados(_BaseDistribucion):
         self.assertFalse(DescuentoLinea.objects.exists())
 
 
+class PruebaContadoCreditoGuardado(_BaseDistribucion):
+    """HU-30 (TI-30.1): contado y crédito dentro de recalcular_presupuesto (CP-12, CP-19)."""
+
+    CASO_1_PRECIOS = {"Damas": "38", "Caballeros": "45", "Niños": "28"}
+    CASO_2_PRECIOS = {"Bebidas / Jugo": "1.25", "Bebidas / Agua": "0.80", "Snacks": "2.10"}
+    # Sección 6.1: Damas 5 % en X = 7; Caballeros 4 % y Niños 3 % en X = 8.
+    CASO_1_DESCUENTOS = {("Damas", 7): "5", ("Caballeros", 8): "4", ("Niños", 8): "3"}
+    CASO_1_NETAS = ["47678.00", "49625.40", "52712.80"]
+    CASO_1_CONTADO = ["28606.80", "29775.24", "31627.68"]
+    CASO_1_CREDITO = ["19071.20", "19850.16", "21085.12"]
+
+    def precios(self, presupuesto, precios):
+        guardar_precios(
+            presupuesto,
+            {self.claves[n]: (None if v is None else Decimal(v)) for n, v in precios.items()},
+        )
+
+    def descuentos(self, presupuesto, descuentos):
+        from core.servicios import guardar_descuentos
+
+        guardar_descuentos(
+            presupuesto,
+            {
+                (*self.claves[nombre], numero): Decimal(valor)
+                for (nombre, numero), valor in descuentos.items()
+            },
+        )
+
+    def porcentaje(self, presupuesto, valor):
+        from core.servicios import guardar_porcentaje_contado
+
+        guardar_porcentaje_contado(presupuesto, None if valor is None else Decimal(valor))
+
+    def montos(self, proyeccion, campo):
+        """Un monto de la fila del total de cada periodo, leído de la base."""
+        return list(
+            proyeccion.detalles.filter(categoria__isnull=True)
+            .order_by("numero_periodo")
+            .values_list(campo, flat=True)
+        )
+
+    def comprobar(self, proyeccion, netas, contado, credito):
+        """Montos por periodo; además, contado + crédito = ventas netas en cada uno."""
+        for campo, esperados in (("ventas_netas", netas), ("contado", contado), ("credito", credito)):
+            self.assertEqual(self.montos(proyeccion, campo), [Decimal(v) for v in esperados], campo)
+        for fila in proyeccion.detalles.filter(categoria__isnull=True):
+            self.assertEqual(fila.contado + fila.credito, fila.ventas_netas)
+
+    def comprobar_sumas(self, proyeccion, netas, contado, credito):
+        for campo, esperado in (("ventas_netas", netas), ("contado", contado), ("credito", credito)):
+            self.assertEqual(sum(self.montos(proyeccion, campo)), Decimal(esperado), campo)
+
+    def comprobar_vacios(self, proyeccion):
+        valores = set(proyeccion.detalles.values_list("contado", "credito"))
+        self.assertEqual(valores, {(None, None)})
+
+    def caso_1_proyectado(self, porcentaje="60"):
+        presupuesto = self.caso_1()
+        self.precios(presupuesto, self.CASO_1_PRECIOS)
+        self.descuentos(presupuesto, self.CASO_1_DESCUENTOS)
+        if porcentaje is not None:
+            self.porcentaje(presupuesto, porcentaje)
+        return presupuesto, self.proyectar(presupuesto, self.CASO_1_SERIE)
+
+    def test_caso_1_cp_12(self):
+        _, proyeccion = self.caso_1_proyectado()
+        self.comprobar(proyeccion, self.CASO_1_NETAS, self.CASO_1_CONTADO, self.CASO_1_CREDITO)
+        self.comprobar_sumas(proyeccion, "150016.20", "90009.72", "60006.48")
+
+    def test_caso_2_cp_12(self):
+        presupuesto = self.caso_2()
+        self.precios(presupuesto, self.CASO_2_PRECIOS)
+        self.descuentos(presupuesto, {("Snacks", 8): "10"})
+        self.porcentaje(presupuesto, "70")
+        proyeccion = self.proyectar(presupuesto, self.CASO_2_SERIE, h=4)
+        self.comprobar(
+            proyeccion,
+            ["443.30", "438.96", "487.50", "507.90"],
+            ["310.31", "307.27", "341.25", "355.53"],
+            ["132.99", "131.69", "146.25", "152.37"],
+        )
+        self.comprobar_sumas(proyeccion, "1877.66", "1314.36", "563.30")
+
+    def test_cambiar_un_precio_recalcula_sin_proyectar_cp_19(self):
+        presupuesto, proyeccion = self.caso_1_proyectado()
+        unidades = self.reparto(proyeccion)
+        self.precios(presupuesto, {"Damas": "40"})
+        self.assertEqual(self.reparto(proyeccion), unidades)
+        self.comprobar_sumas(proyeccion, "153520.80", "92112.48", "61408.32")
+
+    def test_cambiar_un_descuento_recalcula(self):
+        presupuesto, proyeccion = self.caso_1_proyectado()
+        self.descuentos(presupuesto, {("Damas", 7): "0"})
+        self.comprobar_sumas(proyeccion, "151144.80", "90686.88", "60457.92")
+
+    def test_cambiar_el_porcentaje_recalcula(self):
+        presupuesto, proyeccion = self.caso_1_proyectado()
+        self.porcentaje(presupuesto, "50")
+        self.comprobar_sumas(proyeccion, "150016.20", "75008.10", "75008.10")
+
+    def test_cambiar_la_participacion_recalcula(self):
+        presupuesto, proyeccion = self.caso_1_proyectado()
+        self.manual(presupuesto, {"Damas": "0.50", "Caballeros": "0.30", "Niños": "0.20"})
+        self.comprobar_sumas(proyeccion, "148630.80", "89178.48", "59452.32")
+
+    def test_cero_y_cien_por_ciento(self):
+        presupuesto, proyeccion = self.caso_1_proyectado("0")
+        ceros = ["0.00"] * 3
+        self.comprobar(proyeccion, self.CASO_1_NETAS, ceros, self.CASO_1_NETAS)
+        self.porcentaje(presupuesto, "100")
+        self.comprobar(proyeccion, self.CASO_1_NETAS, self.CASO_1_NETAS, ceros)
+
+    def test_sin_porcentaje_quedan_vacios_y_las_netas_no(self):
+        presupuesto, proyeccion = self.caso_1_proyectado(None)
+        self.comprobar_vacios(proyeccion)
+        self.assertEqual(sum(self.montos(proyeccion, "ventas_netas")), Decimal("150016.20"))
+        self.porcentaje(presupuesto, "60")
+        self.comprobar_sumas(proyeccion, "150016.20", "90009.72", "60006.48")
+        # Quitarlo borra los montos que había.
+        self.porcentaje(presupuesto, None)
+        self.comprobar_vacios(proyeccion)
+
+    def test_sin_un_precio_quedan_vacios(self):
+        presupuesto, proyeccion = self.caso_1_proyectado()
+        self.assertNotIn(None, self.montos(proyeccion, "contado"))
+        self.precios(presupuesto, {"Niños": None})
+        self.comprobar_vacios(proyeccion)
+        self.precios(presupuesto, {"Niños": "28"})
+        self.comprobar_sumas(proyeccion, "150016.20", "90009.72", "60006.48")
+
+    def test_sin_reparto_quedan_vacios(self):
+        presupuesto = self.cinco_iguales()
+        self.precios(presupuesto, {n: "1.00" for n in "ABCDE"})
+        self.porcentaje(presupuesto, "60")
+        proyeccion = self.proyectar(presupuesto, [3, 3, 3, 3, 3], h=1)
+        self.assertEqual(self.reparto(proyeccion), [[]])
+        self.comprobar_vacios(proyeccion)
+
+    def test_las_filas_por_linea_no_llevan_contado_ni_credito(self):
+        _, proyeccion = self.caso_1_proyectado()
+        self.assertNotIn(None, self.montos(proyeccion, "contado"))
+        lineas = proyeccion.detalles.filter(categoria__isnull=False)
+        self.assertEqual(set(lineas.values_list("contado", "credito")), {(None, None)})
+
+
 # HU-01 (TI-01.6): gerentes del contador, D-H7 y contraseña temporal en el admin.
 
 

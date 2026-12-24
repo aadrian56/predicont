@@ -623,12 +623,36 @@ def participacion(request):
 # HU-30 (TI-30.1): ventas al contado y a credito
 
 
+def _monto_o_vacio(valor):
+    """Solo presentación: el monto con _monto, o "—" si está vacío (un 0 sí es un monto)."""
+    return '—' if valor is None else _monto(valor)
+
+
+def _tabla_contado(totales):
+    """Filas de la tabla por periodo y su fila del total, ya con formato.
+
+    totales son las filas del total de cada periodo. El total de una columna es
+    la suma de los periodos, y queda vacío si falta el monto de alguno.
+    """
+    campos = ('ventas_netas', 'contado', 'credito')
+    filas = [
+        {'etiqueta': total.etiqueta, 'montos': [_monto_o_vacio(getattr(total, c)) for c in campos]}
+        for total in totales
+    ]
+    sumas = []
+    for campo in campos:
+        valores = [getattr(total, campo) for total in totales]
+        sumas.append(_monto_o_vacio(None if None in valores else sum(valores)))
+    return filas, sumas
+
+
 @acceso_contador
 def contado_credito(request):
     """Porcentaje de contado de una empresa y su tabla por periodo.
 
-    Sin ?empresa= muestra la lista de empresas. Los montos se muestran vacios
-    hasta que el recalculo guarde las ventas netas (parte 2 de TI-30.1).
+    Sin ?empresa= muestra la lista de empresas. La vista solo lee los montos
+    que guarda recalcular_presupuesto; no recalcula en un GET. Lo que falta se
+    muestra como "—", con un aviso que dice que es.
     """
     id_empresa = request.GET.get('empresa')
     if not id_empresa:
@@ -654,13 +678,33 @@ def contado_credito(request):
         form = ContadoForm(initial={'porcentaje': presupuesto.porcentaje_contado})
 
     vigente = proyeccion_vigente(presupuesto)
+    # Un 0 % es un dato: solo falta si esta vacio.
+    falta_porcentaje = presupuesto.porcentaje_contado is None
     contexto = {
         'empresa': empresa,
         'form': form,
-        'periodos': obtener_distribucion(vigente) if vigente else [],
-        # Un 0 % es un dato: solo falta si esta vacio.
-        'falta_porcentaje': presupuesto.porcentaje_contado is None,
+        'vigente': vigente,
+        'falta_porcentaje': falta_porcentaje,
+        'falta_algo': vigente is None or falta_porcentaje,
     }
+    if vigente is not None:
+        totales = [periodo['total'] for periodo in obtener_distribucion(vigente)]
+        faltan = precios_faltantes(vigente)
+        motivo = motivo_sin_reparto(vigente)
+        # No falta ningun dato, pero la proyeccion se guardo sin alguno de sus montos.
+        sin_actualizar = not faltan and not motivo and any(
+            total.ventas_netas is None or (total.contado is None and not falta_porcentaje)
+            for total in totales
+        )
+        filas, sumas = _tabla_contado(totales)
+        contexto.update(
+            filas=filas,
+            sumas=sumas,
+            faltan_precios=faltan,
+            motivo_sin_reparto=motivo,
+            sin_actualizar=sin_actualizar,
+            falta_algo=bool(faltan or motivo or sin_actualizar or falta_porcentaje),
+        )
     return render(request, 'web/contado/contado_credito.html', contexto)
 
 
