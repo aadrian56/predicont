@@ -811,7 +811,7 @@ Servicios de `core/servicios.py` que usan las historias siguientes:
 | `obtener_distribucion(proyeccion)` | Devuelve los periodos, cada uno con `numero`, `etiqueta`, `total` y `lineas` (vacía si no hay reparto); `total` y `lineas` son filas de `DetalleProyeccion` |
 | `motivo_sin_reparto(proyeccion)` | Devuelve `None` si hay reparto; si no, el texto del aviso |
 
-TI-14.2, TI-29.2 y TI-30.1 agregan su monto dentro de `recalcular_presupuesto`, después del reparto y en ese orden (el lugar está señalado con un comentario). Cada una llama a `recalcular_presupuesto(presupuesto)` al guardar su dato (precio, descuento y % de contado). Al 24/12/2026, el servicio reparte las unidades y calcula las ventas brutas (HU-14), y ya lo llaman `guardar_precios` y `guardar_porcentaje_contado`; faltan los descuentos y ventas netas (TI-29.2) y el contado y crédito (parte 2 de TI-30.1).
+TI-14.2, TI-29.2 y TI-30.1 agregan su monto dentro de `recalcular_presupuesto`, después del reparto y en ese orden. Cada una llama a `recalcular_presupuesto(presupuesto)` al guardar su dato (precio, descuento y % de contado). Desde el 24/12/2026, el servicio calcula los tres: ventas brutas (HU-14), descuentos y ventas netas (HU-29) y contado y crédito (HU-30).
 
 Cambios en la pantalla de Participación, que es de HU-12 (falta F-A3, corregida en TI-13.2):
 - Una barra muestra el modo en uso y el botón para cambiarlo. En modo calculado, el formulario manual queda plegado; con errores queda abierto con lo escrito.
