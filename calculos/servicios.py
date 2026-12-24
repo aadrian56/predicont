@@ -328,3 +328,22 @@ def distribuir(unidades, categorias, calculada):
         (total, _repartir_grupo(total, categoria.productos, calculada, f"{categoria.nombre} / "))
         for total, categoria in zip(totales, categorias)
     ]
+
+
+# Contado y crédito (HU-30, paso 11 de la sección 5 del PLAN).
+
+
+def contado_credito(ventas_netas, porcentaje):
+    """Paso 11: separa las ventas netas de un periodo en contado y crédito.
+
+    porcentaje es la parte que se cobra al contado, de 0 a 100, como se guarda
+    en Presupuesto (no es una fracción). Contado = redondeo(ventas netas ×
+    porcentaje ÷ 100, 2 decimales). El crédito se obtiene restando, no con otro
+    redondeo, así los dos suman siempre las ventas netas.
+    Devuelve (contado, credito).
+    """
+    ventas_netas = _a_decimal(ventas_netas)
+    contado = (ventas_netas * _a_decimal(porcentaje) / 100).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP
+    )
+    return contado, ventas_netas - contado

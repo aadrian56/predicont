@@ -66,11 +66,12 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     // Mensaje de error de una casilla, o '' si está bien. Los textos y los
-    // límites vienen de ParticipacionForm en los atributos data- de la casilla.
+    // límites vienen del formulario de Django en los atributos data- de la casilla.
+    // Una casilla opcional no trae el texto de obligatorio: vacía está bien.
     function errorDe(campo) {
         var datos = campo.dataset;
         var limpio = campo.value.trim().replace(',', '.');
-        if (limpio === '') return datos.errorRequerido;
+        if (limpio === '') return datos.errorRequerido || '';
         if (!/^-?(\d+\.?\d*|\.\d+)$/.test(limpio)) return datos.errorInvalido;
         if (Number(limpio) < Number(datos.minimo) || Number(limpio) > Number(datos.maximo)) {
             return datos.errorRango;
@@ -100,10 +101,11 @@ document.addEventListener('DOMContentLoaded', function () {
         campo.setAttribute('aria-describedby', id);
     }
 
-    // Avisos antes de guardar la participación manual.
+    // Avisos antes de guardar porcentajes: la participación manual, con grupos que
+    // deben sumar 100 %, y el porcentaje de contado, sin grupos ni lista de pendientes.
     document.querySelectorAll('[data-porcentajes]').forEach(function (formulario) {
         var grupos = Array.from(formulario.querySelectorAll('[data-suma-grupo]')).map(prepararGrupo);
-        var campos = Array.from(formulario.querySelectorAll('[data-suma-grupo] input'));
+        var campos = Array.from(formulario.querySelectorAll('.campo-porcentaje input'));
         var pendientes = formulario.querySelector('[data-pendientes]');
         var pulsando = false;
 
@@ -117,7 +119,7 @@ document.addEventListener('DOMContentLoaded', function () {
             }).map(function (grupo) { return grupo.nombre; });
             var texto = nombres.length ? 'Antes de guardar, revisa: ' + nombres.join(', ') : '';
             // Solo se cambia si es distinto, para que el lector de pantalla no lo repita.
-            if (pendientes.textContent !== texto) pendientes.textContent = texto;
+            if (pendientes && pendientes.textContent !== texto) pendientes.textContent = texto;
             grupos.forEach(function (grupo) { grupo.actualizar(); });
         }
 

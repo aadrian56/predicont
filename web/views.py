@@ -33,6 +33,7 @@ from core.servicios import (
     editar_periodo,
     eliminar_ultimo_periodo,
     guardar_participacion_manual,
+    guardar_porcentaje_contado,
     guardar_precios,
     guardar_proyeccion,
     lineas_sin_precio,
@@ -49,6 +50,7 @@ from core.servicios import (
 
 from .forms import (
     CategoriaForm,
+    ContadoForm,
     EmpresaForm,
     HorizonteForm,
     ParticipacionForm,
@@ -467,6 +469,50 @@ def participacion(request):
         'hay_manual_guardada': presupuesto.participaciones_manuales.exists(),
     }
     return render(request, 'web/participacion/participacion.html', contexto)
+
+
+# HU-30 (TI-30.1): ventas al contado y a credito
+
+
+@login_required
+def contado_credito(request):
+    """Porcentaje de contado de una empresa y su tabla por periodo.
+
+    Sin ?empresa= muestra la lista de empresas. Los montos se muestran vacios
+    hasta que el recalculo guarde las ventas netas (parte 2 de TI-30.1).
+    """
+    id_empresa = request.GET.get('empresa')
+    if not id_empresa:
+        empresas = Empresa.objects.order_by('nombre')
+        return render(
+            request, 'web/contado/contado_credito.html', {'empresa': None, 'empresas': empresas}
+        )
+    if not id_empresa.isdecimal():
+        raise Http404('Empresa no encontrada.')
+    empresa, presupuesto = _presupuesto_principal(id_empresa)
+
+    if request.method == 'POST':
+        form = ContadoForm(request.POST)
+        if form.is_valid():
+            porcentaje = form.cleaned_data['porcentaje']
+            guardar_porcentaje_contado(presupuesto, porcentaje)
+            if porcentaje is None:
+                messages.success(request, 'Porcentaje de contado quitado.')
+            else:
+                messages.success(request, 'Porcentaje de contado guardado.')
+            return redirect(f"{reverse('contado_credito')}?empresa={empresa.pk}")
+    else:
+        form = ContadoForm(initial={'porcentaje': presupuesto.porcentaje_contado})
+
+    vigente = proyeccion_vigente(presupuesto)
+    contexto = {
+        'empresa': empresa,
+        'form': form,
+        'periodos': obtener_distribucion(vigente) if vigente else [],
+        # Un 0 % es un dato: solo falta si esta vacio.
+        'falta_porcentaje': presupuesto.porcentaje_contado is None,
+    }
+    return render(request, 'web/contado/contado_credito.html', contexto)
 
 
 # HU-03 (TI-03.2): categorias con sus productos.
