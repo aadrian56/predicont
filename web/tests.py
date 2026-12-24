@@ -1272,6 +1272,15 @@ class ProyeccionUnidadesTests(TestCase):
         self.assertNotContains(respuesta, 'name="horizonte"')
         self.assertFalse(presupuesto.proyecciones.exists())
 
+    # Menu (F-A1)
+
+    def test_menu_marca_proyeccion_como_activa(self):
+        empresa, presupuesto = self.caso_1()
+        respuesta = self.client.get(self.url(empresa))
+        self.assertContains(
+            respuesta, '<a href="/proyeccion/" class="menu-opcion activa" aria-current="page">'
+        )
+
     # Enlace desde la recta
 
     def test_la_recta_enlaza_a_la_proyeccion(self):

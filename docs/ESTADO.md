@@ -125,6 +125,8 @@ Errores encontrados en código ya entregado o durante la revisión, para el aná
 
 | Código | Fecha | Encontrada en | Historia de origen | Descripción | Tarea que la corrige | Estado |
 |---|---|---|---|---|---|---|
+| F-A1 | 24/12/2026 | Revisión de HU-13, `/proyeccion/unidades/` | HU-09 | La opción "Proyección" del menú no se marca como activa en la pantalla de proyección de unidades: `_menu.html` solo compara con la URL `proyeccion` | TI-13.2 | Corregida |
+| F-A2 | 24/12/2026 | Revisión de HU-13, `/proyeccion/unidades/` | HU-13 (TI-13.2) | En el aviso de proyección sin reparto, el enlace "Ver la participación" no se distingue del texto, porque los enlaces sin clase no tienen estilo propio | TI-13.2 | Corregida |
 
 ### Faltas encontradas por Heidy
 

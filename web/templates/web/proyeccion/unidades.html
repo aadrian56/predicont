@@ -93,7 +93,7 @@
                     <div>
                         <strong>No se pudieron repartir las unidades por línea.</strong>
                         {{ motivo_sin_reparto }}
-                        <a href="{% url 'participacion' %}?empresa={{ empresa.pk }}">Ver la participación</a>
+                        <a class="boton boton-secundario boton-pequeno" href="{% url 'participacion' %}?empresa={{ empresa.pk }}">Ver la participación</a>
                     </div>
                 </div>
             {% else %}
