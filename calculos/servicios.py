@@ -328,3 +328,50 @@ def distribuir(unidades, categorias, calculada):
         (total, _repartir_grupo(total, categoria.productos, calculada, f"{categoria.nombre} / "))
         for total, categoria in zip(totales, categorias)
     ]
+
+
+# Ventas brutas (HU-14, paso 9 de la sección 5 del PLAN).
+
+DOS_DECIMALES = Decimal("0.01")
+
+
+class PrecioFaltante(ValueError):
+    """A una o más líneas les falta el precio: no se calcula ningún monto (D-H6).
+
+    posiciones son los índices, en el orden recibido, de las líneas sin precio.
+    """
+
+    def __init__(self, posiciones):
+        super().__init__("Falta el precio de una o más líneas.")
+        self.posiciones = posiciones
+
+
+def ventas_brutas(lineas):
+    """Paso 9: ventas brutas de las líneas de un periodo.
+
+    lineas es la lista de pares (unidades, precio): unidades entero >= 0 y
+    precio Decimal (o un valor que Decimal acepte, nunca float) o None.
+    Devuelve (montos, total): cada monto es redondeo(unidades × precio, 2
+    decimales) y total es la suma de los montos. Si falta algún precio lanza
+    PrecioFaltante con todas las posiciones que faltan, sin montos parciales.
+    """
+    faltan = []
+    valores = []
+    for posicion, (unidades, precio) in enumerate(lineas):
+        if isinstance(unidades, bool) or not isinstance(unidades, int) or unidades < 0:
+            raise ValueError("Las unidades deben ser un número entero mayor o igual a 0.")
+        if precio is None:
+            faltan.append(posicion)
+            continue
+        precio = _a_decimal(precio)
+        if precio <= 0:
+            raise ValueError("El precio debe ser mayor que 0.")
+        valores.append((unidades, precio))
+    if faltan:
+        raise PrecioFaltante(faltan)
+
+    montos = [
+        (unidades * precio).quantize(DOS_DECIMALES, rounding=ROUND_HALF_UP)
+        for unidades, precio in valores
+    ]
+    return montos, sum(montos, Decimal("0.00"))
