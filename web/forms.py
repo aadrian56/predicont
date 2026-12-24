@@ -146,6 +146,46 @@ class PreciosForm(forms.Form):
 CIEN = Decimal("100")
 
 
+def _campo_porcentaje(etiqueta, obligatorio=True):
+    """Casilla de 0 a 100 con 2 decimales, para la participacion y el contado.
+
+    principal.js avisa antes de guardar con estos mismos textos y limites, que
+    lee de los atributos data-. Si es opcional no lleva el texto de obligatorio,
+    asi que vacia no da error.
+    """
+    campo = forms.DecimalField(
+        label=etiqueta,
+        required=obligatorio,
+        max_digits=5,
+        decimal_places=2,
+        min_value=Decimal("0"),
+        max_value=CIEN,
+        localize=True,
+        error_messages={
+            "required": "Escribe el porcentaje.",
+            "min_value": "El porcentaje debe estar entre 0 y 100.",
+            "max_value": "El porcentaje debe estar entre 0 y 100.",
+            "max_digits": "El porcentaje debe estar entre 0 y 100.",
+            "max_whole_digits": "El porcentaje debe estar entre 0 y 100.",
+            "max_decimal_places": "El porcentaje admite como máximo 2 decimales.",
+            "invalid": "Escribe un número, por ejemplo 45,50.",
+        },
+    )
+    campo.widget.attrs.update(
+        {
+            "data-error-invalido": campo.error_messages["invalid"],
+            "data-error-rango": campo.error_messages["max_value"],
+            "data-error-decimales": campo.error_messages["max_decimal_places"],
+            "data-minimo": campo.min_value,
+            "data-maximo": campo.max_value,
+            "data-decimales": campo.decimal_places,
+        }
+    )
+    if obligatorio:
+        campo.widget.attrs["data-error-requerido"] = campo.error_messages["required"]
+    return campo
+
+
 class ParticipacionForm(forms.Form):
     """Porcentajes manuales (HU-12): uno por categoria y uno por producto.
 
@@ -166,35 +206,8 @@ class ParticipacionForm(forms.Form):
 
     def _agregar(self, categoria, producto):
         nombre_campo = f"porcentaje_{categoria.id}_{producto.id if producto else 0}"
-        self.fields[nombre_campo] = forms.DecimalField(
-            label=producto.nombre if producto else categoria.nombre,
-            max_digits=5,
-            decimal_places=2,
-            min_value=Decimal("0"),
-            max_value=CIEN,
-            localize=True,
-            error_messages={
-                "required": "Escribe el porcentaje.",
-                "min_value": "El porcentaje debe estar entre 0 y 100.",
-                "max_value": "El porcentaje debe estar entre 0 y 100.",
-                "max_digits": "El porcentaje debe estar entre 0 y 100.",
-                "max_whole_digits": "El porcentaje debe estar entre 0 y 100.",
-                "max_decimal_places": "El porcentaje admite como máximo 2 decimales.",
-                "invalid": "Escribe un número, por ejemplo 45,50.",
-            },
-        )
-        # principal.js avisa antes de guardar con estos mismos textos y limites.
-        campo = self.fields[nombre_campo]
-        campo.widget.attrs.update(
-            {
-                "data-error-requerido": campo.error_messages["required"],
-                "data-error-invalido": campo.error_messages["invalid"],
-                "data-error-rango": campo.error_messages["max_value"],
-                "data-error-decimales": campo.error_messages["max_decimal_places"],
-                "data-minimo": campo.min_value,
-                "data-maximo": campo.max_value,
-                "data-decimales": campo.decimal_places,
-            }
+        self.fields[nombre_campo] = _campo_porcentaje(
+            producto.nombre if producto else categoria.nombre
         )
         self._claves[nombre_campo] = (categoria.id, producto.id if producto else None)
         return nombre_campo
@@ -216,6 +229,16 @@ class ParticipacionForm(forms.Form):
             clave: (self.cleaned_data[campo] / CIEN).quantize(Decimal("0.0001"))
             for campo, clave in self._claves.items()
         }
+
+
+class ContadoForm(forms.Form):
+    """Porcentaje de las ventas netas que se cobra al contado (HU-30).
+
+    Vacio = la empresa queda sin porcentaje. No guarda: la vista llama a
+    guardar_porcentaje_contado con cleaned_data["porcentaje"].
+    """
+
+    porcentaje = _campo_porcentaje("Se cobra al contado", obligatorio=False)
 
 
 MENSAJE_HORIZONTE = (

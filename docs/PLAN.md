@@ -851,6 +851,30 @@ Tareas de ingeniería:
 | TI-14.1 | Función `ventas_brutas` con pruebas y bloqueo por falta de precio | Desarrollo | 2 | Rosa | 24/12 |
 | TI-14.2 | Mostrar las ventas brutas por línea y periodo | Desarrollo | 2 | Rosa | 26/12 |
 
+#### Implementado
+
+Hecha el 24/12/2026. Pull request #35 (TI-14.1, TI-14.2, revisión y cierre). Ficha: [HU-14](historias/HU-14.md).
+
+TI-14.1 (Rosa): `DOS_DECIMALES`, `PrecioFaltante` y `ventas_brutas` en `calculos/servicios.py`; pruebas con CP-11, CP-18, CP-19, CP-20 y el cuadre del criterio 3 en `calculos/tests.py`.
+
+TI-14.2 (Rosa): ventas brutas dentro de `recalcular_presupuesto`, `precios_faltantes` y la llamada al recálculo en `guardar_precios`, en `core/servicios.py`; sección "Ventas brutas" en la pantalla `proyeccion_unidades` (`web/views.py` y `web/templates/web/proyeccion/unidades.html`); pruebas en `core/tests.py` y `web/tests.py`.
+
+Funciones que usan las historias siguientes:
+
+| Función | Qué hace |
+|---|---|
+| `ventas_brutas(lineas)` (`calculos/servicios.py`) | Recibe los pares `(unidades, precio)` de un periodo y devuelve `(montos, total)`: cada monto es unidades × precio redondeado a 2 decimales con `ROUND_HALF_UP`, y `total` es su suma. Lista vacía: `([], Decimal("0.00"))`. Rechaza `float`, unidades negativas o no enteras y precios ≤ 0 |
+| `PrecioFaltante` (`calculos/servicios.py`) | Subclase de `ValueError` que lanza `ventas_brutas` si algún precio es `None`; `posiciones` lleva los índices de las líneas sin precio. No devuelve montos parciales |
+| `precios_faltantes(proyeccion)` (`core/servicios.py`) | Nombres ("Categoría / Producto" o "Categoría") de las líneas de la proyección que no tienen precio, en orden. Lista vacía si todas lo tienen o si no hay reparto. `lineas_sin_precio` de HU-05 no cambió |
+
+Decisiones al construir:
+- Las ventas brutas se calculan sobre las filas por línea ya guardadas, sin repartir otra vez: una línea agregada después de proyectar no cuenta y no borra los montos.
+- Si falta un precio o la proyección no tiene reparto, `ventas_brutas` queda en `None` (no en 0) en todas las filas de la proyección, incluidas las del total. Las unidades se siguen viendo (D-H6).
+- Los montos se recalculan al proyectar, al guardar la participación y al guardar un precio. La pantalla solo lee: no recalcula en un GET; si la proyección se guardó antes de HU-14, avisa que hay que guardar los precios o proyectar otra vez.
+- En `recalcular_presupuesto` las ventas brutas van primero, después del reparto; el comentario queda para los montos de TI-29.2 y TI-30.1.
+- En `web/views.py` la parte común de `_filas_distribucion` pasó a `_filas_por_linea_y_periodo(periodos, campo)`, que también usa `_filas_ventas_brutas`; la tabla de unidades no cambió. Los montos se muestran con `_monto` ("152 262,00").
+- Sin modelos, migraciones, URL ni opciones de menú nuevas.
+
 ### HU-29 Descuentos y ventas netas
 
 Responsable: Rosa. Puntos: 5. Depende de: HU-14. Épica: E4.
@@ -1087,7 +1111,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Unidades de un periodo y tabla del historial con "—" en líneas sin dato (`unidades_de_periodo`, `periodos_con_ventas`) | Servicio | `core/servicios.py` | HU-04 (TI-04.1) | 21/12/2026 |
 | Pantallas del historial de ventas: elegir empresa, tabla, agregar, editar y eliminar el último periodo (URL `historial_empresas`, `historial_lista`, `historial_periodo_nuevo`, `historial_periodo_editar`, `historial_eliminar_ultimo`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/historial/empresas.html`, `web/templates/web/historial/lista.html`, `web/templates/web/historial/periodo.html` | HU-04 (TI-04.1) | 21/12/2026 |
 | Precio mayor que 0 en la base de datos (`precio_linea_mayor_que_cero`) | Modelo y migración | `core/models.py`, `core/migrations/0004_precio_mayor_que_cero.py` | HU-05 (TI-05.1) | 21/12/2026 |
-| Precios de las líneas (`obtener_precios`, `guardar_precios`) | Servicio | `core/servicios.py` | HU-05 (TI-05.1) | 21/12/2026 |
+| Precios de las líneas (`obtener_precios`, `guardar_precios`); desde HU-14, `guardar_precios` llama a `recalcular_presupuesto` | Servicio | `core/servicios.py` | HU-05 (TI-05.1), HU-14 (TI-14.2) | 21/12/2026; modificado el 24/12/2026 |
 | Líneas sin precio, para bloquear el cálculo en dinero (`lineas_sin_precio`) | Servicio | `core/servicios.py` | HU-05 (TI-05.1) | 21/12/2026 |
 | Formulario de precios (`PreciosForm`), con coma decimal, mayor que 0 y 2 decimales | Formulario | `web/forms.py` | HU-05 (TI-05.1) | 21/12/2026 |
 | Pantallas de precios: elegir empresa y tabla de precios con aviso de faltantes (URL `precio_empresas`, `precio_lista`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/precios/empresas.html`, `web/templates/web/precios/lista.html` | HU-05 (TI-05.1) | 21/12/2026 |
@@ -1102,7 +1126,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Validez y advertencias de una proyección con negativos (`proyeccion_valida`, `advertencias_proyeccion`) | Cálculo | `calculos/servicios.py` | HU-09 (TI-09.1) | 21/12/2026 |
 | Guardado de la proyección vigente con la fila del total por periodo y, desde HU-13, las filas por línea (`guardar_proyeccion`) | Servicio | `core/servicios.py` | HU-09 (TI-09.1), HU-13 (TI-13.2) | 21/12/2026; modificado el 24/12/2026 |
 | Formulario del horizonte (`HorizonteForm`, `MENSAJE_HORIZONTE`) | Formulario | `web/forms.py` | HU-09 (TI-09.2) | 21/12/2026 |
-| Pantalla de proyección de unidades (URL `proyeccion_unidades`), con la sección "Distribución por línea" agregada por HU-13 | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/proyeccion/unidades.html` | HU-09 (TI-09.2), HU-13 (TI-13.2) | 21/12/2026; modificado el 24/12/2026 |
+| Pantalla de proyección de unidades (URL `proyeccion_unidades`), con la sección "Distribución por línea" agregada por HU-13 y la sección "Ventas brutas" agregada por HU-14 | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/proyeccion/unidades.html` | HU-09 (TI-09.2), HU-13 (TI-13.2), HU-14 (TI-14.2) | 21/12/2026; modificado el 24/12/2026 |
 | Participación calculada de un grupo (`ParticipacionInvalida`, `calcular_participacion`) | Cálculo | `calculos/servicios.py` | HU-12 (TI-12.1) | 21/12/2026 |
 | Validación de la participación manual (`validar_participacion_manual`) | Cálculo | `calculos/servicios.py` | HU-12 (TI-12.1) | 21/12/2026 |
 | Participación de un presupuesto, calculada o manual (`obtener_participacion`) | Servicio | `core/servicios.py` | HU-12 (TI-12.1) | 21/12/2026 |
@@ -1110,12 +1134,16 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Formulario de participación manual (`ParticipacionForm`), con los campos agrupados en categorías y productos desde HU-13 (`grupo_categorias`, `grupos_productos`) | Formulario | `web/forms.py` | HU-12 (TI-12.2), HU-13 (TI-13.2, F-A3) | 21/12/2026; modificado el 24/12/2026 |
 | Pantalla de participación (URL `participacion`), con la barra del modo en uso y el formulario en tarjetas desde HU-13 | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/participacion/participacion.html` | HU-12 (TI-12.2), HU-13 (TI-13.2, F-A3) | 21/12/2026; modificado el 24/12/2026 |
 | Distribución de las unidades de un periodo en dos niveles, con remanente (`DistribucionInvalida`, `LineaReparto`, `distribuir`) | Cálculo | `calculos/servicios.py` | HU-13 (TI-13.1) | 24/12/2026 |
-| Servicio único de recálculo de la proyección vigente (`recalcular_presupuesto`); TI-14.2, TI-29.2 y TI-30.1 le agregan sus montos | Servicio | `core/servicios.py` | HU-13 (TI-13.2) | 24/12/2026 |
+| Servicio único de recálculo de la proyección vigente (`recalcular_presupuesto`); TI-14.2, TI-29.2 y TI-30.1 le agregan sus montos (las ventas brutas, desde HU-14) | Servicio | `core/servicios.py` | HU-13 (TI-13.2), HU-14 (TI-14.2) | 24/12/2026 |
 | Cambio entre participación calculada y manual, con recálculo (`cambiar_modo_participacion`) | Servicio | `core/servicios.py` | HU-13 (TI-13.2) | 24/12/2026 |
 | Proyección vigente de un presupuesto (`proyeccion_vigente`) | Servicio | `core/servicios.py` | HU-13 (TI-13.2) | 24/12/2026 |
 | Lectura del reparto por periodo y motivo si no lo hay (`obtener_distribucion`, `motivo_sin_reparto`) | Servicio | `core/servicios.py` | HU-13 (TI-13.2) | 24/12/2026 |
 | Casilla de un porcentaje en el formulario de participación | Plantilla | `web/templates/web/participacion/_campo_porcentaje.html` | HU-13 (TI-13.2, F-A3) | 24/12/2026 |
 | Caso 3 en el script de casos de prueba | Datos de prueba | `fixtures/cargar_casos_prueba.py` | HU-13 (TI-13.2) | 24/12/2026 |
+| Ventas brutas de un periodo, con bloqueo por falta de precio (`DOS_DECIMALES`, `PrecioFaltante`, `ventas_brutas`) | Cálculo | `calculos/servicios.py` | HU-14 (TI-14.1) | 24/12/2026 |
+| Ventas brutas guardadas en `DetalleProyeccion` dentro del recálculo (`_calcular_ventas_brutas`, `_filas_por_linea_guardadas`) | Servicio | `core/servicios.py` | HU-14 (TI-14.2) | 24/12/2026 |
+| Líneas de la proyección vigente sin precio (`precios_faltantes`) | Servicio | `core/servicios.py` | HU-14 (TI-14.2) | 24/12/2026 |
+| Formato de montos y filas de la tabla de ventas brutas (`_monto`, `_filas_ventas_brutas`, `_filas_por_linea_y_periodo`) | Vista | `web/views.py` | HU-14 (TI-14.2) | 24/12/2026 |
 
 ## 12. Material de referencia
 

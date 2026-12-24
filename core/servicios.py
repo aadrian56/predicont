@@ -18,11 +18,13 @@ from calculos.servicios import (
     HistorialInvalido,
     LineaReparto,
     ParticipacionInvalida,
+    PrecioFaltante,
     calcular_participacion,
     distribuir,
     proyeccion_valida,
     validar_historial,
     validar_participacion_manual,
+    ventas_brutas,
 )
 
 from .models import (
@@ -389,8 +391,74 @@ def recalcular_presupuesto(presupuesto, repartir=False):
             filas = _filas_por_linea(presupuesto, proyeccion)
             proyeccion.detalles.filter(categoria__isnull=False).delete()
             DetalleProyeccion.objects.bulk_create(filas)
-        # Aquí se agregan los montos, en este orden: ventas brutas (TI-14.2),
-        # descuentos y ventas netas (TI-29.2), contado y crédito (TI-30.1).
+        _calcular_ventas_brutas(presupuesto, proyeccion)
+        # Aquí se agregan los montos que siguen, en este orden: descuentos y
+        # ventas netas (TI-29.2), contado y crédito (TI-30.1).
+
+
+def _filas_por_linea_guardadas(proyeccion):
+    """Filas por línea de la proyección, en el orden de las categorías y los productos."""
+    return (
+        proyeccion.detalles.filter(categoria__isnull=False)
+        .select_related("categoria", "producto")
+        .order_by("categoria__orden", "categoria_id", "producto__orden", "producto_id", "numero_periodo")
+    )
+
+
+def _calcular_ventas_brutas(presupuesto, proyeccion):
+    """Paso 9 (HU-14, TI-14.2): ventas brutas de las filas guardadas de la proyección.
+
+    Usa las unidades por línea ya guardadas, sin repartir otra vez. Si falta el
+    precio de alguna línea de la proyección, o la proyección no tiene reparto,
+    ventas_brutas queda vacío (no en 0) en todas sus filas, incluidas las del
+    total (D-H6).
+    """
+    precios = {
+        (fila.categoria_id, fila.producto_id): fila.precio
+        for fila in presupuesto.precios.all()
+    }
+    filas = list(_filas_por_linea_guardadas(proyeccion))
+    totales = {total.numero_periodo: total for total in _filas_totales(proyeccion)}
+    por_periodo = {}
+    for fila in filas:
+        por_periodo.setdefault(fila.numero_periodo, []).append(fila)
+
+    calculadas = bool(filas)
+    if calculadas:
+        try:
+            for numero, lineas in por_periodo.items():
+                montos, total = ventas_brutas(
+                    [(fila.unidades, precios.get((fila.categoria_id, fila.producto_id))) for fila in lineas]
+                )
+                for fila, monto in zip(lineas, montos):
+                    fila.ventas_brutas = monto
+                totales[numero].ventas_brutas = total
+        except PrecioFaltante:
+            calculadas = False
+    if not calculadas:
+        # Sin reparto o sin algún precio: ningún monto, ni siquiera en los totales.
+        for fila in filas + list(totales.values()):
+            fila.ventas_brutas = None
+    DetalleProyeccion.objects.bulk_update(filas + list(totales.values()), ["ventas_brutas"])
+
+
+def precios_faltantes(proyeccion):
+    """Nombres de las líneas de la proyección que no tienen precio, en orden.
+
+    Solo cuentan las líneas de las filas por línea guardadas: una línea creada
+    después de proyectar no entra. Lista vacía si no hay reparto.
+    """
+    con_precio = set(proyeccion.presupuesto.precios.values_list("categoria_id", "producto_id"))
+    nombres = []
+    vistas = set()
+    for fila in _filas_por_linea_guardadas(proyeccion):
+        clave = (fila.categoria_id, fila.producto_id)
+        if clave in vistas:
+            continue
+        vistas.add(clave)
+        if clave not in con_precio:
+            nombres.append(_nombre_linea(fila.categoria, fila.producto))
+    return nombres
 
 
 def obtener_distribucion(proyeccion):
@@ -645,6 +713,32 @@ def guardar_precios(presupuesto, precios):
                 PrecioLinea.objects.filter(**filtro).delete()
             else:
                 PrecioLinea.objects.update_or_create(**filtro, defaults={"precio": Decimal(valor)})
+        # HU-14 (TI-14.2): los montos se recalculan solos al guardar un precio.
+        recalcular_presupuesto(presupuesto)
+
+
+# Contado y crédito (HU-30, TI-30.1).
+
+
+def guardar_porcentaje_contado(presupuesto, porcentaje):
+    """Guarda qué parte de las ventas netas se cobra al contado y recalcula.
+
+    porcentaje va de 0 a 100, con 2 decimales como máximo. None deja la empresa
+    sin porcentaje; un 0 es un dato y se guarda como 0. Si el valor no es
+    válido, lanza ValidationError y no cambia nada. Las unidades proyectadas y
+    su reparto no cambian.
+    """
+    if porcentaje is not None:
+        porcentaje = Decimal(porcentaje)
+        if not 0 <= porcentaje <= 100:
+            raise ValidationError("El porcentaje debe estar entre 0 y 100.")
+        if porcentaje != porcentaje.quantize(DOS_DECIMALES):
+            raise ValidationError("El porcentaje admite como máximo 2 decimales.")
+
+    with transaction.atomic():
+        presupuesto.porcentaje_contado = porcentaje
+        presupuesto.save(update_fields=["porcentaje_contado", "actualizado_en"])
+        recalcular_presupuesto(presupuesto)
 
 
 # Historial de ventas (HU-04, TI-04.2).

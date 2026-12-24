@@ -328,3 +328,69 @@ def distribuir(unidades, categorias, calculada):
         (total, _repartir_grupo(total, categoria.productos, calculada, f"{categoria.nombre} / "))
         for total, categoria in zip(totales, categorias)
     ]
+
+
+# Ventas brutas (HU-14, paso 9 de la sección 5 del PLAN).
+
+DOS_DECIMALES = Decimal("0.01")
+
+
+class PrecioFaltante(ValueError):
+    """A una o más líneas les falta el precio: no se calcula ningún monto (D-H6).
+
+    posiciones son los índices, en el orden recibido, de las líneas sin precio.
+    """
+
+    def __init__(self, posiciones):
+        super().__init__("Falta el precio de una o más líneas.")
+        self.posiciones = posiciones
+
+
+def ventas_brutas(lineas):
+    """Paso 9: ventas brutas de las líneas de un periodo.
+
+    lineas es la lista de pares (unidades, precio): unidades entero >= 0 y
+    precio Decimal (o un valor que Decimal acepte, nunca float) o None.
+    Devuelve (montos, total): cada monto es redondeo(unidades × precio, 2
+    decimales) y total es la suma de los montos. Si falta algún precio lanza
+    PrecioFaltante con todas las posiciones que faltan, sin montos parciales.
+    """
+    faltan = []
+    valores = []
+    for posicion, (unidades, precio) in enumerate(lineas):
+        if isinstance(unidades, bool) or not isinstance(unidades, int) or unidades < 0:
+            raise ValueError("Las unidades deben ser un número entero mayor o igual a 0.")
+        if precio is None:
+            faltan.append(posicion)
+            continue
+        precio = _a_decimal(precio)
+        if precio <= 0:
+            raise ValueError("El precio debe ser mayor que 0.")
+        valores.append((unidades, precio))
+    if faltan:
+        raise PrecioFaltante(faltan)
+
+    montos = [
+        (unidades * precio).quantize(DOS_DECIMALES, rounding=ROUND_HALF_UP)
+        for unidades, precio in valores
+    ]
+    return montos, sum(montos, Decimal("0.00"))
+
+
+# Contado y crédito (HU-30, paso 11 de la sección 5 del PLAN).
+
+
+def contado_credito(ventas_netas, porcentaje):
+    """Paso 11: separa las ventas netas de un periodo en contado y crédito.
+
+    porcentaje es la parte que se cobra al contado, de 0 a 100, como se guarda
+    en Presupuesto (no es una fracción). Contado = redondeo(ventas netas ×
+    porcentaje ÷ 100, 2 decimales). El crédito se obtiene restando, no con otro
+    redondeo, así los dos suman siempre las ventas netas.
+    Devuelve (contado, credito).
+    """
+    ventas_netas = _a_decimal(ventas_netas)
+    contado = (ventas_netas * _a_decimal(porcentaje) / 100).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP
+    )
+    return contado, ventas_netas - contado

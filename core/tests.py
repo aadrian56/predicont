@@ -1601,6 +1601,194 @@ class PruebaMigracionUsuarios(TransactionTestCase):
         executor.migrate(executor.loader.graph.leaf_nodes())
 
 
+class PruebaVentasBrutasGuardadas(_BaseDistribucion):
+    """HU-14 (TI-14.2): ventas brutas dentro de recalcular_presupuesto (CP-11, CP-18, CP-19, CP-20)."""
+
+    CASO_1_PRECIOS = {"Damas": "38", "Caballeros": "45", "Niños": "28"}
+    CASO_2_PRECIOS = {"Bebidas / Jugo": "1.25", "Bebidas / Agua": "0.80", "Snacks": "2.10"}
+
+    def precios(self, presupuesto, precios):
+        guardar_precios(presupuesto, {self.claves[n]: Decimal(v) for n, v in precios.items()})
+
+    def brutas_totales(self, proyeccion):
+        return list(
+            proyeccion.detalles.filter(categoria__isnull=True)
+            .order_by("numero_periodo")
+            .values_list("ventas_brutas", flat=True)
+        )
+
+    def brutas_lineas(self, proyeccion):
+        from core.servicios import obtener_distribucion
+
+        return [
+            [fila.ventas_brutas for fila in periodo["lineas"]]
+            for periodo in obtener_distribucion(proyeccion)
+        ]
+
+    def test_caso_1_cp_11(self):
+        presupuesto = self.caso_1()
+        self.precios(presupuesto, self.CASO_1_PRECIOS)
+        proyeccion = self.proyectar(presupuesto, self.CASO_1_SERIE)
+        self.assertEqual(
+            self.brutas_lineas(proyeccion)[0],
+            [Decimal("21204.00"), Decimal("19530.00"), Decimal("6944.00")],
+        )
+        totales = self.brutas_totales(proyeccion)
+        self.assertEqual(totales, [Decimal("47678.00"), Decimal("50754.00"), Decimal("53830.00")])
+        self.assertEqual(sum(totales), Decimal("152262.00"))
+
+    def test_caso_2_cp_11(self):
+        presupuesto = self.caso_2()
+        self.precios(presupuesto, self.CASO_2_PRECIOS)
+        proyeccion = self.proyectar(presupuesto, self.CASO_2_SERIE, h=4)
+        totales = self.brutas_totales(proyeccion)
+        self.assertEqual(
+            totales,
+            [Decimal("443.30"), Decimal("465.00"), Decimal("487.50"), Decimal("507.90")],
+        )
+        self.assertEqual(sum(totales), Decimal("1903.70"))
+
+    def test_caso_3_cp_18(self):
+        presupuesto = self.crear({n: [] for n in "ABCD"})
+        self.manual(presupuesto, {"A": "0.40", "B": "0.30", "C": "0.20", "D": "0.10"})
+        self.precios(presupuesto, {"A": "12.50", "B": "8.00", "C": "20.00", "D": "5.75"})
+        proyeccion = self.proyectar(presupuesto, self.CASO_2_SERIE, h=4)
+        totales = self.brutas_totales(proyeccion)
+        self.assertEqual(totales[0], Decimal("3539.50"))
+        self.assertEqual(sum(totales), Decimal("15210.50"))
+
+    def test_cambiar_un_precio_recalcula_sin_proyectar_cp_19(self):
+        presupuesto = self.caso_1()
+        self.precios(presupuesto, self.CASO_1_PRECIOS)
+        proyeccion = self.proyectar(presupuesto, self.CASO_1_SERIE)
+        unidades = self.reparto(proyeccion)
+        self.precios(presupuesto, {"Damas": "40"})
+        self.assertEqual(self.reparto(proyeccion), unidades)
+        self.assertEqual(sum(self.brutas_totales(proyeccion)), Decimal("155826.00"))
+
+    def test_falta_un_precio_cp_20(self):
+        from core.servicios import precios_faltantes
+
+        presupuesto = self.caso_1()
+        self.precios(presupuesto, {"Damas": "38", "Caballeros": "45"})
+        proyeccion = self.proyectar(presupuesto, self.CASO_1_SERIE)
+        self.assertEqual(precios_faltantes(proyeccion), ["Niños"])
+        self.assertEqual(self.reparto(proyeccion)[0], [558, 434, 248])
+        self.assertFalse(proyeccion.detalles.exclude(ventas_brutas=None).exists())
+        # Al guardar el precio que faltaba, los montos se calculan solos.
+        self.precios(presupuesto, {"Niños": "28"})
+        self.assertEqual(precios_faltantes(proyeccion), [])
+        self.assertEqual(sum(self.brutas_totales(proyeccion)), Decimal("152262.00"))
+
+    def test_quitar_un_precio_deja_los_montos_vacios(self):
+        presupuesto = self.caso_1()
+        self.precios(presupuesto, self.CASO_1_PRECIOS)
+        proyeccion = self.proyectar(presupuesto, self.CASO_1_SERIE)
+        guardar_precios(presupuesto, {self.claves["Niños"]: None})
+        self.assertFalse(proyeccion.detalles.exclude(ventas_brutas=None).exists())
+
+    def test_una_linea_agregada_despues_no_cuenta(self):
+        from core.servicios import precios_faltantes
+
+        presupuesto = self.caso_1()
+        self.precios(presupuesto, self.CASO_1_PRECIOS)
+        proyeccion = self.proyectar(presupuesto, self.CASO_1_SERIE)
+        crear_categoria(presupuesto.empresa, "Nueva")
+        self.precios(presupuesto, {"Damas": "38"})
+        self.assertEqual(precios_faltantes(proyeccion), [])
+        self.assertEqual(sum(self.brutas_totales(proyeccion)), Decimal("152262.00"))
+
+    def test_sin_reparto_los_montos_quedan_vacios(self):
+        from core.servicios import precios_faltantes
+
+        presupuesto = self.cinco_iguales()
+        for nombre in "ABCDE":
+            self.precios(presupuesto, {nombre: "1.00"})
+        proyeccion = self.proyectar(presupuesto, [3, 3, 3, 3, 3], h=1)
+        self.assertEqual(self.reparto(proyeccion), [[]])
+        self.assertEqual(precios_faltantes(proyeccion), [])
+        self.assertEqual(self.brutas_totales(proyeccion), [None])
+
+    def test_guardar_precios_sin_proyeccion_vigente(self):
+        presupuesto = self.caso_1()
+        self.precios(presupuesto, self.CASO_1_PRECIOS)
+        self.assertEqual(obtener_precios(presupuesto)[0]["precio"], Decimal("38"))
+
+
+class PruebaGuardarPorcentajeContado(_BaseDistribucion):
+    """HU-30 (TI-30.1): porcentaje de contado de cada empresa, de 0 a 100 o vacío."""
+
+    def guardar(self, presupuesto, valor):
+        from core.servicios import guardar_porcentaje_contado
+
+        guardar_porcentaje_contado(presupuesto, None if valor is None else Decimal(valor))
+
+    def guardado(self, presupuesto):
+        """El porcentaje leído de la base, no el del objeto en memoria."""
+        return Presupuesto.objects.get(pk=presupuesto.pk).porcentaje_contado
+
+    def test_guarda_valores_validos_sin_proyeccion(self):
+        presupuesto = self.crear({"A": []})
+        for valor in ("0", "100", "33.33"):
+            with self.subTest(valor=valor):
+                self.guardar(presupuesto, valor)
+                self.assertEqual(self.guardado(presupuesto), Decimal(valor))
+        self.assertFalse(Proyeccion.objects.exists())
+
+    def test_cero_es_un_dato_y_none_lo_quita(self):
+        presupuesto = self.crear({"A": []})
+        self.guardar(presupuesto, "0")
+        self.assertIsNotNone(self.guardado(presupuesto))
+        self.guardar(presupuesto, None)
+        self.assertIsNone(self.guardado(presupuesto))
+
+    def test_rechaza_valores_no_validos_y_conserva_el_anterior(self):
+        presupuesto = self.crear({"A": []})
+        self.guardar(presupuesto, "60")
+        for valor, motivo in (
+            ("-0.01", "entre 0 y 100"),
+            ("100.01", "entre 0 y 100"),
+            ("33.333", "2 decimales"),
+        ):
+            with self.subTest(valor=valor):
+                with self.assertRaises(ValidationError) as contexto:
+                    self.guardar(presupuesto, valor)
+                self.assertIn(motivo, contexto.exception.messages[0])
+                self.assertEqual(self.guardado(presupuesto), Decimal("60"))
+                self.assertEqual(presupuesto.porcentaje_contado, Decimal("60"))
+
+    def test_no_cambia_el_de_otra_empresa(self):
+        presupuesto = self.crear({"A": []})
+        otra = crear_empresa("Otra empresa", "unidades", TipoPeriodo.MENSUAL).presupuestos.get()
+        self.guardar(otra, "70")
+        self.guardar(presupuesto, "60")
+        self.assertEqual(self.guardado(otra), Decimal("70"))
+
+    def test_con_proyeccion_no_cambian_las_unidades_ni_el_reparto(self):
+        presupuesto = self.caso_2()
+        proyeccion = self.proyectar(presupuesto, self.CASO_2_SERIE, 4)
+        reparto, totales = self.reparto(proyeccion), self.totales(proyeccion)
+        # El historial cambia después de proyectar: si repartiera otra vez, se notaría.
+        VentaHistorica.objects.filter(categoria_id=self.claves["Snacks"][0]).update(unidades=900)
+        self.guardar(presupuesto, "70")
+        self.assertEqual(self.guardado(presupuesto), Decimal("70"))
+        self.assertEqual(self.reparto(proyeccion), reparto)
+        self.assertEqual(self.totales(proyeccion), totales)
+
+    def test_llama_al_recalculo_y_si_falla_no_guarda(self):
+        from unittest import mock
+
+        presupuesto = self.crear({"A": []})
+        self.guardar(presupuesto, "60")
+        with mock.patch("core.servicios.recalcular_presupuesto") as recalculo:
+            self.guardar(presupuesto, "70")
+        recalculo.assert_called_once_with(presupuesto)
+        with mock.patch("core.servicios.recalcular_presupuesto", side_effect=RuntimeError("falla")):
+            with self.assertRaises(RuntimeError):
+                self.guardar(presupuesto, "80")
+        self.assertEqual(self.guardado(presupuesto), Decimal("70"))
+
+
 # HU-01 (TI-01.5): buscar y asignar usuarios, empresa del contador y admin de usuarios.
 
 

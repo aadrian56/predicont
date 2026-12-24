@@ -153,11 +153,11 @@ class PlantillaBaseYMenuTests(TestCase):
 
     def test_opciones_con_enlace_en_el_menu(self):
         # HU-02 habilito "Empresas", TI-03.2 "Categorías y productos", HU-05 "Precios",
-        # TI-08.3 "Proyección", HU-12 "Participacion" y TI-04.1 "Historial de ventas":
-        # ya no queda ninguna opcion "Proximamente". HU-01 (TI-01.6) agrega "Cambiar contraseña"
-        # para todos (el usuario de prueba es SUPERADMIN, que no ve "Gerentes").
+        # TI-08.3 "Proyección", HU-12 "Participacion", TI-04.1 "Historial de ventas" y
+        # HU-30 "Contado y crédito": ya no queda ninguna opcion "Proximamente". HU-01 (TI-01.6)
+        # agrega "Cambiar contraseña" para todos (el usuario de prueba es SUPERADMIN, que no ve "Gerentes").
         enlaces = re.findall(r'<a [^>]*class="menu-opcion[^"]*"', self.html)
-        self.assertEqual(len(enlaces), 8)
+        self.assertEqual(len(enlaces), 9)
         self.assertIn('href="/"', enlaces[0])
         self.assertIn('href="/empresas/"', enlaces[1])
         self.assertIn('href="/categorias/"', enlaces[2])
@@ -165,7 +165,8 @@ class PlantillaBaseYMenuTests(TestCase):
         self.assertIn('href="/precios/"', enlaces[4])
         self.assertIn('href="/proyeccion/"', enlaces[5])
         self.assertIn('href="/participacion/"', enlaces[6])
-        self.assertIn('href="/cambiar-clave/"', enlaces[7])
+        self.assertIn('href="/contado-credito/"', enlaces[7])
+        self.assertIn('href="/cambiar-clave/"', enlaces[8])
         self.assertEqual(self.html.count('class="menu-opcion deshabilitada"'), 0)
         self.assertNotIn('href="#"', self.html)
 
@@ -1905,6 +1906,312 @@ class DistribucionPantallaTests(TestCase):
         self.assertEqual(self.modo(), 'CALCULADA')
         self.assertFalse(ParticipacionManual.objects.exists())
         self.assertEqual(self.tabla_guardada(), antes)
+
+
+class VentasBrutasPantallaTests(TestCase):
+    """HU-14 (TI-14.2): ventas brutas por línea y periodo en la pantalla de unidades."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = crear_usuario()
+
+    def setUp(self):
+        self.client.force_login(self.usuario)
+
+    def crear(self, lineas):
+        """lineas: lista de (categoria, producto o None, unidades por periodo)."""
+        self.empresa = crear_empresa('Empresa de prueba', 'unidades', TipoPeriodo.TRIMESTRAL)
+        self.presupuesto = self.empresa.presupuestos.get()
+        self.claves = {}
+        categorias = {}
+        periodos = [
+            PeriodoHistorico.objects.create(presupuesto=self.presupuesto, numero=x, etiqueta=f'T{x}')
+            for x in range(1, len(lineas[0][2]) + 1)
+        ]
+        for nombre, nombre_producto, unidades in lineas:
+            if nombre not in categorias:
+                categorias[nombre] = crear_categoria(self.empresa, nombre)
+            categoria = categorias[nombre]
+            producto = crear_producto(categoria, nombre_producto) if nombre_producto else None
+            clave = f'{nombre} / {nombre_producto}' if nombre_producto else nombre
+            self.claves[clave] = (categoria.id, producto.id if producto else None)
+            for periodo, valor in zip(periodos, unidades):
+                VentaHistorica.objects.create(
+                    periodo=periodo, categoria=categoria, producto=producto, unidades=valor
+                )
+
+    def caso_2(self, precios=True):
+        self.crear([
+            ('Bebidas', 'Jugo', [84, 92, 91, 102, 108, 112]),
+            ('Bebidas', 'Agua', [42, 46, 46, 51, 54, 57]),
+            ('Snacks', None, [84, 92, 91, 102, 108, 112]),
+        ])
+        valores = {'Bebidas / Jugo': '1.25', 'Bebidas / Agua': '0.80', 'Snacks': '2.10'}
+        if not precios:
+            del valores['Snacks']
+        self.precios(valores)
+
+    def precios(self, valores):
+        from core.servicios import guardar_precios
+
+        guardar_precios(self.presupuesto, {self.claves[n]: Decimal(v) for n, v in valores.items()})
+
+    def url(self):
+        return f"{reverse('proyeccion_unidades')}?empresa={self.empresa.pk}"
+
+    def proyectar(self, horizonte):
+        return self.client.post(self.url(), {'horizonte': horizonte}, follow=True)
+
+    def tabla(self, respuesta):
+        """Filas de la tabla de ventas brutas: [[nombre, valores...], ...]."""
+        html = respuesta.content.decode().split('Ventas brutas (USD)')[1].split('</table>')[0]
+        filas = []
+        for fila in re.findall(r'<tr[^>]*>(.*?)</tr>', html, re.S):
+            celdas = re.findall(r'<t[hd][^>]*>(.*?)</t[hd]>', fila, re.S)
+            filas.append([re.sub(r'<[^>]+>|&nbsp;|↳', '', celda).strip() for celda in celdas])
+        return filas
+
+    def test_tabla_de_ventas_brutas_caso_2(self):
+        self.caso_2()
+        respuesta = self.proyectar(4)
+        self.assertEqual(self.tabla(respuesta), [
+            ['Línea', 'Periodo 7', 'Periodo 8', 'Periodo 9', 'Periodo 10', 'Total'],
+            ['Bebidas', '195,50', '204,60', '214,50', '224,40', '839,00'],
+            ['Jugo', '147,50', '155,00', '162,50', '170,00', '635,00'],
+            ['Agua', '48,00', '49,60', '52,00', '54,40', '204,00'],
+            ['Snacks', '247,80', '260,40', '273,00', '283,50', '1 064,70'],
+            ['Total', '443,30', '465,00', '487,50', '507,90', '1 903,70'],
+        ])
+
+    def test_falta_un_precio(self):
+        self.caso_2(precios=False)
+        respuesta = self.proyectar(4)
+        self.assertContains(respuesta, 'Ventas brutas (USD)')
+        self.assertContains(respuesta, 'Falta el precio de Snacks.')
+        self.assertContains(respuesta, f'href="{reverse("precio_lista", args=[self.empresa.pk])}"')
+        self.assertNotContains(respuesta, '443,30')
+        # Las unidades por línea se siguen viendo.
+        self.assertContains(respuesta, 'Distribución por línea')
+
+    def test_sin_reparto_no_hay_ventas_brutas(self):
+        self.crear([
+            (nombre, None, [3 if i == j else 0 for j in range(5)])
+            for i, nombre in enumerate('ABCDE')
+        ])
+        self.precios({n: '1.00' for n in 'ABCDE'})
+        respuesta = self.proyectar(1)
+        self.assertContains(respuesta, 'No se pudieron repartir las unidades por línea.')
+        self.assertNotContains(respuesta, 'Ventas brutas (USD)')
+
+    def test_guardar_un_precio_en_la_pantalla_de_precios_cambia_los_montos(self):
+        self.caso_2()
+        self.proyectar(4)
+        datos = {
+            f'precio_{c}_{p or 0}': valor
+            for (c, p), valor in zip(self.claves.values(), ['1,25', '0,80', '3,00'])
+        }
+        respuesta = self.client.post(reverse('precio_lista', args=[self.empresa.pk]), datos, follow=True)
+        self.assertContains(respuesta, 'Precios guardados.')
+        tabla = self.tabla(self.client.get(self.url()))
+        self.assertEqual(tabla[4], ['Snacks', '354,00', '372,00', '390,00', '405,00', '1 521,00'])
+        self.assertEqual(tabla[-1][-1], '2 360,00')
+
+
+class ContadoCreditoPantallaTests(TestCase):
+    """HU-30 (TI-30.1): porcentaje de contado y tabla por periodo, todavía sin montos."""
+
+    SIN_PROYECCION = 'Esta empresa todavía no tiene una proyección.'
+    SIN_VENTAS_NETAS = 'Todavía no se han calculado las ventas netas de esta proyección.'
+    SIN_PORCENTAJE = 'Falta registrar el porcentaje de contado.'
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = crear_usuario()
+        cls.empresa = crear_empresa('Empresa de prueba', 'unidades', TipoPeriodo.MENSUAL)
+        cls.presupuesto = cls.empresa.presupuestos.get()
+        categoria = crear_categoria(cls.empresa, 'General')
+        for numero in range(1, 6):
+            periodo = PeriodoHistorico.objects.create(
+                presupuesto=cls.presupuesto, numero=numero, etiqueta=f'M{numero}'
+            )
+            VentaHistorica.objects.create(periodo=periodo, categoria=categoria, unidades=10)
+
+    def setUp(self):
+        self.client.force_login(self.usuario)
+        self.url = f"{reverse('contado_credito')}?empresa={self.empresa.pk}"
+
+    def guardar(self, valor):
+        return self.client.post(self.url, {'porcentaje': valor}, follow=True)
+
+    def guardado(self):
+        return Presupuesto.objects.get(pk=self.presupuesto.pk).porcentaje_contado
+
+    def registrar(self, valor):
+        Presupuesto.objects.filter(pk=self.presupuesto.pk).update(porcentaje_contado=valor)
+
+    def proyectar(self):
+        self.client.post(
+            f"{reverse('proyeccion_unidades')}?empresa={self.empresa.pk}", {'horizonte': 3}
+        )
+
+    def casilla(self, respuesta):
+        return re.search(r'<input[^>]*name="porcentaje"[^>]*>', respuesta.content.decode()).group()
+
+    # Rutas y acceso
+
+    def test_exige_sesion(self):
+        self.client.logout()
+        respuesta = self.client.get(reverse('contado_credito'))
+        self.assertRedirects(respuesta, f"{reverse('login')}?next=/contado-credito/")
+
+    def test_sin_empresa_lista_las_empresas(self):
+        respuesta = self.client.get(reverse('contado_credito'))
+        self.assertContains(respuesta, 'Empresa de prueba')
+        self.assertContains(respuesta, f'href="/contado-credito/?empresa={self.empresa.pk}"')
+
+    def test_sin_empresas_muestra_aviso(self):
+        Empresa.objects.all().delete()
+        respuesta = self.client.get(reverse('contado_credito'))
+        self.assertContains(respuesta, 'Todavía no hay empresas registradas.')
+
+    def test_empresa_inexistente_o_no_numerica_da_404(self):
+        for valor in ('99999', 'abc'):
+            with self.subTest(valor=valor):
+                respuesta = self.client.get(f"{reverse('contado_credito')}?empresa={valor}")
+                self.assertEqual(respuesta.status_code, 404)
+
+    def contador_de_otra_empresa(self):
+        """Contador con una empresa propia; la de esta clase le es ajena."""
+        contador = crear_usuario(Rol.CONTADOR, 'contador')
+        propia = crear_empresa('Empresa propia', 'unidades', TipoPeriodo.MENSUAL, usuario=contador)
+        self.client.force_login(contador)
+        return propia
+
+    def test_contador_ve_solo_sus_empresas_en_la_lista(self):
+        self.contador_de_otra_empresa()
+        respuesta = self.client.get(reverse('contado_credito'))
+        self.assertContains(respuesta, 'Empresa propia')
+        self.assertNotContains(respuesta, 'Empresa de prueba')
+
+    def test_contador_no_abre_ni_cambia_una_empresa_ajena_por_la_direccion(self):
+        propia = self.contador_de_otra_empresa()
+        self.registrar(Decimal('45.50'))
+        self.assertEqual(self.client.get(self.url).status_code, 404)
+        self.assertEqual(self.client.post(self.url, {'porcentaje': '10'}).status_code, 404)
+        self.assertEqual(self.guardado(), Decimal('45.50'))
+        respuesta = self.client.get(f"{reverse('contado_credito')}?empresa={propia.pk}")
+        self.assertEqual(respuesta.status_code, 200)
+
+    def test_gerente_no_entra_ni_ve_la_opcion_en_el_menu(self):
+        gerente = crear_usuario(Rol.GERENTE, 'gerente')
+        # Aunque tenga la empresa asignada: el gerente consulta desde la app.
+        UsuarioEmpresa.objects.create(usuario=gerente, empresa=self.empresa)
+        self.registrar(Decimal('45.50'))
+        self.client.force_login(gerente)
+        for respuesta in (
+            self.client.get(reverse('contado_credito')),
+            self.client.get(self.url),
+            self.client.post(self.url, {'porcentaje': '10'}),
+        ):
+            self.assertRedirects(respuesta, reverse('inicio'), fetch_redirect_response=False)
+        self.assertEqual(self.guardado(), Decimal('45.50'))
+        self.assertNotContains(self.client.get(reverse('inicio')), reverse('contado_credito'))
+
+    def test_menu_marca_la_opcion_como_activa(self):
+        respuesta = self.client.get(self.url)
+        self.assertContains(
+            respuesta, '<a href="/contado-credito/" class="menu-opcion activa" aria-current="page">'
+        )
+
+    # Porcentaje
+
+    def test_muestra_el_porcentaje_guardado_con_coma(self):
+        self.assertNotIn('value=', self.casilla(self.client.get(self.url)))
+        self.registrar(Decimal('45.50'))
+        self.assertIn('value="45,50"', self.casilla(self.client.get(self.url)))
+
+    def test_guarda_valores_validos(self):
+        for escrito, esperado in (('45,50', '45.50'), ('0', '0'), ('100', '100')):
+            with self.subTest(escrito=escrito):
+                respuesta = self.guardar(escrito)
+                self.assertRedirects(respuesta, self.url)
+                self.assertContains(respuesta, 'Porcentaje de contado guardado.')
+                self.assertEqual(self.guardado(), Decimal(esperado))
+        self.assertIn('value="100,00"', self.casilla(respuesta))
+
+    def test_vacio_quita_el_porcentaje(self):
+        self.registrar(Decimal('45.50'))
+        respuesta = self.guardar('')
+        self.assertContains(respuesta, 'Porcentaje de contado quitado.')
+        self.assertIsNone(self.guardado())
+
+    def test_no_cambia_el_porcentaje_de_otra_empresa(self):
+        otra = crear_empresa('Otra empresa', 'unidades', TipoPeriodo.MENSUAL).presupuestos.get()
+        self.guardar('45,50')
+        otra.refresh_from_db()
+        self.assertIsNone(otra.porcentaje_contado)
+
+    def test_valores_no_validos_muestran_el_error_y_conservan_lo_escrito(self):
+        self.registrar(Decimal('45.50'))
+        for escrito, mensaje in (
+            ('-1', 'El porcentaje debe estar entre 0 y 100.'),
+            ('100,01', 'El porcentaje debe estar entre 0 y 100.'),
+            ('33,333', 'El porcentaje admite como máximo 2 decimales.'),
+            ('abc', 'Escribe un número, por ejemplo 45,50.'),
+        ):
+            with self.subTest(escrito=escrito):
+                respuesta = self.guardar(escrito)
+                self.assertEqual(respuesta.status_code, 200)
+                self.assertContains(
+                    respuesta,
+                    f'<small class="error-campo" id="id_porcentaje_error">{mensaje}</small>',
+                )
+                self.assertIn(f'value="{escrito}"', self.casilla(respuesta))
+                self.assertEqual(self.guardado(), Decimal('45.50'))
+
+    def test_la_casilla_lleva_los_avisos_del_navegador_sin_el_de_obligatorio(self):
+        respuesta = self.client.get(self.url)
+        casilla = self.casilla(respuesta)
+        for atributo in ('error-invalido', 'error-rango', 'error-decimales'):
+            self.assertIn(f'data-{atributo}="', casilla)
+        self.assertIn('data-minimo="0"', casilla)
+        self.assertIn('data-maximo="100"', casilla)
+        self.assertIn('data-decimales="2"', casilla)
+        self.assertNotIn('data-error-requerido', casilla)
+        self.assertNotIn(' required', casilla)
+        self.assertContains(respuesta, 'data-guardar-porcentajes', count=1)
+
+    # Avisos y tabla
+
+    def comprobar_avisos(self, respuesta, *esperados):
+        for texto in (self.SIN_PROYECCION, self.SIN_VENTAS_NETAS, self.SIN_PORCENTAJE):
+            with self.subTest(texto=texto):
+                self.assertContains(respuesta, texto, count=1 if texto in esperados else 0)
+        self.assertContains(respuesta, 'class="aviso aviso-info"', count=1)
+
+    def test_sin_proyeccion_avisa_con_enlace_y_sin_tabla(self):
+        respuesta = self.client.get(self.url)
+        self.comprobar_avisos(respuesta, self.SIN_PROYECCION, self.SIN_PORCENTAJE)
+        self.assertContains(respuesta, f'href="/proyeccion/unidades/?empresa={self.empresa.pk}"')
+        self.assertNotContains(respuesta, '<table')
+        self.registrar(Decimal('0'))
+        self.comprobar_avisos(self.client.get(self.url), self.SIN_PROYECCION)
+
+    def test_con_proyeccion_muestra_los_periodos_sin_montos(self):
+        self.proyectar()
+        respuesta = self.client.get(self.url)
+        self.comprobar_avisos(respuesta, self.SIN_VENTAS_NETAS, self.SIN_PORCENTAJE)
+        for titulo in ('Periodo', 'Ventas netas', 'Contado', 'Crédito'):
+            self.assertRegex(respuesta.content.decode(), rf'<th scope="col"[^>]*>{titulo}</th>')
+        for numero in (6, 7, 8):
+            self.assertContains(respuesta, f'<td>Periodo {numero}</td>')
+        # Tres montos en cada uno de los 3 periodos y en el total: vacíos, no en 0.
+        self.assertContains(respuesta, '<td class="celda-numero">—</td>', count=12)
+
+    def test_con_proyeccion_y_porcentaje_solo_faltan_las_ventas_netas(self):
+        self.proyectar()
+        # Un 0 % escrito por el usuario es un dato, no un dato que falta.
+        self.comprobar_avisos(self.guardar('0'), self.SIN_VENTAS_NETAS)
 
 
 class AccesoPorEmpresaTests(TestCase):
