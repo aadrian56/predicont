@@ -898,6 +898,32 @@ Tareas de ingeniería:
 | TI-29.1 | Función `aplicar_descuentos` con pruebas | Desarrollo | 3 | Rosa | 26/12 |
 | TI-29.2 | Pantalla para registrar los descuentos por línea y periodo, y ver las ventas netas | Desarrollo | 4 | Rosa | 27/12 |
 
+#### Implementado
+
+Hecha el 24/12/2026. Pull request #37 (TI-29.1, TI-29.2, revisión y cierre). Ficha: [HU-29](historias/HU-29.md).
+
+TI-29.1 (Rosa): `aplicar_descuentos` en `calculos/servicios.py`; pruebas con CP-11 y CP-19 en `calculos/tests.py`.
+
+TI-29.2 (Rosa): descuentos y ventas netas dentro de `recalcular_presupuesto`, `obtener_descuentos` y `guardar_descuentos` en `core/servicios.py`; `DescuentosForm` en `web/forms.py`; pantalla "Descuentos" (`/descuentos/`) con su opción en el menú; descuentos de los Casos 1 y 2 en `fixtures/cargar_casos_prueba.py`; pruebas en `core/tests.py` y `web/tests.py`.
+
+Funciones que usan las historias siguientes:
+
+| Función | Qué hace |
+|---|---|
+| `aplicar_descuentos(lineas)` (`calculos/servicios.py`) | Recibe los pares `(ventas_brutas, porcentaje)` de un periodo, con el porcentaje de 0 a 100, y devuelve `(descuentos, netas, total_descuentos, total_netas)`: descuento = redondeo(brutas × porcentaje ÷ 100, 2 decimales, `ROUND_HALF_UP`) y neta = brutas − descuento. Rechaza `float`, valores vacíos, brutas negativas y porcentajes fuera de 0 a 100 |
+| `obtener_descuentos(presupuesto)` (`core/servicios.py`) | `(categoria_id, producto_id o None, numero_periodo) -> porcentaje` de los descuentos guardados |
+| `guardar_descuentos(presupuesto, descuentos)` (`core/servicios.py`) | Valida todo, guarda y llama a `recalcular_presupuesto`. Un 0 o `None` borra la fila. Funciona sin proyección vigente |
+
+La fila del total de cada periodo de `DetalleProyeccion` lleva ahora `descuento` y `ventas_netas` (vacíos si falta un precio o no hay reparto): HU-30, HU-15 y HU-19 las leen con `obtener_distribucion`, sin volver a calcular.
+
+Decisiones al construir:
+- El descuento es por línea y periodo: cada producto, o la categoría si no tiene productos. Una categoría con productos no tiene descuento propio; su subtotal es la suma de sus productos.
+- Sin fila en `DescuentoLinea` el descuento es 0 %; por eso escribir 0 o dejar la casilla vacía borra la fila.
+- Los periodos de la pantalla son los de la proyección vigente; sin ella no hay formulario. Los descuentos de periodos fuera de la proyección se conservan y no se usan.
+- `recalcular_presupuesto` calcula ventas brutas y después descuentos y ventas netas; el contado y crédito (TI-30.1) va a continuación, donde está el comentario.
+- En `web/views.py`, `_filas_ventas_brutas` usa ahora `_filas_montos(periodos, campo)`, que también arma las tablas de descuentos y ventas netas.
+- Sin modelos ni migraciones nuevas.
+
 ### HU-30 Ventas al contado y a crédito
 
 Responsable: Anthony. Puntos: 2. Depende de: HU-29. Épica: E4.
@@ -980,6 +1006,34 @@ Tareas de ingeniería:
 | TI-01.4 | Modelos y migración del Sprint 2: `PerfilUsuario`, `UsuarioEmpresa`, `DescuentoLinea` y montos de `DetalleProyeccion`; empresas visibles de un usuario | Desarrollo | 3 | Heidy | 23/12 |
 | TI-01.5 | Crear usuarios con rol y empresas, y limitar cada pantalla a las empresas del usuario | Desarrollo | 4 | Heidy | 24/12 |
 | TI-01.6 | El contador crea gerentes y los asigna a sus empresas; contraseña temporal y página para cambiarla | Desarrollo | 3 | Heidy | 27/12 |
+
+#### Implementado
+
+Hecha el 24/12/2026. Pull requests #32 (TI-01.4), #34 (TI-01.5) y #36 (TI-01.6, revisión y cierre). Ficha: [HU-01](historias/HU-01.md).
+
+TI-01.4 (Heidy): `Rol`, `PerfilUsuario`, `UsuarioEmpresa`, `DescuentoLinea` y los montos `ventas_brutas`, `descuento`, `ventas_netas`, `contado` y `credito` de `DetalleProyeccion` en `core/models.py`, en una sola migración, `core/migrations/0005_usuarios_descuentos_montos.py`, que da perfil a los usuarios que ya existían; `rol_usuario`, `empresas_visibles` y `tiene_clave_temporal` en `core/servicios.py`; `DescuentoLinea` en `core/admin.py`.
+
+TI-01.5 (Heidy): `buscar_usuario`, `asignar_empresa` y el parámetro `usuario` de `crear_empresa` en `core/servicios.py`; admin de usuarios `UsuarioAdmin` en `core/admin.py`; decorador `acceso_contador` y filtro con `empresas_visibles` en todas las vistas de empresas de `web/views.py`; menú según el rol y aviso del gerente en `inicio.html`; usuarios por rol en `fixtures/cargar_casos_prueba.py`.
+
+TI-01.6 (Heidy): `quitar_empresa`, `agregar_gerente` y `marcar_clave_temporal` en `core/servicios.py`; contraseña temporal en el admin; `CambiarClaveView` (URL `cambiar_clave`), `gerente_lista`, `gerente_crear` y `gerente_quitar_empresa` en `web/views.py` y `web/urls.py`; `GerenteForm` en `web/forms.py`; plantillas `web/templates/web/cambiar_clave.html`, `web/templates/web/gerentes/lista.html` y `nuevo.html`; sección "Cuenta" del menú.
+
+Funciones que usan las historias siguientes:
+
+| Función | Qué hace |
+|---|---|
+| `rol_usuario(usuario)` (`core/servicios.py`) | El `Rol` del perfil; un superusuario sin perfil es SUPERADMIN; `None` sin sesión o sin perfil |
+| `empresas_visibles(usuario)` (`core/servicios.py`) | `QuerySet` de empresas: todas para el SUPERADMIN, las asignadas para los demás y ninguna si no está activo o no tiene rol. Se usa con `get_object_or_404` |
+| `tiene_clave_temporal(usuario)` (`core/servicios.py`) | `True` si otra persona le puso la contraseña y todavía no la cambia. La API la usa para el 403 al iniciar sesión (TI-18.2) |
+| `acceso_contador` (`web/views.py`) | Decorador de las vistas de empresas: exige sesión, rol CONTADOR o SUPERADMIN y que la contraseña no sea temporal |
+
+Decisiones al construir:
+- El superadministrador administra los usuarios desde el admin de Django (rol, empresas, desactivar y cambiar contraseñas); el contador tiene pantallas propias para sus gerentes. Los permisos de Django (`is_staff`, `is_superuser`) los decide el rol al guardar: solo el SUPERADMIN entra al admin.
+- En la web, una empresa no asignada responde 404, igual que una que no existe; la API responde 403 (sección 7.1).
+- Un usuario sin perfil que no es superusuario no tiene rol y no ve ninguna empresa.
+- D-H7: si el contador escribe un usuario que existe pero no es un gerente activo, se rechaza con un mensaje y no se cambia nada (respuesta provisional de Heidy, ratificada por Anthony el 24/12/2026; falta Rosa). Al gerente que ya existe no se le pide ni se le cambia la contraseña.
+- La contraseña es temporal cuando otra persona la pone: el contador al crear un gerente, y el superadministrador al crear un usuario o al cambiar la de otro. Mientras lo sea, solo se abren "Cambiar contraseña" y "Cerrar sesión", y no se entra al admin.
+- El rol se lee en el menú con `user.perfil.rol`, sin context processor. Los usuarios de prueba de `web/tests.py` son SUPERADMIN, y el acceso por rol tiene sus propias pruebas.
+- El diagrama entidad-relación no se actualizó con los modelos del Sprint 2.
 
 ### HU-33 Ajustes de la Sprint Review 1
 
@@ -1087,14 +1141,14 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Guía de instalación local | Documentación | `README.md` | IT-01 (TI-01.1) | 13/12/2026 |
 | Modelos del Sprint 1: `Empresa`, `Categoria`, `Producto`, `Presupuesto`, `PeriodoHistorico`, `VentaHistorica`, `PrecioLinea`, `ParticipacionManual`, `Proyeccion` y `DetalleProyeccion` (solo unidades y participación), con restricciones y validadores | Modelo | `core/models.py` | IT-01 (TI-01.2) | 20/12/2026 |
 | Migración inicial de `core` | Migración | `core/migrations/0001_initial.py` | IT-01 (TI-01.2) | 20/12/2026 |
-| Modelos del Sprint 1 en el admin de Django | Admin | `core/admin.py` | IT-01 (TI-01.2) | 20/12/2026 |
+| Modelos del Sprint 1 en el admin de Django, y `DescuentoLinea` desde HU-01 | Admin | `core/admin.py` | IT-01 (TI-01.2), HU-01 (TI-01.4) | 20/12/2026; modificado el 24/12/2026 |
 | Diagrama entidad-relación | Documentación | `docs/diagrama_er_predicont.jpg` | IT-01 (TI-01.2) | 20/12/2026 |
 | Plantilla base (bloques `titulo` y `contenido`) | Plantilla | `web/templates/web/base.html` | IT-01 (TI-01.3) | 21/12/2026 |
-| Menú de la web ("Empresas" habilitada por HU-02, "Categorías y productos" por HU-03, "Historial de ventas" por HU-04, "Precios" por HU-05, "Proyección" por HU-08 y "Participación" agregada por HU-12; desde HU-13, "Proyección" también se marca como activa en `proyeccion_unidades`) | Plantilla | `web/templates/web/_menu.html` | IT-01 (TI-01.3), HU-02 (TI-02.1), HU-03 (TI-03.2), HU-04 (TI-04.1), HU-05 (TI-05.1), HU-08 (TI-08.3), HU-12 (TI-12.2), HU-13 (TI-13.2, F-A1) | 21/12/2026; modificado el 24/12/2026 |
+| Menú de la web ("Empresas" habilitada por HU-02, "Categorías y productos" por HU-03, "Historial de ventas" por HU-04, "Precios" por HU-05, "Proyección" por HU-08 y "Participación" agregada por HU-12; "Descuentos" por HU-29; desde HU-13, "Proyección" también se marca como activa en `proyeccion_unidades`; desde HU-01, las opciones de empresas solo para CONTADOR y SUPERADMIN, el rol debajo del nombre y la sección "Cuenta" con "Gerentes" y "Cambiar contraseña") | Plantilla | `web/templates/web/_menu.html` | IT-01 (TI-01.3), HU-02 (TI-02.1), HU-03 (TI-03.2), HU-04 (TI-04.1), HU-05 (TI-05.1), HU-08 (TI-08.3), HU-12 (TI-12.2), HU-13 (TI-13.2, F-A1), HU-29 (TI-29.2), HU-01 (TI-01.5 y TI-01.6) | 21/12/2026; modificado el 24/12/2026 |
 | Estilos y script del menú; suma en vivo y avisos del formulario de participación, agregados por HU-13 | Estático | `web/static/web/css/estilos.css`, `web/static/web/js/principal.js` | IT-01 (TI-01.3), HU-13 (TI-13.2, F-A3) | 21/12/2026; modificado el 24/12/2026 |
-| Inicio de sesión, cierre de sesión e inicio (URL `login`, `logout`, `inicio`) | Vista y plantilla | `web/urls.py`, `web/views.py`, `web/templates/web/login.html`, `web/templates/web/inicio.html` | IT-01 (TI-01.3) | 21/12/2026 |
+| Inicio de sesión, cierre de sesión e inicio (URL `login`, `logout`, `inicio`); desde HU-01 el inicio lleva a "Cambiar contraseña" si es temporal y muestra un aviso al gerente | Vista y plantilla | `web/urls.py`, `web/views.py`, `web/templates/web/login.html`, `web/templates/web/inicio.html` | IT-01 (TI-01.3), HU-01 (TI-01.5 y TI-01.6) | 21/12/2026; modificado el 24/12/2026 |
 | Configuración de sesión (`LOGIN_URL`, `LOGIN_REDIRECT_URL`, `LOGOUT_REDIRECT_URL`) y rutas de la web | Configuración | `config/settings.py`, `config/urls.py` | IT-01 (TI-01.3) | 21/12/2026 |
-| Crear empresa con su "Presupuesto principal" (`crear_empresa`) | Servicio | `core/servicios.py` | HU-02 (TI-02.1) | 21/12/2026 |
+| Crear empresa con su "Presupuesto principal" (`crear_empresa`); desde HU-01 recibe `usuario` y, si es CONTADOR, le asigna la empresa | Servicio | `core/servicios.py` | HU-02 (TI-02.1), HU-01 (TI-01.5) | 21/12/2026; modificado el 24/12/2026 |
 | Saber si una empresa tiene historial o proyecciones (`empresa_tiene_datos`) | Servicio | `core/servicios.py` | HU-02 (TI-02.2) | 21/12/2026 |
 | Formulario de empresa (`EmpresaForm`), con nombre sin repetir sin distinguir mayúsculas y tipo de periodo bloqueado con datos | Formulario | `web/forms.py` | HU-02 (TI-02.1 y TI-02.2) | 21/12/2026 |
 | Pantallas de empresas: lista, registrar y editar (URL `empresa_lista`, `empresa_crear`, `empresa_editar`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/empresas/lista.html`, `web/templates/web/empresas/formulario.html` | HU-02 (TI-02.1) | 21/12/2026 |
@@ -1134,7 +1188,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Formulario de participación manual (`ParticipacionForm`), con los campos agrupados en categorías y productos desde HU-13 (`grupo_categorias`, `grupos_productos`) | Formulario | `web/forms.py` | HU-12 (TI-12.2), HU-13 (TI-13.2, F-A3) | 21/12/2026; modificado el 24/12/2026 |
 | Pantalla de participación (URL `participacion`), con la barra del modo en uso y el formulario en tarjetas desde HU-13 | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/participacion/participacion.html` | HU-12 (TI-12.2), HU-13 (TI-13.2, F-A3) | 21/12/2026; modificado el 24/12/2026 |
 | Distribución de las unidades de un periodo en dos niveles, con remanente (`DistribucionInvalida`, `LineaReparto`, `distribuir`) | Cálculo | `calculos/servicios.py` | HU-13 (TI-13.1) | 24/12/2026 |
-| Servicio único de recálculo de la proyección vigente (`recalcular_presupuesto`); TI-14.2, TI-29.2 y TI-30.1 le agregan sus montos (las ventas brutas, desde HU-14) | Servicio | `core/servicios.py` | HU-13 (TI-13.2), HU-14 (TI-14.2) | 24/12/2026 |
+| Servicio único de recálculo de la proyección vigente (`recalcular_presupuesto`); TI-14.2, TI-29.2 y TI-30.1 le agregan sus montos (las ventas brutas, desde HU-14; los descuentos y ventas netas, desde HU-29) | Servicio | `core/servicios.py` | HU-13 (TI-13.2), HU-14 (TI-14.2), HU-29 (TI-29.2) | 24/12/2026 |
 | Cambio entre participación calculada y manual, con recálculo (`cambiar_modo_participacion`) | Servicio | `core/servicios.py` | HU-13 (TI-13.2) | 24/12/2026 |
 | Proyección vigente de un presupuesto (`proyeccion_vigente`) | Servicio | `core/servicios.py` | HU-13 (TI-13.2) | 24/12/2026 |
 | Lectura del reparto por periodo y motivo si no lo hay (`obtener_distribucion`, `motivo_sin_reparto`) | Servicio | `core/servicios.py` | HU-13 (TI-13.2) | 24/12/2026 |
@@ -1143,7 +1197,24 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Ventas brutas de un periodo, con bloqueo por falta de precio (`DOS_DECIMALES`, `PrecioFaltante`, `ventas_brutas`) | Cálculo | `calculos/servicios.py` | HU-14 (TI-14.1) | 24/12/2026 |
 | Ventas brutas guardadas en `DetalleProyeccion` dentro del recálculo (`_calcular_ventas_brutas`, `_filas_por_linea_guardadas`) | Servicio | `core/servicios.py` | HU-14 (TI-14.2) | 24/12/2026 |
 | Líneas de la proyección vigente sin precio (`precios_faltantes`) | Servicio | `core/servicios.py` | HU-14 (TI-14.2) | 24/12/2026 |
-| Formato de montos y filas de la tabla de ventas brutas (`_monto`, `_filas_ventas_brutas`, `_filas_por_linea_y_periodo`) | Vista | `web/views.py` | HU-14 (TI-14.2) | 24/12/2026 |
+| Formato de montos y filas de las tablas de montos (`_monto`, `_filas_montos`, `_filas_ventas_brutas`, `_filas_por_linea_y_periodo`) | Vista | `web/views.py` | HU-14 (TI-14.2), HU-29 (TI-29.2) | 24/12/2026 |
+| Descuentos y ventas netas de un periodo (`aplicar_descuentos`) | Cálculo | `calculos/servicios.py` | HU-29 (TI-29.1) | 24/12/2026 |
+| Descuentos y ventas netas guardados dentro del recálculo (`_calcular_descuentos`) | Servicio | `core/servicios.py` | HU-29 (TI-29.2) | 24/12/2026 |
+| Leer y guardar los descuentos por línea y periodo (`obtener_descuentos`, `guardar_descuentos`) | Servicio | `core/servicios.py` | HU-29 (TI-29.2) | 24/12/2026 |
+| Formulario de descuentos por línea y periodo (`DescuentosForm`) | Formulario | `web/forms.py` | HU-29 (TI-29.2) | 24/12/2026 |
+| Pantalla de descuentos y ventas netas (URL `descuentos`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/descuentos/descuentos.html` | HU-29 (TI-29.2) | 24/12/2026 |
+| Descuentos de los Casos 1 y 2 en el script de casos de prueba | Datos de prueba | `fixtures/cargar_casos_prueba.py` | HU-29 (TI-29.2) | 24/12/2026 |
+| Modelos del Sprint 2: `Rol`, `PerfilUsuario`, `UsuarioEmpresa`, `DescuentoLinea` y los montos de `DetalleProyeccion` (`ventas_brutas`, `descuento`, `ventas_netas`, `contado`, `credito`) | Modelo | `core/models.py` | HU-01 (TI-01.4) | 24/12/2026 |
+| Migración del Sprint 2, con el perfil de los usuarios que ya existían | Migración | `core/migrations/0005_usuarios_descuentos_montos.py` | HU-01 (TI-01.4) | 24/12/2026 |
+| Rol, empresas visibles y contraseña temporal de un usuario (`rol_usuario`, `empresas_visibles`, `tiene_clave_temporal`) | Servicio | `core/servicios.py` | HU-01 (TI-01.4) | 24/12/2026 |
+| Buscar un usuario sin distinguir mayúsculas y asignar o quitar una empresa (`buscar_usuario`, `asignar_empresa`, `quitar_empresa`) | Servicio | `core/servicios.py` | HU-01 (TI-01.5 y TI-01.6) | 24/12/2026 |
+| Agregar un gerente a una empresa del contador, con D-H7, y marca de contraseña temporal (`agregar_gerente`, `MENSAJE_NO_ES_GERENTE`, `MENSAJE_FALTA_CLAVE`, `marcar_clave_temporal`) | Servicio | `core/servicios.py` | HU-01 (TI-01.6) | 24/12/2026 |
+| Admin de usuarios del superadministrador: rol, empresas, nombre sin repetir, permisos según el rol y contraseña temporal (`UsuarioAdmin`, `PerfilUsuarioInline`, `UsuarioEmpresaInline`, `MENSAJE_USUARIO_REPETIDO`) | Admin | `core/admin.py` | HU-01 (TI-01.5 y TI-01.6) | 24/12/2026 |
+| Acceso a las pantallas de empresas por rol, empresa y contraseña temporal (`acceso_contador`, `MENSAJE_SOLO_CONTADOR`, `MENSAJE_SIN_ROL`, `MENSAJE_CLAVE_TEMPORAL`); todas las vistas de empresas filtran con `empresas_visibles` | Vista | `web/views.py` | HU-01 (TI-01.5 y TI-01.6) | 24/12/2026 |
+| Página para cambiar la propia contraseña (URL `cambiar_clave`, `CambiarClaveView`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/cambiar_clave.html` | HU-01 (TI-01.6) | 24/12/2026 |
+| Formulario para agregar un gerente (`GerenteForm`, `MENSAJE_CLAVES_DISTINTAS`) | Formulario | `web/forms.py` | HU-01 (TI-01.6) | 24/12/2026 |
+| Pantallas de gerentes del contador: lista, agregar y quitar acceso (URL `gerente_lista`, `gerente_crear`, `gerente_quitar_empresa`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/gerentes/lista.html`, `web/templates/web/gerentes/nuevo.html` | HU-01 (TI-01.6) | 24/12/2026 |
+| Usuarios de prueba por rol en el script de casos de prueba | Datos de prueba | `fixtures/cargar_casos_prueba.py` | HU-01 (TI-01.5) | 24/12/2026 |
 
 ## 12. Material de referencia
 

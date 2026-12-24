@@ -1,11 +1,16 @@
 from decimal import Decimal
 
 from django import forms
+from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
 
 from calculos.servicios import HORIZONTE_MAXIMO, HORIZONTE_MINIMO
 from core.models import Empresa
 from core.servicios import (
+    MENSAJE_FALTA_CLAVE,
     MENSAJE_PRIMER_PRODUCTO,
+    buscar_usuario,
     categoria_tiene_datos_como_linea,
     empresa_tiene_datos,
 )
@@ -236,6 +241,44 @@ class ContadoForm(forms.Form):
     porcentaje = _campo_porcentaje("Se cobra al contado", obligatorio=False)
 
 
+class DescuentosForm(forms.Form):
+    """Descuentos por linea y periodo (HU-29): una casilla de 0 a 100 por cada par.
+
+    lineas es lo que devuelve lineas_venta; periodos, lo que devuelve
+    obtener_distribucion (numero y etiqueta); iniciales, lo que devuelve
+    obtener_descuentos. Vacio cuenta como 0 %. No guarda: la vista llama a
+    guardar_descuentos con descuentos().
+    """
+
+    def __init__(self, lineas, periodos, iniciales, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._claves = {}
+        self._filas = []
+        for linea in lineas:
+            categoria_id = linea["categoria"].id
+            producto_id = linea["producto"].id if linea["producto"] else None
+            nombres = []
+            for periodo in periodos:
+                numero = periodo["numero"]
+                nombre_campo = f"descuento_{categoria_id}_{producto_id or 0}_{numero}"
+                campo = _campo_porcentaje(f"{linea['nombre']}, {periodo['etiqueta']}", obligatorio=False)
+                campo.initial = iniciales.get((categoria_id, producto_id, numero), Decimal("0"))
+                # La tabla muestra la linea y el periodo en sus encabezados; el lector de pantalla los lee aqui.
+                campo.widget.attrs["aria-label"] = campo.label
+                self.fields[nombre_campo] = campo
+                self._claves[nombre_campo] = (categoria_id, producto_id, numero)
+                nombres.append(nombre_campo)
+            self._filas.append((linea["nombre"], nombres))
+
+    def filas(self):
+        """Para la plantilla: (nombre de la linea, [casillas de cada periodo])."""
+        return [(nombre, [self[campo] for campo in campos]) for nombre, campos in self._filas]
+
+    def descuentos(self):
+        """Listo para guardar_descuentos: (categoria_id, producto_id o None, numero) -> Decimal o None."""
+        return {clave: self.cleaned_data.get(campo) for campo, clave in self._claves.items()}
+
+
 MENSAJE_HORIZONTE = (
     f"El horizonte debe ser de {HORIZONTE_MINIMO} a {HORIZONTE_MAXIMO} periodos."
 )
@@ -305,3 +348,55 @@ class PeriodoHistoricoForm(forms.Form):
     def unidades(self):
         """Unidades listas para los servicios: (categoria_id, producto_id o None) -> int."""
         return {clave: self.cleaned_data[campo] for campo, clave in self._claves.items()}
+
+
+# HU-01 (TI-01.6): el contador agrega un gerente a una empresa suya.
+
+MENSAJE_CLAVES_DISTINTAS = "Las dos contraseñas no coinciden."
+
+
+class GerenteForm(forms.Form):
+    """Si el gerente ya existe, basta su usuario; la contraseña solo se usa para uno nuevo."""
+
+    usuario = forms.CharField(
+        label="Usuario del gerente",
+        max_length=150,
+        help_text="Si el gerente ya existe, escribe solo su usuario y elige la empresa.",
+    )
+    empresa = forms.ModelChoiceField(label="Empresa", queryset=Empresa.objects.none())
+    clave1 = forms.CharField(
+        label="Contraseña temporal", required=False, strip=False, widget=forms.PasswordInput,
+        help_text="Solo para un gerente nuevo. Deberá cambiarla la primera vez que entre.",
+    )
+    clave2 = forms.CharField(
+        label="Repite la contraseña", required=False, strip=False, widget=forms.PasswordInput,
+    )
+
+    def __init__(self, empresas, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["empresa"].queryset = empresas
+
+    def clean(self):
+        datos = super().clean()
+        nombre = datos.get("usuario")
+        if not nombre or buscar_usuario(nombre) is not None:
+            # Gerente existente: no se le cambia la contraseña (solo el superadministrador puede).
+            datos["clave1"] = ""
+            return datos
+        Usuario = get_user_model()
+        try:
+            for validador in Usuario._meta.get_field("username").validators:
+                validador(nombre)
+        except ValidationError as error:
+            self.add_error("usuario", error)
+        clave1, clave2 = datos.get("clave1"), datos.get("clave2")
+        if not clave1:
+            self.add_error("clave1", MENSAJE_FALTA_CLAVE)
+        elif clave1 != clave2:
+            self.add_error("clave2", MENSAJE_CLAVES_DISTINTAS)
+        else:
+            try:
+                validate_password(clave1, user=Usuario(username=nombre))
+            except ValidationError as error:
+                self.add_error("clave1", error)
+        return datos

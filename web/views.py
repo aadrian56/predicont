@@ -2,12 +2,14 @@ from decimal import ROUND_HALF_UP, Decimal
 from functools import wraps
 
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.views import PasswordChangeView
 from django.core.exceptions import ValidationError
 from django.db.models import Max
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse
+from django.urls import reverse, reverse_lazy
 from django.views.decorators.http import require_POST
 
 from calculos.servicios import (
@@ -23,8 +25,9 @@ from calculos.servicios import (
     serie_total,
     validar_historial,
 )
-from core.models import Categoria, Presupuesto, Rol
+from core.models import Categoria, Presupuesto, Rol, UsuarioEmpresa
 from core.servicios import (
+    agregar_gerente,
     agregar_periodo,
     aviso_historial,
     cambiar_modo_participacion,
@@ -34,13 +37,16 @@ from core.servicios import (
     editar_periodo,
     eliminar_ultimo_periodo,
     empresas_visibles,
+    guardar_descuentos,
     guardar_participacion_manual,
     guardar_porcentaje_contado,
     guardar_precios,
     guardar_proyeccion,
     lineas_sin_precio,
     lineas_venta,
+    marcar_clave_temporal,
     motivo_sin_reparto,
+    obtener_descuentos,
     obtener_distribucion,
     obtener_historial,
     obtener_participacion,
@@ -48,14 +54,18 @@ from core.servicios import (
     periodos_con_ventas,
     precios_faltantes,
     proyeccion_vigente,
+    quitar_empresa,
     rol_usuario,
+    tiene_clave_temporal,
     unidades_de_periodo,
 )
 
 from .forms import (
     CategoriaForm,
     ContadoForm,
+    DescuentosForm,
     EmpresaForm,
+    GerenteForm,
     HorizonteForm,
     ParticipacionForm,
     PeriodoHistoricoForm,
@@ -68,6 +78,13 @@ from .forms import (
 
 MENSAJE_SOLO_CONTADOR = 'Tu usuario no tiene acceso a esa pantalla. El gerente consulta sus empresas desde la app.'
 MENSAJE_SIN_ROL = 'Tu usuario todavía no tiene un rol. Pide al superadministrador que te lo asigne.'
+MENSAJE_CLAVE_TEMPORAL = 'Tu contraseña es temporal: cámbiala para poder usar el sistema.'
+
+
+def _pedir_cambio_de_clave(request):
+    """Mientras la contraseña sea temporal, solo se abre "Cambiar contraseña" (TI-01.6)."""
+    messages.warning(request, MENSAJE_CLAVE_TEMPORAL)
+    return redirect('cambiar_clave')
 
 
 def acceso_contador(vista):
@@ -78,6 +95,8 @@ def acceso_contador(vista):
     @login_required
     @wraps(vista)
     def envoltura(request, *args, **kwargs):
+        if tiene_clave_temporal(request.user):
+            return _pedir_cambio_de_clave(request)
         rol = rol_usuario(request.user)
         if rol in (Rol.CONTADOR, Rol.SUPERADMIN):
             return vista(request, *args, **kwargs)
@@ -89,7 +108,67 @@ def acceso_contador(vista):
 
 @login_required
 def inicio(request):
+    if tiene_clave_temporal(request.user):
+        return _pedir_cambio_de_clave(request)
     return render(request, 'web/inicio.html')
+
+
+class CambiarClaveView(PasswordChangeView):
+    """Vista de Django para cambiar la propia contraseña; al cambiarla deja de ser temporal."""
+
+    template_name = 'web/cambiar_clave.html'
+    success_url = reverse_lazy('inicio')
+
+    def form_valid(self, form):
+        respuesta = super().form_valid(form)
+        marcar_clave_temporal(self.request.user, False)
+        messages.success(self.request, 'Contraseña cambiada.')
+        return respuesta
+
+
+# HU-01 (TI-01.6): el contador agrega gerentes a sus empresas y les quita el acceso.
+
+
+@acceso_contador
+def gerente_lista(request):
+    mis_empresas = empresas_visibles(request.user)
+    asignaciones = (
+        UsuarioEmpresa.objects
+        .filter(empresa__in=mis_empresas, usuario__perfil__rol=Rol.GERENTE)
+        .select_related('usuario', 'empresa')
+        .order_by('usuario__username', 'empresa__nombre')
+    )
+    gerentes = {}
+    for asignacion in asignaciones:
+        # Solo se muestran las empresas del usuario conectado, no las demás del gerente.
+        gerentes.setdefault(asignacion.usuario, []).append(asignacion.empresa)
+    return render(request, 'web/gerentes/lista.html', {'gerentes': list(gerentes.items())})
+
+
+@acceso_contador
+def gerente_crear(request):
+    mis_empresas = empresas_visibles(request.user).order_by('nombre')
+    form = GerenteForm(mis_empresas, request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        datos = form.cleaned_data
+        try:
+            _, creado = agregar_gerente(datos['usuario'], datos['clave1'], datos['empresa'])
+        except ValidationError as error:
+            form.add_error(None, error)
+        else:
+            messages.success(request, 'Gerente creado.' if creado else 'Empresa agregada al gerente.')
+            return redirect('gerente_lista')
+    return render(request, 'web/gerentes/nuevo.html', {'form': form})
+
+
+@acceso_contador
+@require_POST
+def gerente_quitar_empresa(request, usuario_pk, empresa_pk):
+    empresa = get_object_or_404(empresas_visibles(request.user), pk=empresa_pk)
+    gerente = get_object_or_404(get_user_model(), pk=usuario_pk, perfil__rol=Rol.GERENTE)
+    quitar_empresa(gerente, empresa)
+    messages.success(request, f'Se quitó a {gerente.username} el acceso a {empresa.nombre}.')
+    return redirect('gerente_lista')
 
 
 @acceso_contador
@@ -268,13 +347,21 @@ def _monto(valor):
     return f"{entero.replace(',', ' ')},{decimales}"
 
 
-def _filas_ventas_brutas(periodos):
-    """Filas de la tabla de ventas brutas (HU-14), con los montos ya formateados."""
-    filas = _filas_por_linea_y_periodo(periodos, 'ventas_brutas')
+def _filas_montos(periodos, campo):
+    """Filas de una tabla de montos por linea y periodo, ya formateados con _monto.
+
+    La usan las ventas brutas (HU-14) y los descuentos y ventas netas (HU-29).
+    """
+    filas = _filas_por_linea_y_periodo(periodos, campo)
     for fila in filas:
         fila['montos'] = [_monto(valor) for valor in fila.pop('valores')]
         fila['total'] = _monto(fila['total'])
     return filas
+
+
+def _filas_ventas_brutas(periodos):
+    """Filas de la tabla de ventas brutas (HU-14), con los montos ya formateados."""
+    return _filas_montos(periodos, 'ventas_brutas')
 
 
 @acceso_contador
@@ -575,6 +662,80 @@ def contado_credito(request):
         'falta_porcentaje': presupuesto.porcentaje_contado is None,
     }
     return render(request, 'web/contado/contado_credito.html', contexto)
+
+
+# HU-29 (TI-29.2): descuentos por linea y periodo, y ventas netas.
+
+
+@acceso_contador
+def descuentos(request):
+    """Descuentos de una empresa por linea y periodo proyectado, y sus ventas netas.
+
+    Sin ?empresa= muestra la lista de empresas. Los periodos son los de la
+    proyeccion vigente: sin ella no hay formulario. La vista solo lee los
+    montos que guarda recalcular_presupuesto; no recalcula en un GET.
+    """
+    id_empresa = request.GET.get('empresa')
+    if not id_empresa:
+        empresas = empresas_visibles(request.user).order_by('nombre')
+        return render(request, 'web/descuentos/descuentos.html', {'empresa': None, 'empresas': empresas})
+    if not id_empresa.isdecimal():
+        raise Http404('Empresa no encontrada.')
+    empresa, presupuesto = _presupuesto_principal(request.user, id_empresa)
+
+    vigente = proyeccion_vigente(presupuesto)
+    contexto = {'empresa': empresa, 'vigente': vigente}
+    if vigente is None:
+        return render(request, 'web/descuentos/descuentos.html', contexto)
+
+    periodos = obtener_distribucion(vigente)
+    lineas = lineas_venta(empresa)
+    if request.method == 'POST':
+        form = DescuentosForm(lineas, periodos, {}, request.POST)
+        if form.is_valid():
+            try:
+                guardar_descuentos(presupuesto, form.descuentos())
+            except ValidationError as error:
+                form.add_error(None, error)
+            else:
+                messages.success(request, 'Descuentos guardados.')
+                return redirect(f"{reverse('descuentos')}?empresa={empresa.pk}")
+    else:
+        form = DescuentosForm(lineas, periodos, obtener_descuentos(presupuesto))
+
+    totales = [periodo['total'] for periodo in periodos]
+    faltan = precios_faltantes(vigente)
+    motivo = motivo_sin_reparto(vigente)
+    calculadas = all(total.ventas_netas is not None for total in totales)
+    contexto.update(
+        form=form,
+        periodos=periodos,
+        faltan_precios=faltan,
+        motivo_sin_reparto=motivo,
+        netas_sin_calcular=not faltan and not motivo and not calculadas,
+    )
+    if not faltan and not motivo and calculadas:
+        contexto.update(
+            resumen=[
+                {
+                    'etiqueta': total.etiqueta,
+                    'brutas': _monto(total.ventas_brutas),
+                    'descuento': _monto(total.descuento),
+                    'netas': _monto(total.ventas_netas),
+                }
+                for total in totales
+            ],
+            resumen_total={
+                'brutas': _monto(sum(total.ventas_brutas for total in totales)),
+                'descuento': _monto(sum(total.descuento for total in totales)),
+                'netas': _monto(sum(total.ventas_netas for total in totales)),
+            },
+            filas_descuentos=_filas_montos(periodos, 'descuento'),
+            filas_netas=_filas_montos(periodos, 'ventas_netas'),
+            descuentos_periodos=[_monto(total.descuento) for total in totales],
+            netas_periodos=[_monto(total.ventas_netas) for total in totales],
+        )
+    return render(request, 'web/descuentos/descuentos.html', contexto)
 
 
 # HU-03 (TI-03.2): categorias con sus productos.

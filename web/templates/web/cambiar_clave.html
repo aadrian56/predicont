@@ -1,0 +1,40 @@
+{% extends "web/base.html" %}
+
+{% block titulo %}Cambiar contraseña | Predicont{% endblock %}
+
+{% block ruta %}Cambiar contraseña{% endblock %}
+
+{% block contenido %}
+
+<div class="encabezado-pagina">
+    <div>
+        <span class="antetitulo">Tu cuenta</span>
+        <h1 class="titulo-pagina">Cambiar contraseña</h1>
+        <p class="descripcion-pagina">Escribe tu contraseña actual y la nueva dos veces.</p>
+    </div>
+</div>
+
+<div class="tarjeta">
+    <form method="post" novalidate>
+        {% csrf_token %}
+
+        {% if form.non_field_errors %}
+            <div class="aviso aviso-error" role="alert">
+                {% for error in form.non_field_errors %}{{ error }}{% endfor %}
+            </div>
+        {% endif %}
+
+        {% for campo in form %}
+            <div class="grupo-formulario">
+                <label for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+                {{ campo }}
+                {% if campo.help_text %}<small class="ayuda-campo">{{ campo.help_text|safe }}</small>{% endif %}
+                {% for error in campo.errors %}<small class="error-campo">{{ error }}</small>{% endfor %}
+            </div>
+        {% endfor %}
+
+        <button type="submit" class="boton">Cambiar contraseña</button>
+    </form>
+</div>
+
+{% endblock %}

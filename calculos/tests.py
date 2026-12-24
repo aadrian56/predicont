@@ -856,3 +856,161 @@ class PruebaContadoCredito(SimpleTestCase):
             contado_credito(443.30, Decimal("70"))
         with self.assertRaises(TypeError):
             contado_credito(Decimal("443.30"), 70.0)
+
+
+# Descuentos y ventas netas (HU-29, TI-29.1): paso 10, CP-11 y CP-19.
+# Porcentajes de la sección 6: Caso 1, Damas 5 % en X = 7, Caballeros 4 % y
+# Niños 3 % en X = 8; Caso 2, Snacks 10 % en X = 8.
+
+CASO_1_DESCUENTOS = [
+    [Decimal("0"), Decimal("0"), Decimal("0")],
+    [Decimal("5"), Decimal("0"), Decimal("0")],
+    [Decimal("0"), Decimal("4"), Decimal("3")],
+]
+CASO_2_DESCUENTOS = [
+    [Decimal("0"), Decimal("0"), Decimal("0")],
+    [Decimal("0"), Decimal("0"), Decimal("10")],
+    [Decimal("0"), Decimal("0"), Decimal("0")],
+    [Decimal("0"), Decimal("0"), Decimal("0")],
+]
+
+
+def _descuentos_por_periodo(unidades, precios, porcentajes):
+    """Ventas brutas de HU-14 y luego aplicar_descuentos en cada periodo."""
+    return [
+        _servicios().aplicar_descuentos(list(zip(montos, porcentajes_periodo)))
+        for (montos, _total), porcentajes_periodo in zip(
+            _brutas_por_periodo(unidades, precios), porcentajes
+        )
+    ]
+
+
+class PruebaDescuentosCaso1(SimpleTestCase):
+    """CP-11 con el Caso 1: 152 262,00 − 2 245,80 = 150 016,20."""
+
+    def setUp(self):
+        self.periodos = _descuentos_por_periodo(CASO_1_UNIDADES, CASO_1_PRECIOS, CASO_1_DESCUENTOS)
+
+    def test_damas_en_x_7_con_5_por_ciento(self):
+        descuentos, netas, _, _ = self.periodos[1]
+        self.assertEqual(descuentos[0], Decimal("1128.60"))
+        self.assertEqual(netas[0], Decimal("21443.40"))
+
+    def test_caballeros_y_ninos_en_x_8(self):
+        descuentos, _, total, _ = self.periodos[2]
+        self.assertEqual(descuentos, [Decimal("0.00"), Decimal("882.00"), Decimal("235.20")])
+        self.assertEqual(total, Decimal("1117.20"))
+
+    def test_descuentos_por_periodo_y_trimestre(self):
+        totales = [total for _, _, total, _ in self.periodos]
+        self.assertEqual(totales, [Decimal("0.00"), Decimal("1128.60"), Decimal("1117.20")])
+        self.assertEqual(sum(totales), Decimal("2245.80"))
+
+    def test_netas_por_periodo_y_trimestre(self):
+        netas = [total for _, _, _, total in self.periodos]
+        self.assertEqual(netas, [Decimal("47678.00"), Decimal("49625.40"), Decimal("52712.80")])
+        self.assertEqual(sum(netas), Decimal("150016.20"))
+
+
+class PruebaDescuentosCaso2(SimpleTestCase):
+    """CP-11 con el Caso 2: 1 903,70 − 26,04 = 1 877,66."""
+
+    def setUp(self):
+        self.periodos = _descuentos_por_periodo(CASO_2_UNIDADES, CASO_2_PRECIOS, CASO_2_DESCUENTOS)
+
+    def test_snacks_en_x_8_con_10_por_ciento(self):
+        descuentos, netas, _, _ = self.periodos[1]
+        self.assertEqual(descuentos[2], Decimal("26.04"))
+        self.assertEqual(netas[2], Decimal("234.36"))
+
+    def test_descuentos_por_periodo(self):
+        totales = [total for _, _, total, _ in self.periodos]
+        self.assertEqual(
+            totales, [Decimal("0.00"), Decimal("26.04"), Decimal("0.00"), Decimal("0.00")]
+        )
+        self.assertEqual(sum(totales), Decimal("26.04"))
+
+    def test_netas_por_periodo(self):
+        netas = [total for _, _, _, total in self.periodos]
+        self.assertEqual(
+            netas, [Decimal("443.30"), Decimal("438.96"), Decimal("487.50"), Decimal("507.90")]
+        )
+        self.assertEqual(sum(netas), Decimal("1877.66"))
+
+
+class PruebaDescuentosCambioPrecio(SimpleTestCase):
+    """CP-19: Caso 1 con Damas de 38 a 40 y los mismos descuentos."""
+
+    def test_descuentos_y_netas_con_damas_a_40(self):
+        precios = [Decimal("40"), Decimal("45"), Decimal("28")]
+        periodos = _descuentos_por_periodo(CASO_1_UNIDADES, precios, CASO_1_DESCUENTOS)
+        self.assertEqual(sum(total for _, _, total, _ in periodos), Decimal("2305.20"))
+        self.assertEqual(sum(total for _, _, _, total in periodos), Decimal("153520.80"))
+
+
+class PruebaDescuentosLimites(SimpleTestCase):
+    """Criterio 1: de 0 % a 100 %; montos en Decimal con 2 decimales y ROUND_HALF_UP."""
+
+    def calcular(self, lineas):
+        return _servicios().aplicar_descuentos(lineas)
+
+    def test_cero_por_ciento_deja_la_neta_igual_a_la_bruta(self):
+        descuentos, netas, _, _ = self.calcular([(Decimal("47678.00"), Decimal("0"))])
+        self.assertEqual(descuentos, [Decimal("0.00")])
+        self.assertEqual(netas, [Decimal("47678.00")])
+
+    def test_cien_por_ciento_deja_la_neta_en_cero(self):
+        descuentos, netas, _, _ = self.calcular([(Decimal("22572.00"), Decimal("100"))])
+        self.assertEqual(descuentos, [Decimal("22572.00")])
+        self.assertEqual(netas, [Decimal("0.00")])
+
+    def test_neta_mas_descuento_es_la_bruta(self):
+        lineas = [(Decimal("22572.00"), Decimal("5")), (Decimal("260.40"), Decimal("10")),
+                  (Decimal("7840.00"), Decimal("3.33"))]
+        descuentos, netas, total_descuentos, total_netas = self.calcular(lineas)
+        for (bruta, _), descuento, neta in zip(lineas, descuentos, netas):
+            self.assertEqual(descuento + neta, bruta)
+        self.assertEqual(total_descuentos + total_netas, sum(bruta for bruta, _ in lineas))
+
+    def test_montos_decimal_con_dos_decimales(self):
+        descuentos, netas, total_descuentos, total_netas = self.calcular(
+            [(Decimal("100"), Decimal("12.5"))]
+        )
+        for valor in descuentos + netas + [total_descuentos, total_netas]:
+            self.assertIsInstance(valor, Decimal)
+            self.assertEqual(valor.as_tuple().exponent, -2)
+
+    def test_redondeo_aritmetico_del_medio_centavo(self):
+        descuentos, netas, _, _ = self.calcular([(Decimal("0.10"), Decimal("5"))])
+        self.assertEqual(descuentos, [Decimal("0.01")])
+        self.assertEqual(netas, [Decimal("0.09")])
+
+
+class PruebaDescuentosEntradas(SimpleTestCase):
+    """Entradas inválidas: se rechazan sin devolver resultados parciales."""
+
+    def calcular(self, lineas):
+        return _servicios().aplicar_descuentos(lineas)
+
+    def test_lista_vacia(self):
+        self.assertEqual(self.calcular([]), ([], [], Decimal("0.00"), Decimal("0.00")))
+
+    def test_porcentaje_fuera_de_rango_o_vacio(self):
+        for porcentaje in (Decimal("-0.01"), Decimal("100.01"), None):
+            with self.subTest(porcentaje=porcentaje), self.assertRaises(ValueError):
+                self.calcular([(Decimal("100.00"), porcentaje)])
+
+    def test_ventas_brutas_negativas_o_vacias(self):
+        for bruta in (Decimal("-1.00"), None):
+            with self.subTest(bruta=bruta), self.assertRaises(ValueError):
+                self.calcular([(bruta, Decimal("5"))])
+
+    def test_float_se_rechaza(self):
+        with self.assertRaises(TypeError):
+            self.calcular([(100.0, Decimal("5"))])
+        with self.assertRaises(TypeError):
+            self.calcular([(Decimal("100.00"), 5.0)])
+
+    def test_una_linea_invalida_rechaza_todo_el_periodo(self):
+        with self.assertRaises(ValueError):
+            self.calcular([(Decimal("100.00"), Decimal("5")), (Decimal("50.00"), Decimal("101"))])
