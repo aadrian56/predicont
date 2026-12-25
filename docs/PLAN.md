@@ -1129,6 +1129,28 @@ Tareas de ingeniería:
 | TI-18.1 | Iniciar sesión y renovar el token (criterios 1 y 2) con pruebas | Desarrollo | 3 | Rosa | 23/12 |
 | TI-18.2 | Permiso por empresa (criterio 3) y aviso de contraseña temporal, con pruebas; necesita TI-01.4 | Desarrollo | 2 | Rosa | 24/12 |
 
+#### Implementado
+
+Hecha el 24/12/2026. Pull request #39. Ficha: [HU-18](historias/HU-18.md).
+
+TI-18.1 (Rosa): las dos librerías en `requirements.txt`; `REST_FRAMEWORK` y `SIMPLE_JWT` en `config/settings.py`; `api/` en `config/urls.py` y `api/urls.py`; `IniciarSesion` y `RenovarSesion` en `api/views.py`.
+
+TI-18.2 (Rosa): `IniciarSesionSerializer` en `api/serializers.py` y el permiso `AccesoEmpresa` en `api/permisos.py`; pruebas de las dos tareas en `api/tests.py`, con CP-21, CP-22, CP-24 y CP-26 (parte de la app).
+
+Lo que usan las historias siguientes:
+
+| Elemento | Qué hace |
+|---|---|
+| `AccesoEmpresa` (`api/permisos.py`) | La vista de una empresa recibe `empresa_id` en la URL y declara `permission_classes = [IsAuthenticated, AccesoEmpresa]`, en ese orden. Sin token: 401. Empresa inexistente: 404. No visible según `empresas_visibles`: 403. Si pasa, la vista lee la empresa por ese id sin volver a filtrar |
+| `api/urls.py` | Las rutas nuevas de la API se agregan ahí; ya cuelgan de `api/` |
+
+Decisiones al construir:
+- La API solo acepta token, no la sesión de la web, y exige autenticación por defecto.
+- La contraseña temporal se revisa después de validar usuario y contraseña: una contraseña incorrecta sigue dando 401.
+- La asignación de empresa se lee en cada petición, no viaja en el token.
+- El permiso se prueba con vistas que solo existen en las pruebas; 401, 403 y 404 se comprueban con endpoints reales en HU-19.
+- Sin modelos ni migraciones nuevas.
+
 ### HU-19 Endpoints de consulta
 
 Responsable: Anthony. Puntos: 8. Depende de: HU-15 y HU-18. Épica: E5.
@@ -1185,7 +1207,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 |---|---|---|---|---|
 | Proyecto Django con las apps `config`, `core`, `calculos`, `web` y `api` | Estructura | `config/`, `manage.py` | IT-01 (TI-01.1) | 13/12/2026 |
 | Conexión a PostgreSQL por variables de entorno | Configuración | `config/settings.py`, `.env.example` | IT-01 (TI-01.1) | 13/12/2026 |
-| Dependencias del proyecto | Configuración | `requirements.txt` | IT-01 (TI-01.1) | 13/12/2026 |
+| Dependencias del proyecto, incluidas `djangorestframework-simplejwt` y `drf-spectacular` | Configuración | `requirements.txt` | IT-01 (TI-01.1), HU-18 (TI-18.1) | 24/12/2026 |
 | Guía de instalación local | Documentación | `README.md` | IT-01 (TI-01.1) | 13/12/2026 |
 | Modelos del Sprint 1: `Empresa`, `Categoria`, `Producto`, `Presupuesto`, `PeriodoHistorico`, `VentaHistorica`, `PrecioLinea`, `ParticipacionManual`, `Proyeccion` y `DetalleProyeccion` (solo unidades y participación), con restricciones y validadores | Modelo | `core/models.py` | IT-01 (TI-01.2) | 20/12/2026 |
 | Migración inicial de `core` | Migración | `core/migrations/0001_initial.py` | IT-01 (TI-01.2) | 20/12/2026 |
@@ -1268,6 +1290,10 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Contado y crédito guardados dentro del recálculo (`_calcular_contado_credito`) | Servicio | `core/servicios.py` | HU-30 (TI-30.1) | 24/12/2026 |
 | Formulario del porcentaje de contado (`ContadoForm`) y casilla de porcentaje común a los formularios (`_campo_porcentaje`) | Formulario | `web/forms.py` | HU-30 (TI-30.1) | 24/12/2026 |
 | Pantalla de contado y crédito (URL `contado_credito`), con su tabla por periodo (`_tabla_contado`, `_monto_o_vacio`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/contado/contado_credito.html` | HU-30 (TI-30.1) | 24/12/2026 |
+| Autenticación por token (`REST_FRAMEWORK`, `SIMPLE_JWT`) y rutas de la API bajo `api/` | Configuración | `config/settings.py`, `config/urls.py`, `api/urls.py` | HU-18 (TI-18.1) | 24/12/2026 |
+| Iniciar y renovar sesión (`POST /api/sesion/` y `/api/sesion/renovar/`) | Endpoint | `api/views.py` | HU-18 (TI-18.1) | 24/12/2026 |
+| Sin tokens con contraseña temporal (`IniciarSesionSerializer`) | Serializador | `api/serializers.py` | HU-18 (TI-18.2) | 24/12/2026 |
+| Permiso por empresa (`AccesoEmpresa`): 404 si no existe, 403 si no está asignada | Permiso | `api/permisos.py` | HU-18 (TI-18.2) | 24/12/2026 |
 | Controles de cuadre e indicadores del presupuesto (`MONTOS_PERIODO`, `controles_cuadre`, `indicadores`) | Cálculo | `calculos/servicios.py` | HU-15 (TI-15.1) | 25/12/2026 |
 | Resumen de una proyección guardada, para la web y la API (`resumen_presupuesto`) | Servicio | `core/servicios.py` | HU-15 (TI-15.2) | 25/12/2026 |
 | Pantalla del resumen del presupuesto (URL `resumen`), con su aviso de lo que falta (`_aviso_resumen`, `_con_unidad`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/resumen/resumen.html` | HU-15 (TI-15.2) | 25/12/2026 |
