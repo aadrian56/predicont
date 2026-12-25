@@ -433,3 +433,109 @@ def aplicar_descuentos(lineas):
         for (bruta, _), descuento in zip(valores, descuentos)
     ]
     return descuentos, netas, sum(descuentos, Decimal("0.00")), sum(netas, Decimal("0.00"))
+
+
+# Cuadre e indicadores (HU-15, paso 13 de la sección 5 del PLAN).
+
+MONTOS_PERIODO = ("ventas_brutas", "descuento", "ventas_netas", "contado", "credito")
+
+
+def _validar_periodos(periodos):
+    """Revisa todos los periodos antes de calcular y devuelve una copia en Decimal.
+
+    Cada periodo lleva unidades, unidades_lineas y los cinco montos. Las
+    unidades son enteros >= 0; un monto en None es un dato que falta y se
+    conserva así, no pasa a 0.
+    """
+    revisados = []
+    for periodo in periodos:
+        for unidades in (periodo["unidades"], *periodo["unidades_lineas"]):
+            if isinstance(unidades, bool) or not isinstance(unidades, int) or unidades < 0:
+                raise ValueError("Las unidades deben ser un número entero mayor o igual a 0.")
+        revisado = {
+            "unidades": periodo["unidades"],
+            "unidades_lineas": list(periodo["unidades_lineas"]),
+        }
+        for campo in MONTOS_PERIODO:
+            monto = periodo[campo]
+            revisado[campo] = None if monto is None else _a_decimal(monto)
+        revisados.append(revisado)
+    return revisados
+
+
+def _hay_datos(periodos, campos):
+    """Si hay periodos y ninguno tiene vacío alguno de esos campos."""
+    return bool(periodos) and all(
+        periodo[campo] is not None for periodo in periodos for campo in campos
+    )
+
+
+def controles_cuadre(periodos):
+    """Paso 13: comprueba que los resultados del presupuesto cuadran.
+
+    unidades: la suma de las líneas es el total del periodo. descuentos:
+    brutas − descuentos = netas. contado_credito: contado + crédito = netas.
+    Cada control es True solo si se cumple en todos los periodos, con
+    diferencia de 0. Es None si no se puede comprobar: los tres si faltan las
+    ventas brutas, los descuentos o las netas, y solo contado_credito si falta
+    el contado o el crédito.
+    """
+    periodos = _validar_periodos(periodos)
+    controles = {"unidades": None, "descuentos": None, "contado_credito": None}
+    if not _hay_datos(periodos, ("ventas_brutas", "descuento", "ventas_netas")):
+        return controles
+
+    controles["unidades"] = all(p["unidades"] == sum(p["unidades_lineas"]) for p in periodos)
+    controles["descuentos"] = all(
+        p["ventas_brutas"] - p["descuento"] == p["ventas_netas"] for p in periodos
+    )
+    if _hay_datos(periodos, ("contado", "credito")):
+        controles["contado_credito"] = all(
+            p["contado"] + p["credito"] == p["ventas_netas"] for p in periodos
+        )
+    return controles
+
+
+def _total(periodos, campo):
+    """Suma de un campo en todos los periodos, o None si falta en alguno."""
+    if not _hay_datos(periodos, (campo,)):
+        return None
+    return sum(periodo[campo] for periodo in periodos)
+
+
+def _dividir(numerador, denominador, factor=1):
+    """numerador ÷ denominador × factor con 2 decimales; None si falta un dato o divide entre 0."""
+    if numerador is None or not denominador:
+        return None
+    return (Decimal(numerador) * factor / denominador).quantize(
+        DOS_DECIMALES, rounding=ROUND_HALF_UP
+    )
+
+
+def indicadores(periodos, ventas_por_categoria):
+    """Paso 13: indicadores del presupuesto, sobre los totales de todos los periodos.
+
+    ventas_por_categoria es la lista de pares (nombre, ventas brutas de todos
+    los periodos), en el orden de las categorías. Precio promedio = brutas ÷
+    unidades; crecimiento = variación de las netas del primer al último
+    periodo; % de descuento = descuentos ÷ brutas. Crecimiento y descuento son
+    porcentajes. El que no se puede calcular queda en None, nunca en 0. La
+    categoría líder es la de mayores ventas brutas; en un empate, la primera.
+    """
+    periodos = _validar_periodos(periodos)
+    por_categoria = [(nombre, _a_decimal(monto)) for nombre, monto in ventas_por_categoria]
+    brutas = _total(periodos, "ventas_brutas")
+
+    crecimiento = None
+    if len(periodos) > 1 and _hay_datos(periodos, ("ventas_netas",)):
+        primera, ultima = periodos[0]["ventas_netas"], periodos[-1]["ventas_netas"]
+        crecimiento = _dividir(ultima - primera, primera, 100)
+
+    # max devuelve el primero de los mayores: resuelve el empate por orden.
+    lider = max(por_categoria, key=lambda par: par[1])[0] if por_categoria else None
+    return {
+        "precio_promedio": _dividir(brutas, _total(periodos, "unidades")),
+        "crecimiento_ventas_netas": crecimiento,
+        "porcentaje_descuento": _dividir(_total(periodos, "descuento"), brutas, 100),
+        "categoria_lider": lider,
+    }
