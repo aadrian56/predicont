@@ -31,6 +31,7 @@ from core.servicios import (
     crear_empresa,
     crear_producto,
 )
+from web import forms
 from web.forms import CategoriaForm, ParticipacionForm, PreciosForm, ProductoForm
 
 CLAVE = 'clave-de-prueba-2026'
@@ -557,6 +558,72 @@ class EmpresasValidacionTests(TestCase):
         self.empresa.refresh_from_db()
         self.assertEqual(self.empresa.tipo_periodo, 'MENSUAL')
         self.assertEqual(self.empresa.nombre, 'Ferreteria Sol Norte')
+
+
+class UnidadMedidaSugeridaTests(TestCase):
+    """HU-33 (TI-33.1): sugerencias en "Unidad de medida", que sigue siendo texto libre."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = crear_usuario()
+
+    def setUp(self):
+        self.client.force_login(self.usuario)
+
+    def registrar(self, unidad):
+        return self.client.post(reverse('empresa_crear'), {
+            'nombre': f'Empresa {len(unidad)}', 'unidad_medida': unidad, 'tipo_periodo': 'MENSUAL',
+        })
+
+    def casilla(self, respuesta):
+        return re.search(
+            r'<input[^>]*name="unidad_medida"[^>]*>', respuesta.content.decode()
+        ).group()
+
+    def sugeridas(self, respuesta):
+        lista = re.search(
+            r'<datalist id="unidades-sugeridas">(.*?)</datalist>', respuesta.content.decode(), re.S
+        ).group(1)
+        return re.findall(r'<option value="([^"]*)">', lista)
+
+    def test_sugiere_las_unidades_al_registrar_y_al_editar(self):
+        empresa = crear_empresa('Ferreteria Sol', 'cajas', TipoPeriodo.MENSUAL)
+        for url in (reverse('empresa_crear'), reverse('empresa_editar', args=[empresa.pk])):
+            with self.subTest(url=url):
+                respuesta = self.client.get(url)
+                self.assertIn('list="unidades-sugeridas"', self.casilla(respuesta))
+                self.assertIn('autocomplete="off"', self.casilla(respuesta))
+                self.assertEqual(self.sugeridas(respuesta), list(forms.UNIDADES_SUGERIDAS))
+
+    def test_la_lista_no_repite_y_cabe_en_el_campo(self):
+        unidades = forms.UNIDADES_SUGERIDAS
+        self.assertEqual(len(unidades), len(set(unidades)))
+        maximo = Empresa._meta.get_field('unidad_medida').max_length
+        self.assertLessEqual(max(map(len, unidades)), maximo)
+
+    def test_guarda_una_unidad_de_la_lista_y_otra_que_no_esta(self):
+        self.assertIn('litros', forms.UNIDADES_SUGERIDAS)
+        self.assertNotIn('quintales', forms.UNIDADES_SUGERIDAS)
+        for unidad in ('litros', 'quintales'):
+            with self.subTest(unidad=unidad):
+                self.assertRedirects(self.registrar(unidad), reverse('empresa_lista'))
+                self.assertTrue(Empresa.objects.filter(unidad_medida=unidad).exists())
+
+    def test_al_editar_conserva_una_unidad_que_no_esta_en_la_lista(self):
+        empresa = crear_empresa('Ferreteria Sol', 'quintales', TipoPeriodo.MENSUAL)
+        respuesta = self.client.get(reverse('empresa_editar', args=[empresa.pk]))
+        self.assertIn('value="quintales"', self.casilla(respuesta))
+
+    def test_conserva_el_valor_inicial_y_los_limites_del_campo(self):
+        self.assertIn(
+            'value="unidades"', self.casilla(self.client.get(reverse('empresa_crear')))
+        )
+        for unidad in ('', 'x' * 51):
+            with self.subTest(unidad=unidad):
+                respuesta = self.registrar(unidad)
+                self.assertEqual(respuesta.status_code, 200)
+                self.assertTrue(respuesta.context['form'].errors['unidad_medida'])
+        self.assertFalse(Empresa.objects.exists())
 
 
 class CategoriaProductoFormTests(TestCase):
