@@ -35,6 +35,12 @@
             </div>
         {% endfor %}
 
+        {# HU-33 (TI-33.1): el navegador las sugiere al escribir la unidad de medida; no limitan lo que se guarda. #}
+        <datalist id="unidades-sugeridas">
+            {% for unidad in form.unidades_sugeridas %}<option value="{{ unidad }}"></option>
+            {% endfor %}
+        </datalist>
+
         <div class="grupo-formulario">
             <label for="moneda">Moneda</label>
             <input type="text" id="moneda" value="USD" disabled>
