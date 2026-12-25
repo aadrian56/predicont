@@ -15,6 +15,7 @@ from django.db.models import Max, Sum
 from calculos.servicios import (
     CUATRO_DECIMALES,
     MINIMO_PERIODOS,
+    MONTOS_PERIODO,
     HistorialInvalido,
     LineaReparto,
     ParticipacionInvalida,
@@ -22,7 +23,9 @@ from calculos.servicios import (
     aplicar_descuentos,
     calcular_participacion,
     contado_credito,
+    controles_cuadre,
     distribuir,
+    indicadores,
     proyeccion_valida,
     validar_historial,
     validar_participacion_manual,
@@ -566,6 +569,47 @@ def motivo_sin_reparto(proyeccion):
     except ParticipacionInvalida as error:
         return str(error)
     return "Esta proyección se guardó sin reparto; proyecta otra vez para verlo."
+
+
+def resumen_presupuesto(proyeccion):
+    """Resumen de una proyección guardada (HU-15, TI-15.2): lo usan la web y la API.
+
+    Solo lee: los montos son los que guardó recalcular_presupuesto. Devuelve un
+    diccionario con periodos (lo que devuelve obtener_distribucion), totales
+    (unidades y los cinco montos), indicadores y cuadre (paso 13, en calculos).
+    El total de un monto es la suma de los periodos ya redondeados, o None si
+    falta en alguno.
+    """
+    periodos = obtener_distribucion(proyeccion)
+    datos = [
+        {
+            "unidades": periodo["total"].unidades,
+            "unidades_lineas": [linea.unidades for linea in periodo["lineas"]],
+            **{campo: getattr(periodo["total"], campo) for campo in MONTOS_PERIODO},
+        }
+        for periodo in periodos
+    ]
+
+    totales = {"unidades": sum(dato["unidades"] for dato in datos)}
+    for campo in MONTOS_PERIODO:
+        montos = [dato[campo] for dato in datos]
+        totales[campo] = None if None in montos else sum(montos, Decimal("0.00"))
+
+    # Una categoría con productos suma los de todas sus líneas. Las líneas ya
+    # vienen en el orden de las categorías, que es el que resuelve un empate.
+    por_categoria = {}
+    if totales["ventas_brutas"] is not None:
+        for periodo in periodos:
+            for linea in periodo["lineas"]:
+                nombre = linea.categoria.nombre
+                por_categoria[nombre] = por_categoria.get(nombre, 0) + linea.ventas_brutas
+
+    return {
+        "periodos": periodos,
+        "totales": totales,
+        "indicadores": indicadores(datos, list(por_categoria.items())),
+        "cuadre": controles_cuadre(datos),
+    }
 
 
 # Empresas (HU-02, TI-02.1).

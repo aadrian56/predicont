@@ -83,6 +83,14 @@ condición de "activa" con request.resolver_match.url_name.
         {% endif %}
             <span class="menu-icono" aria-hidden="true">◐</span>Contado y crédito
         </a>
+        {# HU-15 #}
+        {% if actual == 'resumen' %}
+        <a href="{% url 'resumen' %}" class="menu-opcion activa" aria-current="page">
+        {% else %}
+        <a href="{% url 'resumen' %}" class="menu-opcion">
+        {% endif %}
+            <span class="menu-icono" aria-hidden="true">Σ</span>Resumen
+        </a>
         {% endif %}
 
         {# HU-01 (TI-01.6): "Gerentes" solo para el contador; "Cambiar contraseña" para todos. #}

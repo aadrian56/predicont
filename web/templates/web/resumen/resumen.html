@@ -1,0 +1,175 @@
+{% extends "web/base.html" %}
+
+{% block titulo %}Resumen{% if empresa %} de {{ empresa.nombre }}{% endif %} | Predicont{% endblock %}
+
+{% block ruta %}Resumen{% endblock %}
+
+{% block contenido %}
+
+{% if not empresa %}
+
+<div class="encabezado-pagina">
+    <div>
+        <span class="antetitulo">Presupuesto de ventas</span>
+        <h1 class="titulo-pagina">Resumen</h1>
+        <p class="descripcion-pagina">Elige la empresa cuyo presupuesto quieres revisar.</p>
+    </div>
+</div>
+
+{% if empresas %}
+    <div class="tabla-contenedor">
+        <table class="tabla">
+            <thead>
+                <tr>
+                    <th scope="col">Empresa</th>
+                    <th scope="col">Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in empresas %}
+                    <tr>
+                        <td>{{ item.nombre }}</td>
+                        <td><a href="{% url 'resumen' %}?empresa={{ item.pk }}" class="boton boton-secundario boton-pequeno">Ver resumen</a></td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% else %}
+    <div class="aviso aviso-info">
+        <span class="aviso-icono" aria-hidden="true">i</span>
+        <div>
+            <strong>Todavía no hay empresas registradas.</strong>
+            <a href="{% url 'empresa_crear' %}">Registra la primera empresa</a> para ver su resumen.
+        </div>
+    </div>
+{% endif %}
+
+{% else %}
+
+<div class="encabezado-pagina">
+    <div>
+        <span class="antetitulo">Presupuesto de ventas</span>
+        <h1 class="titulo-pagina">Resumen de {{ empresa.nombre }}</h1>
+        <p class="descripcion-pagina">Resultados de la última proyección guardada.</p>
+    </div>
+    <a href="{% url 'resumen' %}" class="boton boton-secundario">Cambiar de empresa</a>
+</div>
+
+{# Un solo aviso: el primer dato que hay que resolver. #}
+{% if aviso %}
+    <div class="aviso aviso-info" role="status">
+        <span class="aviso-icono" aria-hidden="true">i</span>
+        <div>
+            {% if aviso == 'sin_proyeccion' %}
+                <strong>Esta empresa todavía no tiene una proyección.</strong>
+                <a class="boton boton-secundario boton-pequeno" href="{% url 'proyeccion_unidades' %}?empresa={{ empresa.pk }}">Proyectar las unidades</a>
+            {% elif aviso == 'sin_reparto' %}
+                <strong>No se pudieron repartir las unidades por línea.</strong>
+                {{ detalle_aviso }}
+                <a class="boton boton-secundario boton-pequeno" href="{% url 'participacion' %}?empresa={{ empresa.pk }}">Ver la participación</a>
+            {% elif aviso == 'sin_precio' %}
+                <strong>Falta el precio de {{ detalle_aviso }}.</strong>
+                Sin todos los precios no se calcula ningún monto.
+                <a class="boton boton-secundario boton-pequeno" href="{% url 'precio_lista' empresa.pk %}">Registrar los precios</a>
+            {% elif aviso == 'sin_actualizar' %}
+                <strong>Esta proyección no tiene todos sus montos calculados.</strong>
+                Se guardó con una versión anterior del sistema. Proyecta otra vez para verlos.
+                <a class="boton boton-secundario boton-pequeno" href="{% url 'proyeccion_unidades' %}?empresa={{ empresa.pk }}">Proyectar otra vez</a>
+            {% elif aviso == 'sin_porcentaje' %}
+                <strong>Falta registrar el porcentaje de contado.</strong>
+                Sin él no se separan las ventas al contado y a crédito.
+                <a class="boton boton-secundario boton-pequeno" href="{% url 'contado_credito' %}?empresa={{ empresa.pk }}">Registrar el porcentaje</a>
+            {% endif %}
+        </div>
+    </div>
+{% endif %}
+
+{% if vigente %}
+
+<section class="bloque-oscuro seccion-participacion">
+    <span class="antetitulo">Ecuación de la recta</span>
+    <h2>{{ ecuacion }}</h2>
+    <p>Y son las unidades de la empresa y X es el número del periodo.</p>
+</section>
+
+<div class="seccion-participacion">
+    <h2 class="titulo-seccion">Presupuesto por periodo ({{ empresa.moneda }})</h2>
+    <div class="tabla-contenedor">
+        <table class="tabla">
+            <thead>
+                <tr>
+                    <th scope="col">Periodo</th>
+                    <th scope="col" class="celda-numero">Unidades</th>
+                    <th scope="col" class="celda-numero">Ventas brutas</th>
+                    <th scope="col" class="celda-numero">Descuentos</th>
+                    <th scope="col" class="celda-numero">Ventas netas</th>
+                    <th scope="col" class="celda-numero">Contado</th>
+                    <th scope="col" class="celda-numero">Crédito</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for fila in filas %}
+                    <tr>
+                        <td>{{ fila.etiqueta }}</td>
+                        <td class="celda-numero">{{ fila.unidades }}</td>
+                        {% for monto in fila.montos %}<td class="celda-numero">{{ monto }}</td>{% endfor %}
+                    </tr>
+                {% endfor %}
+                <tr class="fila-total">
+                    <td>Total</td>
+                    <td class="celda-numero">{{ total_unidades }}</td>
+                    {% for monto in total_montos %}<td class="celda-numero">{{ monto }}</td>{% endfor %}
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="seccion-participacion">
+    <h2 class="titulo-seccion">Indicadores</h2>
+    <div class="rejilla rejilla-4">
+        {% for indicador in indicadores %}
+            <article class="tarjeta">
+                <span class="antetitulo">{{ indicador.nombre }}</span>
+                <h3>{{ indicador.valor }}</h3>
+                <p>{{ indicador.detalle }}</p>
+            </article>
+        {% endfor %}
+    </div>
+</div>
+
+<div class="seccion-participacion">
+    <h2 class="titulo-seccion">Controles de cuadre</h2>
+    <div class="tabla-contenedor">
+        <table class="tabla">
+            <thead>
+                <tr>
+                    <th scope="col">Control</th>
+                    <th scope="col">Qué se comprueba en cada periodo</th>
+                    <th scope="col">Resultado</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for control in controles %}
+                    <tr>
+                        <td>{{ control.nombre }}</td>
+                        <td>{{ control.regla }}</td>
+                        <td>
+                            {% if control.cumple is None %}—
+                            {% elif control.cumple %}<span class="insignia">Cuadra</span>
+                            {% else %}<span class="insignia insignia-amarilla">No cuadra</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% endif %}
+
+{% endif %}
+
+{% endblock %}

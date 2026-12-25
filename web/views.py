@@ -10,7 +10,7 @@ from django.db.models import Max
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_POST, require_safe
 
 from calculos.servicios import (
     AVISO_INCERTIDUMBRE,
@@ -55,6 +55,7 @@ from core.servicios import (
     precios_faltantes,
     proyeccion_vigente,
     quitar_empresa,
+    resumen_presupuesto,
     rol_usuario,
     tiene_clave_temporal,
     unidades_de_periodo,
@@ -780,6 +781,110 @@ def descuentos(request):
             netas_periodos=[_monto(total.ventas_netas) for total in totales],
         )
     return render(request, 'web/descuentos/descuentos.html', contexto)
+
+
+# HU-15 (TI-15.2): resumen del presupuesto.
+
+CAMPOS_RESUMEN = ('ventas_brutas', 'descuento', 'ventas_netas', 'contado', 'credito')
+
+
+def _con_unidad(valor, unidad):
+    """Solo presentación: "38,45 USD" o "10,56 %"; "—" si el indicador está vacío."""
+    return '—' if valor is None else f'{_monto(valor)} {unidad}'
+
+
+def _aviso_resumen(proyeccion, totales, falta_porcentaje):
+    """Qué dato falta en el resumen: un solo aviso, el primero que hay que resolver.
+
+    Devuelve (tipo, detalle), o (None, None) si no falta nada. Sin reparto no
+    hay ventas brutas, y sin ellas no hay contado: por eso van en ese orden.
+    """
+    motivo = motivo_sin_reparto(proyeccion)
+    if motivo:
+        return 'sin_reparto', motivo
+    faltan = precios_faltantes(proyeccion)
+    if faltan:
+        return 'sin_precio', ', '.join(faltan)
+    if totales['ventas_netas'] is None or (totales['contado'] is None and not falta_porcentaje):
+        return 'sin_actualizar', None
+    if falta_porcentaje:
+        return 'sin_porcentaje', None
+    return None, None
+
+
+@acceso_contador
+@require_safe
+def resumen(request):
+    """Resumen de la proyección vigente: ecuación, montos, indicadores y cuadre.
+
+    Sin ?empresa= muestra la lista de empresas. Es de solo consulta: los datos
+    salen de resumen_presupuesto (los mismos de la API) y aquí solo se les da
+    formato. Lo que falta se muestra como "—", con un aviso que dice que es.
+    """
+    id_empresa = request.GET.get('empresa')
+    if not id_empresa:
+        empresas = empresas_visibles(request.user).order_by('nombre')
+        return render(request, 'web/resumen/resumen.html', {'empresa': None, 'empresas': empresas})
+    if not id_empresa.isdecimal():
+        raise Http404('Empresa no encontrada.')
+    empresa, presupuesto = _presupuesto_principal(request.user, id_empresa)
+
+    vigente = proyeccion_vigente(presupuesto)
+    contexto = {'empresa': empresa, 'vigente': vigente, 'aviso': 'sin_proyeccion'}
+    if vigente is None:
+        return render(request, 'web/resumen/resumen.html', contexto)
+
+    datos = resumen_presupuesto(vigente)
+    totales, valores, cuadre = datos['totales'], datos['indicadores'], datos['cuadre']
+    # Un 0 % es un dato: solo falta si esta vacio.
+    aviso, detalle = _aviso_resumen(vigente, totales, presupuesto.porcentaje_contado is None)
+    contexto.update(
+        aviso=aviso,
+        detalle_aviso=detalle,
+        ecuacion=_ecuacion(vigente),
+        filas=[
+            {
+                'etiqueta': periodo['etiqueta'],
+                'unidades': _sin_decimales(periodo['total'].unidades),
+                'montos': [_monto_o_vacio(getattr(periodo['total'], c)) for c in CAMPOS_RESUMEN],
+            }
+            for periodo in datos['periodos']
+        ],
+        total_unidades=_sin_decimales(totales['unidades']),
+        total_montos=[_monto_o_vacio(totales[c]) for c in CAMPOS_RESUMEN],
+        indicadores=[
+            {
+                'nombre': 'Precio promedio',
+                'valor': _con_unidad(valores['precio_promedio'], empresa.moneda),
+                'detalle': 'Ventas brutas ÷ unidades.',
+            },
+            {
+                'nombre': 'Crecimiento',
+                'valor': _con_unidad(valores['crecimiento_ventas_netas'], '%'),
+                'detalle': 'Ventas netas del último periodo frente al primero.',
+            },
+            {
+                'nombre': 'Descuento',
+                'valor': _con_unidad(valores['porcentaje_descuento'], '%'),
+                'detalle': 'Descuentos ÷ ventas brutas.',
+            },
+            {
+                'nombre': 'Categoría líder',
+                'valor': valores['categoria_lider'] or '—',
+                'detalle': 'La de mayores ventas brutas.',
+            },
+        ],
+        # cumple es True, False o None (no se puede comprobar).
+        controles=[
+            {'nombre': 'Unidades', 'regla': 'Suma de las líneas = total del periodo',
+             'cumple': cuadre['unidades']},
+            {'nombre': 'Descuentos', 'regla': 'Ventas brutas − descuentos = ventas netas',
+             'cumple': cuadre['descuentos']},
+            {'nombre': 'Contado y crédito', 'regla': 'Contado + crédito = ventas netas',
+             'cumple': cuadre['contado_credito']},
+        ],
+    )
+    return render(request, 'web/resumen/resumen.html', contexto)
 
 
 # HU-03 (TI-03.2): categorias con sus productos.
