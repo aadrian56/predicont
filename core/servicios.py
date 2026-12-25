@@ -612,6 +612,27 @@ def resumen_presupuesto(proyeccion):
     }
 
 
+def aviso_resumen(proyeccion, totales, falta_porcentaje):
+    """Qué dato falta en el resumen: un solo aviso, el primero que hay que resolver.
+
+    Lo usan la pantalla del resumen y la API (HU-19, TI-19.2); cada una pone su
+    texto. totales son los de resumen_presupuesto. Devuelve (tipo, detalle), o
+    (None, None) si no falta nada. Sin reparto no hay ventas brutas, y sin
+    ellas no hay contado: por eso van en ese orden.
+    """
+    motivo = motivo_sin_reparto(proyeccion)
+    if motivo:
+        return "sin_reparto", motivo
+    faltan = precios_faltantes(proyeccion)
+    if faltan:
+        return "sin_precio", ", ".join(faltan)
+    if totales["ventas_netas"] is None or (totales["contado"] is None and not falta_porcentaje):
+        return "sin_actualizar", None
+    if falta_porcentaje:
+        return "sin_porcentaje", None
+    return None, None
+
+
 # Empresas (HU-02, TI-02.1).
 
 
