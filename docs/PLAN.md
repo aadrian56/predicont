@@ -992,6 +992,31 @@ Tareas de ingeniería:
 | TI-15.1 | Funciones `controles_cuadre` e `indicadores` con pruebas | Desarrollo | 3 | Heidy | 26/12 |
 | TI-15.2 | Pantalla del resumen, con totales, indicadores y cuadre | Desarrollo | 6 | Heidy | 27/12 al 28/12 |
 
+#### Implementado
+
+Hecha el 25/12/2026. Pull requests #40 (TI-15.1) y #41 (TI-15.2, revisión y cierre). Ficha: [HU-15](historias/HU-15.md).
+
+TI-15.1 (Heidy): `controles_cuadre` e `indicadores` en `calculos/servicios.py`; pruebas con CP-11 y CP-12 en `calculos/tests.py`.
+
+TI-15.2 (Heidy): `resumen_presupuesto` en `core/servicios.py`; pantalla "Resumen" (`/resumen/`), de solo consulta, con su opción en el menú; pruebas de los Casos 1 y 2 en `core/tests.py` y `web/tests.py`.
+
+Funciones que usan las historias siguientes:
+
+| Función | Qué hace |
+|---|---|
+| `resumen_presupuesto(proyeccion)` (`core/servicios.py`) | Lee la proyección guardada, sin recalcular, y devuelve `periodos` (lo que da `obtener_distribucion`), `totales` (`unidades` y los cinco montos), `indicadores` y `cuadre`. Es la que debe usar TI-19.2 |
+| `controles_cuadre(periodos)` (`calculos/servicios.py`) | Devuelve `unidades`, `descuentos` y `contado_credito` con `True`, `False` o `None` si no se puede comprobar |
+| `indicadores(periodos, ventas_por_categoria)` (`calculos/servicios.py`) | Devuelve `precio_promedio`, `crecimiento_ventas_netas`, `porcentaje_descuento` (2 decimales, `ROUND_HALF_UP`) y `categoria_lider`, o `None` en el que no se puede calcular |
+
+Decisiones al construir:
+- Un control se cumple solo si cuadra en todos los periodos, con diferencia de 0; no basta con que cuadren los totales.
+- Sin montos, los tres controles quedan vacíos. Si solo falta el % de contado, queda vacío únicamente el de contado y crédito.
+- El líder es la categoría, con la suma de sus productos. En un empate gana la primera en orden, también si todas suman 0.
+- Los indicadores salen de los totales del presupuesto y no dependen del % de contado.
+- La ecuación es la de la proyección guardada, no la del historial actual.
+- La pantalla muestra también el % de descuento. Lo que falta se ve como "—", con un solo aviso: el primer dato que hay que resolver.
+- Sin modelos ni migraciones nuevas.
+
 ### HU-01 Gestionar usuarios y roles
 
 Responsable: Heidy. Puntos: 3. Depende de: IT-01. Épica: E1.
@@ -1106,7 +1131,7 @@ Tareas de ingeniería:
 
 #### Implementado
 
-Hecha el 25/12/2026. Pull request #39. Ficha: [HU-18](historias/HU-18.md).
+Hecha el 24/12/2026. Pull request #39. Ficha: [HU-18](historias/HU-18.md).
 
 TI-18.1 (Rosa): las dos librerías en `requirements.txt`; `REST_FRAMEWORK` y `SIMPLE_JWT` en `config/settings.py`; `api/` en `config/urls.py` y `api/urls.py`; `IniciarSesion` y `RenovarSesion` en `api/views.py`.
 
@@ -1182,14 +1207,14 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 |---|---|---|---|---|
 | Proyecto Django con las apps `config`, `core`, `calculos`, `web` y `api` | Estructura | `config/`, `manage.py` | IT-01 (TI-01.1) | 13/12/2026 |
 | Conexión a PostgreSQL por variables de entorno | Configuración | `config/settings.py`, `.env.example` | IT-01 (TI-01.1) | 13/12/2026 |
-| Dependencias del proyecto, incluidas `djangorestframework-simplejwt` y `drf-spectacular` | Configuración | `requirements.txt` | IT-01 (TI-01.1), HU-18 (TI-18.1) | 25/12/2026 |
+| Dependencias del proyecto, incluidas `djangorestframework-simplejwt` y `drf-spectacular` | Configuración | `requirements.txt` | IT-01 (TI-01.1), HU-18 (TI-18.1) | 24/12/2026 |
 | Guía de instalación local | Documentación | `README.md` | IT-01 (TI-01.1) | 13/12/2026 |
 | Modelos del Sprint 1: `Empresa`, `Categoria`, `Producto`, `Presupuesto`, `PeriodoHistorico`, `VentaHistorica`, `PrecioLinea`, `ParticipacionManual`, `Proyeccion` y `DetalleProyeccion` (solo unidades y participación), con restricciones y validadores | Modelo | `core/models.py` | IT-01 (TI-01.2) | 20/12/2026 |
 | Migración inicial de `core` | Migración | `core/migrations/0001_initial.py` | IT-01 (TI-01.2) | 20/12/2026 |
 | Modelos del Sprint 1 en el admin de Django, y `DescuentoLinea` desde HU-01 | Admin | `core/admin.py` | IT-01 (TI-01.2), HU-01 (TI-01.4) | 20/12/2026; modificado el 24/12/2026 |
 | Diagrama entidad-relación | Documentación | `docs/diagrama_er_predicont.jpg` | IT-01 (TI-01.2) | 20/12/2026 |
 | Plantilla base (bloques `titulo` y `contenido`) | Plantilla | `web/templates/web/base.html` | IT-01 (TI-01.3) | 21/12/2026 |
-| Menú de la web ("Empresas" habilitada por HU-02, "Categorías y productos" por HU-03, "Historial de ventas" por HU-04, "Precios" por HU-05, "Proyección" por HU-08 y "Participación" agregada por HU-12; "Contado y crédito" por HU-30; "Descuentos" por HU-29; desde HU-13, "Proyección" también se marca como activa en `proyeccion_unidades`; desde HU-01, las opciones de empresas solo para CONTADOR y SUPERADMIN, el rol debajo del nombre y la sección "Cuenta" con "Gerentes" y "Cambiar contraseña") | Plantilla | `web/templates/web/_menu.html` | IT-01 (TI-01.3), HU-02 (TI-02.1), HU-03 (TI-03.2), HU-04 (TI-04.1), HU-05 (TI-05.1), HU-08 (TI-08.3), HU-12 (TI-12.2), HU-13 (TI-13.2, F-A1), HU-30 (TI-30.1), HU-29 (TI-29.2), HU-01 (TI-01.5 y TI-01.6) | 21/12/2026; modificado el 24/12/2026 |
+| Menú de la web ("Empresas" habilitada por HU-02, "Categorías y productos" por HU-03, "Historial de ventas" por HU-04, "Precios" por HU-05, "Proyección" por HU-08 y "Participación" agregada por HU-12; "Contado y crédito" por HU-30; "Descuentos" por HU-29; "Resumen" por HU-15; desde HU-13, "Proyección" también se marca como activa en `proyeccion_unidades`; desde HU-01, las opciones de empresas solo para CONTADOR y SUPERADMIN, el rol debajo del nombre y la sección "Cuenta" con "Gerentes" y "Cambiar contraseña") | Plantilla | `web/templates/web/_menu.html` | IT-01 (TI-01.3), HU-02 (TI-02.1), HU-03 (TI-03.2), HU-04 (TI-04.1), HU-05 (TI-05.1), HU-08 (TI-08.3), HU-12 (TI-12.2), HU-13 (TI-13.2, F-A1), HU-30 (TI-30.1), HU-29 (TI-29.2), HU-01 (TI-01.5 y TI-01.6), HU-15 (TI-15.2) | 21/12/2026; modificado el 25/12/2026 |
 | Estilos y script del menú; suma en vivo y avisos del formulario de participación, agregados por HU-13; desde HU-30, los avisos valen también para formularios de porcentajes sin suma | Estático | `web/static/web/css/estilos.css`, `web/static/web/js/principal.js` | IT-01 (TI-01.3), HU-13 (TI-13.2, F-A3), HU-30 (TI-30.1) | 21/12/2026; modificado el 24/12/2026 |
 | Inicio de sesión, cierre de sesión e inicio (URL `login`, `logout`, `inicio`); desde HU-01 el inicio lleva a "Cambiar contraseña" si es temporal y muestra un aviso al gerente | Vista y plantilla | `web/urls.py`, `web/views.py`, `web/templates/web/login.html`, `web/templates/web/inicio.html` | IT-01 (TI-01.3), HU-01 (TI-01.5 y TI-01.6) | 21/12/2026; modificado el 24/12/2026 |
 | Configuración de sesión (`LOGIN_URL`, `LOGIN_REDIRECT_URL`, `LOGOUT_REDIRECT_URL`) y rutas de la web | Configuración | `config/settings.py`, `config/urls.py` | IT-01 (TI-01.3) | 21/12/2026 |
@@ -1265,10 +1290,13 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Contado y crédito guardados dentro del recálculo (`_calcular_contado_credito`) | Servicio | `core/servicios.py` | HU-30 (TI-30.1) | 24/12/2026 |
 | Formulario del porcentaje de contado (`ContadoForm`) y casilla de porcentaje común a los formularios (`_campo_porcentaje`) | Formulario | `web/forms.py` | HU-30 (TI-30.1) | 24/12/2026 |
 | Pantalla de contado y crédito (URL `contado_credito`), con su tabla por periodo (`_tabla_contado`, `_monto_o_vacio`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/contado/contado_credito.html` | HU-30 (TI-30.1) | 24/12/2026 |
-| Autenticación por token (`REST_FRAMEWORK`, `SIMPLE_JWT`) y rutas de la API bajo `api/` | Configuración | `config/settings.py`, `config/urls.py`, `api/urls.py` | HU-18 (TI-18.1) | 25/12/2026 |
-| Iniciar y renovar sesión (`POST /api/sesion/` y `/api/sesion/renovar/`) | Endpoint | `api/views.py` | HU-18 (TI-18.1) | 25/12/2026 |
-| Sin tokens con contraseña temporal (`IniciarSesionSerializer`) | Serializador | `api/serializers.py` | HU-18 (TI-18.2) | 25/12/2026 |
-| Permiso por empresa (`AccesoEmpresa`): 404 si no existe, 403 si no está asignada | Permiso | `api/permisos.py` | HU-18 (TI-18.2) | 25/12/2026 |
+| Autenticación por token (`REST_FRAMEWORK`, `SIMPLE_JWT`) y rutas de la API bajo `api/` | Configuración | `config/settings.py`, `config/urls.py`, `api/urls.py` | HU-18 (TI-18.1) | 24/12/2026 |
+| Iniciar y renovar sesión (`POST /api/sesion/` y `/api/sesion/renovar/`) | Endpoint | `api/views.py` | HU-18 (TI-18.1) | 24/12/2026 |
+| Sin tokens con contraseña temporal (`IniciarSesionSerializer`) | Serializador | `api/serializers.py` | HU-18 (TI-18.2) | 24/12/2026 |
+| Permiso por empresa (`AccesoEmpresa`): 404 si no existe, 403 si no está asignada | Permiso | `api/permisos.py` | HU-18 (TI-18.2) | 24/12/2026 |
+| Controles de cuadre e indicadores del presupuesto (`MONTOS_PERIODO`, `controles_cuadre`, `indicadores`) | Cálculo | `calculos/servicios.py` | HU-15 (TI-15.1) | 25/12/2026 |
+| Resumen de una proyección guardada, para la web y la API (`resumen_presupuesto`) | Servicio | `core/servicios.py` | HU-15 (TI-15.2) | 25/12/2026 |
+| Pantalla del resumen del presupuesto (URL `resumen`), con su aviso de lo que falta (`_aviso_resumen`, `_con_unidad`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/resumen/resumen.html` | HU-15 (TI-15.2) | 25/12/2026 |
 
 ## 12. Material de referencia
 

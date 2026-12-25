@@ -2315,3 +2315,133 @@ class PruebaClaveTemporalAdmin(TestCase):
         contador = _usuario("contador", Rol.CONTADOR)
         respuesta = self.client.get(reverse("admin:auth_user_change", args=[contador.pk]))
         self.assertContains(respuesta, "Debe cambiar la contraseña")
+
+
+class PruebaResumenPresupuesto(_BaseDistribucion):
+    """HU-15 (TI-15.2): resumen de la proyección guardada (paso 13, CP-11 y CP-12)."""
+
+    MONTOS = ("ventas_brutas", "descuento", "ventas_netas", "contado", "credito")
+
+    def completar(self, presupuesto, precios, descuentos, contado):
+        """Guarda precios, descuentos y % de contado con los servicios de cada historia."""
+        from core.servicios import guardar_descuentos, guardar_porcentaje_contado
+
+        guardar_precios(
+            presupuesto,
+            {self.claves[n]: (None if v is None else Decimal(v)) for n, v in precios.items()},
+        )
+        guardar_descuentos(
+            presupuesto,
+            {(*self.claves[n], numero): Decimal(v) for (n, numero), v in descuentos.items()},
+        )
+        guardar_porcentaje_contado(presupuesto, None if contado is None else Decimal(contado))
+
+    def resumen_caso_1(self, contado="60", ninos="28", h=3):
+        presupuesto = self.caso_1()
+        self.proyeccion = self.proyectar(presupuesto, self.CASO_1_SERIE, h)
+        self.completar(
+            presupuesto,
+            {"Damas": "38", "Caballeros": "45", "Niños": ninos},
+            {("Damas", 7): "5", ("Caballeros", 8): "4", ("Niños", 8): "3"},
+            contado,
+        )
+        return self.resumen()
+
+    def resumen(self):
+        from core.servicios import resumen_presupuesto
+
+        return resumen_presupuesto(self.proyeccion)
+
+    def comprobar_totales(self, resumen, unidades, *montos):
+        esperado = {campo: monto and Decimal(monto) for campo, monto in zip(self.MONTOS, montos)}
+        self.assertEqual(resumen["totales"], {"unidades": unidades, **esperado})
+
+    def test_caso_1(self):
+        resumen = self.resumen_caso_1()
+        self.assertEqual(set(resumen), {"periodos", "totales", "indicadores", "cuadre"})
+        self.comprobar_totales(
+            resumen, 3960, "152262.00", "2245.80", "150016.20", "90009.72", "60006.48"
+        )
+        self.assertEqual(
+            resumen["indicadores"],
+            {
+                "precio_promedio": Decimal("38.45"),
+                "crecimiento_ventas_netas": Decimal("10.56"),
+                "porcentaje_descuento": Decimal("1.47"),
+                "categoria_lider": "Damas",
+            },
+        )
+        self.assertEqual(
+            resumen["cuadre"], {"unidades": True, "descuentos": True, "contado_credito": True}
+        )
+        self.assertEqual([p["numero"] for p in resumen["periodos"]], [6, 7, 8])
+        self.assertEqual(resumen["periodos"][1]["total"].ventas_netas, Decimal("49625.40"))
+
+    def test_caso_2_la_categoria_suma_sus_productos(self):
+        presupuesto = self.caso_2()
+        self.proyeccion = self.proyectar(presupuesto, self.CASO_2_SERIE, 4)
+        precios = {"Bebidas / Jugo": "1.25", "Bebidas / Agua": "0.80", "Snacks": "2.10"}
+        self.completar(presupuesto, precios, {("Snacks", 8): "10"}, "70")
+        resumen = self.resumen()
+        self.comprobar_totales(resumen, 1270, "1903.70", "26.04", "1877.66", "1314.36", "563.30")
+        self.assertEqual(
+            resumen["indicadores"],
+            {
+                "precio_promedio": Decimal("1.50"),
+                "crecimiento_ventas_netas": Decimal("14.57"),
+                "porcentaje_descuento": Decimal("1.37"),
+                "categoria_lider": "Snacks",
+            },
+        )
+        self.assertEqual(set(resumen["cuadre"].values()), {True})
+        # Con Snacks a 1,50 vende 760,50: más que Jugo (635,00), pero menos que
+        # Bebidas completa (839,00). El líder es la categoría, no la línea.
+        self.completar(presupuesto, {**precios, "Snacks": "1.50"}, {}, "70")
+        self.assertEqual(self.resumen()["indicadores"]["categoria_lider"], "Bebidas")
+
+    def test_sin_un_precio_solo_quedan_las_unidades(self):
+        resumen = self.resumen_caso_1(ninos=None)
+        self.comprobar_totales(resumen, 3960, None, None, None, None, None)
+        self.assertEqual(set(resumen["indicadores"].values()), {None})
+        self.assertEqual(set(resumen["cuadre"].values()), {None})
+
+    def test_sin_porcentaje_de_contado(self):
+        resumen = self.resumen_caso_1(contado=None)
+        self.comprobar_totales(resumen, 3960, "152262.00", "2245.80", "150016.20", None, None)
+        self.assertNotIn(None, resumen["indicadores"].values())
+        self.assertEqual(
+            resumen["cuadre"], {"unidades": True, "descuentos": True, "contado_credito": None}
+        )
+
+    def test_sin_reparto(self):
+        presupuesto = self.cinco_iguales()
+        self.proyeccion = self.proyectar(presupuesto, [3] * 5, 1)
+        self.completar(presupuesto, {n: "1" for n in "ABCDE"}, {}, "60")
+        resumen = self.resumen()
+        self.comprobar_totales(resumen, 3, None, None, None, None, None)
+        self.assertEqual(set(resumen["indicadores"].values()), {None})
+        self.assertEqual(set(resumen["cuadre"].values()), {None})
+
+    def test_un_dato_alterado_no_cuadra(self):
+        self.resumen_caso_1()
+        linea = self.proyeccion.detalles.filter(categoria__isnull=False, numero_periodo=7).first()
+        total = self.proyeccion.detalles.get(categoria__isnull=True, numero_periodo=7)
+        for fila, campo, control in (
+            (linea, "unidades", "unidades"),
+            (total, "descuento", "descuentos"),
+            (total, "credito", "contado_credito"),
+        ):
+            with self.subTest(control=control):
+                original = getattr(fila, campo)
+                cambio = 1 if campo == "unidades" else Decimal("0.01")
+                consulta = self.proyeccion.detalles.filter(pk=fila.pk)
+                consulta.update(**{campo: original + cambio})
+                cuadre = self.resumen()["cuadre"]
+                self.assertEqual([n for n, cumple in cuadre.items() if not cumple], [control])
+                consulta.update(**{campo: original})
+
+    def test_solo_lee(self):
+        self.resumen_caso_1()
+        antes = list(self.proyeccion.detalles.order_by("id").values())
+        self.resumen()
+        self.assertEqual(list(self.proyeccion.detalles.order_by("id").values()), antes)
