@@ -1,6 +1,7 @@
 """Rutas de la API (sección 7 del PLAN). config/urls.py las publica bajo api/."""
 
 from django.urls import path
+from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 from . import views
 
@@ -15,4 +16,7 @@ urlpatterns = [
     # HU-19 (TI-19.2): presupuesto y resumen.
     path("empresas/<int:empresa_id>/presupuesto/", views.PresupuestoEmpresa.as_view(), name="api_presupuesto"),
     path("empresas/<int:empresa_id>/resumen/", views.ResumenEmpresa.as_view(), name="api_resumen"),
+    # HU-19 (TI-19.3): documentacion navegable, que lee el esquema.
+    path("docs/", SpectacularSwaggerView.as_view(url_name="api_esquema"), name="api_docs"),
+    path("docs/esquema/", SpectacularAPIView.as_view(), name="api_esquema"),
 ]

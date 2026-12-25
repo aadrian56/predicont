@@ -1085,3 +1085,58 @@ class ResumenEmpresaTests(_BasePresupuestoTests):
     def test_acceso_y_sin_proyeccion(self):
         self.comprobar_acceso(self.ruta)
         self.comprobar_sin_proyeccion(self.ruta)
+
+
+# HU-19 (TI-19.3): página de documentación.
+
+
+class DocumentacionTests(SimpleTestCase):
+    """Criterio 3: los endpoints están documentados en una página navegable."""
+
+    SESION = ["/api/sesion/", "/api/sesion/renovar/"]
+    CONSULTA = [
+        "/api/empresas/",
+        "/api/empresas/{empresa_id}/datos/",
+        "/api/empresas/{empresa_id}/proyeccion/",
+        "/api/empresas/{empresa_id}/presupuesto/",
+        "/api/empresas/{empresa_id}/resumen/",
+    ]
+
+    def esquema(self):
+        respuesta = self.client.get(reverse("api_esquema"), {"format": "json"})
+        self.assertEqual(respuesta.status_code, 200)
+        return respuesta.json()
+
+    def test_la_pagina_abre_sin_token_y_lee_el_esquema(self):
+        self.assertEqual(reverse("api_docs"), "/api/docs/")
+        self.assertEqual(reverse("api_esquema"), "/api/docs/esquema/")
+        respuesta = self.client.get("/api/docs/")
+        self.assertContains(respuesta, "API de Predicont")
+        self.assertContains(respuesta, "/api/docs/esquema/")
+
+    def test_documenta_los_siete_endpoints_con_su_metodo_y_descripcion(self):
+        rutas = self.esquema()["paths"]
+        esperado = {ruta: ["post"] for ruta in self.SESION}
+        esperado.update({ruta: ["get"] for ruta in self.CONSULTA})
+        self.assertEqual({ruta: list(metodos) for ruta, metodos in rutas.items()}, esperado)
+        for ruta, metodos in rutas.items():
+            for operacion in metodos.values():
+                with self.subTest(ruta=ruta):
+                    self.assertTrue(operacion["description"])
+                    self.assertIn("application/json", operacion["responses"]["200"]["content"])
+
+    def test_las_consultas_indican_que_piden_token(self):
+        esquema = self.esquema()
+        self.assertEqual(
+            esquema["components"]["securitySchemes"]["jwtAuth"],
+            {"type": "http", "scheme": "bearer", "bearerFormat": "JWT"},
+        )
+        for ruta in self.CONSULTA:
+            with self.subTest(ruta=ruta):
+                self.assertEqual(esquema["paths"][ruta]["get"]["security"], [{"jwtAuth": []}])
+
+    def test_las_consultas_siguen_pidiendo_token(self):
+        for ruta in self.CONSULTA:
+            with self.subTest(ruta=ruta):
+                respuesta = self.client.get(ruta.replace("{empresa_id}", "1"))
+                self.assertEqual(respuesta.status_code, 401)
