@@ -144,6 +144,26 @@ SIMPLE_JWT = {
     "CHECK_REVOKE_TOKEN": True,
 }
 
+# Documentación de la API en /api/docs/ (HU-19).
+SPECTACULAR_SETTINGS = {
+    "TITLE": "API de Predicont",
+    "DESCRIPTION": (
+        "Consulta del presupuesto de ventas de cada empresa. Es solo de lectura: "
+        "entrega lo que se guardó en la web.\n\n"
+        "**Cómo entrar:** envía tu usuario y contraseña a `/api/sesion/` y usa el `access` "
+        "que devuelve en el encabezado `Authorization: Bearer <access>`. Dura 30 minutos; "
+        "se renueva en `/api/sesion/renovar/`.\n\n"
+        "**Formato:** los montos y coeficientes van como texto, para no perder decimales. "
+        "Un dato que todavía no se puede calcular va en `null`, nunca en 0.\n\n"
+        "**Errores** (el motivo va en `detail`): 401 sin token o con token vencido; "
+        "403 si la empresa no está asignada al usuario; 404 si la empresa no existe o "
+        "todavía no tiene una proyección."
+    ),
+    "VERSION": "1.0.0",
+    # La ruta del esquema no se lista: solo los endpoints de la sección 7.1.
+    "SERVE_INCLUDE_SCHEMA": False,
+}
+
 
 LANGUAGE_CODE = "es-ec"
 
