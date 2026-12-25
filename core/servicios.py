@@ -612,6 +612,27 @@ def resumen_presupuesto(proyeccion):
     }
 
 
+def aviso_resumen(proyeccion, totales, falta_porcentaje):
+    """Qué dato falta en el resumen: un solo aviso, el primero que hay que resolver.
+
+    Lo usan la pantalla del resumen y la API (HU-19, TI-19.2); cada una pone su
+    texto. totales son los de resumen_presupuesto. Devuelve (tipo, detalle), o
+    (None, None) si no falta nada. Sin reparto no hay ventas brutas, y sin
+    ellas no hay contado: por eso van en ese orden.
+    """
+    motivo = motivo_sin_reparto(proyeccion)
+    if motivo:
+        return "sin_reparto", motivo
+    faltan = precios_faltantes(proyeccion)
+    if faltan:
+        return "sin_precio", ", ".join(faltan)
+    if totales["ventas_netas"] is None or (totales["contado"] is None and not falta_porcentaje):
+        return "sin_actualizar", None
+    if falta_porcentaje:
+        return "sin_porcentaje", None
+    return None, None
+
+
 # Empresas (HU-02, TI-02.1).
 
 
@@ -1148,3 +1169,24 @@ def agregar_gerente(nombre, clave, empresa):
 def marcar_clave_temporal(usuario, temporal):
     """Activa o apaga la marca de contraseña temporal del perfil del usuario."""
     PerfilUsuario.objects.filter(usuario=usuario).update(debe_cambiar_clave=temporal)
+
+
+# Lo que la web y la API comparten para mostrar la proyección (HU-19, TI-19.1).
+
+PRESUPUESTO_PRINCIPAL = Presupuesto._meta.get_field("nombre").default
+
+
+def presupuesto_principal(empresa):
+    """El "Presupuesto principal" de la empresa, o None si no lo tiene."""
+    return empresa.presupuestos.filter(nombre=PRESUPUESTO_PRINCIPAL).first()
+
+
+def cuatro_decimales(valor):
+    """Solo presentación: 4 decimales, redondeo aritmético y coma decimal."""
+    return str(_redondear(Decimal(valor), CUATRO_DECIMALES)).replace(".", ",")
+
+
+def texto_ecuacion(recta):
+    """Texto de la ecuación. Recibe la recta o la proyección guardada (usa a y b)."""
+    signo = "−" if recta.b < 0 else "+"
+    return f"Y = {cuatro_decimales(recta.a)} {signo} {cuatro_decimales(abs(recta.b))}X"
