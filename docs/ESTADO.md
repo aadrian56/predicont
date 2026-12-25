@@ -38,7 +38,7 @@ Tareas comunes del sprint (no tienen ficha; se registran aquí):
 | HU-15 | Resumen del presupuesto en la web | Heidy | 8 | Hecha | [HU-15](historias/HU-15.md) | #40 (TI-15.1), #41 (TI-15.2, revisión y cierre) | 25/12/2026 |
 | HU-01 | Gestionar usuarios y roles | Heidy | 3 | Hecha | [HU-01](historias/HU-01.md) | #32 (TI-01.4), #34 (TI-01.5), #36 (TI-01.6, revisión y cierre) | 24/12/2026 |
 | HU-18 | Autenticación por token | Rosa | 3 | Hecha | [HU-18](historias/HU-18.md) | #39 | 24/12/2026 |
-| HU-19 | Endpoints de consulta | Anthony | 8 | Planificada | [HU-19](historias/HU-19.md) | — | — |
+| HU-19 | Endpoints de consulta | Anthony | 8 | En progreso | [HU-19](historias/HU-19.md) | — | — |
 | HU-33 | Ajustes de la Sprint Review 1 | Heidy | 3 | Pendiente | — | — | — |
 
 Tareas comunes del sprint (no tienen ficha; se registran aquí). Responsable del cierre: Anthony.

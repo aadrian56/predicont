@@ -31,6 +31,7 @@ from .servicios import (
     PRESUPUESTO_PRINCIPAL,
     agregar_gerente,
     asignar_empresa,
+    aviso_resumen,
     buscar_usuario,
     categoria_tiene_datos_como_linea,
     crear_categoria,
@@ -39,11 +40,13 @@ from .servicios import (
     cuatro_decimales,
     empresa_tiene_datos,
     empresas_visibles,
+    guardar_porcentaje_contado,
     guardar_precios,
     lineas_sin_precio,
     obtener_precios,
     presupuesto_principal,
     quitar_empresa,
+    resumen_presupuesto,
     rol_usuario,
     texto_ecuacion,
     tiene_clave_temporal,
@@ -2482,3 +2485,70 @@ class PruebaPresupuestoPrincipalYEcuacion(TestCase):
         for a, b, esperado in casos:
             with self.subTest(b=b):
                 self.assertEqual(texto_ecuacion(Proyeccion(a=a, b=b)), esperado)
+
+
+# TI-19.2: qué dato falta en el resumen, el aviso que comparten la web y la API.
+
+
+class PruebaAvisoResumen(_BaseDistribucion):
+    """aviso_resumen da un solo aviso: el primer dato que hay que resolver."""
+
+    def preparar(self, sin_precio=(), contado="60"):
+        """Caso 1 proyectado, sin el precio de esas líneas y con ese % de contado."""
+        self.presupuesto = self.caso_1()
+        precios = {"Damas": "38", "Caballeros": "45", "Niños": "28"}
+        guardar_precios(
+            self.presupuesto,
+            {self.claves[n]: Decimal(v) for n, v in precios.items() if n not in sin_precio},
+        )
+        guardar_porcentaje_contado(self.presupuesto, contado and Decimal(contado))
+        self.proyeccion = self.proyectar(self.presupuesto, self.CASO_1_SERIE)
+
+    def quitar_reparto(self):
+        """Una categoría nueva sin porcentaje manual: al proyectar otra vez no se reparte."""
+        crear_categoria(self.presupuesto.empresa, "Gorras")
+        self.proyeccion = self.proyectar(self.presupuesto, self.CASO_1_SERIE)
+
+    def aviso(self):
+        return aviso_resumen(
+            self.proyeccion,
+            resumen_presupuesto(self.proyeccion)["totales"],
+            self.presupuesto.porcentaje_contado is None,
+        )
+
+    def test_no_falta_nada(self):
+        self.preparar()
+        self.assertEqual(self.aviso(), (None, None))
+
+    def test_cero_por_ciento_de_contado_no_es_un_faltante(self):
+        self.preparar(contado="0")
+        self.assertEqual(self.aviso(), (None, None))
+
+    def test_sin_porcentaje_de_contado(self):
+        self.preparar(contado=None)
+        self.assertEqual(self.aviso(), ("sin_porcentaje", None))
+
+    def test_montos_sin_calcular(self):
+        """Una proyección guardada antes de que existieran esos montos."""
+        self.preparar()
+        for faltan in (("contado", "credito"), ("ventas_brutas", "descuento", "ventas_netas")):
+            self.proyeccion.detalles.update(**dict.fromkeys(faltan))
+            with self.subTest(faltan=faltan):
+                self.assertEqual(self.aviso(), ("sin_actualizar", None))
+
+    def test_sin_precio_dice_que_lineas(self):
+        self.preparar(sin_precio=("Damas", "Niños"))
+        self.assertEqual(self.aviso(), ("sin_precio", "Damas, Niños"))
+
+    def test_sin_reparto_dice_el_motivo(self):
+        self.preparar()
+        self.quitar_reparto()
+        self.assertEqual(
+            self.aviso(), ("sin_reparto", "Falta el porcentaje manual de «Gorras».")
+        )
+
+    def test_si_faltan_varios_datos_gana_el_primero(self):
+        self.preparar(sin_precio=("Niños",), contado=None)
+        self.assertEqual(self.aviso(), ("sin_precio", "Niños"))
+        self.quitar_reparto()
+        self.assertEqual(self.aviso()[0], "sin_reparto")

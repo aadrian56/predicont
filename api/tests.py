@@ -21,7 +21,7 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
 from api.permisos import AccesoEmpresa
-from calculos.servicios import calcular_recta, proyectar, serie_total
+from calculos.servicios import MONTOS_PERIODO, calcular_recta, proyectar, serie_total
 from core.models import (
     Empresa,
     PerfilUsuario,
@@ -675,3 +675,413 @@ class ProyeccionEmpresaTests(_BaseConsultaTests):
         empresa = Empresa.objects.create(nombre="Creada en el admin")
         asignar_empresa(self.usuario, empresa)
         self.assertEqual(self.pedir("api_proyeccion", empresa).status_code, 404)
+
+
+# HU-19 (TI-19.2): presupuesto y resumen.
+
+UNIDADES_Y_MONTOS = ("unidades", *MONTOS_PERIODO)
+
+
+def a_numero(texto):
+    """Pasa un valor como lo muestra la web ("152 262,00") al de la API ("152262.00")."""
+    return str(texto).replace(" ", "").replace(",", ".")
+
+
+class _BasePresupuestoTests(_BaseConsultaTests):
+    """Lo que comparten las pruebas de presupuesto/ y resumen/. Cada clase pone su ruta."""
+
+    ruta = None
+    SIN_ACTUALIZAR = (
+        "Esta proyección no tiene todos sus montos calculados. Proyecta otra vez para verlos."
+    )
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.contador = crear_usuario("contador", Rol.CONTADOR)
+        for empresa in (cls.caso_1, cls.caso_2):
+            asignar_empresa(cls.contador, empresa)
+
+    def consultar(self, empresa):
+        respuesta = self.pedir(self.ruta, empresa)
+        self.assertEqual(respuesta.status_code, 200)
+        return respuesta.json()
+
+    def ver_pantalla(self, nombre, empresa):
+        """Una pantalla de la web, vista por el contador de la empresa."""
+        self.client.force_login(self.contador)
+        respuesta = self.client.get(reverse(nombre), {"empresa": empresa.pk})
+        self.assertEqual(respuesta.status_code, 200)
+        return respuesta
+
+    def comprobar_fecha(self, datos, empresa):
+        """Saca fecha_calculo de datos y comprueba que es la de la proyección vigente."""
+        vigente = presupuesto_principal(empresa).proyecciones.get(vigente=True)
+        self.assertEqual(parse_datetime(datos.pop("fecha_calculo")), vigente.fecha_calculo)
+
+    def faltantes(self):
+        """Quita datos del Caso 1, uno por uno, y da el mensaje que toca en cada paso.
+
+        Va del último dato que se revisa al primero. Como gana el primero que
+        falta, cada mensaje reemplaza al anterior.
+        """
+        presupuesto = presupuesto_principal(self.caso_1)
+        guardar_porcentaje_contado(presupuesto, None)
+        yield "Falta registrar el porcentaje de contado."
+        vigente = presupuesto.proyecciones.get(vigente=True)
+        vigente.detalles.update(**dict.fromkeys(MONTOS_PERIODO))
+        yield self.SIN_ACTUALIZAR
+        guardar_precios(presupuesto, {self.claves_1["Niños"]: None})
+        yield "Falta el precio de Niños."
+        crear_categoria(self.caso_1, "Gorras")
+        self.proyectar_empresa(self.caso_1, 3)
+        yield "Falta el porcentaje manual de «Gorras»."
+
+
+class PresupuestoEmpresaTests(_BasePresupuestoTests):
+    """GET /api/empresas/<id>/presupuesto/ (criterios 1 y 2; CP-09, CP-11, CP-12 y CP-20)."""
+
+    ruta = "api_presupuesto"
+    LINEAS_1 = [[558, 434, 248], [594, 462, 264], [630, 490, 280]]
+    SIN_MONTOS_1 = [[1240, *[None] * 5], [1320, *[None] * 5], [1400, *[None] * 5]]
+
+    def comprobar_periodos(self, datos, unidades, totales):
+        """unidades: las de cada línea, por periodo. totales: unidades y montos del periodo."""
+        periodos = datos["periodos"]
+        self.assertEqual([[x["unidades"] for x in p["lineas"]] for p in periodos], unidades)
+        self.assertEqual([[p["total"][c] for c in UNIDADES_Y_MONTOS] for p in periodos], totales)
+
+    def test_caso_1(self):
+        self.assertEqual(reverse("api_presupuesto", args=[1]), "/api/empresas/1/presupuesto/")
+        datos = self.consultar(self.caso_1)
+        self.comprobar_periodos(datos, self.LINEAS_1, [
+            [1240, "47678.00", "0.00", "47678.00", "28606.80", "19071.20"],
+            [1320, "50754.00", "1128.60", "49625.40", "29775.24", "19850.16"],
+            [1400, "53830.00", "1117.20", "52712.80", "31627.68", "21085.12"],
+        ])
+        self.comprobar_fecha(datos, self.caso_1)
+        periodos = datos.pop("periodos")
+        self.assertEqual(datos, {
+            "empresa_id": self.caso_1.pk,
+            "pendiente_recalculo": None,
+            "porcentaje_contado": "60.00",
+            "lineas_sin_precio": [],
+            "mensaje": None,
+        })
+        # Un periodo completo, campo por campo: X = 7, con descuento en Damas.
+        damas, caballeros, ninos = (categoria for categoria, _ in self.claves_1.values())
+        self.assertEqual(periodos[1], {
+            "numero": 7,
+            "etiqueta": "Periodo 7",
+            "lineas": [
+                {"categoria_id": damas, "categoria": "Damas", "producto_id": None,
+                 "producto": None, "participacion": "0.4500", "unidades": 594,
+                 "ventas_brutas": "22572.00", "descuento": "1128.60",
+                 "ventas_netas": "21443.40"},
+                {"categoria_id": caballeros, "categoria": "Caballeros", "producto_id": None,
+                 "producto": None, "participacion": "0.3500", "unidades": 462,
+                 "ventas_brutas": "20790.00", "descuento": "0.00",
+                 "ventas_netas": "20790.00"},
+                {"categoria_id": ninos, "categoria": "Niños", "producto_id": None,
+                 "producto": None, "participacion": "0.2000", "unidades": 264,
+                 "ventas_brutas": "7392.00", "descuento": "0.00",
+                 "ventas_netas": "7392.00"},
+            ],
+            "total": {"unidades": 1320, "ventas_brutas": "50754.00", "descuento": "1128.60",
+                      "ventas_netas": "49625.40", "contado": "29775.24",
+                      "credito": "19850.16"},
+        })
+
+    def test_caso_2_una_fila_por_producto(self):
+        datos = self.consultar(self.caso_2)
+        self.comprobar_periodos(
+            datos,
+            [[118, 60, 118], [124, 62, 124], [130, 65, 130], [136, 68, 135]],
+            [
+                [296, "443.30", "0.00", "443.30", "310.31", "132.99"],
+                [310, "465.00", "26.04", "438.96", "307.27", "131.69"],
+                [325, "487.50", "0.00", "487.50", "341.25", "146.25"],
+                [339, "507.90", "0.00", "507.90", "355.53", "152.37"],
+            ],
+        )
+        bebidas, jugo = self.claves_2["Bebidas / Jugo"]
+        _, agua = self.claves_2["Bebidas / Agua"]
+        snacks, _ = self.claves_2["Snacks"]
+        campos = (
+            "categoria_id", "categoria", "producto_id", "producto", "participacion", "descuento",
+        )
+        # La participación de un producto es dentro de su categoría.
+        self.assertEqual(
+            [tuple(linea[c] for c in campos) for linea in datos["periodos"][1]["lineas"]],
+            [
+                (bebidas, "Bebidas", jugo, "Jugo", "0.6655", "0.00"),
+                (bebidas, "Bebidas", agua, "Agua", "0.3345", "0.00"),
+                (snacks, "Snacks", None, None, "0.3996", "26.04"),
+            ],
+        )
+
+    # Lo que falta
+
+    def test_sin_un_precio_y_al_registrarlo_otra_vez(self):
+        """CP-20: se ven las unidades, ningún monto y qué precio falta."""
+        completo = self.consultar(self.caso_1)
+        presupuesto = presupuesto_principal(self.caso_1)
+        guardar_precios(presupuesto, {self.claves_1["Niños"]: None})
+        datos = self.consultar(self.caso_1)
+        self.assertEqual(datos["lineas_sin_precio"], ["Niños"])
+        self.assertEqual(datos["mensaje"], "Falta el precio de Niños.")
+        self.comprobar_periodos(datos, self.LINEAS_1, self.SIN_MONTOS_1)
+        montos = {
+            linea[campo]
+            for periodo in datos["periodos"]
+            for linea in periodo["lineas"]
+            for campo in ("ventas_brutas", "descuento", "ventas_netas")
+        }
+        self.assertEqual(montos, {None})
+        guardar_precios(presupuesto, {self.claves_1["Niños"]: Decimal("28")})
+        self.assertEqual(self.consultar(self.caso_1), completo)
+
+    def test_un_producto_sin_precio_se_nombra_con_su_categoria(self):
+        sin_precio = {self.claves_2["Bebidas / Jugo"]: None, self.claves_2["Snacks"]: None}
+        guardar_precios(presupuesto_principal(self.caso_2), sin_precio)
+        datos = self.consultar(self.caso_2)
+        self.assertEqual(datos["lineas_sin_precio"], ["Bebidas / Jugo", "Snacks"])
+        self.assertEqual(datos["mensaje"], "Falta el precio de Bebidas / Jugo, Snacks.")
+
+    def test_sin_porcentaje_de_contado(self):
+        guardar_porcentaje_contado(presupuesto_principal(self.caso_1), None)
+        datos = self.consultar(self.caso_1)
+        self.assertIsNone(datos["porcentaje_contado"])
+        self.assertEqual(datos["mensaje"], "Falta registrar el porcentaje de contado.")
+        self.comprobar_periodos(datos, self.LINEAS_1, [
+            [1240, "47678.00", "0.00", "47678.00", None, None],
+            [1320, "50754.00", "1128.60", "49625.40", None, None],
+            [1400, "53830.00", "1117.20", "52712.80", None, None],
+        ])
+
+    def test_cero_por_ciento_de_contado_es_un_dato(self):
+        guardar_porcentaje_contado(presupuesto_principal(self.caso_1), Decimal("0"))
+        datos = self.consultar(self.caso_1)
+        self.assertEqual((datos["porcentaje_contado"], datos["mensaje"]), ("0.00", None))
+        total = datos["periodos"][0]["total"]
+        self.assertEqual((total["contado"], total["credito"]), ("0.00", "47678.00"))
+
+    def test_sin_reparto(self):
+        """Una categoría nueva no cuenta hasta proyectar; después falta su porcentaje."""
+        completo = self.consultar(self.caso_1)
+        crear_categoria(self.caso_1, "Gorras")
+        self.assertEqual(self.consultar(self.caso_1), completo)
+        self.proyectar_empresa(self.caso_1, 3)
+        datos = self.consultar(self.caso_1)
+        self.assertEqual(datos["lineas_sin_precio"], [])
+        self.assertEqual(datos["mensaje"], "Falta el porcentaje manual de «Gorras».")
+        self.comprobar_periodos(datos, [[], [], []], self.SIN_MONTOS_1)
+
+    def test_proyeccion_anterior_a_los_montos(self):
+        proyeccion = presupuesto_principal(self.caso_1).proyecciones.get(vigente=True)
+        proyeccion.detalles.update(**dict.fromkeys(MONTOS_PERIODO))
+        datos = self.consultar(self.caso_1)
+        self.assertEqual(datos["mensaje"], self.SIN_ACTUALIZAR)
+        self.comprobar_periodos(datos, self.LINEAS_1, self.SIN_MONTOS_1)
+        # Hacer lo que dice el mensaje los calcula.
+        self.proyectar_empresa(self.caso_1, 3)
+        self.assertIsNone(self.consultar(self.caso_1)["mensaje"])
+
+    # Criterio 2
+
+    def test_coincide_con_las_pantallas_de_la_web(self):
+        for empresa in (self.caso_1, self.caso_2):
+            periodos = self.consultar(empresa)["periodos"]
+            proyeccion = self.ver_pantalla("proyeccion_unidades", empresa).context
+            descuentos = self.ver_pantalla("descuentos", empresa).context
+            for campo, filas in (
+                ("unidades", proyeccion["distribucion"]),
+                ("ventas_brutas", proyeccion["ventas_brutas"]),
+                ("descuento", descuentos["filas_descuentos"]),
+                ("ventas_netas", descuentos["filas_netas"]),
+            ):
+                # La web agrega el subtotal de las categorías con productos; la API no.
+                filas = [
+                    fila for fila in filas
+                    if fila["es_producto"] or not fila["categoria"].productos.exists()
+                ]
+                with self.subTest(empresa=empresa.nombre, campo=campo):
+                    self.assertEqual(
+                        [[str(linea[campo]) for linea in lineas]
+                         for lineas in zip(*(periodo["lineas"] for periodo in periodos))],
+                        [[a_numero(valor) for valor in fila.get("montos") or fila["unidades"]]
+                         for fila in filas],
+                    )
+
+    def test_las_consultas_no_crecen_con_los_periodos(self):
+        with CaptureQueriesContext(connection) as antes:
+            self.consultar(self.caso_1)
+        self.proyectar_empresa(self.caso_1, 12)
+        with self.assertNumQueries(len(antes)):
+            self.assertEqual(len(self.consultar(self.caso_1)["periodos"]), 12)
+
+    def test_acceso_y_sin_proyeccion(self):
+        self.comprobar_acceso(self.ruta)
+        self.comprobar_sin_proyeccion(self.ruta)
+
+
+class ResumenEmpresaTests(_BasePresupuestoTests):
+    """GET /api/empresas/<id>/resumen/ (criterios 1 y 2; CP-11, CP-12 y CP-20)."""
+
+    ruta = "api_resumen"
+
+    def test_caso_1(self):
+        self.assertEqual(reverse("api_resumen", args=[1]), "/api/empresas/1/resumen/")
+        datos = self.consultar(self.caso_1)
+        self.comprobar_fecha(datos, self.caso_1)
+        self.assertEqual(datos, {
+            "empresa_id": self.caso_1.pk,
+            "ecuacion": "Y = 760,0000 + 80,0000X",
+            "r2": None,
+            "confiabilidad": None,
+            "pendiente_recalculo": None,
+            "lineas_sin_precio": [],
+            "mensaje": None,
+            "periodos": [
+                {"numero": 6, "etiqueta": "Periodo 6", "unidades": 1240,
+                 "ventas_brutas": "47678.00", "descuento": "0.00", "ventas_netas": "47678.00",
+                 "contado": "28606.80", "credito": "19071.20"},
+                {"numero": 7, "etiqueta": "Periodo 7", "unidades": 1320,
+                 "ventas_brutas": "50754.00", "descuento": "1128.60", "ventas_netas": "49625.40",
+                 "contado": "29775.24", "credito": "19850.16"},
+                {"numero": 8, "etiqueta": "Periodo 8", "unidades": 1400,
+                 "ventas_brutas": "53830.00", "descuento": "1117.20", "ventas_netas": "52712.80",
+                 "contado": "31627.68", "credito": "21085.12"},
+            ],
+            "totales": {
+                "unidades": 3960, "ventas_brutas": "152262.00", "descuento": "2245.80",
+                "ventas_netas": "150016.20", "contado": "90009.72", "credito": "60006.48",
+            },
+            "indicadores": {
+                "precio_promedio": "38.45", "crecimiento_ventas_netas": "10.56",
+                "porcentaje_descuento": "1.47", "categoria_lider": "Damas",
+            },
+            "cuadre": {"unidades": True, "descuentos": True, "contado_credito": True},
+        })
+
+    def test_caso_2(self):
+        datos = self.consultar(self.caso_2)
+        self.assertEqual(datos["ecuacion"], "Y = 195,4667 + 14,3429X")
+        self.assertEqual(datos["totales"], {
+            "unidades": 1270, "ventas_brutas": "1903.70", "descuento": "26.04",
+            "ventas_netas": "1877.66", "contado": "1314.36", "credito": "563.30",
+        })
+        self.assertEqual(datos["indicadores"], {
+            "precio_promedio": "1.50", "crecimiento_ventas_netas": "14.57",
+            "porcentaje_descuento": "1.37", "categoria_lider": "Snacks",
+        })
+        self.assertEqual(set(datos["cuadre"].values()), {True})
+
+    def test_horizonte_de_un_periodo_no_tiene_crecimiento(self):
+        self.proyectar_empresa(self.caso_1, 1)
+        datos = self.consultar(self.caso_1)
+        self.assertIsNone(datos["mensaje"])
+        self.assertEqual(datos["indicadores"], {
+            "precio_promedio": "38.45", "crecimiento_ventas_netas": None,
+            "porcentaje_descuento": "0.00", "categoria_lider": "Damas",
+        })
+
+    def test_un_total_puede_pasar_los_digitos_del_modelo(self):
+        """Cada monto guardado llega a 14 dígitos; la suma de los periodos puede tener más."""
+        vigente = presupuesto_principal(self.caso_1).proyecciones.get(vigente=True)
+        vigente.detalles.update(ventas_brutas=Decimal("999999999999.99"))
+        totales = self.consultar(self.caso_1)["totales"]
+        self.assertEqual(totales["ventas_brutas"], "2999999999999.97")
+
+    # Lo que falta
+
+    def test_sin_porcentaje_de_contado_se_ve_lo_demas(self):
+        guardar_porcentaje_contado(presupuesto_principal(self.caso_1), None)
+        datos = self.consultar(self.caso_1)
+        self.assertEqual(datos["mensaje"], "Falta registrar el porcentaje de contado.")
+        self.assertEqual(datos["totales"], {
+            "unidades": 3960, "ventas_brutas": "152262.00", "descuento": "2245.80",
+            "ventas_netas": "150016.20", "contado": None, "credito": None,
+        })
+        self.assertNotIn(None, datos["indicadores"].values())
+        self.assertEqual(
+            datos["cuadre"], {"unidades": True, "descuentos": True, "contado_credito": None}
+        )
+
+    def test_sin_montos_no_hay_indicadores_ni_controles(self):
+        """CP-20 y los otros dos casos sin montos: quedan la ecuación y las unidades."""
+        pasos = self.faltantes()
+        next(pasos)  # Sin el % de contado todavía hay montos: es la prueba anterior.
+        for mensaje in pasos:
+            with self.subTest(mensaje=mensaje):
+                datos = self.consultar(self.caso_1)
+                self.assertEqual(datos["mensaje"], mensaje)
+                self.assertEqual(datos["ecuacion"], "Y = 760,0000 + 80,0000X")
+                self.assertEqual([p["unidades"] for p in datos["periodos"]], [1240, 1320, 1400])
+                montos = {p[campo] for p in datos["periodos"] for campo in MONTOS_PERIODO}
+                self.assertEqual(montos, {None})
+                self.assertEqual(
+                    datos["totales"], {"unidades": 3960, **dict.fromkeys(MONTOS_PERIODO)}
+                )
+                self.assertEqual(set(datos["indicadores"].values()), {None})
+                self.assertEqual(set(datos["cuadre"].values()), {None})
+                # Los dos endpoints dicen lo mismo.
+                presupuesto = self.pedir("api_presupuesto", self.caso_1).json()
+                for campo in ("mensaje", "lineas_sin_precio"):
+                    self.assertEqual(datos[campo], presupuesto[campo])
+
+    # Criterio 2
+
+    def test_coincide_con_la_pantalla_del_resumen(self):
+        for empresa in (self.caso_1, self.caso_2):
+            with self.subTest(empresa=empresa.nombre):
+                datos = self.consultar(empresa)
+                pantalla = self.ver_pantalla("resumen", empresa).context
+                self.assertEqual(datos["ecuacion"], pantalla["ecuacion"])
+                self.assertEqual(
+                    [[str(periodo[campo]) for campo in UNIDADES_Y_MONTOS]
+                     for periodo in datos["periodos"]],
+                    [[a_numero(valor) for valor in (fila["unidades"], *fila["montos"])]
+                     for fila in pantalla["filas"]],
+                )
+                self.assertEqual(
+                    [str(datos["totales"][campo]) for campo in UNIDADES_Y_MONTOS],
+                    [a_numero(valor)
+                     for valor in (pantalla["total_unidades"], *pantalla["total_montos"])],
+                )
+                self.assertEqual(
+                    [datos["indicadores"][campo] for campo in (
+                        "precio_promedio", "crecimiento_ventas_netas", "porcentaje_descuento",
+                        "categoria_lider",
+                    )],
+                    [a_numero(indicador["valor"]).removesuffix("USD").removesuffix("%")
+                     for indicador in pantalla["indicadores"]],
+                )
+                self.assertEqual(
+                    [datos["cuadre"][c] for c in ("unidades", "descuentos", "contado_credito")],
+                    [control["cumple"] for control in pantalla["controles"]],
+                )
+
+    def test_el_mensaje_es_el_de_la_pantalla(self):
+        """La API y la plantilla tienen cada una su texto: si uno cambia, esta prueba falla."""
+        for mensaje in self.faltantes():
+            with self.subTest(mensaje=mensaje):
+                self.assertEqual(self.consultar(self.caso_1)["mensaje"], mensaje)
+                pantalla = self.ver_pantalla("resumen", self.caso_1)
+                # Frase por frase: la pantalla intercala otra explicación.
+                for frase in mensaje.split(". "):
+                    self.assertContains(pantalla, frase)
+
+    def test_no_entrega_la_confiabilidad_ni_la_marca_guardadas(self):
+        presupuesto = presupuesto_principal(self.caso_1)
+        presupuesto.pendiente_recalculo = True
+        presupuesto.save()
+        presupuesto.proyecciones.update(r2=Decimal("0.990700"), confiabilidad="ALTA")
+        datos = self.consultar(self.caso_1)
+        for campo in ("r2", "confiabilidad", "pendiente_recalculo"):
+            self.assertIsNone(datos[campo], campo)
+        self.assertIsNone(self.pedir("api_presupuesto", self.caso_1).json()["pendiente_recalculo"])
+
+    def test_acceso_y_sin_proyeccion(self):
+        self.comprobar_acceso(self.ruta)
+        self.comprobar_sin_proyeccion(self.ruta)

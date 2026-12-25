@@ -93,3 +93,97 @@ class ProyeccionSerializer(serializers.Serializer):
     horizonte = serializers.IntegerField()
     periodos = PeriodoProyectadoSerializer(many=True)
     total_unidades = serializers.IntegerField()
+
+
+# HU-19 (TI-19.2): presupuesto y resumen.
+
+
+def _monto():
+    """Un monto o un porcentaje: texto con 2 decimales, o null si falta un dato.
+
+    Sin límite de dígitos: con el del modelo (14), la suma de varios periodos
+    podría pasarse y el endpoint respondería 500.
+    """
+    return serializers.DecimalField(max_digits=None, decimal_places=2, allow_null=True)
+
+
+class MontosSerializer(serializers.Serializer):
+    """Unidades y montos de un periodo, o de todo el presupuesto."""
+
+    unidades = serializers.IntegerField()
+    ventas_brutas = _monto()
+    descuento = _monto()
+    ventas_netas = _monto()
+    contado = _monto()
+    credito = _monto()
+
+
+class LineaPresupuestoSerializer(serializers.Serializer):
+    """Una línea en un periodo: un producto, o la categoría si no tiene productos.
+
+    La participación de un producto es dentro de su categoría. El contado y el
+    crédito se calculan sobre el total del periodo, por eso no van aquí.
+    """
+
+    categoria_id = serializers.IntegerField()
+    categoria = serializers.CharField(source="categoria.nombre")
+    producto_id = serializers.IntegerField(allow_null=True)
+    producto = serializers.CharField(source="producto.nombre", allow_null=True)
+    participacion = serializers.DecimalField(max_digits=5, decimal_places=4)
+    unidades = serializers.IntegerField()
+    ventas_brutas = _monto()
+    descuento = _monto()
+    ventas_netas = _monto()
+
+
+class PeriodoPresupuestoSerializer(serializers.Serializer):
+    numero = serializers.IntegerField()
+    etiqueta = serializers.CharField()
+    lineas = LineaPresupuestoSerializer(many=True)
+    total = MontosSerializer()
+
+
+class PresupuestoSerializer(serializers.Serializer):
+    empresa_id = serializers.IntegerField()
+    fecha_calculo = serializers.DateTimeField()
+    pendiente_recalculo = serializers.BooleanField(allow_null=True)
+    porcentaje_contado = serializers.DecimalField(max_digits=5, decimal_places=2, allow_null=True)
+    lineas_sin_precio = serializers.ListField(child=serializers.CharField())
+    mensaje = serializers.CharField(allow_null=True)
+    periodos = PeriodoPresupuestoSerializer(many=True)
+
+
+class PeriodoResumenSerializer(PeriodoProyectadoSerializer, MontosSerializer):
+    """Un periodo del resumen: los datos de la proyección más sus montos."""
+
+
+class IndicadoresSerializer(serializers.Serializer):
+    """El crecimiento y el descuento son porcentajes."""
+
+    precio_promedio = _monto()
+    crecimiento_ventas_netas = _monto()
+    porcentaje_descuento = _monto()
+    categoria_lider = serializers.CharField(allow_null=True)
+
+
+class CuadreSerializer(serializers.Serializer):
+    """true si cuadra en todos los periodos, false si no, null si no se puede comprobar."""
+
+    unidades = serializers.BooleanField(allow_null=True)
+    descuentos = serializers.BooleanField(allow_null=True)
+    contado_credito = serializers.BooleanField(allow_null=True)
+
+
+class ResumenSerializer(serializers.Serializer):
+    empresa_id = serializers.IntegerField()
+    fecha_calculo = serializers.DateTimeField()
+    ecuacion = serializers.CharField()
+    r2 = serializers.DecimalField(max_digits=7, decimal_places=6, allow_null=True)
+    confiabilidad = serializers.CharField(allow_null=True)
+    pendiente_recalculo = serializers.BooleanField(allow_null=True)
+    lineas_sin_precio = serializers.ListField(child=serializers.CharField())
+    mensaje = serializers.CharField(allow_null=True)
+    periodos = PeriodoResumenSerializer(many=True)
+    totales = MontosSerializer()
+    indicadores = IndicadoresSerializer()
+    cuadre = CuadreSerializer()

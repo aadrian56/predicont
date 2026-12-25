@@ -12,17 +12,21 @@ from api.serializers import (
     DatosEmpresaSerializer,
     EmpresaListaSerializer,
     IniciarSesionSerializer,
+    PresupuestoSerializer,
     ProyeccionSerializer,
+    ResumenSerializer,
 )
-from calculos.servicios import serie_total
+from calculos.servicios import MONTOS_PERIODO, serie_total
 from core.models import Empresa, Proyeccion
 from core.servicios import (
     PRESUPUESTO_PRINCIPAL,
+    aviso_resumen,
     empresas_visibles,
     lineas_venta,
     obtener_historial,
     obtener_precios,
     periodos_con_ventas,
+    precios_faltantes,
     presupuesto_principal,
     proyeccion_vigente,
     resumen_presupuesto,
@@ -171,5 +175,92 @@ class ProyeccionEmpresa(GenericAPIView):
                 for periodo in resumen["periodos"]
             ],
             "total_unidades": resumen["totales"]["unidades"],
+        }
+        return Response(self.get_serializer(datos).data)
+
+
+# HU-19 (TI-19.2): presupuesto y resumen. Los dos salen de resumen_presupuesto, la
+# misma función de la pantalla del resumen.
+
+# Texto de cada aviso de aviso_resumen, el mismo de esa pantalla; {} es su detalle.
+MENSAJES_AVISO = {
+    "sin_reparto": "{}",
+    "sin_precio": "Falta el precio de {}.",
+    "sin_actualizar": (
+        "Esta proyección no tiene todos sus montos calculados. Proyecta otra vez para verlos."
+    ),
+    "sin_porcentaje": "Falta registrar el porcentaje de contado.",
+}
+
+
+def _lo_que_falta(proyeccion, totales):
+    """lineas_sin_precio y mensaje: qué dato falta, o [] y None si no falta nada."""
+    falta_porcentaje = proyeccion.presupuesto.porcentaje_contado is None
+    aviso, detalle = aviso_resumen(proyeccion, totales, falta_porcentaje)
+    return {
+        "lineas_sin_precio": precios_faltantes(proyeccion),
+        "mensaje": MENSAJES_AVISO[aviso].format(detalle) if aviso else None,
+    }
+
+
+class PresupuestoEmpresa(GenericAPIView):
+    """Unidades y montos de cada línea y periodo de la proyección vigente.
+
+    Si falta un dato, los montos que dependen de él van en null y mensaje dice
+    cuál es. El contado y el crédito solo van en el total de cada periodo.
+    """
+
+    permission_classes = [IsAuthenticated, AccesoEmpresa]
+    serializer_class = PresupuestoSerializer
+
+    def get(self, request, empresa_id):
+        proyeccion = proyeccion_o_404(empresa_id)
+        resumen = resumen_presupuesto(proyeccion)
+        datos = {
+            "empresa_id": empresa_id,
+            "fecha_calculo": proyeccion.fecha_calculo,
+            # Va en null hasta HU-31: no se copia el valor guardado.
+            "pendiente_recalculo": None,
+            "porcentaje_contado": proyeccion.presupuesto.porcentaje_contado,
+            **_lo_que_falta(proyeccion, resumen["totales"]),
+            "periodos": resumen["periodos"],
+        }
+        return Response(self.get_serializer(datos).data)
+
+
+class ResumenEmpresa(GenericAPIView):
+    """Ecuación, totales, indicadores y controles de cuadre de la proyección vigente.
+
+    Lo que no se puede calcular va en null; si es porque falta un dato, mensaje
+    dice cuál. Un control es true solo si cuadra en todos los periodos.
+    """
+
+    permission_classes = [IsAuthenticated, AccesoEmpresa]
+    serializer_class = ResumenSerializer
+
+    def get(self, request, empresa_id):
+        proyeccion = proyeccion_o_404(empresa_id)
+        resumen = resumen_presupuesto(proyeccion)
+        datos = {
+            "empresa_id": empresa_id,
+            "fecha_calculo": proyeccion.fecha_calculo,
+            "ecuacion": texto_ecuacion(proyeccion),
+            # Van en null hasta HU-11 y HU-31: no se copia el valor guardado.
+            "r2": None,
+            "confiabilidad": None,
+            "pendiente_recalculo": None,
+            **_lo_que_falta(proyeccion, resumen["totales"]),
+            "periodos": [
+                {
+                    "numero": periodo["numero"],
+                    "etiqueta": periodo["etiqueta"],
+                    "unidades": periodo["total"].unidades,
+                    **{campo: getattr(periodo["total"], campo) for campo in MONTOS_PERIODO},
+                }
+                for periodo in resumen["periodos"]
+            ],
+            "totales": resumen["totales"],
+            "indicadores": resumen["indicadores"],
+            "cuadre": resumen["cuadre"],
         }
         return Response(self.get_serializer(datos).data)

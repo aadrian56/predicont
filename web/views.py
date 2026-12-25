@@ -31,6 +31,7 @@ from core.servicios import (
     agregar_gerente,
     agregar_periodo,
     aviso_historial,
+    aviso_resumen,
     cambiar_modo_participacion,
     crear_categoria,
     crear_empresa,
@@ -784,25 +785,6 @@ def _con_unidad(valor, unidad):
     return '—' if valor is None else f'{_monto(valor)} {unidad}'
 
 
-def _aviso_resumen(proyeccion, totales, falta_porcentaje):
-    """Qué dato falta en el resumen: un solo aviso, el primero que hay que resolver.
-
-    Devuelve (tipo, detalle), o (None, None) si no falta nada. Sin reparto no
-    hay ventas brutas, y sin ellas no hay contado: por eso van en ese orden.
-    """
-    motivo = motivo_sin_reparto(proyeccion)
-    if motivo:
-        return 'sin_reparto', motivo
-    faltan = precios_faltantes(proyeccion)
-    if faltan:
-        return 'sin_precio', ', '.join(faltan)
-    if totales['ventas_netas'] is None or (totales['contado'] is None and not falta_porcentaje):
-        return 'sin_actualizar', None
-    if falta_porcentaje:
-        return 'sin_porcentaje', None
-    return None, None
-
-
 @acceso_contador
 @require_safe
 def resumen(request):
@@ -828,7 +810,7 @@ def resumen(request):
     datos = resumen_presupuesto(vigente)
     totales, valores, cuadre = datos['totales'], datos['indicadores'], datos['cuadre']
     # Un 0 % es un dato: solo falta si esta vacio.
-    aviso, detalle = _aviso_resumen(vigente, totales, presupuesto.porcentaje_contado is None)
+    aviso, detalle = aviso_resumen(vigente, totales, presupuesto.porcentaje_contado is None)
     contexto.update(
         aviso=aviso,
         detalle_aviso=detalle,
