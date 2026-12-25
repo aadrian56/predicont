@@ -27,6 +27,7 @@ from calculos.servicios import (
 )
 from core.models import Categoria, Presupuesto, Rol, UsuarioEmpresa
 from core.servicios import (
+    PRESUPUESTO_PRINCIPAL,
     agregar_gerente,
     agregar_periodo,
     aviso_historial,
@@ -34,6 +35,7 @@ from core.servicios import (
     crear_categoria,
     crear_empresa,
     crear_producto,
+    cuatro_decimales,
     editar_periodo,
     eliminar_ultimo_periodo,
     empresas_visibles,
@@ -53,10 +55,12 @@ from core.servicios import (
     obtener_precios,
     periodos_con_ventas,
     precios_faltantes,
+    presupuesto_principal,
     proyeccion_vigente,
     quitar_empresa,
     resumen_presupuesto,
     rol_usuario,
+    texto_ecuacion,
     tiene_clave_temporal,
     unidades_de_periodo,
 )
@@ -208,23 +212,10 @@ def empresa_editar(request, pk):
 
 # Pantalla de la recta (HU-08, TI-08.3).
 
-CUATRO_DECIMALES = Decimal('0.0001')
-PRESUPUESTO_PRINCIPAL = Presupuesto._meta.get_field('nombre').default
-
-
-def _cuatro_decimales(valor):
-    """Solo presentación: 4 decimales, redondeo aritmético y coma decimal."""
-    return str(Decimal(valor).quantize(CUATRO_DECIMALES, rounding=ROUND_HALF_UP)).replace('.', ',')
-
 
 def _sin_decimales(valor):
     """Solo presentación: entero con espacio como separador de miles (5 000)."""
     return f'{int(valor):,}'.replace(',', ' ')
-
-
-def _ecuacion(recta):
-    signo = '−' if recta.b < 0 else '+'
-    return f'Y = {_cuatro_decimales(recta.a)} {signo} {_cuatro_decimales(abs(recta.b))}X'
 
 
 @acceso_contador
@@ -246,7 +237,7 @@ def proyeccion(request):
     empresa = get_object_or_404(empresas_visibles(request.user), pk=id_empresa)
     contexto['empresa'] = empresa
 
-    presupuesto = empresa.presupuestos.filter(nombre=PRESUPUESTO_PRINCIPAL).first()
+    presupuesto = presupuesto_principal(empresa)
     contexto['presupuesto'] = presupuesto
     if presupuesto is None:
         return render(request, 'web/proyeccion/recta.html', contexto)
@@ -277,16 +268,16 @@ def proyeccion(request):
             'x2': _sin_decimales(recta.suma_x2),
             'xy': _sin_decimales(recta.suma_xy),
         },
-        a_texto=_cuatro_decimales(recta.a),
-        b_texto=_cuatro_decimales(recta.b),
-        ecuacion=_ecuacion(recta),
+        a_texto=cuatro_decimales(recta.a),
+        b_texto=cuatro_decimales(recta.b),
+        ecuacion=texto_ecuacion(recta),
         interpretacion=interpretar_recta(recta.b),
         a_referencia=(
-            _cuatro_decimales(presupuesto.a_referencia)
+            cuatro_decimales(presupuesto.a_referencia)
             if presupuesto.a_referencia is not None else None
         ),
         b_referencia=(
-            _cuatro_decimales(presupuesto.b_referencia)
+            cuatro_decimales(presupuesto.b_referencia)
             if presupuesto.b_referencia is not None else None
         ),
     )
@@ -841,7 +832,7 @@ def resumen(request):
     contexto.update(
         aviso=aviso,
         detalle_aviso=detalle,
-        ecuacion=_ecuacion(vigente),
+        ecuacion=texto_ecuacion(vigente),
         filas=[
             {
                 'etiqueta': periodo['etiqueta'],

@@ -28,6 +28,7 @@ from .models import (
 from .servicios import (
     MENSAJE_NO_ES_GERENTE,
     MENSAJE_PRIMER_PRODUCTO,
+    PRESUPUESTO_PRINCIPAL,
     agregar_gerente,
     asignar_empresa,
     buscar_usuario,
@@ -35,13 +36,16 @@ from .servicios import (
     crear_categoria,
     crear_empresa,
     crear_producto,
+    cuatro_decimales,
     empresa_tiene_datos,
     empresas_visibles,
     guardar_precios,
     lineas_sin_precio,
     obtener_precios,
+    presupuesto_principal,
     quitar_empresa,
     rol_usuario,
+    texto_ecuacion,
     tiene_clave_temporal,
 )
 
@@ -2445,3 +2449,36 @@ class PruebaResumenPresupuesto(_BaseDistribucion):
         antes = list(self.proyeccion.detalles.order_by("id").values())
         self.resumen()
         self.assertEqual(list(self.proyeccion.detalles.order_by("id").values()), antes)
+
+
+# TI-19.1: lo que la web y la API comparten para mostrar la proyección.
+
+
+class PruebaPresupuestoPrincipalYEcuacion(TestCase):
+    def test_encuentra_el_presupuesto_principal(self):
+        empresa = crear_empresa("Empresa de prueba", "unidades", TipoPeriodo.MENSUAL)
+        Presupuesto.objects.create(empresa=empresa, nombre="Alternativo")
+        self.assertEqual(PRESUPUESTO_PRINCIPAL, "Presupuesto principal")
+        self.assertEqual(
+            presupuesto_principal(empresa),
+            empresa.presupuestos.get(nombre="Presupuesto principal"),
+        )
+
+    def test_sin_presupuesto_principal_devuelve_none(self):
+        empresa = Empresa.objects.create(nombre="Empresa sin presupuesto")
+        Presupuesto.objects.create(empresa=empresa, nombre="Alternativo")
+        self.assertIsNone(presupuesto_principal(empresa))
+
+    def test_cuatro_decimales_con_redondeo_aritmetico_y_coma(self):
+        self.assertEqual(cuatro_decimales(Decimal("760")), "760,0000")
+        self.assertEqual(cuatro_decimales(Decimal("0.00005")), "0,0001")
+
+    def test_ecuacion_con_pendiente_positiva_y_negativa(self):
+        casos = (
+            (Decimal("760"), Decimal("80"), "Y = 760,0000 + 80,0000X"),
+            (Decimal("195.46666667"), Decimal("14.34285714"), "Y = 195,4667 + 14,3429X"),
+            (Decimal("600"), Decimal("-100"), "Y = 600,0000 − 100,0000X"),
+        )
+        for a, b, esperado in casos:
+            with self.subTest(b=b):
+                self.assertEqual(texto_ecuacion(Proyeccion(a=a, b=b)), esperado)

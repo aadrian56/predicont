@@ -1148,3 +1148,24 @@ def agregar_gerente(nombre, clave, empresa):
 def marcar_clave_temporal(usuario, temporal):
     """Activa o apaga la marca de contraseña temporal del perfil del usuario."""
     PerfilUsuario.objects.filter(usuario=usuario).update(debe_cambiar_clave=temporal)
+
+
+# Lo que la web y la API comparten para mostrar la proyección (HU-19, TI-19.1).
+
+PRESUPUESTO_PRINCIPAL = Presupuesto._meta.get_field("nombre").default
+
+
+def presupuesto_principal(empresa):
+    """El "Presupuesto principal" de la empresa, o None si no lo tiene."""
+    return empresa.presupuestos.filter(nombre=PRESUPUESTO_PRINCIPAL).first()
+
+
+def cuatro_decimales(valor):
+    """Solo presentación: 4 decimales, redondeo aritmético y coma decimal."""
+    return str(_redondear(Decimal(valor), CUATRO_DECIMALES)).replace(".", ",")
+
+
+def texto_ecuacion(recta):
+    """Texto de la ecuación. Recibe la recta o la proyección guardada (usa a y b)."""
+    signo = "−" if recta.b < 0 else "+"
+    return f"Y = {cuatro_decimales(recta.a)} {signo} {cuatro_decimales(abs(recta.b))}X"

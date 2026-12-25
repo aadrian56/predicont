@@ -1,8 +1,33 @@
 """Vistas de la API (sección 7 del PLAN). La API no calcula: entrega lo que guardó la web."""
 
+from django.db.models import Exists, OuterRef
+from rest_framework.exceptions import NotFound
+from rest_framework.generics import GenericAPIView, ListAPIView
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
-from api.serializers import IniciarSesionSerializer
+from api.permisos import AccesoEmpresa
+from api.serializers import (
+    DatosEmpresaSerializer,
+    EmpresaListaSerializer,
+    IniciarSesionSerializer,
+    ProyeccionSerializer,
+)
+from calculos.servicios import serie_total
+from core.models import Empresa, Proyeccion
+from core.servicios import (
+    PRESUPUESTO_PRINCIPAL,
+    empresas_visibles,
+    lineas_venta,
+    obtener_historial,
+    obtener_precios,
+    periodos_con_ventas,
+    presupuesto_principal,
+    proyeccion_vigente,
+    resumen_presupuesto,
+    texto_ecuacion,
+)
 
 
 class IniciarSesion(TokenObtainPairView):
@@ -13,3 +38,138 @@ class IniciarSesion(TokenObtainPairView):
 
 class RenovarSesion(TokenRefreshView):
     """POST /api/sesion/renovar/: recibe refresh y devuelve access y refresh nuevos (HU-18)."""
+
+
+# HU-19 (TI-19.1): empresas, datos y proyección. Solo consulta: AccesoEmpresa ya
+# comprobó que la empresa existe y que el usuario puede verla.
+
+
+def proyeccion_o_404(empresa_id):
+    """Proyección vigente del presupuesto principal, o 404 si todavía no hay."""
+    presupuesto = presupuesto_principal(Empresa.objects.get(pk=empresa_id))
+    proyeccion = proyeccion_vigente(presupuesto) if presupuesto else None
+    if proyeccion is None:
+        raise NotFound("Esta empresa todavía no tiene una proyección.")
+    return proyeccion
+
+
+class ListaEmpresas(ListAPIView):
+    """Empresas que puede ver el usuario, por nombre, y si ya tienen una proyección."""
+
+    serializer_class = EmpresaListaSerializer
+
+    def get_queryset(self):
+        vigentes = Proyeccion.objects.filter(
+            presupuesto__empresa=OuterRef("pk"),
+            presupuesto__nombre=PRESUPUESTO_PRINCIPAL,
+            vigente=True,
+        )
+        # Exists lo resuelve en la misma consulta, sin una más por cada empresa.
+        return (
+            empresas_visibles(self.request.user)
+            .annotate(tiene_proyeccion=Exists(vigentes))
+            .order_by("nombre")
+        )
+
+
+def _categorias_con_precios(lineas):
+    """Agrupa las líneas de venta por categoría, con el precio donde corresponde."""
+    categorias = {}
+    for linea in lineas:
+        categoria, producto = linea["categoria"], linea["producto"]
+        fila = categorias.setdefault(
+            categoria.id,
+            {"id": categoria.id, "nombre": categoria.nombre, "precio": None, "productos": []},
+        )
+        if producto is None:
+            fila["precio"] = linea["precio"]
+        else:
+            fila["productos"].append(
+                {"id": producto.id, "nombre": producto.nombre, "precio": linea["precio"]}
+            )
+    return list(categorias.values())
+
+
+def _historial(presupuesto, lineas):
+    """Periodos con las unidades de cada línea. El total es la misma Y de la recta."""
+    filas = periodos_con_ventas(presupuesto, lineas)
+    totales = serie_total(obtener_historial(presupuesto)["lineas"]) or [0] * len(filas)
+    return [
+        {
+            "numero": fila["periodo"].numero,
+            "etiqueta": fila["periodo"].etiqueta,
+            "total_unidades": total,
+            "lineas": [
+                {
+                    "categoria_id": linea["categoria"].id,
+                    "producto_id": linea["producto"].id if linea["producto"] else None,
+                    "nombre": linea["nombre"],
+                    "unidades": unidades,
+                }
+                for linea, unidades in zip(lineas, fila["valores"])
+            ],
+        }
+        for fila, total in zip(filas, totales)
+    ]
+
+
+class DatosEmpresa(GenericAPIView):
+    """Categorías, productos, precios e historial de ventas de una empresa."""
+
+    permission_classes = [IsAuthenticated, AccesoEmpresa]
+    serializer_class = DatosEmpresaSerializer
+
+    def get(self, request, empresa_id):
+        empresa = Empresa.objects.get(pk=empresa_id)
+        presupuesto = presupuesto_principal(empresa)
+        if presupuesto is None:
+            # Solo pasa si la empresa se creó en el admin: no hay precios ni historial.
+            lineas = [{**linea, "precio": None} for linea in lineas_venta(empresa)]
+            historial = []
+        else:
+            lineas = obtener_precios(presupuesto)
+            historial = _historial(presupuesto, lineas)
+        datos = {
+            "empresa": empresa,
+            "categorias": _categorias_con_precios(lineas),
+            "historial": historial,
+        }
+        return Response(self.get_serializer(datos).data)
+
+
+class ProyeccionEmpresa(GenericAPIView):
+    """Sumatorias, coeficientes, ecuación y unidades de la proyección vigente."""
+
+    permission_classes = [IsAuthenticated, AccesoEmpresa]
+    serializer_class = ProyeccionSerializer
+
+    def get(self, request, empresa_id):
+        proyeccion = proyeccion_o_404(empresa_id)
+        resumen = resumen_presupuesto(proyeccion)
+        datos = {
+            "empresa_id": empresa_id,
+            "fecha_calculo": proyeccion.fecha_calculo,
+            "n": proyeccion.n,
+            "suma_x": proyeccion.suma_x,
+            "suma_y": proyeccion.suma_y,
+            "suma_x2": proyeccion.suma_x2,
+            "suma_xy": proyeccion.suma_xy,
+            "a": proyeccion.a,
+            "b": proyeccion.b,
+            "ecuacion": texto_ecuacion(proyeccion),
+            # Van en null hasta HU-11 y HU-31: no se copia el valor guardado.
+            "r2": None,
+            "confiabilidad": None,
+            "pendiente_recalculo": None,
+            "horizonte": proyeccion.horizonte,
+            "periodos": [
+                {
+                    "numero": periodo["numero"],
+                    "etiqueta": periodo["etiqueta"],
+                    "unidades": periodo["total"].unidades,
+                }
+                for periodo in resumen["periodos"]
+            ],
+            "total_unidades": resumen["totales"]["unidades"],
+        }
+        return Response(self.get_serializer(datos).data)
