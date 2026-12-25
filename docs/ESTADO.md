@@ -146,3 +146,8 @@ Mediciones para el requisito RNF-03 (menos de 2 segundos en el 95 % de las petic
 
 | Fecha | Endpoint | Peticiones | Promedio (ms) | Percentil 95 (ms) | Entorno | Medido por |
 |---|---|---|---|---|---|---|
+| 25/12/2026 | `/api/empresas/` | 40 | 93 | 135 | Local (servidor de desarrollo) | Anthony |
+| 25/12/2026 | `/api/empresas/<id>/datos/` | 40 | 106 | 110 | Local (servidor de desarrollo) | Anthony |
+| 25/12/2026 | `/api/empresas/<id>/proyeccion/` | 40 | 100 | 112 | Local (servidor de desarrollo) | Anthony |
+| 25/12/2026 | `/api/empresas/<id>/presupuesto/` | 40 | 105 | 114 | Local (servidor de desarrollo) | Anthony |
+| 25/12/2026 | `/api/empresas/<id>/resumen/` | 40 | 105 | 115 | Local (servidor de desarrollo) | Anthony |
