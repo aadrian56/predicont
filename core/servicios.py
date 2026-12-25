@@ -21,6 +21,7 @@ from calculos.servicios import (
     PrecioFaltante,
     aplicar_descuentos,
     calcular_participacion,
+    contado_credito,
     distribuir,
     proyeccion_valida,
     validar_historial,
@@ -395,7 +396,7 @@ def recalcular_presupuesto(presupuesto, repartir=False):
             DetalleProyeccion.objects.bulk_create(filas)
         _calcular_ventas_brutas(presupuesto, proyeccion)
         _calcular_descuentos(presupuesto, proyeccion)
-        # Aquí se agrega el monto que sigue: contado y crédito (TI-30.1).
+        _calcular_contado_credito(presupuesto, proyeccion)
 
 
 def _filas_por_linea_guardadas(proyeccion):
@@ -487,6 +488,24 @@ def _calcular_descuentos(presupuesto, proyeccion):
     DetalleProyeccion.objects.bulk_update(
         filas + list(totales.values()), ["descuento", "ventas_netas"]
     )
+
+
+def _calcular_contado_credito(presupuesto, proyeccion):
+    """Paso 11 (HU-30, TI-30.1): contado y crédito de cada periodo de la proyección.
+
+    Se calculan sobre las ventas netas del periodo que acaba de guardar
+    _calcular_descuentos, solo en la fila del total: las filas por línea no los
+    llevan. Si faltan las ventas netas o el porcentaje, los dos quedan vacíos
+    (no en 0). Un 0 % es un dato y sí se calcula.
+    """
+    porcentaje = presupuesto.porcentaje_contado
+    totales = list(_filas_totales(proyeccion))
+    for total in totales:
+        if total.ventas_netas is None or porcentaje is None:
+            total.contado = total.credito = None
+        else:
+            total.contado, total.credito = contado_credito(total.ventas_netas, porcentaje)
+    DetalleProyeccion.objects.bulk_update(totales, ["contado", "credito"])
 
 
 def precios_faltantes(proyeccion):
