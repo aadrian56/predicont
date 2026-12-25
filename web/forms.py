@@ -20,9 +20,30 @@ MENSAJE_PERIODO_BLOQUEADO = (
     "No se puede cambiar porque la empresa ya tiene historial de ventas o proyecciones."
 )
 
+# HU-33 (TI-33.1): son sugerencias; se puede escribir y guardar cualquier otra unidad.
+UNIDADES_SUGERIDAS = (
+    "unidades",
+    "pares",
+    "docenas",
+    "cajas",
+    "paquetes",
+    "bolsas",
+    "botellas",
+    "kilogramos",
+    "libras",
+    "litros",
+    "galones",
+    "metros",
+    "horas",
+    "servicios",
+)
+
 
 class EmpresaForm(forms.ModelForm):
     """Datos de la empresa que elige el usuario. La moneda es USD y no se edita."""
+
+    # La plantilla las pone en el datalist al que apunta la casilla unidad_medida.
+    unidades_sugeridas = UNIDADES_SUGERIDAS
 
     class Meta:
         model = Empresa
@@ -33,8 +54,17 @@ class EmpresaForm(forms.ModelForm):
             "tipo_periodo": "Tipo de periodo",
         }
         help_texts = {
-            "unidad_medida": "Cómo se cuentan las ventas, por ejemplo unidades, cajas o pares.",
+            "unidad_medida": (
+                "Cómo se cuentan las ventas. Elige una sugerencia o escribe otra; "
+                "borra el texto para verlas todas."
+            ),
             "tipo_periodo": "Se usa en todos los cálculos de la empresa.",
+        }
+        widgets = {
+            # autocomplete="off": que no se mezclen con lo que recuerda el navegador.
+            "unidad_medida": forms.TextInput(
+                attrs={"list": "unidades-sugeridas", "autocomplete": "off"}
+            ),
         }
 
     def __init__(self, *args, **kwargs):
