@@ -1125,6 +1125,17 @@ class DocumentacionTests(SimpleTestCase):
                     self.assertTrue(operacion["description"])
                     self.assertIn("application/json", operacion["responses"]["200"]["content"])
 
+    def test_los_dos_de_sesion_documentan_los_tokens_que_entregan(self):
+        esquema = self.esquema()
+        for ruta in self.SESION:
+            with self.subTest(ruta=ruta):
+                respuesta = esquema["paths"][ruta]["post"]["responses"]["200"]
+                componente = respuesta["content"]["application/json"]["schema"]["$ref"].split("/")[-1]
+                campos = esquema["components"]["schemas"][componente]["properties"]
+                # Los writeOnly solo se envían: la página no los muestra en la respuesta.
+                entrega = {nombre for nombre, campo in campos.items() if not campo.get("writeOnly")}
+                self.assertEqual(entrega, {"access", "refresh"})
+
     def test_las_consultas_indican_que_piden_token(self):
         esquema = self.esquema()
         self.assertEqual(

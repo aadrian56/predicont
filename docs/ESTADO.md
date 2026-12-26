@@ -129,6 +129,7 @@ Errores encontrados en código ya entregado o durante la revisión, para el aná
 | F-A1 | 24/12/2026 | Revisión de HU-13, `/proyeccion/unidades/` | HU-09 | La opción "Proyección" del menú no se marca como activa en la pantalla de proyección de unidades: `_menu.html` solo compara con la URL `proyeccion` | TI-13.2 | Corregida |
 | F-A2 | 24/12/2026 | Revisión de HU-13, `/proyeccion/unidades/` | HU-13 (TI-13.2) | En el aviso de proyección sin reparto, el enlace "Ver la participación" no se distingue del texto, porque los enlaces sin clase no tienen estilo propio | TI-13.2 | Corregida |
 | F-A3 | 24/12/2026 | PA-13.2, `/participacion/` | HU-12 | No queda claro si se usa la participación calculada o la manual, y el formulario manual siempre sale abierto y lleno. Además, el formulario mezcla en una sola lista los porcentajes de las categorías y los de sus productos, y no avisa de los errores hasta guardar | TI-13.2 | Corregida |
+| F-A4 | 25/12/2026 | Revisión de HU-19, `/api/docs/` | HU-19 (TI-19.3) | En `POST /api/sesion/`, la documentación muestra una respuesta vacía (`{}`), pero el endpoint entrega `access` y `refresh`. `drf-spectacular` no reconoce `IniciarSesionSerializer`, que es una subclase del serializador de la librería | TI-19.3, corrección (Anthony) | Corregida |
 
 ### Faltas encontradas por Heidy
 

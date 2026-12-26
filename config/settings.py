@@ -155,8 +155,11 @@ SPECTACULAR_SETTINGS = {
         "se renueva en `/api/sesion/renovar/`.\n\n"
         "**Formato:** los montos y coeficientes van como texto, para no perder decimales. "
         "Un dato que todavía no se puede calcular va en `null`, nunca en 0.\n\n"
-        "**Errores** (el motivo va en `detail`): 401 sin token o con token vencido; "
-        "403 si la empresa no está asignada al usuario; 404 si la empresa no existe o "
+        "**Errores** (el motivo va en `detail`; en el 400, en el campo que falta): "
+        "400 si falta el usuario o la contraseña al iniciar sesión; "
+        "401 con credenciales incorrectas, sin token o con token vencido; "
+        "403 si la empresa no está asignada al usuario o si, al iniciar sesión, la "
+        "contraseña todavía es temporal; 404 si la empresa no existe o "
         "todavía no tiene una proyección."
     ),
     "VERSION": "1.0.0",
