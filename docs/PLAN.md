@@ -1106,6 +1106,22 @@ Tareas de ingeniería:
 | TI-33.1 | Lista de sugerencias en el campo "Unidad de medida" | Desarrollo | 1 | Heidy | 26/12 |
 | TI-33.2 | Participación en 0 para un grupo sin ventas, con pruebas | Corrección | 2 | Anthony | 26/12 |
 
+#### Implementado
+
+Hecha el 26/12/2026. Pull requests #47 (TI-33.1), #49 (TI-33.2) y #50 (revisión y cierre). Ficha: [HU-33](historias/HU-33.md).
+
+TI-33.1 (Heidy): sugerencias en "Unidad de medida" al registrar y al editar una empresa, con `UNIDADES_SUGERIDAS` en `web/forms.py` y un `datalist` en `web/templates/web/empresas/formulario.html`; pruebas en `web/tests.py`.
+
+TI-33.2 (Anthony): `ultima_con_ventas` y la regla nueva de `calcular_participacion` en `calculos/servicios.py`; procedimiento de la pantalla de participación en `web/views.py` y `participacion.html`; empresas de CP-15, CP-16 y CP-17 en `fixtures/cargar_casos_prueba.py`; pruebas en `calculos/tests.py`, `core/tests.py` y `web/tests.py`.
+
+Decisiones al construir:
+- Las sugerencias no validan: el campo sigue siendo texto libre, con "unidades" por defecto y hasta 50 caracteres.
+- `calcular_participacion` conserva lo que recibe y lo que devuelve. Un grupo sin ventas da todo en 0; si hay ventas, el remanente va a la última línea con ventas.
+- El cálculo y la pantalla usan `ultima_con_ventas`, así que señalan la misma línea. Un grupo sin ventas dice "Sin ventas" en lugar de una división entre 0.
+- Si el remanente queda negativo aunque todas las líneas vendan, se conserva el error que pide usar la participación manual.
+- Una categoría sin ventas ya no impide repartir las demás. Una empresa sin ventas muestra 0 % y, al distribuir, se informa que no es posible.
+- Sin modelos ni migraciones nuevas.
+
 ### HU-18 Autenticación por token
 
 Responsable: Rosa. Puntos: 3. Depende de: HU-01. Épica: E5.
@@ -1253,8 +1269,8 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Configuración de sesión (`LOGIN_URL`, `LOGIN_REDIRECT_URL`, `LOGOUT_REDIRECT_URL`) y rutas de la web | Configuración | `config/settings.py`, `config/urls.py` | IT-01 (TI-01.3) | 21/12/2026 |
 | Crear empresa con su "Presupuesto principal" (`crear_empresa`); desde HU-01 recibe `usuario` y, si es CONTADOR, le asigna la empresa | Servicio | `core/servicios.py` | HU-02 (TI-02.1), HU-01 (TI-01.5) | 21/12/2026; modificado el 24/12/2026 |
 | Saber si una empresa tiene historial o proyecciones (`empresa_tiene_datos`) | Servicio | `core/servicios.py` | HU-02 (TI-02.2) | 21/12/2026 |
-| Formulario de empresa (`EmpresaForm`), con nombre sin repetir sin distinguir mayúsculas y tipo de periodo bloqueado con datos | Formulario | `web/forms.py` | HU-02 (TI-02.1 y TI-02.2) | 21/12/2026 |
-| Pantallas de empresas: lista, registrar y editar (URL `empresa_lista`, `empresa_crear`, `empresa_editar`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/empresas/lista.html`, `web/templates/web/empresas/formulario.html` | HU-02 (TI-02.1) | 21/12/2026 |
+| Formulario de empresa (`EmpresaForm`), con nombre sin repetir sin distinguir mayúsculas y tipo de periodo bloqueado con datos; desde HU-33, sugiere unidades de medida (`UNIDADES_SUGERIDAS`) | Formulario | `web/forms.py` | HU-02 (TI-02.1 y TI-02.2), HU-33 (TI-33.1) | 21/12/2026; modificado el 25/12/2026 |
+| Pantallas de empresas: lista, registrar y editar (URL `empresa_lista`, `empresa_crear`, `empresa_editar`), con la lista de unidades sugeridas en el formulario desde HU-33 | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/empresas/lista.html`, `web/templates/web/empresas/formulario.html` | HU-02 (TI-02.1), HU-33 (TI-33.1) | 21/12/2026; modificado el 25/12/2026 |
 | Nombre de empresa único sin distinguir mayúsculas (`uniq_empresa_nombre_sin_mayusculas`) | Modelo y migración | `core/models.py`, `core/migrations/0002_empresa_nombre_sin_mayusculas.py` | HU-02 (TI-02.2) | 21/12/2026 |
 | Nombres de categoría y de producto únicos sin distinguir mayúsculas (`uniq_categoria_empresa_nombre_sin_mayusculas`, `uniq_producto_categoria_nombre_sin_mayusculas`) | Modelo y migración | `core/models.py`, `core/migrations/0003_categoria_producto_nombre_sin_mayusculas.py` | HU-03 (TI-03.1) | 21/12/2026 |
 | Crear categoría y producto al final de su grupo (`crear_categoria`, `crear_producto`) | Servicio | `core/servicios.py` | HU-03 (TI-03.1) | 21/12/2026 |
@@ -1284,12 +1300,12 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Guardado de la proyección vigente con la fila del total por periodo y, desde HU-13, las filas por línea (`guardar_proyeccion`) | Servicio | `core/servicios.py` | HU-09 (TI-09.1), HU-13 (TI-13.2) | 21/12/2026; modificado el 24/12/2026 |
 | Formulario del horizonte (`HorizonteForm`, `MENSAJE_HORIZONTE`) | Formulario | `web/forms.py` | HU-09 (TI-09.2) | 21/12/2026 |
 | Pantalla de proyección de unidades (URL `proyeccion_unidades`), con la sección "Distribución por línea" agregada por HU-13 y la sección "Ventas brutas" agregada por HU-14 | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/proyeccion/unidades.html` | HU-09 (TI-09.2), HU-13 (TI-13.2), HU-14 (TI-14.2) | 21/12/2026; modificado el 24/12/2026 |
-| Participación calculada de un grupo (`ParticipacionInvalida`, `calcular_participacion`) | Cálculo | `calculos/servicios.py` | HU-12 (TI-12.1) | 21/12/2026 |
+| Participación calculada de un grupo (`ParticipacionInvalida`, `calcular_participacion`); desde HU-33, un grupo sin ventas queda en 0 y el remanente va a la última línea con ventas | Cálculo | `calculos/servicios.py` | HU-12 (TI-12.1), HU-33 (TI-33.2) | 21/12/2026; modificado el 26/12/2026 |
 | Validación de la participación manual (`validar_participacion_manual`) | Cálculo | `calculos/servicios.py` | HU-12 (TI-12.1) | 21/12/2026 |
 | Participación de un presupuesto, calculada o manual (`obtener_participacion`) | Servicio | `core/servicios.py` | HU-12 (TI-12.1) | 21/12/2026 |
 | Guardado de la participación manual (`guardar_participacion_manual`), que desde HU-13 reparte otra vez la proyección vigente | Servicio | `core/servicios.py` | HU-12 (TI-12.1), HU-13 (TI-13.2) | 21/12/2026; modificado el 24/12/2026 |
 | Formulario de participación manual (`ParticipacionForm`), con los campos agrupados en categorías y productos desde HU-13 (`grupo_categorias`, `grupos_productos`); desde HU-30, sus casillas salen de `_campo_porcentaje` | Formulario | `web/forms.py` | HU-12 (TI-12.2), HU-13 (TI-13.2, F-A3), HU-30 (TI-30.1) | 21/12/2026; modificado el 24/12/2026 |
-| Pantalla de participación (URL `participacion`), con la barra del modo en uso y el formulario en tarjetas desde HU-13 | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/participacion/participacion.html` | HU-12 (TI-12.2), HU-13 (TI-13.2, F-A3) | 21/12/2026; modificado el 24/12/2026 |
+| Pantalla de participación (URL `participacion`), con la barra del modo en uso y el formulario en tarjetas desde HU-13; desde HU-33, el procedimiento señala la línea que recibe el remanente y los grupos sin ventas | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/participacion/participacion.html` | HU-12 (TI-12.2), HU-13 (TI-13.2, F-A3), HU-33 (TI-33.2) | 21/12/2026; modificado el 26/12/2026 |
 | Distribución de las unidades de un periodo en dos niveles, con remanente (`DistribucionInvalida`, `LineaReparto`, `distribuir`) | Cálculo | `calculos/servicios.py` | HU-13 (TI-13.1) | 24/12/2026 |
 | Servicio único de recálculo de la proyección vigente (`recalcular_presupuesto`); TI-14.2, TI-29.2 y TI-30.1 le agregan sus montos (las ventas brutas, desde HU-14; los descuentos y ventas netas, desde HU-29; el contado y crédito, desde HU-30) | Servicio | `core/servicios.py` | HU-13 (TI-13.2), HU-14 (TI-14.2), HU-29 (TI-29.2), HU-30 (TI-30.1) | 24/12/2026 |
 | Cambio entre participación calculada y manual, con recálculo (`cambiar_modo_participacion`) | Servicio | `core/servicios.py` | HU-13 (TI-13.2) | 24/12/2026 |
@@ -1340,6 +1356,8 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Totales, indicadores y controles de cuadre (`GET /api/empresas/<id>/resumen/`, `ResumenEmpresa`), con el mismo mensaje de lo que falta | Endpoint | `api/views.py`, `api/serializers.py`, `api/urls.py` | HU-19 (TI-19.2) | 25/12/2026 |
 | Página de documentación de la API (`/api/docs/`, URL `api_docs` y `api_esquema`, `SPECTACULAR_SETTINGS`) | Documentación | `config/settings.py`, `api/urls.py` | HU-19 (TI-19.3) | 25/12/2026 |
 | Respuesta de `/api/sesion/` en la página de documentación (`IniciarSesionDocumentacion`) | Documentación | `api/serializers.py` | HU-19 (TI-19.3, F-A4) | 25/12/2026 |
+| Última línea con ventas de un grupo, la que recibe el remanente (`ultima_con_ventas`) | Cálculo | `calculos/servicios.py` | HU-33 (TI-33.2) | 26/12/2026 |
+| Empresas de CP-15, CP-16 y CP-17 en el script de casos de prueba | Datos de prueba | `fixtures/cargar_casos_prueba.py` | HU-33 (TI-33.2) | 26/12/2026 |
 
 ## 12. Material de referencia
 
