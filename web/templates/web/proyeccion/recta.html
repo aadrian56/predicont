@@ -12,11 +12,11 @@ Los valores llegan ya calculados por calculos.servicios y con formato desde la v
 
 <div class="encabezado-pagina">
     <div>
-        <span class="antetitulo">Presupuesto de ventas · Paso 1</span>
+        <span class="antetitulo">Presupuesto de ventas</span>
         <h1 class="titulo-pagina">{% if empresa %}{{ empresa.nombre }}{% else %}Recta de tendencia{% endif %}</h1>
         <p class="descripcion-pagina">
             Método de mínimos cuadrados con X consecutiva (X = 1, 2, … n) y el total de
-            unidades de la empresa en cada período.
+            unidades de la empresa en cada periodo.
         </p>
     </div>
     {% if empresa %}
@@ -32,7 +32,7 @@ Los valores llegan ya calculados por calculos.servicios y con formato desde la v
         {% for item in empresas %}
         <article class="tarjeta">
             <h3>{{ item.nombre }}</h3>
-            <p>Período {{ item.get_tipo_periodo_display|lower }} · {{ item.unidad_medida }}</p>
+            <p>Periodo {{ item.get_tipo_periodo_display|lower }} · {{ item.unidad_medida }}</p>
             <a class="boton boton-pequeno" href="?empresa={{ item.id }}">Ver procedimiento</a>
         </article>
         {% endfor %}
@@ -70,12 +70,12 @@ Los valores llegan ya calculados por calculos.servicios y con formato desde la v
 {% else %}
 
     <h2 class="titulo-seccion">Historial y sumatorias</h2>
-    <p class="descripcion-pagina">Y es la suma de las unidades de todas las categorías y productos en cada período.</p>
+    <p class="descripcion-pagina">Y es la suma de las unidades de todas las categorías y productos en cada periodo.</p>
     <div class="tabla-contenedor" style="margin-top: 12px;">
         <table class="tabla">
             <thead>
                 <tr>
-                    <th>Período</th>
+                    <th>Periodo</th>
                     <th class="celda-numero">X</th>
                     <th class="celda-numero">Y</th>
                     <th class="celda-numero">X²</th>

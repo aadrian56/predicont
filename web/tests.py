@@ -187,6 +187,92 @@ class PlantillaBaseYMenuTests(TestCase):
         self.assertContains(self.respuesta, 'web/js/principal.js')
 
 
+class InicioPantallaTests(TestCase):
+    """F-A5 (TI-00.4): Inicio muestra las etapas del presupuesto solo a quien puede abrir sus pantallas."""
+
+    # Título de la etapa, texto de su botón, URL a la que lleva y plantilla que abre.
+    ETAPAS = [
+        ('Datos de la empresa', 'Ver empresas', 'empresa_lista', 'web/empresas/lista.html'),
+        ('Proyección y participación', 'Ver proyección', 'proyeccion', 'web/proyeccion/recta.html'),
+        ('Descuentos, contado y crédito', 'Ver descuentos', 'descuentos', 'web/descuentos/descuentos.html'),
+        ('Resumen', 'Ver resumen', 'resumen', 'web/resumen/resumen.html'),
+    ]
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.contador = crear_usuario(Rol.CONTADOR, 'contador')
+        cls.superadmin = crear_usuario(Rol.SUPERADMIN, 'superadmin')
+        cls.gerente = crear_usuario(Rol.GERENTE, 'gerente')
+        # Sin perfil: el superusuario cuenta como superadministrador; el otro no tiene rol.
+        cls.superusuario = get_user_model().objects.create_superuser(username='superusuario')
+        cls.sin_rol = get_user_model().objects.create_user(username='sin_rol')
+
+    def abrir(self, usuario):
+        self.client.force_login(usuario)
+        respuesta = self.client.get(reverse('inicio'))
+        self.assertEqual(respuesta.status_code, 200)
+        return respuesta
+
+    def etapas(self, respuesta):
+        """(número, dirección del botón, texto del botón, título) de cada tarjeta.
+
+        Se busca dentro de las tarjetas y no en toda la página: el menú tiene los
+        mismos enlaces, así que la prueba pasaría aunque faltara un botón.
+        """
+        return re.findall(
+            r'<article class="tarjeta">\s*<div class="tarjeta-cabecera">\s*'
+            r'<span class="numero-paso">(\d)</span>\s*'
+            r'<a class="boton[^"]*" href="([^"]+)">([^<]+)</a>\s*</div>\s*'
+            r'<h3>([^<]+)</h3>',
+            respuesta.content.decode(),
+        )
+
+    def comprobar_sin_etapas(self, respuesta):
+        for texto in ('Etapas del presupuesto', 'Cómo funciona', 'numero-paso'):
+            self.assertNotContains(respuesta, texto)
+
+    def test_contador_y_superadministrador_ven_las_etapas_con_su_boton(self):
+        esperadas = [
+            (str(numero), reverse(url), boton, titulo)
+            for numero, (titulo, boton, url, _) in enumerate(self.ETAPAS, 1)
+        ]
+        for usuario in (self.contador, self.superadmin, self.superusuario):
+            with self.subTest(usuario=usuario.username):
+                respuesta = self.abrir(usuario)
+                self.assertEqual(self.etapas(respuesta), esperadas)
+                self.assertContains(respuesta, 'Cómo funciona')
+                self.assertNotContains(respuesta, 'Consulta desde la app')
+
+    def test_cada_boton_abre_su_pantalla(self):
+        etapas = self.etapas(self.abrir(self.contador))
+        self.assertEqual(len(etapas), len(self.ETAPAS))
+        for (_, direccion, _, _), (titulo, _, _, plantilla) in zip(etapas, self.ETAPAS):
+            with self.subTest(etapa=titulo):
+                respuesta = self.client.get(direccion)
+                self.assertEqual(respuesta.status_code, 200)
+                self.assertTemplateUsed(respuesta, plantilla)
+
+    def test_no_quedan_textos_de_la_plantilla_inicial(self):
+        textos = ('Próximamente', 'Plantilla base', 'Por ahora no hay datos', 'que seguirá el sistema', 'período')
+        for usuario in (self.contador, self.superadmin, self.gerente, self.sin_rol):
+            respuesta = self.abrir(usuario)
+            for texto in textos:
+                with self.subTest(usuario=usuario.username, texto=texto):
+                    self.assertNotContains(respuesta, texto)
+
+    def test_gerente_solo_ve_el_saludo_y_su_aviso(self):
+        respuesta = self.abrir(self.gerente)
+        self.assertContains(respuesta, 'Hola, Ana')
+        self.assertContains(respuesta, 'Consulta desde la app')
+        self.comprobar_sin_etapas(respuesta)
+
+    def test_usuario_sin_rol_solo_ve_el_saludo(self):
+        respuesta = self.abrir(self.sin_rol)
+        self.assertContains(respuesta, 'Hola, sin_rol')
+        self.assertNotContains(respuesta, 'Consulta desde la app')
+        self.comprobar_sin_etapas(respuesta)
+
+
 class PantallaRectaTests(TestCase):
     """Pantalla del procedimiento de la recta (HU-08, TI-08.3).
 
@@ -1643,6 +1729,26 @@ class ProyeccionUnidadesTests(TestCase):
         empresa, presupuesto = self.caso_1()
         respuesta = self.client.get(reverse('proyeccion'), {'empresa': empresa.pk})
         self.assertContains(respuesta, f'href="/proyeccion/unidades/?empresa={empresa.pk}"')
+
+    # Textos (F-A6)
+
+    def test_sin_numero_de_paso_ni_periodo_con_tilde(self):
+        """Inicio numera las etapas: estas pantallas ya no dicen "Paso 1" ni "Paso 2"."""
+        empresa, presupuesto = self.caso_1()
+        # Cada pantalla con un texto propio, para saber que se abrió la parte que se revisa.
+        pantallas = [
+            (reverse('proyeccion'), 'Periodo mensual'),
+            (f"{reverse('proyeccion')}?empresa={empresa.pk}", '<th>Periodo</th>'),
+            (self.url(empresa), 'Proyección de unidades de Empresa impar'),
+        ]
+        for url, propio in pantallas:
+            respuesta = self.client.get(url)
+            with self.subTest(url=url):
+                self.assertContains(respuesta, propio)
+                self.assertContains(respuesta, '<span class="antetitulo">Presupuesto de ventas</span>')
+            for texto in ('Paso 1', 'Paso 2', 'período', 'Período'):
+                with self.subTest(url=url, texto=texto):
+                    self.assertNotContains(respuesta, texto)
 
 
 class PeriodoHistoricoFormTests(TestCase):

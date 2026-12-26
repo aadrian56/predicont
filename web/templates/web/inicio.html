@@ -25,25 +25,14 @@
         <a class="boton boton-secundario boton-pequeno" href="{% url 'cambiar_clave' %}">Cambiar contraseña</a>
     </div>
 </div>
-{% endif %}
-
-<div class="aviso">
-    <span class="aviso-icono" aria-hidden="true">i</span>
-    <div>
-        <strong>Plantilla base de la web</strong>
-        Las opciones del menú se habilitan a medida que se completan sus pantallas.
-        Por ahora no hay datos registrados.
-    </div>
-</div>
-
-<hr class="separador">
-
+{% elif user.is_superuser or user.perfil.rol == 'CONTADOR' or user.perfil.rol == 'SUPERADMIN' %}
+{# F-A5 (TI-00.4): la misma condición de _menu.html, porque solo ellos abren las pantallas de las etapas. #}
 <section class="bloque-oscuro">
     <span class="antetitulo">Cómo funciona</span>
     <h2>Presupuesto de ventas</h2>
     <p>
         Registra los datos de la empresa y sus ventas históricas, proyecta las unidades
-        de los próximos períodos y conviértelas en ventas brutas por categoría y producto.
+        de los próximos periodos y conviértelas en ventas brutas por categoría y producto.
     </p>
     <span class="logo-grande" aria-hidden="true">P</span>
 </section>
@@ -51,59 +40,58 @@
 <hr class="separador">
 
 <h2 class="titulo-seccion">Etapas del presupuesto</h2>
-<p class="descripcion-pagina">El proceso que seguirá el sistema, paso a paso.</p>
+<p class="descripcion-pagina">Así se elabora el presupuesto, paso a paso.</p>
 
 <div class="rejilla rejilla-2" style="margin-top: 16px;">
 
     <article class="tarjeta">
         <div class="tarjeta-cabecera">
             <span class="numero-paso">1</span>
-            <span class="insignia insignia-gris">Próximamente</span>
+            <a class="boton boton-secundario boton-pequeno" href="{% url 'empresa_lista' %}">Ver empresas</a>
         </div>
-        <h3>Ventas históricas y proyección</h3>
+        <h3>Datos de la empresa</h3>
         <p>
-            Se registran las unidades vendidas en cada período. El número de período
-            (X = 1, 2, 3 … n) se asigna automáticamente y la tendencia se calcula por
-            el método de mínimos cuadrados.
+            Registra la empresa, sus categorías y productos, el historial de ventas
+            y los precios.
         </p>
     </article>
 
     <article class="tarjeta">
         <div class="tarjeta-cabecera">
             <span class="numero-paso">2</span>
-            <span class="insignia insignia-gris">Próximamente</span>
+            <a class="boton boton-secundario boton-pequeno" href="{% url 'proyeccion' %}">Ver proyección</a>
         </div>
-        <h3>Productos y participación</h3>
+        <h3>Proyección y participación</h3>
         <p>
-            Se organizan las categorías, los productos y sus precios, y se obtiene la
-            participación de cada línea en las ventas, que en total suma 100 %.
+            Calcula la recta por mínimos cuadrados, las unidades proyectadas y su
+            reparto entre categorías y productos.
         </p>
     </article>
 
     <article class="tarjeta">
         <div class="tarjeta-cabecera">
             <span class="numero-paso">3</span>
-            <span class="insignia insignia-gris">Próximamente</span>
+            <a class="boton boton-secundario boton-pequeno" href="{% url 'descuentos' %}">Ver descuentos</a>
         </div>
-        <h3>Unidades proyectadas</h3>
+        <h3>Descuentos, contado y crédito</h3>
         <p>
-            Las unidades proyectadas de cada período se distribuyen entre las
-            categorías y los productos según su participación.
+            Obtén las ventas brutas, los descuentos y las ventas netas, y cuánto se
+            cobra al contado.
         </p>
     </article>
 
     <article class="tarjeta">
         <div class="tarjeta-cabecera">
             <span class="numero-paso">4</span>
-            <span class="insignia insignia-gris">Próximamente</span>
+            <a class="boton boton-secundario boton-pequeno" href="{% url 'resumen' %}">Ver resumen</a>
         </div>
-        <h3>Ventas brutas</h3>
+        <h3>Resumen</h3>
         <p>
-            Las unidades proyectadas de cada línea se multiplican por su precio para
-            obtener las ventas brutas por período y el total del presupuesto.
+            Revisa los montos por periodo, los indicadores y los controles de cuadre.
         </p>
     </article>
 
 </div>
+{% endif %}
 
 {% endblock %}
