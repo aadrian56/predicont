@@ -323,7 +323,7 @@ Formato: los montos, precios, porcentajes, participaciones, coeficientes y sumat
 | 403 | La empresa existe, pero no está asignada al usuario; o, al iniciar sesión, el usuario todavía tiene una contraseña temporal |
 | 404 | La empresa no existe, o se pide su proyección, presupuesto o resumen y todavía no tiene una proyección guardada |
 
-Los errores llevan el motivo en `detail`, como en Django REST Framework.
+Los errores llevan el motivo en `detail`, como en Django REST Framework. En el 400 de `/api/sesion/`, el motivo va en el campo que falta.
 
 ### 7.2 Respuestas
 
@@ -1175,6 +1175,39 @@ Tareas de ingeniería:
 | TI-19.2 | Endpoints de presupuesto y resumen | Desarrollo | 4 | Anthony | 28/12 |
 | TI-19.3 | Página de documentación de la API | Documentación | 1 | Rosa | 29/12 |
 
+#### Implementado
+
+Hecha el 25/12/2026. Pull requests #43 (especificación y plan), #44 (TI-19.1), #45 (TI-19.2), #46 (TI-19.3) y #48 (corrección de F-A4, revisión y cierre). Ficha: [HU-19](historias/HU-19.md).
+
+TI-19.1 (Rosa): `ListaEmpresas`, `DatosEmpresa` y `ProyeccionEmpresa` en `api/views.py`, con sus serializadores en `api/serializers.py` y sus rutas en `api/urls.py`. `PRESUPUESTO_PRINCIPAL`, `presupuesto_principal`, `cuatro_decimales` y `texto_ecuacion` pasan de `web/views.py` a `core/servicios.py`. Pruebas con CP-01 (sin R²) y CP-03 en `api/tests.py` y `core/tests.py`.
+
+TI-19.2 (Anthony): `PresupuestoEmpresa` y `ResumenEmpresa` en `api/views.py`, con sus serializadores y rutas. `_aviso_resumen`, de la pantalla del resumen, pasa a `core/servicios.py` como `aviso_resumen`. Pruebas con CP-09, CP-11, CP-12 y CP-20, y comparación con las pantallas de la web, en `api/tests.py` y `core/tests.py`.
+
+TI-19.3 (Rosa): página `/api/docs/` (Swagger UI), que lee el esquema de `/api/docs/esquema/`; título, descripción general y versión en `SPECTACULAR_SETTINGS` (`config/settings.py`). La corrección de F-A4 (Anthony) agrega `IniciarSesionDocumentacion` en `api/serializers.py`, para que la página muestre los tokens que entrega `/api/sesion/`.
+
+Lo que usan las historias siguientes:
+
+| Elemento | Qué hace |
+|---|---|
+| `presupuesto_principal(empresa)` (`core/servicios.py`) | Devuelve el "Presupuesto principal", o `None` si la empresa no lo tiene |
+| `texto_ecuacion(recta)` (`core/servicios.py`) | Texto de la ecuación, igual en la web y en la API. Recibe la recta o la proyección guardada |
+| `aviso_resumen(proyeccion, totales, falta_porcentaje)` (`core/servicios.py`) | Devuelve `(tipo, detalle)` del primer dato que falta, o `(None, None)`. La web y la API ponen cada una su texto, y una prueba comprueba que digan lo mismo |
+| `proyeccion_o_404(empresa_id)` (`api/views.py`) | Devuelve la proyección vigente del presupuesto principal, o responde 404 con el motivo |
+| `r2`, `confiabilidad` y `pendiente_recalculo` | Van fijos en `null` en `api/views.py`; HU-11 y HU-31 los completan ahí |
+| `_BaseConsultaTests` (`api/tests.py`) | Prepara los Casos 1 y 2 ya proyectados y un usuario con token, para probar endpoints |
+
+Decisiones al construir:
+- La API solo lee lo guardado: no calcula ni recalcula. Los totales salen de las mismas funciones que usa la web.
+- `mensaje` lleva solo el primer dato que falta, con el texto de la pantalla del resumen. La sección 7.2 no define dos casos: si solo falta el % de contado, dice "Falta registrar el porcentaje de contado."; si la proyección es anterior a los montos, pide proyectar otra vez.
+- `lineas_sin_precio` sale de las líneas de la proyección (`precios_faltantes`), no de las líneas actuales de la empresa.
+- `datos/` responde 200 aunque no haya proyección. Una línea sin dato en un periodo lleva `unidades` en `null`.
+- La `participacion` de un producto es dentro de su categoría, y una categoría con productos no tiene fila ni subtotal. HU-22 debe tenerlo en cuenta.
+- Los montos salen sin límite de dígitos: con el del modelo, un total muy grande respondería 500.
+- En el 400 de `/api/sesion/`, el motivo va en el campo que falta, no en `detail`. HU-20 debe tenerlo en cuenta.
+- La página de documentación abre sin token y carga Swagger UI de internet: sin conexión sale vacía.
+- Tiempos de respuesta en local: percentil 95 de 135 ms como máximo (`docs/ESTADO.md`, sección 8).
+- Sin modelos ni migraciones nuevas, y sin cambios en `calculos/`.
+
 ### Tareas comunes del Sprint 2
 
 Responsable del cierre: Anthony. Siguen las mismas reglas que las del Sprint 1: no tienen ficha y su resultado se registra en `docs/ESTADO.md`. La numeración continúa desde TI-00.3.
@@ -1244,7 +1277,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Recta por mínimos cuadrados con X consecutiva (`Recta`, `calcular_recta`) | Cálculo | `calculos/servicios.py` | HU-08 (TI-08.1) | 21/12/2026 |
 | Interpretación de la pendiente (`interpretar_recta`) | Cálculo | `calculos/servicios.py` | HU-08 (TI-08.1) | 21/12/2026 |
 | Historial de un presupuesto por línea y periodo (`obtener_historial`) | Servicio | `core/servicios.py` | HU-08 (TI-08.3) | 21/12/2026 |
-| Pantalla del procedimiento de la recta (URL `proyeccion`), con el enlace "Proyectar periodos" agregado por HU-09 | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/proyeccion/recta.html` | HU-08 (TI-08.3), HU-09 (TI-09.2) | 21/12/2026 |
+| Pantalla del procedimiento de la recta (URL `proyeccion`), con el enlace "Proyectar periodos" agregado por HU-09; desde HU-19, el texto de la ecuación sale de `texto_ecuacion` (`core`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/proyeccion/recta.html` | HU-08 (TI-08.3), HU-09 (TI-09.2), HU-19 (TI-19.1) | 21/12/2026; modificado el 25/12/2026 |
 | Horizonte de la proyección y aviso de incertidumbre (`HORIZONTE_MINIMO`, `HORIZONTE_MAXIMO`, `HORIZONTE_POR_DEFECTO`, `HorizonteInvalido`, `AVISO_INCERTIDUMBRE`) | Cálculo | `calculos/servicios.py` | HU-09 (TI-09.1) | 21/12/2026 |
 | Proyección de unidades de 1 a 12 periodos con `ROUND_HALF_UP` (`ValorProyectado`, `proyectar`) | Cálculo | `calculos/servicios.py` | HU-09 (TI-09.1) | 21/12/2026 |
 | Validez y advertencias de una proyección con negativos (`proyeccion_valida`, `advertencias_proyeccion`) | Cálculo | `calculos/servicios.py` | HU-09 (TI-09.1) | 21/12/2026 |
@@ -1296,7 +1329,17 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Permiso por empresa (`AccesoEmpresa`): 404 si no existe, 403 si no está asignada | Permiso | `api/permisos.py` | HU-18 (TI-18.2) | 24/12/2026 |
 | Controles de cuadre e indicadores del presupuesto (`MONTOS_PERIODO`, `controles_cuadre`, `indicadores`) | Cálculo | `calculos/servicios.py` | HU-15 (TI-15.1) | 25/12/2026 |
 | Resumen de una proyección guardada, para la web y la API (`resumen_presupuesto`) | Servicio | `core/servicios.py` | HU-15 (TI-15.2) | 25/12/2026 |
-| Pantalla del resumen del presupuesto (URL `resumen`), con su aviso de lo que falta (`_aviso_resumen`, `_con_unidad`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/resumen/resumen.html` | HU-15 (TI-15.2) | 25/12/2026 |
+| Pantalla del resumen del presupuesto (URL `resumen`), con su aviso de lo que falta y sus valores con unidad (`_con_unidad`); desde HU-19, el aviso y la ecuación salen de `aviso_resumen` y `texto_ecuacion` (`core`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/resumen/resumen.html` | HU-15 (TI-15.2), HU-19 (TI-19.1 y TI-19.2) | 25/12/2026 |
+| "Presupuesto principal" de una empresa, para la web y la API (`PRESUPUESTO_PRINCIPAL`, `presupuesto_principal`) | Servicio | `core/servicios.py` | HU-19 (TI-19.1) | 25/12/2026 |
+| Texto de la ecuación y valores con 4 decimales, para la web y la API (`texto_ecuacion`, `cuatro_decimales`) | Servicio | `core/servicios.py` | HU-19 (TI-19.1) | 25/12/2026 |
+| Primer dato que falta en el resumen, para la web y la API (`aviso_resumen`) | Servicio | `core/servicios.py` | HU-15 (TI-15.2), HU-19 (TI-19.2) | 25/12/2026 |
+| Empresas del usuario, con `tiene_proyeccion` (`GET /api/empresas/`, `ListaEmpresas`) | Endpoint | `api/views.py`, `api/serializers.py`, `api/urls.py` | HU-19 (TI-19.1) | 25/12/2026 |
+| Categorías, productos, precios e historial de una empresa (`GET /api/empresas/<id>/datos/`, `DatosEmpresa`) | Endpoint | `api/views.py`, `api/serializers.py`, `api/urls.py` | HU-19 (TI-19.1) | 25/12/2026 |
+| Sumatorias, coeficientes, ecuación y unidades de la proyección vigente (`GET /api/empresas/<id>/proyeccion/`, `ProyeccionEmpresa`), con 404 si no hay (`proyeccion_o_404`) | Endpoint | `api/views.py`, `api/serializers.py`, `api/urls.py` | HU-19 (TI-19.1) | 25/12/2026 |
+| Unidades y montos por línea y periodo (`GET /api/empresas/<id>/presupuesto/`, `PresupuestoEmpresa`), con el mensaje de lo que falta (`_lo_que_falta`, `MENSAJES_AVISO`) | Endpoint | `api/views.py`, `api/serializers.py`, `api/urls.py` | HU-19 (TI-19.2) | 25/12/2026 |
+| Totales, indicadores y controles de cuadre (`GET /api/empresas/<id>/resumen/`, `ResumenEmpresa`), con el mismo mensaje de lo que falta | Endpoint | `api/views.py`, `api/serializers.py`, `api/urls.py` | HU-19 (TI-19.2) | 25/12/2026 |
+| Página de documentación de la API (`/api/docs/`, URL `api_docs` y `api_esquema`, `SPECTACULAR_SETTINGS`) | Documentación | `config/settings.py`, `api/urls.py` | HU-19 (TI-19.3) | 25/12/2026 |
+| Respuesta de `/api/sesion/` en la página de documentación (`IniciarSesionDocumentacion`) | Documentación | `api/serializers.py` | HU-19 (TI-19.3, F-A4) | 25/12/2026 |
 
 ## 12. Material de referencia
 

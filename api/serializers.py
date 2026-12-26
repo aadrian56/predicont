@@ -1,5 +1,6 @@
 """Serializadores de la API."""
 
+from drf_spectacular.contrib.rest_framework_simplejwt import TokenObtainPairSerializerExtension
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
@@ -19,6 +20,16 @@ class IniciarSesionSerializer(TokenObtainPairSerializer):
         if tiene_clave_temporal(self.user):
             raise PermissionDenied(AVISO_CLAVE_TEMPORAL)
         return tokens
+
+
+class IniciarSesionDocumentacion(TokenObtainPairSerializerExtension):
+    """Solo para /api/docs/: qué recibe y qué entrega IniciarSesionSerializer (F-A4).
+
+    drf-spectacular reconoce el serializador de la librería, pero no una subclase:
+    sin esto, la respuesta salía vacía. No cambia lo que hace el endpoint.
+    """
+
+    target_class = "api.serializers.IniciarSesionSerializer"
 
 
 # HU-19 (TI-19.1): empresas, datos y proyección. Solo dan formato (sección 7.2):

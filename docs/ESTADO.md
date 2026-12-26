@@ -38,7 +38,7 @@ Tareas comunes del sprint (no tienen ficha; se registran aquí):
 | HU-15 | Resumen del presupuesto en la web | Heidy | 8 | Hecha | [HU-15](historias/HU-15.md) | #40 (TI-15.1), #41 (TI-15.2, revisión y cierre) | 25/12/2026 |
 | HU-01 | Gestionar usuarios y roles | Heidy | 3 | Hecha | [HU-01](historias/HU-01.md) | #32 (TI-01.4), #34 (TI-01.5), #36 (TI-01.6, revisión y cierre) | 24/12/2026 |
 | HU-18 | Autenticación por token | Rosa | 3 | Hecha | [HU-18](historias/HU-18.md) | #39 | 24/12/2026 |
-| HU-19 | Endpoints de consulta | Anthony | 8 | En progreso | [HU-19](historias/HU-19.md) | — | — |
+| HU-19 | Endpoints de consulta | Anthony | 8 | Hecha | [HU-19](historias/HU-19.md) | #43 (especificación y plan), #44 (TI-19.1), #45 (TI-19.2), #46 (TI-19.3), #48 (corrección de F-A4, revisión y cierre) | 25/12/2026 |
 | HU-33 | Ajustes de la Sprint Review 1 | Heidy | 3 | En progreso | [HU-33](historias/HU-33.md) | — | — |
 
 Tareas comunes del sprint (no tienen ficha; se registran aquí). Responsable del cierre: Anthony.
@@ -129,6 +129,7 @@ Errores encontrados en código ya entregado o durante la revisión, para el aná
 | F-A1 | 24/12/2026 | Revisión de HU-13, `/proyeccion/unidades/` | HU-09 | La opción "Proyección" del menú no se marca como activa en la pantalla de proyección de unidades: `_menu.html` solo compara con la URL `proyeccion` | TI-13.2 | Corregida |
 | F-A2 | 24/12/2026 | Revisión de HU-13, `/proyeccion/unidades/` | HU-13 (TI-13.2) | En el aviso de proyección sin reparto, el enlace "Ver la participación" no se distingue del texto, porque los enlaces sin clase no tienen estilo propio | TI-13.2 | Corregida |
 | F-A3 | 24/12/2026 | PA-13.2, `/participacion/` | HU-12 | No queda claro si se usa la participación calculada o la manual, y el formulario manual siempre sale abierto y lleno. Además, el formulario mezcla en una sola lista los porcentajes de las categorías y los de sus productos, y no avisa de los errores hasta guardar | TI-13.2 | Corregida |
+| F-A4 | 25/12/2026 | Revisión de HU-19, `/api/docs/` | HU-19 (TI-19.3) | En `POST /api/sesion/`, la documentación muestra una respuesta vacía (`{}`), pero el endpoint entrega `access` y `refresh`. `drf-spectacular` no reconoce `IniciarSesionSerializer`, que es una subclase del serializador de la librería | TI-19.3, corrección (Anthony) | Corregida |
 
 ### Faltas encontradas por Heidy
 
@@ -146,3 +147,8 @@ Mediciones para el requisito RNF-03 (menos de 2 segundos en el 95 % de las petic
 
 | Fecha | Endpoint | Peticiones | Promedio (ms) | Percentil 95 (ms) | Entorno | Medido por |
 |---|---|---|---|---|---|---|
+| 25/12/2026 | `/api/empresas/` | 40 | 93 | 135 | Local (servidor de desarrollo) | Anthony |
+| 25/12/2026 | `/api/empresas/<id>/datos/` | 40 | 106 | 110 | Local (servidor de desarrollo) | Anthony |
+| 25/12/2026 | `/api/empresas/<id>/proyeccion/` | 40 | 100 | 112 | Local (servidor de desarrollo) | Anthony |
+| 25/12/2026 | `/api/empresas/<id>/presupuesto/` | 40 | 105 | 114 | Local (servidor de desarrollo) | Anthony |
+| 25/12/2026 | `/api/empresas/<id>/resumen/` | 40 | 105 | 115 | Local (servidor de desarrollo) | Anthony |
