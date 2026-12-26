@@ -1,13 +1,16 @@
 from decimal import ROUND_HALF_UP, Decimal
+from functools import wraps
 
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.views import PasswordChangeView
 from django.core.exceptions import ValidationError
 from django.db.models import Max
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse
-from django.views.decorators.http import require_POST
+from django.urls import reverse, reverse_lazy
+from django.views.decorators.http import require_POST, require_safe
 
 from calculos.servicios import (
     AVISO_INCERTIDUMBRE,
@@ -20,32 +23,56 @@ from calculos.servicios import (
     proyectar,
     proyeccion_valida,
     serie_total,
+    ultima_con_ventas,
     validar_historial,
 )
-from core.models import Categoria, Empresa, Presupuesto
+from core.models import Categoria, Presupuesto, Rol, UsuarioEmpresa
 from core.servicios import (
+    PRESUPUESTO_PRINCIPAL,
+    agregar_gerente,
     agregar_periodo,
     aviso_historial,
+    aviso_resumen,
+    cambiar_modo_participacion,
     crear_categoria,
     crear_empresa,
     crear_producto,
+    cuatro_decimales,
     editar_periodo,
     eliminar_ultimo_periodo,
+    empresas_visibles,
+    guardar_descuentos,
     guardar_participacion_manual,
+    guardar_porcentaje_contado,
     guardar_precios,
     guardar_proyeccion,
     lineas_sin_precio,
     lineas_venta,
+    marcar_clave_temporal,
+    motivo_sin_reparto,
+    obtener_descuentos,
+    obtener_distribucion,
     obtener_historial,
     obtener_participacion,
     obtener_precios,
     periodos_con_ventas,
+    precios_faltantes,
+    presupuesto_principal,
+    proyeccion_vigente,
+    quitar_empresa,
+    resumen_presupuesto,
+    rol_usuario,
+    texto_ecuacion,
+    tiene_clave_temporal,
     unidades_de_periodo,
 )
 
 from .forms import (
     CategoriaForm,
+    ContadoForm,
+    DescuentosForm,
     EmpresaForm,
+    GerenteForm,
     HorizonteForm,
     ParticipacionForm,
     PeriodoHistoricoForm,
@@ -54,24 +81,116 @@ from .forms import (
 )
 
 
+# HU-01 (TI-01.5): las pantallas de empresas son solo del contador y del superadministrador.
+
+MENSAJE_SOLO_CONTADOR = 'Tu usuario no tiene acceso a esa pantalla. El gerente consulta sus empresas desde la app.'
+MENSAJE_SIN_ROL = 'Tu usuario todavía no tiene un rol. Pide al superadministrador que te lo asigne.'
+MENSAJE_CLAVE_TEMPORAL = 'Tu contraseña es temporal: cámbiala para poder usar el sistema.'
+
+
+def _pedir_cambio_de_clave(request):
+    """Mientras la contraseña sea temporal, solo se abre "Cambiar contraseña" (TI-01.6)."""
+    messages.warning(request, MENSAJE_CLAVE_TEMPORAL)
+    return redirect('cambiar_clave')
+
+
+def acceso_contador(vista):
+    """Exige sesión y rol CONTADOR o SUPERADMIN; a los demás los manda a inicio.
+
+    El filtro por empresa lo hace cada vista con empresas_visibles.
+    """
+    @login_required
+    @wraps(vista)
+    def envoltura(request, *args, **kwargs):
+        if tiene_clave_temporal(request.user):
+            return _pedir_cambio_de_clave(request)
+        rol = rol_usuario(request.user)
+        if rol in (Rol.CONTADOR, Rol.SUPERADMIN):
+            return vista(request, *args, **kwargs)
+        messages.error(request, MENSAJE_SIN_ROL if rol is None else MENSAJE_SOLO_CONTADOR)
+        return redirect('inicio')
+
+    return envoltura
+
+
 @login_required
 def inicio(request):
+    if tiene_clave_temporal(request.user):
+        return _pedir_cambio_de_clave(request)
     return render(request, 'web/inicio.html')
 
 
-@login_required
+class CambiarClaveView(PasswordChangeView):
+    """Vista de Django para cambiar la propia contraseña; al cambiarla deja de ser temporal."""
+
+    template_name = 'web/cambiar_clave.html'
+    success_url = reverse_lazy('inicio')
+
+    def form_valid(self, form):
+        respuesta = super().form_valid(form)
+        marcar_clave_temporal(self.request.user, False)
+        messages.success(self.request, 'Contraseña cambiada.')
+        return respuesta
+
+
+# HU-01 (TI-01.6): el contador agrega gerentes a sus empresas y les quita el acceso.
+
+
+@acceso_contador
+def gerente_lista(request):
+    mis_empresas = empresas_visibles(request.user)
+    asignaciones = (
+        UsuarioEmpresa.objects
+        .filter(empresa__in=mis_empresas, usuario__perfil__rol=Rol.GERENTE)
+        .select_related('usuario', 'empresa')
+        .order_by('usuario__username', 'empresa__nombre')
+    )
+    gerentes = {}
+    for asignacion in asignaciones:
+        # Solo se muestran las empresas del usuario conectado, no las demás del gerente.
+        gerentes.setdefault(asignacion.usuario, []).append(asignacion.empresa)
+    return render(request, 'web/gerentes/lista.html', {'gerentes': list(gerentes.items())})
+
+
+@acceso_contador
+def gerente_crear(request):
+    mis_empresas = empresas_visibles(request.user).order_by('nombre')
+    form = GerenteForm(mis_empresas, request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        datos = form.cleaned_data
+        try:
+            _, creado = agregar_gerente(datos['usuario'], datos['clave1'], datos['empresa'])
+        except ValidationError as error:
+            form.add_error(None, error)
+        else:
+            messages.success(request, 'Gerente creado.' if creado else 'Empresa agregada al gerente.')
+            return redirect('gerente_lista')
+    return render(request, 'web/gerentes/nuevo.html', {'form': form})
+
+
+@acceso_contador
+@require_POST
+def gerente_quitar_empresa(request, usuario_pk, empresa_pk):
+    empresa = get_object_or_404(empresas_visibles(request.user), pk=empresa_pk)
+    gerente = get_object_or_404(get_user_model(), pk=usuario_pk, perfil__rol=Rol.GERENTE)
+    quitar_empresa(gerente, empresa)
+    messages.success(request, f'Se quitó a {gerente.username} el acceso a {empresa.nombre}.')
+    return redirect('gerente_lista')
+
+
+@acceso_contador
 def empresa_lista(request):
-    empresas = Empresa.objects.order_by('nombre')
+    empresas = empresas_visibles(request.user).order_by('nombre')
     return render(request, 'web/empresas/lista.html', {'empresas': empresas})
 
 
-@login_required
+@acceso_contador
 def empresa_crear(request):
     if request.method == 'POST':
         form = EmpresaForm(request.POST)
         if form.is_valid():
             # El servicio crea tambien el "Presupuesto principal".
-            crear_empresa(**form.cleaned_data)
+            crear_empresa(**form.cleaned_data, usuario=request.user)
             messages.success(request, 'Empresa registrada.')
             return redirect('empresa_lista')
     else:
@@ -79,9 +198,9 @@ def empresa_crear(request):
     return render(request, 'web/empresas/formulario.html', {'form': form, 'empresa': None})
 
 
-@login_required
+@acceso_contador
 def empresa_editar(request, pk):
-    empresa = get_object_or_404(Empresa, pk=pk)
+    empresa = get_object_or_404(empresas_visibles(request.user), pk=pk)
     if request.method == 'POST':
         form = EmpresaForm(request.POST, instance=empresa)
         if form.is_valid():
@@ -95,26 +214,13 @@ def empresa_editar(request, pk):
 
 # Pantalla de la recta (HU-08, TI-08.3).
 
-CUATRO_DECIMALES = Decimal('0.0001')
-PRESUPUESTO_PRINCIPAL = Presupuesto._meta.get_field('nombre').default
-
-
-def _cuatro_decimales(valor):
-    """Solo presentación: 4 decimales, redondeo aritmético y coma decimal."""
-    return str(Decimal(valor).quantize(CUATRO_DECIMALES, rounding=ROUND_HALF_UP)).replace('.', ',')
-
 
 def _sin_decimales(valor):
     """Solo presentación: entero con espacio como separador de miles (5 000)."""
     return f'{int(valor):,}'.replace(',', ' ')
 
 
-def _ecuacion(recta):
-    signo = '−' if recta.b < 0 else '+'
-    return f'Y = {_cuatro_decimales(recta.a)} {signo} {_cuatro_decimales(abs(recta.b))}X'
-
-
-@login_required
+@acceso_contador
 def proyeccion(request):
     """Procedimiento de la recta del "Presupuesto principal" de una empresa.
 
@@ -125,15 +231,15 @@ def proyeccion(request):
     id_empresa = request.GET.get('empresa')
 
     if not id_empresa:
-        contexto['empresas'] = Empresa.objects.all()
+        contexto['empresas'] = empresas_visibles(request.user).order_by('nombre')
         return render(request, 'web/proyeccion/recta.html', contexto)
 
     if not id_empresa.isdigit():
         raise Http404('Empresa no encontrada.')
-    empresa = get_object_or_404(Empresa, pk=id_empresa)
+    empresa = get_object_or_404(empresas_visibles(request.user), pk=id_empresa)
     contexto['empresa'] = empresa
 
-    presupuesto = empresa.presupuestos.filter(nombre=PRESUPUESTO_PRINCIPAL).first()
+    presupuesto = presupuesto_principal(empresa)
     contexto['presupuesto'] = presupuesto
     if presupuesto is None:
         return render(request, 'web/proyeccion/recta.html', contexto)
@@ -164,16 +270,16 @@ def proyeccion(request):
             'x2': _sin_decimales(recta.suma_x2),
             'xy': _sin_decimales(recta.suma_xy),
         },
-        a_texto=_cuatro_decimales(recta.a),
-        b_texto=_cuatro_decimales(recta.b),
-        ecuacion=_ecuacion(recta),
+        a_texto=cuatro_decimales(recta.a),
+        b_texto=cuatro_decimales(recta.b),
+        ecuacion=texto_ecuacion(recta),
         interpretacion=interpretar_recta(recta.b),
         a_referencia=(
-            _cuatro_decimales(presupuesto.a_referencia)
+            cuatro_decimales(presupuesto.a_referencia)
             if presupuesto.a_referencia is not None else None
         ),
         b_referencia=(
-            _cuatro_decimales(presupuesto.b_referencia)
+            cuatro_decimales(presupuesto.b_referencia)
             if presupuesto.b_referencia is not None else None
         ),
     )
@@ -183,7 +289,76 @@ def proyeccion(request):
 # HU-09, TI-09.2: proyeccion de unidades
 
 
-@login_required
+def _filas_por_linea_y_periodo(periodos, campo):
+    """Filas de una tabla por linea: un valor de `campo` por periodo y el total de la fila.
+
+    Una categoria con productos lleva primero su subtotal. periodos es lo que
+    devuelve obtener_distribucion; todos tienen las mismas lineas. La usan la
+    tabla de unidades (HU-13) y la de ventas brutas (HU-14).
+    """
+    filas = []
+    subtotal = None
+    for lineas in zip(*(periodo['lineas'] for periodo in periodos)):
+        valores = [getattr(linea, campo) for linea in lineas]
+        categoria, producto = lineas[0].categoria, lineas[0].producto
+        if producto is None:
+            nombre = categoria.nombre
+        else:
+            nombre = producto.nombre
+            if subtotal is None or subtotal['categoria'] != categoria:
+                subtotal = {
+                    'categoria': categoria,
+                    'nombre': categoria.nombre,
+                    'es_producto': False,
+                    'valores': [0] * len(valores),
+                }
+                filas.append(subtotal)
+            subtotal['valores'] = [a + b for a, b in zip(subtotal['valores'], valores)]
+        filas.append(
+            {
+                'categoria': categoria,
+                'nombre': nombre,
+                'es_producto': producto is not None,
+                'valores': valores,
+            }
+        )
+    for fila in filas:
+        fila['total'] = sum(fila['valores'])
+    return filas
+
+
+def _filas_distribucion(periodos):
+    """Filas de la tabla de distribucion: una por linea y sus unidades por periodo."""
+    filas = _filas_por_linea_y_periodo(periodos, 'unidades')
+    for fila in filas:
+        fila['unidades'] = fila.pop('valores')
+    return filas
+
+
+def _monto(valor):
+    """Solo presentación: 2 decimales, espacio de miles y coma decimal (152 262,00)."""
+    entero, decimales = f'{Decimal(valor):,.2f}'.split('.')
+    return f"{entero.replace(',', ' ')},{decimales}"
+
+
+def _filas_montos(periodos, campo):
+    """Filas de una tabla de montos por linea y periodo, ya formateados con _monto.
+
+    La usan las ventas brutas (HU-14) y los descuentos y ventas netas (HU-29).
+    """
+    filas = _filas_por_linea_y_periodo(periodos, campo)
+    for fila in filas:
+        fila['montos'] = [_monto(valor) for valor in fila.pop('valores')]
+        fila['total'] = _monto(fila['total'])
+    return filas
+
+
+def _filas_ventas_brutas(periodos):
+    """Filas de la tabla de ventas brutas (HU-14), con los montos ya formateados."""
+    return _filas_montos(periodos, 'ventas_brutas')
+
+
+@acceso_contador
 def proyeccion_unidades(request):
     """Proyecta las unidades de 1 a 12 periodos y guarda la proyeccion si es valida.
 
@@ -195,7 +370,7 @@ def proyeccion_unidades(request):
         return redirect('proyeccion')
     if not id_empresa.isdigit():
         raise Http404('Empresa no encontrada.')
-    empresa = get_object_or_404(Empresa, pk=id_empresa)
+    empresa = get_object_or_404(empresas_visibles(request.user), pk=id_empresa)
     presupuesto = get_object_or_404(empresa.presupuestos, nombre=PRESUPUESTO_PRINCIPAL)
     url = f"{reverse('proyeccion_unidades')}?empresa={empresa.pk}"
     contexto = {
@@ -244,11 +419,10 @@ def proyeccion_unidades(request):
                 )
     else:
         form = HorizonteForm(initial={'horizonte': presupuesto.horizonte})
-        vigente = presupuesto.proyecciones.filter(vigente=True).order_by('-fecha_calculo', '-id').first()
+        vigente = proyeccion_vigente(presupuesto)
         if vigente is not None:
-            detalles = vigente.detalles.filter(
-                categoria__isnull=True, producto__isnull=True
-            ).order_by('numero_periodo')
+            periodos = obtener_distribucion(vigente)
+            detalles = [periodo['total'] for periodo in periodos]
             contexto.update(
                 filas=[
                     {'etiqueta': d.etiqueta, 'x': d.numero_periodo, 'unidades': d.unidades,
@@ -257,7 +431,20 @@ def proyeccion_unidades(request):
                 ],
                 total=sum(d.unidades for d in detalles),
                 vigente=vigente,
+                distribucion=_filas_distribucion(periodos),
+                motivo_sin_reparto=motivo_sin_reparto(vigente),
             )
+            # HU-14 (TI-14.2): ventas brutas guardadas; la vista solo las lee.
+            faltan = precios_faltantes(vigente)
+            calculadas = all(d.ventas_brutas is not None for d in detalles)
+            contexto['faltan_precios'] = faltan
+            contexto['brutas_sin_calcular'] = not faltan and not calculadas
+            if not faltan and calculadas:
+                contexto.update(
+                    ventas_brutas=_filas_ventas_brutas(periodos),
+                    brutas_periodos=[_monto(d.ventas_brutas) for d in detalles],
+                    brutas_total=_monto(sum(d.ventas_brutas for d in detalles)),
+                )
 
     contexto['form'] = form
     return render(request, 'web/proyeccion/unidades.html', contexto)
@@ -266,15 +453,15 @@ def proyeccion_unidades(request):
 # HU-05: precios
 
 
-@login_required
+@acceso_contador
 def precio_empresas(request):
-    empresas = Empresa.objects.order_by('nombre')
+    empresas = empresas_visibles(request.user).order_by('nombre')
     return render(request, 'web/precios/empresas.html', {'empresas': empresas})
 
 
-@login_required
+@acceso_contador
 def precio_lista(request, empresa_pk):
-    empresa = get_object_or_404(Empresa, pk=empresa_pk)
+    empresa = get_object_or_404(empresas_visibles(request.user), pk=empresa_pk)
     presupuesto = empresa.presupuestos.get(nombre='Presupuesto principal')
     if request.method == 'POST':
         form = PreciosForm(obtener_precios(presupuesto), request.POST)
@@ -316,15 +503,16 @@ def _fila_participacion(nombre, dato, ultima, es_producto):
 
 
 def _filas_participacion(resultado):
+    """Filas del procedimiento. ultima marca la que recibe el remanente de su grupo (HU-33)."""
     filas = []
+    ultima = ultima_con_ventas([dato['unidades'] for dato in resultado])
     for i, dato in enumerate(resultado):
-        filas.append(
-            _fila_participacion(dato['categoria'].nombre, dato, i == len(resultado) - 1, False)
-        )
+        filas.append(_fila_participacion(dato['categoria'].nombre, dato, i == ultima, False))
         productos = dato['productos']
+        ultimo = ultima_con_ventas([producto['unidades'] for producto in productos])
         for j, producto in enumerate(productos):
             filas.append(
-                _fila_participacion(producto['producto'].nombre, producto, j == len(productos) - 1, True)
+                _fila_participacion(producto['producto'].nombre, producto, j == ultimo, True)
             )
     return filas
 
@@ -341,17 +529,24 @@ def _iniciales_participacion(resultado):
     return {campo: valor.quantize(DOS_DECIMALES, rounding=ROUND_HALF_UP) for campo, valor in iniciales.items()}
 
 
-@login_required
+def _mensaje_modo(presupuesto, texto):
+    """Dice que participacion se usa ahora y, si hay proyeccion vigente, que se repartio."""
+    if proyeccion_vigente(presupuesto) is not None:
+        texto += ' Se actualizó el reparto.'
+    return texto
+
+
+@acceso_contador
 def participacion(request):
     empresa_id = request.GET.get('empresa')
     if empresa_id is None:
-        empresas = Empresa.objects.order_by('nombre')
+        empresas = empresas_visibles(request.user).order_by('nombre')
         return render(
             request, 'web/participacion/participacion.html', {'empresa': None, 'empresas': empresas}
         )
     if not empresa_id.isdigit():
         raise Http404('Empresa no válida.')
-    empresa = get_object_or_404(Empresa, pk=int(empresa_id))
+    empresa = get_object_or_404(empresas_visibles(request.user), pk=int(empresa_id))
     presupuesto = empresa.presupuestos.get(nombre='Presupuesto principal')
     categorias = empresa.categorias.prefetch_related('productos')
     url = f"{reverse('participacion')}?empresa={empresa.pk}"
@@ -360,14 +555,27 @@ def participacion(request):
     if request.method == 'POST':
         accion = request.POST.get('accion')
         if accion == 'usar_calculada':
-            presupuesto.modo_participacion = Presupuesto.ModoParticipacion.CALCULADA
-            presupuesto.save(update_fields=['modo_participacion', 'actualizado_en'])
-            messages.success(request, 'Se usa la participación calculada.')
+            try:
+                cambiar_modo_participacion(presupuesto, Presupuesto.ModoParticipacion.CALCULADA)
+            except ParticipacionInvalida as error:
+                messages.error(request, f'No se cambió la participación. {error}')
+            else:
+                messages.success(
+                    request, _mensaje_modo(presupuesto, 'Ahora usas la participación calculada.')
+                )
             return redirect(url)
         if accion == 'usar_manual' and presupuesto.participaciones_manuales.exists():
-            presupuesto.modo_participacion = Presupuesto.ModoParticipacion.MANUAL
-            presupuesto.save(update_fields=['modo_participacion', 'actualizado_en'])
-            messages.success(request, 'Se usa la participación manual guardada.')
+            try:
+                cambiar_modo_participacion(presupuesto, Presupuesto.ModoParticipacion.MANUAL)
+            except ParticipacionInvalida as error:
+                messages.error(request, f'No se cambió la participación. {error}')
+            else:
+                messages.success(
+                    request,
+                    _mensaje_modo(
+                        presupuesto, 'Ahora usas la participación manual que ya habías guardado.'
+                    ),
+                )
             return redirect(url)
         if accion == 'guardar_manual':
             form = ParticipacionForm(categorias, request.POST)
@@ -377,7 +585,13 @@ def participacion(request):
                 except ParticipacionInvalida as error:
                     form.add_error(None, str(error))
                 else:
-                    messages.success(request, 'Participación manual guardada.')
+                    messages.success(
+                        request,
+                        _mensaje_modo(
+                            presupuesto,
+                            'Participación manual guardada. Ahora usas la participación manual.',
+                        ),
+                    )
                     return redirect(url)
 
     try:
@@ -401,12 +615,259 @@ def participacion(request):
     return render(request, 'web/participacion/participacion.html', contexto)
 
 
+# HU-30 (TI-30.1): ventas al contado y a credito
+
+
+def _monto_o_vacio(valor):
+    """Solo presentación: el monto con _monto, o "—" si está vacío (un 0 sí es un monto)."""
+    return '—' if valor is None else _monto(valor)
+
+
+def _tabla_contado(totales):
+    """Filas de la tabla por periodo y su fila del total, ya con formato.
+
+    totales son las filas del total de cada periodo. El total de una columna es
+    la suma de los periodos, y queda vacío si falta el monto de alguno.
+    """
+    campos = ('ventas_netas', 'contado', 'credito')
+    filas = [
+        {'etiqueta': total.etiqueta, 'montos': [_monto_o_vacio(getattr(total, c)) for c in campos]}
+        for total in totales
+    ]
+    sumas = []
+    for campo in campos:
+        valores = [getattr(total, campo) for total in totales]
+        sumas.append(_monto_o_vacio(None if None in valores else sum(valores)))
+    return filas, sumas
+
+
+@acceso_contador
+def contado_credito(request):
+    """Porcentaje de contado de una empresa y su tabla por periodo.
+
+    Sin ?empresa= muestra la lista de empresas. La vista solo lee los montos
+    que guarda recalcular_presupuesto; no recalcula en un GET. Lo que falta se
+    muestra como "—", con un aviso que dice que es.
+    """
+    id_empresa = request.GET.get('empresa')
+    if not id_empresa:
+        empresas = empresas_visibles(request.user).order_by('nombre')
+        return render(
+            request, 'web/contado/contado_credito.html', {'empresa': None, 'empresas': empresas}
+        )
+    if not id_empresa.isdecimal():
+        raise Http404('Empresa no encontrada.')
+    empresa, presupuesto = _presupuesto_principal(request.user, id_empresa)
+
+    if request.method == 'POST':
+        form = ContadoForm(request.POST)
+        if form.is_valid():
+            porcentaje = form.cleaned_data['porcentaje']
+            guardar_porcentaje_contado(presupuesto, porcentaje)
+            if porcentaje is None:
+                messages.success(request, 'Porcentaje de contado quitado.')
+            else:
+                messages.success(request, 'Porcentaje de contado guardado.')
+            return redirect(f"{reverse('contado_credito')}?empresa={empresa.pk}")
+    else:
+        form = ContadoForm(initial={'porcentaje': presupuesto.porcentaje_contado})
+
+    vigente = proyeccion_vigente(presupuesto)
+    # Un 0 % es un dato: solo falta si esta vacio.
+    falta_porcentaje = presupuesto.porcentaje_contado is None
+    contexto = {
+        'empresa': empresa,
+        'form': form,
+        'vigente': vigente,
+        'falta_porcentaje': falta_porcentaje,
+        'falta_algo': vigente is None or falta_porcentaje,
+    }
+    if vigente is not None:
+        totales = [periodo['total'] for periodo in obtener_distribucion(vigente)]
+        faltan = precios_faltantes(vigente)
+        motivo = motivo_sin_reparto(vigente)
+        # No falta ningun dato, pero la proyeccion se guardo sin alguno de sus montos.
+        sin_actualizar = not faltan and not motivo and any(
+            total.ventas_netas is None or (total.contado is None and not falta_porcentaje)
+            for total in totales
+        )
+        filas, sumas = _tabla_contado(totales)
+        contexto.update(
+            filas=filas,
+            sumas=sumas,
+            faltan_precios=faltan,
+            motivo_sin_reparto=motivo,
+            sin_actualizar=sin_actualizar,
+            falta_algo=bool(faltan or motivo or sin_actualizar or falta_porcentaje),
+        )
+    return render(request, 'web/contado/contado_credito.html', contexto)
+
+
+# HU-29 (TI-29.2): descuentos por linea y periodo, y ventas netas.
+
+
+@acceso_contador
+def descuentos(request):
+    """Descuentos de una empresa por linea y periodo proyectado, y sus ventas netas.
+
+    Sin ?empresa= muestra la lista de empresas. Los periodos son los de la
+    proyeccion vigente: sin ella no hay formulario. La vista solo lee los
+    montos que guarda recalcular_presupuesto; no recalcula en un GET.
+    """
+    id_empresa = request.GET.get('empresa')
+    if not id_empresa:
+        empresas = empresas_visibles(request.user).order_by('nombre')
+        return render(request, 'web/descuentos/descuentos.html', {'empresa': None, 'empresas': empresas})
+    if not id_empresa.isdecimal():
+        raise Http404('Empresa no encontrada.')
+    empresa, presupuesto = _presupuesto_principal(request.user, id_empresa)
+
+    vigente = proyeccion_vigente(presupuesto)
+    contexto = {'empresa': empresa, 'vigente': vigente}
+    if vigente is None:
+        return render(request, 'web/descuentos/descuentos.html', contexto)
+
+    periodos = obtener_distribucion(vigente)
+    lineas = lineas_venta(empresa)
+    if request.method == 'POST':
+        form = DescuentosForm(lineas, periodos, {}, request.POST)
+        if form.is_valid():
+            try:
+                guardar_descuentos(presupuesto, form.descuentos())
+            except ValidationError as error:
+                form.add_error(None, error)
+            else:
+                messages.success(request, 'Descuentos guardados.')
+                return redirect(f"{reverse('descuentos')}?empresa={empresa.pk}")
+    else:
+        form = DescuentosForm(lineas, periodos, obtener_descuentos(presupuesto))
+
+    totales = [periodo['total'] for periodo in periodos]
+    faltan = precios_faltantes(vigente)
+    motivo = motivo_sin_reparto(vigente)
+    calculadas = all(total.ventas_netas is not None for total in totales)
+    contexto.update(
+        form=form,
+        periodos=periodos,
+        faltan_precios=faltan,
+        motivo_sin_reparto=motivo,
+        netas_sin_calcular=not faltan and not motivo and not calculadas,
+    )
+    if not faltan and not motivo and calculadas:
+        contexto.update(
+            resumen=[
+                {
+                    'etiqueta': total.etiqueta,
+                    'brutas': _monto(total.ventas_brutas),
+                    'descuento': _monto(total.descuento),
+                    'netas': _monto(total.ventas_netas),
+                }
+                for total in totales
+            ],
+            resumen_total={
+                'brutas': _monto(sum(total.ventas_brutas for total in totales)),
+                'descuento': _monto(sum(total.descuento for total in totales)),
+                'netas': _monto(sum(total.ventas_netas for total in totales)),
+            },
+            filas_descuentos=_filas_montos(periodos, 'descuento'),
+            filas_netas=_filas_montos(periodos, 'ventas_netas'),
+            descuentos_periodos=[_monto(total.descuento) for total in totales],
+            netas_periodos=[_monto(total.ventas_netas) for total in totales],
+        )
+    return render(request, 'web/descuentos/descuentos.html', contexto)
+
+
+# HU-15 (TI-15.2): resumen del presupuesto.
+
+CAMPOS_RESUMEN = ('ventas_brutas', 'descuento', 'ventas_netas', 'contado', 'credito')
+
+
+def _con_unidad(valor, unidad):
+    """Solo presentación: "38,45 USD" o "10,56 %"; "—" si el indicador está vacío."""
+    return '—' if valor is None else f'{_monto(valor)} {unidad}'
+
+
+@acceso_contador
+@require_safe
+def resumen(request):
+    """Resumen de la proyección vigente: ecuación, montos, indicadores y cuadre.
+
+    Sin ?empresa= muestra la lista de empresas. Es de solo consulta: los datos
+    salen de resumen_presupuesto (los mismos de la API) y aquí solo se les da
+    formato. Lo que falta se muestra como "—", con un aviso que dice que es.
+    """
+    id_empresa = request.GET.get('empresa')
+    if not id_empresa:
+        empresas = empresas_visibles(request.user).order_by('nombre')
+        return render(request, 'web/resumen/resumen.html', {'empresa': None, 'empresas': empresas})
+    if not id_empresa.isdecimal():
+        raise Http404('Empresa no encontrada.')
+    empresa, presupuesto = _presupuesto_principal(request.user, id_empresa)
+
+    vigente = proyeccion_vigente(presupuesto)
+    contexto = {'empresa': empresa, 'vigente': vigente, 'aviso': 'sin_proyeccion'}
+    if vigente is None:
+        return render(request, 'web/resumen/resumen.html', contexto)
+
+    datos = resumen_presupuesto(vigente)
+    totales, valores, cuadre = datos['totales'], datos['indicadores'], datos['cuadre']
+    # Un 0 % es un dato: solo falta si esta vacio.
+    aviso, detalle = aviso_resumen(vigente, totales, presupuesto.porcentaje_contado is None)
+    contexto.update(
+        aviso=aviso,
+        detalle_aviso=detalle,
+        ecuacion=texto_ecuacion(vigente),
+        filas=[
+            {
+                'etiqueta': periodo['etiqueta'],
+                'unidades': _sin_decimales(periodo['total'].unidades),
+                'montos': [_monto_o_vacio(getattr(periodo['total'], c)) for c in CAMPOS_RESUMEN],
+            }
+            for periodo in datos['periodos']
+        ],
+        total_unidades=_sin_decimales(totales['unidades']),
+        total_montos=[_monto_o_vacio(totales[c]) for c in CAMPOS_RESUMEN],
+        indicadores=[
+            {
+                'nombre': 'Precio promedio',
+                'valor': _con_unidad(valores['precio_promedio'], empresa.moneda),
+                'detalle': 'Ventas brutas ÷ unidades.',
+            },
+            {
+                'nombre': 'Crecimiento',
+                'valor': _con_unidad(valores['crecimiento_ventas_netas'], '%'),
+                'detalle': 'Ventas netas del último periodo frente al primero.',
+            },
+            {
+                'nombre': 'Descuento',
+                'valor': _con_unidad(valores['porcentaje_descuento'], '%'),
+                'detalle': 'Descuentos ÷ ventas brutas.',
+            },
+            {
+                'nombre': 'Categoría líder',
+                'valor': valores['categoria_lider'] or '—',
+                'detalle': 'La de mayores ventas brutas.',
+            },
+        ],
+        # cumple es True, False o None (no se puede comprobar).
+        controles=[
+            {'nombre': 'Unidades', 'regla': 'Suma de las líneas = total del periodo',
+             'cumple': cuadre['unidades']},
+            {'nombre': 'Descuentos', 'regla': 'Ventas brutas − descuentos = ventas netas',
+             'cumple': cuadre['descuentos']},
+            {'nombre': 'Contado y crédito', 'regla': 'Contado + crédito = ventas netas',
+             'cumple': cuadre['contado_credito']},
+        ],
+    )
+    return render(request, 'web/resumen/resumen.html', contexto)
+
+
 # HU-03 (TI-03.2): categorias con sus productos.
 
 
-@login_required
+@acceso_contador
 def categoria_empresas(request):
-    empresas = Empresa.objects.order_by('nombre')
+    empresas = empresas_visibles(request.user).order_by('nombre')
     return render(request, 'web/categorias/empresas.html', {'empresas': empresas})
 
 
@@ -436,16 +897,16 @@ def _mostrar_categorias(request, empresa, form_categoria=None, form_producto=Non
     return render(request, 'web/categorias/lista.html', contexto)
 
 
-@login_required
+@acceso_contador
 def categoria_lista(request, empresa_pk):
-    empresa = get_object_or_404(Empresa, pk=empresa_pk)
+    empresa = get_object_or_404(empresas_visibles(request.user), pk=empresa_pk)
     return _mostrar_categorias(request, empresa)
 
 
-@login_required
+@acceso_contador
 @require_POST
 def categoria_crear(request, empresa_pk):
-    empresa = get_object_or_404(Empresa, pk=empresa_pk)
+    empresa = get_object_or_404(empresas_visibles(request.user), pk=empresa_pk)
     form = CategoriaForm(empresa, request.POST)
     if form.is_valid():
         crear_categoria(empresa, form.cleaned_data['nombre'])
@@ -454,10 +915,12 @@ def categoria_crear(request, empresa_pk):
     return _mostrar_categorias(request, empresa, form_categoria=form)
 
 
-@login_required
+@acceso_contador
 @require_POST
 def producto_crear(request, categoria_pk):
-    categoria = get_object_or_404(Categoria, pk=categoria_pk)
+    categoria = get_object_or_404(
+        Categoria, pk=categoria_pk, empresa__in=empresas_visibles(request.user)
+    )
     empresa = categoria.empresa
     form = ProductoForm(categoria, request.POST, prefix=_prefijo_producto(categoria))
     if form.is_valid():
@@ -475,8 +938,8 @@ def producto_crear(request, categoria_pk):
 # HU-04 (TI-04.1): historial de ventas del "Presupuesto principal".
 
 
-def _presupuesto_principal(empresa_pk):
-    empresa = get_object_or_404(Empresa, pk=empresa_pk)
+def _presupuesto_principal(usuario, empresa_pk):
+    empresa = get_object_or_404(empresas_visibles(usuario), pk=empresa_pk)
     presupuesto = get_object_or_404(empresa.presupuestos, nombre=PRESUPUESTO_PRINCIPAL)
     return empresa, presupuesto
 
@@ -492,15 +955,15 @@ def _mostrar_periodo(request, empresa, form, numero, editando):
     return render(request, 'web/historial/periodo.html', contexto)
 
 
-@login_required
+@acceso_contador
 def historial_empresas(request):
-    empresas = Empresa.objects.order_by('nombre')
+    empresas = empresas_visibles(request.user).order_by('nombre')
     return render(request, 'web/historial/empresas.html', {'empresas': empresas})
 
 
-@login_required
+@acceso_contador
 def historial_lista(request, empresa_pk):
-    empresa, presupuesto = _presupuesto_principal(empresa_pk)
+    empresa, presupuesto = _presupuesto_principal(request.user, empresa_pk)
     lineas = lineas_venta(empresa)
     filas = periodos_con_ventas(presupuesto, lineas)
     contexto = {
@@ -513,9 +976,9 @@ def historial_lista(request, empresa_pk):
     return render(request, 'web/historial/lista.html', contexto)
 
 
-@login_required
+@acceso_contador
 def historial_periodo_nuevo(request, empresa_pk):
-    empresa, presupuesto = _presupuesto_principal(empresa_pk)
+    empresa, presupuesto = _presupuesto_principal(request.user, empresa_pk)
     lineas = lineas_venta(empresa)
     if not lineas:
         messages.warning(request, 'Registra primero las categorías de la empresa.')
@@ -538,9 +1001,9 @@ def historial_periodo_nuevo(request, empresa_pk):
     return _mostrar_periodo(request, empresa, form, numero, editando=False)
 
 
-@login_required
+@acceso_contador
 def historial_periodo_editar(request, empresa_pk, numero):
-    empresa, presupuesto = _presupuesto_principal(empresa_pk)
+    empresa, presupuesto = _presupuesto_principal(request.user, empresa_pk)
     periodo = get_object_or_404(presupuesto.periodos_historicos, numero=numero)
     lineas = lineas_venta(empresa)
     if request.method == 'POST':
@@ -561,10 +1024,10 @@ def historial_periodo_editar(request, empresa_pk, numero):
     return _mostrar_periodo(request, empresa, form, periodo.numero, editando=True)
 
 
-@login_required
+@acceso_contador
 @require_POST
 def historial_eliminar_ultimo(request, empresa_pk):
-    empresa, presupuesto = _presupuesto_principal(empresa_pk)
+    empresa, presupuesto = _presupuesto_principal(request.user, empresa_pk)
     try:
         numero = eliminar_ultimo_periodo(presupuesto)
     except ValidationError as error:

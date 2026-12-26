@@ -202,7 +202,11 @@ def _participacion():
 
 
 class PruebaParticipacionCalculada(SimpleTestCase):
-    """Criterio 1 y CP-07: unidades de la línea ÷ unidades del grupo."""
+    """Criterio 1, CP-07 y CP-15 a CP-17: unidades de la línea ÷ unidades del grupo."""
+
+    def partes(self, unidades):
+        """La participación como texto, para comprobar también los 4 decimales."""
+        return [str(parte) for parte in _participacion().calcular_participacion(unidades)]
 
     def test_criterio_1(self):
         s = _participacion()
@@ -240,22 +244,56 @@ class PruebaParticipacionCalculada(SimpleTestCase):
         s = _participacion()
         self.assertEqual(s.calcular_participacion([589]), [Decimal("1.0000")])
 
+    # HU-33 (TI-33.2): líneas y grupos sin ventas.
+
+    def test_cp_15_linea_sin_ventas(self):
+        self.assertEqual(self.partes([100, 100, 0]), ["0.5000", "0.5000", "0.0000"])
+
+    def test_cp_16_la_ultima_linea_no_vendio(self):
+        self.assertEqual(
+            self.partes([1, 1, 4, 0]), ["0.1667", "0.1667", "0.6666", "0.0000"]
+        )
+
+    def test_cp_17_grupo_sin_ventas(self):
+        self.assertEqual(self.partes([0, 0]), ["0.0000", "0.0000"])
+
+    def test_el_remanente_va_a_la_ultima_linea_con_ventas(self):
+        casos = [
+            ([1, 1, 1, 0], ["0.3333", "0.3333", "0.3334", "0.0000"]),
+            ([1, 1, 1, 1, 1, 1, 0], ["0.1667"] * 5 + ["0.1665", "0.0000"]),
+            ([7, 0, 0], ["1.0000", "0.0000", "0.0000"]),
+            ([1, 0, 1], ["0.5000", "0.0000", "0.5000"]),
+        ]
+        for unidades, esperado in casos:
+            with self.subTest(unidades=unidades):
+                self.assertEqual(self.partes(unidades), esperado)
+
+    def test_redondeo_aritmetico(self):
+        # 1 ÷ 32 = 0,03125: el 5 sube, igual que en Excel.
+        self.assertEqual(self.partes([1, 31]), ["0.0313", "0.9687"])
+
+
+class PruebaUltimaConVentas(SimpleTestCase):
+    """HU-33: qué línea recibe el remanente, para el cálculo y para la pantalla."""
+
+    def test_posicion_de_la_ultima_linea_con_ventas(self):
+        s = _participacion()
+        casos = [([5, 3], 1), ([5, 3, 0], 1), ([7, 0, 0], 0), ([0, 0], None), ([], None)]
+        for unidades, esperada in casos:
+            with self.subTest(unidades=unidades):
+                self.assertEqual(s.ultima_con_ventas(unidades), esperada)
+
 
 class PruebaParticipacionInvalida(SimpleTestCase):
     """Casos en que la participación calculada no se puede obtener."""
 
-    def test_grupo_sin_ventas(self):
+    def test_ultima_linea_negativa_por_redondeo(self):
+        # Todas venden: seis líneas de 10 000 dan 0,1667 cada una, suman 1,0002
+        # y la última, que vendió 1, quedaría en -0,0002.
         s = _participacion()
         with self.assertRaises(s.ParticipacionInvalida) as contexto:
-            s.calcular_participacion([0, 0])
-        self.assertTrue(str(contexto.exception).strip())
-
-    def test_ultima_linea_negativa_por_redondeo(self):
-        # Seis líneas de 1/6 dan 0,1667 cada una, suman 1,0002 y la última
-        # quedaría en -0,0002.
-        s = _participacion()
-        with self.assertRaises(s.ParticipacionInvalida):
-            s.calcular_participacion([1, 1, 1, 1, 1, 1, 0])
+            s.calcular_participacion([10000] * 6 + [1])
+        self.assertIn("use la participación manual", str(contexto.exception))
 
     def test_rechaza_float(self):
         s = _participacion()
@@ -383,3 +421,908 @@ class PruebaHorizonte(SimpleTestCase):
         for h in (0, 13, 3.0):
             with self.subTest(h=h), self.assertRaises(s.HorizonteInvalido):
                 s.proyectar(Decimal("760"), Decimal("80"), 5, h)
+
+
+# Pruebas de la distribución (HU-13, TI-13.1). Paso 8 de la sección 5.
+
+
+def _linea(nombre, participacion, vendidas=0, productos=()):
+    """LineaReparto a partir de textos, para que las pruebas se lean fácil."""
+    return _servicios().LineaReparto(
+        nombre=nombre,
+        participacion=Decimal(participacion),
+        unidades_vendidas=vendidas,
+        productos=list(productos),
+    )
+
+
+def _caso_1():
+    """Caso 1 (sección 6.1): tres categorías con participación manual."""
+    return [_linea("Damas", "0.45"), _linea("Caballeros", "0.35"), _linea("Niños", "0.20")]
+
+
+def _caso_2():
+    """Caso 2 (sección 6.2): dos niveles con participación calculada (CP-07)."""
+    jugo, agua, snacks = sum(CASO_2_JUGO), sum(CASO_2_AGUA), sum(CASO_2_SNACKS)
+    return [
+        _linea(
+            "Bebidas",
+            "0.6004",
+            jugo + agua,
+            [_linea("Jugo", "0.6655", jugo), _linea("Agua", "0.3345", agua)],
+        ),
+        _linea("Snacks", "0.3996", snacks),
+    ]
+
+
+def _caso_3():
+    """Caso 3 (sección 6.3): cuatro categorías con participación manual."""
+    return [_linea("A", "0.40"), _linea("B", "0.30"), _linea("C", "0.20"), _linea("D", "0.10")]
+
+
+CASO_1_PROYECTADO = [1240, 1320, 1400]
+CASOS_2_Y_3_PROYECTADO = [296, 310, 325, 339]
+
+
+class PruebaDistribucionManual(SimpleTestCase):
+    """CP-09 (Caso 1) y CP-18 (Caso 3): la última con porcentaje recibe el remanente."""
+
+    def test_cp_09_caso_1(self):
+        s = _servicios()
+        esperado = {1240: [558, 434, 248], 1320: [594, 462, 264], 1400: [630, 490, 280]}
+        for unidades, lineas in esperado.items():
+            with self.subTest(unidades=unidades):
+                self.assertEqual(
+                    s.distribuir(unidades, _caso_1(), False),
+                    [(valor, []) for valor in lineas],
+                )
+
+    def test_cp_18_caso_3(self):
+        s = _servicios()
+        esperado = {
+            296: [118, 89, 59, 30],
+            310: [124, 93, 62, 31],
+            325: [130, 98, 65, 32],
+            339: [136, 102, 68, 33],
+        }
+        for unidades, lineas in esperado.items():
+            with self.subTest(unidades=unidades):
+                self.assertEqual(
+                    s.distribuir(unidades, _caso_3(), False),
+                    [(valor, []) for valor in lineas],
+                )
+
+    def test_categoria_con_cero_por_ciento(self):
+        # Tiene ventas en el historial, pero en modo manual manda el porcentaje.
+        s = _servicios()
+        productos = [_linea("P1", "0.5", 10), _linea("P2", "0.5", 10)]
+        categorias = [_linea("A", "0", 20, productos), _linea("B", "1")]
+        self.assertEqual(s.distribuir(10, categorias, False), [(0, [0, 0]), (10, [])])
+
+
+class PruebaDistribucionManualConCero(SimpleTestCase):
+    """CP-10 b): en modo manual, las líneas con 0 % reciben 0 y no entran en el reparto."""
+
+    # (unidades, porcentajes, reparto esperado)
+    CASOS = [
+        (3, ["0.5", "0.5", "0"], [2, 1, 0]),
+        (301, ["0.5", "0.5", "0"], [151, 150, 0]),
+        (3, ["0", "0.5", "0.5"], [0, 2, 1]),
+        (3, ["0.5", "0", "0.5"], [2, 0, 1]),
+        (3, ["0.5", "0.5", "0", "0"], [2, 1, 0, 0]),
+    ]
+
+    def lineas(self, porcentajes):
+        # Con ventas en el historial: en modo manual manda el porcentaje.
+        return [_linea(f"L{i}", valor, 10) for i, valor in enumerate(porcentajes)]
+
+    def test_entre_categorias(self):
+        s = _servicios()
+        for unidades, porcentajes, esperado in self.CASOS:
+            with self.subTest(unidades=unidades, porcentajes=porcentajes):
+                self.assertEqual(
+                    s.distribuir(unidades, self.lineas(porcentajes), False),
+                    [(valor, []) for valor in esperado],
+                )
+
+    def test_entre_los_productos_de_una_categoria(self):
+        s = _servicios()
+        for unidades, porcentajes, esperado in self.CASOS:
+            with self.subTest(unidades=unidades, porcentajes=porcentajes):
+                categorias = [_linea("A", "1", 10, self.lineas(porcentajes))]
+                self.assertEqual(
+                    s.distribuir(unidades, categorias, False), [(unidades, esperado)]
+                )
+
+    def test_ultima_categoria_con_cero_y_productos(self):
+        s = _servicios()
+        productos = [_linea("P1", "0.5", 10), _linea("P2", "0.5", 10)]
+        categorias = [_linea("A", "0.5"), _linea("B", "0.5"), _linea("C", "0", 20, productos)]
+        self.assertEqual(
+            s.distribuir(301, categorias, False), [(151, []), (150, []), (0, [0, 0])]
+        )
+
+
+class PruebaDistribucionCalculada(SimpleTestCase):
+    """CP-09 (Caso 2, dos niveles) y CP-15 (líneas sin ventas)."""
+
+    def test_cp_09_caso_2(self):
+        s = _servicios()
+        esperado = {
+            296: [(178, [118, 60]), (118, [])],
+            310: [(186, [124, 62]), (124, [])],
+            325: [(195, [130, 65]), (130, [])],
+            339: [(204, [136, 68]), (135, [])],
+        }
+        for unidades, lineas in esperado.items():
+            with self.subTest(unidades=unidades):
+                self.assertEqual(s.distribuir(unidades, _caso_2(), True), lineas)
+
+    def test_cp_15_linea_sin_ventas(self):
+        s = _servicios()
+        categorias = [_linea("A", "0.5", 100), _linea("B", "0.5", 100), _linea("C", "0", 0)]
+        self.assertEqual(s.distribuir(301, categorias, True), [(151, []), (150, []), (0, [])])
+
+    def test_categoria_sin_ventas_con_productos(self):
+        s = _servicios()
+        productos = [_linea("P1", "0", 0), _linea("P2", "0", 0)]
+        categorias = [_linea("A", "1", 50), _linea("B", "0", 0, productos)]
+        self.assertEqual(s.distribuir(7, categorias, True), [(7, []), (0, [0, 0])])
+
+
+class PruebaUltimaLineaConVentas(SimpleTestCase):
+    """D-A4: la última línea sale de las unidades vendidas, no de la participación."""
+
+    def test_participacion_cero_por_redondeo_con_ventas(self):
+        s = _servicios()
+        ventas = [3333, 3333, 3334, 1]
+        partes = s.calcular_participacion(ventas)
+        self.assertEqual(partes[-1], Decimal("0"))
+        categorias = [
+            _linea(f"L{i}", parte, vendidas)
+            for i, (parte, vendidas) in enumerate(zip(partes, ventas))
+        ]
+        self.assertEqual(
+            s.distribuir(10, categorias, True), [(3, []), (3, []), (3, []), (1, [])]
+        )
+
+
+class PruebaDistribucionSumaTotal(SimpleTestCase):
+    """Criterio 3: la suma repartida es igual al total en los dos niveles."""
+
+    def test_casos_1_2_y_3(self):
+        s = _servicios()
+        casos = [
+            ("Caso 1", _caso_1(), False, CASO_1_PROYECTADO),
+            ("Caso 2", _caso_2(), True, CASOS_2_Y_3_PROYECTADO),
+            ("Caso 3", _caso_3(), False, CASOS_2_Y_3_PROYECTADO),
+        ]
+        for nombre, categorias, calculada, proyectado in casos:
+            for unidades in proyectado:
+                with self.subTest(caso=nombre, unidades=unidades):
+                    reparto = s.distribuir(unidades, categorias, calculada)
+                    self.assertEqual(sum(total for total, _ in reparto), unidades)
+                    for total, productos in reparto:
+                        if productos:
+                            self.assertEqual(sum(productos), total)
+
+
+class PruebaDistribucionInvalida(SimpleTestCase):
+    """CP-10, CP-17 y demás casos en que no se puede repartir."""
+
+    def rechazo(self, unidades, categorias, calculada):
+        """Comprueba que se rechaza y devuelve el motivo."""
+        s = _servicios()
+        with self.assertRaises(s.DistribucionInvalida) as contexto:
+            s.distribuir(unidades, categorias, calculada)
+        return str(contexto.exception)
+
+    def test_cp_10_remanente_negativo(self):
+        # a): cinco líneas al 20 % darían 1, 1, 1, 1 y -1.
+        categorias = [_linea(nombre, "0.2") for nombre in "ABCDE"]
+        motivo = self.rechazo(3, categorias, False)
+        self.assertIn("«E»", motivo)
+        self.assertIn("-1", motivo)
+        self.assertIn("corrige los porcentajes", motivo)
+
+    def test_remanente_negativo_entre_productos(self):
+        productos = [_linea(f"P{i}", "0.2") for i in range(1, 6)]
+        motivo = self.rechazo(3, [_linea("A", "1", 0, productos)], False)
+        self.assertIn("«A / P5»", motivo)
+        self.assertIn("-1", motivo)
+        self.assertIn("corrige los porcentajes", motivo)
+
+    def test_remanente_negativo_calculado_recomienda_la_manual(self):
+        categorias = [_linea(f"L{i}", "0.2", 3) for i in range(5)]
+        motivo = self.rechazo(3, categorias, True)
+        self.assertIn("usa la participación manual", motivo)
+        self.assertNotIn("corrige", motivo)
+
+    def test_cp_17_empresa_sin_ventas(self):
+        categorias = [_linea("A", "0", 0), _linea("B", "0", 0)]
+        self.assertIn("no tiene ventas", self.rechazo(100, categorias, True))
+
+    def test_sin_categorias(self):
+        for calculada in (True, False):
+            with self.subTest(calculada=calculada):
+                self.assertIn("categorías", self.rechazo(100, [], calculada))
+
+
+class PruebaDistribucionEntradas(SimpleTestCase):
+    """Tipos de entrada y de salida."""
+
+    def test_cero_unidades(self):
+        s = _servicios()
+        self.assertEqual(s.distribuir(0, _caso_2(), True), [(0, [0, 0]), (0, [])])
+
+    def test_rechaza_float(self):
+        s = _servicios()
+        with self.assertRaises(TypeError):
+            s.distribuir(1240.0, _caso_1(), False)
+        con_float = [s.LineaReparto("A", 0.5, 0), s.LineaReparto("B", 0.5, 0)]
+        with self.assertRaises(TypeError):
+            s.distribuir(10, con_float, False)
+
+    def test_devuelve_enteros(self):
+        s = _servicios()
+        for total, productos in s.distribuir(296, _caso_2(), True):
+            for valor in [total, *productos]:
+                self.assertIs(type(valor), int)
+
+    def test_se_atrapa_como_participacion_invalida(self):
+        s = _servicios()
+        with self.assertRaises(s.ParticipacionInvalida):
+            s.distribuir(3, [], False)
+
+
+# Ventas brutas (HU-14, TI-14.1): paso 9, CP-11, CP-18, CP-19 y CP-20.
+# Unidades por línea de la proyección, tomadas de las secciones 6.1 a 6.3.
+
+CASO_1_PRECIOS = [Decimal("38"), Decimal("45"), Decimal("28")]
+CASO_1_UNIDADES = [[558, 434, 248], [594, 462, 264], [630, 490, 280]]
+
+CASO_2_PRECIOS = [Decimal("1.25"), Decimal("0.80"), Decimal("2.10")]
+CASO_2_UNIDADES = [[118, 60, 118], [124, 62, 124], [130, 65, 130], [136, 68, 135]]
+
+CASO_3_PRECIOS = [Decimal("12.50"), Decimal("8.00"), Decimal("20.00"), Decimal("5.75")]
+CASO_3_UNIDADES = [[118, 89, 59, 30], [124, 93, 62, 31], [130, 98, 65, 32], [136, 102, 68, 33]]
+
+
+def _brutas_por_periodo(unidades, precios):
+    """Llama a ventas_brutas en cada periodo y devuelve la lista de (montos, total)."""
+    return [
+        _servicios().ventas_brutas(list(zip(periodo, precios))) for periodo in unidades
+    ]
+
+
+class PruebaVentasBrutasCaso1(SimpleTestCase):
+    """CP-11 con el Caso 1: 38, 45 y 28 dan 152 262,00 en el trimestre."""
+
+    def test_montos_por_linea_del_primer_periodo(self):
+        montos, total = _servicios().ventas_brutas(list(zip(CASO_1_UNIDADES[0], CASO_1_PRECIOS)))
+        self.assertEqual(montos, [Decimal("21204.00"), Decimal("19530.00"), Decimal("6944.00")])
+        self.assertEqual(total, Decimal("47678.00"))
+
+    def test_totales_por_periodo_y_del_trimestre(self):
+        totales = [total for _, total in _brutas_por_periodo(CASO_1_UNIDADES, CASO_1_PRECIOS)]
+        self.assertEqual(totales, [Decimal("47678.00"), Decimal("50754.00"), Decimal("53830.00")])
+        self.assertEqual(sum(totales), Decimal("152262.00"))
+
+
+class PruebaVentasBrutasCaso2(SimpleTestCase):
+    """CP-11 con el Caso 2: Jugo y Agua dentro de Bebidas, y Snacks sin productos."""
+
+    def test_totales_por_periodo_y_total(self):
+        totales = [total for _, total in _brutas_por_periodo(CASO_2_UNIDADES, CASO_2_PRECIOS)]
+        self.assertEqual(
+            totales,
+            [Decimal("443.30"), Decimal("465.00"), Decimal("487.50"), Decimal("507.90")],
+        )
+        self.assertEqual(sum(totales), Decimal("1903.70"))
+
+
+class PruebaVentasBrutasCaso3(SimpleTestCase):
+    """CP-18: cuatro líneas con precios con centavos."""
+
+    def test_montos_de_x7(self):
+        montos, total = _servicios().ventas_brutas(list(zip(CASO_3_UNIDADES[0], CASO_3_PRECIOS)))
+        self.assertEqual(
+            montos,
+            [Decimal("1475.00"), Decimal("712.00"), Decimal("1180.00"), Decimal("172.50")],
+        )
+        self.assertEqual(total, Decimal("3539.50"))
+
+    def test_totales_por_periodo_y_total(self):
+        totales = [total for _, total in _brutas_por_periodo(CASO_3_UNIDADES, CASO_3_PRECIOS)]
+        self.assertEqual(
+            totales,
+            [Decimal("3539.50"), Decimal("3712.25"), Decimal("3893.00"), Decimal("4065.75")],
+        )
+        self.assertEqual(sum(totales), Decimal("15210.50"))
+
+
+class PruebaVentasBrutasCambioPrecio(SimpleTestCase):
+    """CP-19: con Damas a 40 y las mismas unidades, las ventas brutas son 155 826,00."""
+
+    def test_total_con_el_precio_nuevo(self):
+        precios = [Decimal("40"), Decimal("45"), Decimal("28")]
+        totales = [total for _, total in _brutas_por_periodo(CASO_1_UNIDADES, precios)]
+        self.assertEqual(sum(totales), Decimal("155826.00"))
+
+
+class PruebaPrecioFaltante(SimpleTestCase):
+    """CP-20: si falta un precio no se calcula ningún monto."""
+
+    def test_caso_1_sin_el_precio_de_la_tercera_linea(self):
+        s = _servicios()
+        with self.assertRaises(s.PrecioFaltante) as contexto:
+            s.ventas_brutas(list(zip(CASO_1_UNIDADES[0], CASO_1_PRECIOS[:2] + [None])))
+        self.assertEqual(contexto.exception.posiciones, [2])
+        self.assertEqual(str(contexto.exception), "Falta el precio de una o más líneas.")
+
+    def test_lista_todas_las_posiciones_que_faltan(self):
+        s = _servicios()
+        with self.assertRaises(s.PrecioFaltante) as contexto:
+            s.ventas_brutas([(10, None), (5, Decimal("2.00")), (0, None)])
+        self.assertEqual(contexto.exception.posiciones, [0, 2])
+
+    def test_se_atrapa_como_value_error(self):
+        with self.assertRaises(ValueError):
+            _servicios().ventas_brutas([(1, None)])
+
+
+class PruebaVentasBrutasCuadre(SimpleTestCase):
+    """Criterio 3: la suma por categorías coincide con la suma por periodos."""
+
+    def comprobar(self, unidades, precios, esperado):
+        resultados = _brutas_por_periodo(unidades, precios)
+        por_periodos = sum(total for _, total in resultados)
+        por_lineas = sum(sum(columna) for columna in zip(*(montos for montos, _ in resultados)))
+        self.assertEqual(por_periodos, esperado)
+        self.assertEqual(por_lineas, esperado)
+
+    def test_caso_1(self):
+        self.comprobar(CASO_1_UNIDADES, CASO_1_PRECIOS, Decimal("152262.00"))
+
+    def test_caso_2(self):
+        self.comprobar(CASO_2_UNIDADES, CASO_2_PRECIOS, Decimal("1903.70"))
+
+
+class PruebaVentasBrutasEntradas(SimpleTestCase):
+    """Entradas límite e inválidas (regla 3.3)."""
+
+    def test_lista_vacia(self):
+        self.assertEqual(_servicios().ventas_brutas([]), ([], Decimal("0.00")))
+
+    def test_cero_unidades_dan_cero_y_los_montos_tienen_dos_decimales(self):
+        montos, total = _servicios().ventas_brutas([(0, Decimal("3.5")), (3, "1.1")])
+        self.assertEqual(montos, [Decimal("0.00"), Decimal("3.30")])
+        self.assertEqual(total, Decimal("3.30"))
+        for valor in montos + [total]:
+            self.assertIsInstance(valor, Decimal)
+            self.assertEqual(valor.as_tuple().exponent, -2)
+
+    def test_rechaza_float(self):
+        with self.assertRaises(TypeError):
+            _servicios().ventas_brutas([(1, 2.5)])
+
+    def test_rechaza_unidades_negativas_o_no_enteras(self):
+        for unidades in (-1, True, Decimal("1.5"), "3"):
+            with self.subTest(unidades=unidades):
+                with self.assertRaises(ValueError):
+                    _servicios().ventas_brutas([(unidades, Decimal("1.00"))])
+
+    def test_rechaza_precio_cero_o_negativo(self):
+        for precio in (Decimal("0"), Decimal("-1.00")):
+            with self.subTest(precio=precio):
+                with self.assertRaises(ValueError):
+                    _servicios().ventas_brutas([(1, precio)])
+
+
+# Contado y crédito (HU-30, TI-30.1): CP-12, por periodo.
+# (ventas netas, contado, crédito) de cada periodo (secciones 6.1 y 6.2 del PLAN).
+CP_12 = [
+    (
+        "Caso 1",
+        "60",
+        [
+            ("47678.00", "28606.80", "19071.20"),
+            ("49625.40", "29775.24", "19850.16"),
+            ("52712.80", "31627.68", "21085.12"),
+        ],
+        ("90009.72", "60006.48"),
+    ),
+    (
+        "Caso 2",
+        "70",
+        [
+            ("443.30", "310.31", "132.99"),
+            ("438.96", "307.27", "131.69"),
+            ("487.50", "341.25", "146.25"),
+            ("507.90", "355.53", "152.37"),
+        ],
+        ("1314.36", "563.30"),
+    ),
+]
+
+
+class PruebaContadoCredito(SimpleTestCase):
+    """Paso 11: contado = redondeo(ventas netas × %); crédito = ventas netas − contado."""
+
+    def calcular(self, ventas_netas, porcentaje):
+        return _servicios().contado_credito(Decimal(ventas_netas), Decimal(porcentaje))
+
+    def test_cp_12_por_periodo(self):
+        for caso, porcentaje, periodos, _ in CP_12:
+            for ventas_netas, contado, credito in periodos:
+                with self.subTest(caso=caso, ventas_netas=ventas_netas):
+                    self.assertEqual(
+                        self.calcular(ventas_netas, porcentaje),
+                        (Decimal(contado), Decimal(credito)),
+                    )
+
+    def test_cp_12_totales_sumando_los_periodos(self):
+        for caso, porcentaje, periodos, totales in CP_12:
+            with self.subTest(caso=caso):
+                montos = [self.calcular(netas, porcentaje) for netas, _, _ in periodos]
+                self.assertEqual(
+                    (sum(contado for contado, _ in montos), sum(credito for _, credito in montos)),
+                    (Decimal(totales[0]), Decimal(totales[1])),
+                )
+
+    def test_contado_mas_credito_es_igual_a_las_ventas_netas(self):
+        for caso, porcentaje, periodos, _ in CP_12:
+            # 33,33 obliga a redondear: el crédito absorbe la diferencia.
+            for valor in (porcentaje, "33.33"):
+                for ventas_netas, _, _ in periodos:
+                    with self.subTest(caso=caso, porcentaje=valor, ventas_netas=ventas_netas):
+                        self.assertEqual(
+                            sum(self.calcular(ventas_netas, valor)), Decimal(ventas_netas)
+                        )
+
+    def test_cero_y_cien_por_ciento(self):
+        self.assertEqual(self.calcular("443.30", "0"), (Decimal("0.00"), Decimal("443.30")))
+        self.assertEqual(self.calcular("443.30", "100"), (Decimal("443.30"), Decimal("0.00")))
+
+    def test_medio_centavo_sube(self):
+        # 0,05 al 50 % es 0,025: contado 0,03 (no 0,02, como daría el redondeo bancario).
+        self.assertEqual(self.calcular("0.05", "50"), (Decimal("0.03"), Decimal("0.02")))
+
+    def test_rechaza_float(self):
+        contado_credito = _servicios().contado_credito
+        with self.assertRaises(TypeError):
+            contado_credito(443.30, Decimal("70"))
+        with self.assertRaises(TypeError):
+            contado_credito(Decimal("443.30"), 70.0)
+
+
+# Descuentos y ventas netas (HU-29, TI-29.1): paso 10, CP-11 y CP-19.
+# Porcentajes de la sección 6: Caso 1, Damas 5 % en X = 7, Caballeros 4 % y
+# Niños 3 % en X = 8; Caso 2, Snacks 10 % en X = 8.
+
+CASO_1_DESCUENTOS = [
+    [Decimal("0"), Decimal("0"), Decimal("0")],
+    [Decimal("5"), Decimal("0"), Decimal("0")],
+    [Decimal("0"), Decimal("4"), Decimal("3")],
+]
+CASO_2_DESCUENTOS = [
+    [Decimal("0"), Decimal("0"), Decimal("0")],
+    [Decimal("0"), Decimal("0"), Decimal("10")],
+    [Decimal("0"), Decimal("0"), Decimal("0")],
+    [Decimal("0"), Decimal("0"), Decimal("0")],
+]
+
+
+def _descuentos_por_periodo(unidades, precios, porcentajes):
+    """Ventas brutas de HU-14 y luego aplicar_descuentos en cada periodo."""
+    return [
+        _servicios().aplicar_descuentos(list(zip(montos, porcentajes_periodo)))
+        for (montos, _total), porcentajes_periodo in zip(
+            _brutas_por_periodo(unidades, precios), porcentajes
+        )
+    ]
+
+
+class PruebaDescuentosCaso1(SimpleTestCase):
+    """CP-11 con el Caso 1: 152 262,00 − 2 245,80 = 150 016,20."""
+
+    def setUp(self):
+        self.periodos = _descuentos_por_periodo(CASO_1_UNIDADES, CASO_1_PRECIOS, CASO_1_DESCUENTOS)
+
+    def test_damas_en_x_7_con_5_por_ciento(self):
+        descuentos, netas, _, _ = self.periodos[1]
+        self.assertEqual(descuentos[0], Decimal("1128.60"))
+        self.assertEqual(netas[0], Decimal("21443.40"))
+
+    def test_caballeros_y_ninos_en_x_8(self):
+        descuentos, _, total, _ = self.periodos[2]
+        self.assertEqual(descuentos, [Decimal("0.00"), Decimal("882.00"), Decimal("235.20")])
+        self.assertEqual(total, Decimal("1117.20"))
+
+    def test_descuentos_por_periodo_y_trimestre(self):
+        totales = [total for _, _, total, _ in self.periodos]
+        self.assertEqual(totales, [Decimal("0.00"), Decimal("1128.60"), Decimal("1117.20")])
+        self.assertEqual(sum(totales), Decimal("2245.80"))
+
+    def test_netas_por_periodo_y_trimestre(self):
+        netas = [total for _, _, _, total in self.periodos]
+        self.assertEqual(netas, [Decimal("47678.00"), Decimal("49625.40"), Decimal("52712.80")])
+        self.assertEqual(sum(netas), Decimal("150016.20"))
+
+
+class PruebaDescuentosCaso2(SimpleTestCase):
+    """CP-11 con el Caso 2: 1 903,70 − 26,04 = 1 877,66."""
+
+    def setUp(self):
+        self.periodos = _descuentos_por_periodo(CASO_2_UNIDADES, CASO_2_PRECIOS, CASO_2_DESCUENTOS)
+
+    def test_snacks_en_x_8_con_10_por_ciento(self):
+        descuentos, netas, _, _ = self.periodos[1]
+        self.assertEqual(descuentos[2], Decimal("26.04"))
+        self.assertEqual(netas[2], Decimal("234.36"))
+
+    def test_descuentos_por_periodo(self):
+        totales = [total for _, _, total, _ in self.periodos]
+        self.assertEqual(
+            totales, [Decimal("0.00"), Decimal("26.04"), Decimal("0.00"), Decimal("0.00")]
+        )
+        self.assertEqual(sum(totales), Decimal("26.04"))
+
+    def test_netas_por_periodo(self):
+        netas = [total for _, _, _, total in self.periodos]
+        self.assertEqual(
+            netas, [Decimal("443.30"), Decimal("438.96"), Decimal("487.50"), Decimal("507.90")]
+        )
+        self.assertEqual(sum(netas), Decimal("1877.66"))
+
+
+class PruebaDescuentosCambioPrecio(SimpleTestCase):
+    """CP-19: Caso 1 con Damas de 38 a 40 y los mismos descuentos."""
+
+    def test_descuentos_y_netas_con_damas_a_40(self):
+        precios = [Decimal("40"), Decimal("45"), Decimal("28")]
+        periodos = _descuentos_por_periodo(CASO_1_UNIDADES, precios, CASO_1_DESCUENTOS)
+        self.assertEqual(sum(total for _, _, total, _ in periodos), Decimal("2305.20"))
+        self.assertEqual(sum(total for _, _, _, total in periodos), Decimal("153520.80"))
+
+
+class PruebaDescuentosLimites(SimpleTestCase):
+    """Criterio 1: de 0 % a 100 %; montos en Decimal con 2 decimales y ROUND_HALF_UP."""
+
+    def calcular(self, lineas):
+        return _servicios().aplicar_descuentos(lineas)
+
+    def test_cero_por_ciento_deja_la_neta_igual_a_la_bruta(self):
+        descuentos, netas, _, _ = self.calcular([(Decimal("47678.00"), Decimal("0"))])
+        self.assertEqual(descuentos, [Decimal("0.00")])
+        self.assertEqual(netas, [Decimal("47678.00")])
+
+    def test_cien_por_ciento_deja_la_neta_en_cero(self):
+        descuentos, netas, _, _ = self.calcular([(Decimal("22572.00"), Decimal("100"))])
+        self.assertEqual(descuentos, [Decimal("22572.00")])
+        self.assertEqual(netas, [Decimal("0.00")])
+
+    def test_neta_mas_descuento_es_la_bruta(self):
+        lineas = [(Decimal("22572.00"), Decimal("5")), (Decimal("260.40"), Decimal("10")),
+                  (Decimal("7840.00"), Decimal("3.33"))]
+        descuentos, netas, total_descuentos, total_netas = self.calcular(lineas)
+        for (bruta, _), descuento, neta in zip(lineas, descuentos, netas):
+            self.assertEqual(descuento + neta, bruta)
+        self.assertEqual(total_descuentos + total_netas, sum(bruta for bruta, _ in lineas))
+
+    def test_montos_decimal_con_dos_decimales(self):
+        descuentos, netas, total_descuentos, total_netas = self.calcular(
+            [(Decimal("100"), Decimal("12.5"))]
+        )
+        for valor in descuentos + netas + [total_descuentos, total_netas]:
+            self.assertIsInstance(valor, Decimal)
+            self.assertEqual(valor.as_tuple().exponent, -2)
+
+    def test_redondeo_aritmetico_del_medio_centavo(self):
+        descuentos, netas, _, _ = self.calcular([(Decimal("0.10"), Decimal("5"))])
+        self.assertEqual(descuentos, [Decimal("0.01")])
+        self.assertEqual(netas, [Decimal("0.09")])
+
+
+class PruebaDescuentosEntradas(SimpleTestCase):
+    """Entradas inválidas: se rechazan sin devolver resultados parciales."""
+
+    def calcular(self, lineas):
+        return _servicios().aplicar_descuentos(lineas)
+
+    def test_lista_vacia(self):
+        self.assertEqual(self.calcular([]), ([], [], Decimal("0.00"), Decimal("0.00")))
+
+    def test_porcentaje_fuera_de_rango_o_vacio(self):
+        for porcentaje in (Decimal("-0.01"), Decimal("100.01"), None):
+            with self.subTest(porcentaje=porcentaje), self.assertRaises(ValueError):
+                self.calcular([(Decimal("100.00"), porcentaje)])
+
+    def test_ventas_brutas_negativas_o_vacias(self):
+        for bruta in (Decimal("-1.00"), None):
+            with self.subTest(bruta=bruta), self.assertRaises(ValueError):
+                self.calcular([(bruta, Decimal("5"))])
+
+    def test_float_se_rechaza(self):
+        with self.assertRaises(TypeError):
+            self.calcular([(100.0, Decimal("5"))])
+        with self.assertRaises(TypeError):
+            self.calcular([(Decimal("100.00"), 5.0)])
+
+    def test_una_linea_invalida_rechaza_todo_el_periodo(self):
+        with self.assertRaises(ValueError):
+            self.calcular([(Decimal("100.00"), Decimal("5")), (Decimal("50.00"), Decimal("101"))])
+
+
+# Cuadre e indicadores (HU-15, TI-15.1): paso 13, CP-11 y CP-12.
+# Los periodos se arman con las unidades por línea y los montos de las
+# secciones 6.1 a 6.3 del PLAN que ya usan las pruebas anteriores.
+
+
+def _periodo(lineas, brutas, descuento, netas, contado=None, credito=None):
+    """Un periodo como lo reciben controles_cuadre e indicadores; None es un dato que falta."""
+    montos = {
+        "ventas_brutas": brutas,
+        "descuento": descuento,
+        "ventas_netas": netas,
+        "contado": contado,
+        "credito": credito,
+    }
+    return {
+        "unidades": sum(lineas),
+        "unidades_lineas": list(lineas),
+        **{campo: None if monto is None else Decimal(monto) for campo, monto in montos.items()},
+    }
+
+
+def _resumen_caso_1():
+    return [
+        _periodo(CASO_1_UNIDADES[0], "47678.00", "0.00", "47678.00", "28606.80", "19071.20"),
+        _periodo(CASO_1_UNIDADES[1], "50754.00", "1128.60", "49625.40", "29775.24", "19850.16"),
+        _periodo(CASO_1_UNIDADES[2], "53830.00", "1117.20", "52712.80", "31627.68", "21085.12"),
+    ]
+
+
+def _resumen_caso_2():
+    return [
+        _periodo(CASO_2_UNIDADES[0], "443.30", "0.00", "443.30", "310.31", "132.99"),
+        _periodo(CASO_2_UNIDADES[1], "465.00", "26.04", "438.96", "307.27", "131.69"),
+        _periodo(CASO_2_UNIDADES[2], "487.50", "0.00", "487.50", "341.25", "146.25"),
+        _periodo(CASO_2_UNIDADES[3], "507.90", "0.00", "507.90", "355.53", "152.37"),
+    ]
+
+
+def _resumen_caso_3():
+    """Sin descuentos y sin % de contado: contado y crédito faltan."""
+    brutas = ["3539.50", "3712.25", "3893.00", "4065.75"]
+    return [
+        _periodo(lineas, monto, "0.00", monto) for lineas, monto in zip(CASO_3_UNIDADES, brutas)
+    ]
+
+
+def _resumen_sin_montos():
+    """CP-20: sin un precio se conservan las unidades y faltan todos los montos."""
+    return [_periodo(lineas, None, None, None) for lineas in CASO_1_UNIDADES]
+
+
+class PruebaControlesCuadre(SimpleTestCase):
+    """CP-11 y CP-12: los tres controles se cumplen en los Casos 1 y 2."""
+
+    def test_casos_1_y_2_cuadran(self):
+        for caso, periodos in (("Caso 1", _resumen_caso_1()), ("Caso 2", _resumen_caso_2())):
+            with self.subTest(caso=caso):
+                self.assertEqual(
+                    _servicios().controles_cuadre(periodos),
+                    {"unidades": True, "descuentos": True, "contado_credito": True},
+                )
+
+
+class PruebaCuadreNoCumple(SimpleTestCase):
+    """Una diferencia mínima en un solo periodo hace fallar solo su control."""
+
+    def comprobar(self, campo, diferencia, control):
+        periodos = _resumen_caso_1()
+        periodos[1][campo] += diferencia
+        esperado = {"unidades": True, "descuentos": True, "contado_credito": True, control: False}
+        self.assertEqual(_servicios().controles_cuadre(periodos), esperado)
+
+    def test_una_unidad_de_diferencia(self):
+        self.comprobar("unidades", 1, "unidades")
+
+    def test_un_centavo_en_el_descuento(self):
+        self.comprobar("descuento", Decimal("0.01"), "descuentos")
+
+    def test_un_centavo_en_el_credito(self):
+        self.comprobar("credito", Decimal("-0.01"), "contado_credito")
+
+    def test_diferencias_que_se_compensan_entre_periodos_no_cuadran(self):
+        # Los totales coinciden, pero el control se comprueba periodo por periodo.
+        periodos = _resumen_caso_1()
+        periodos[0]["unidades"] += 1
+        periodos[1]["unidades"] -= 1
+        self.assertIs(_servicios().controles_cuadre(periodos)["unidades"], False)
+
+
+class PruebaCuadreConDatosFaltantes(SimpleTestCase):
+    """Lo que no se puede comprobar queda en None, nunca en True ni en False."""
+
+    SIN_COMPROBAR = {"unidades": None, "descuentos": None, "contado_credito": None}
+
+    def test_sin_montos_no_se_comprueba_nada(self):
+        self.assertEqual(
+            _servicios().controles_cuadre(_resumen_sin_montos()), self.SIN_COMPROBAR
+        )
+
+    def test_basta_un_periodo_sin_montos(self):
+        periodos = _resumen_caso_1()
+        periodos[2] = _resumen_sin_montos()[2]
+        self.assertEqual(_servicios().controles_cuadre(periodos), self.SIN_COMPROBAR)
+
+    def test_sin_porcentaje_de_contado_solo_falta_ese_control(self):
+        self.assertEqual(
+            _servicios().controles_cuadre(_resumen_caso_3()),
+            {"unidades": True, "descuentos": True, "contado_credito": None},
+        )
+
+    def test_cero_por_ciento_de_contado_si_se_comprueba(self):
+        periodos = [_periodo([10], "100.00", "0.00", "100.00", "0.00", "100.00")]
+        self.assertIs(_servicios().controles_cuadre(periodos)["contado_credito"], True)
+
+    def test_sin_periodos(self):
+        self.assertEqual(_servicios().controles_cuadre([]), self.SIN_COMPROBAR)
+
+
+# Ventas brutas por categoría, en orden: unidades totales por precio (secciones 6.1 y 6.2).
+CASO_1_POR_CATEGORIA = [
+    ("Damas", Decimal("67716.00")),
+    ("Caballeros", Decimal("62370.00")),
+    ("Niños", Decimal("22176.00")),
+]
+# Bebidas es la suma de sus productos: Jugo 635,00 y Agua 204,00.
+CASO_2_POR_CATEGORIA = [("Bebidas", Decimal("839.00")), ("Snacks", Decimal("1064.70"))]
+
+
+class PruebaIndicadores(SimpleTestCase):
+    """Criterio 2, con los montos de CP-11 y CP-12."""
+
+    def test_caso_1(self):
+        # Valores de la sección 7.2 del PLAN.
+        self.assertEqual(
+            _servicios().indicadores(_resumen_caso_1(), CASO_1_POR_CATEGORIA),
+            {
+                "precio_promedio": Decimal("38.45"),
+                "crecimiento_ventas_netas": Decimal("10.56"),
+                "porcentaje_descuento": Decimal("1.47"),
+                "categoria_lider": "Damas",
+            },
+        )
+
+    def test_caso_2(self):
+        # El PLAN no trae estos valores: salen de aplicar el paso 13 a la sección 6.2.
+        self.assertEqual(
+            _servicios().indicadores(_resumen_caso_2(), CASO_2_POR_CATEGORIA),
+            {
+                "precio_promedio": Decimal("1.50"),
+                "crecimiento_ventas_netas": Decimal("14.57"),
+                "porcentaje_descuento": Decimal("1.37"),
+                "categoria_lider": "Snacks",
+            },
+        )
+
+    def test_las_categorias_suman_las_ventas_brutas(self):
+        # Comprueba los datos de esta prueba contra los totales de CP-11.
+        self.assertEqual(sum(monto for _, monto in CASO_1_POR_CATEGORIA), Decimal("152262.00"))
+        self.assertEqual(sum(monto for _, monto in CASO_2_POR_CATEGORIA), Decimal("1903.70"))
+
+
+class PruebaIndicadoresVacios(SimpleTestCase):
+    """Lo que dividiría entre 0 queda vacío, y solo eso."""
+
+    def vacios(self, periodos, por_categoria=(("General", Decimal("1.00")),)):
+        resultado = _servicios().indicadores(periodos, list(por_categoria))
+        return {nombre for nombre, valor in resultado.items() if valor is None}
+
+    def test_un_solo_periodo_no_tiene_crecimiento(self):
+        self.assertEqual(self.vacios(_resumen_caso_1()[:1]), {"crecimiento_ventas_netas"})
+
+    def test_primer_periodo_con_ventas_netas_en_cero(self):
+        periodos = [
+            _periodo([10], "100.00", "100.00", "0.00"),
+            _periodo([10], "100.00", "0.00", "100.00"),
+        ]
+        self.assertEqual(self.vacios(periodos), {"crecimiento_ventas_netas"})
+
+    def test_sin_unidades_ni_ventas(self):
+        periodos = [_periodo([0], "0.00", "0.00", "0.00")] * 2
+        self.assertEqual(
+            self.vacios(periodos),
+            {"precio_promedio", "crecimiento_ventas_netas", "porcentaje_descuento"},
+        )
+
+    def test_ventas_brutas_en_cero_con_unidades(self):
+        # Una unidad a un precio que redondea a 0: el promedio es 0, no vacío.
+        resultado = _servicios().indicadores([_periodo([1], "0.00", "0.00", "0.00")], [])
+        self.assertEqual(resultado["precio_promedio"], Decimal("0.00"))
+        self.assertIsNone(resultado["porcentaje_descuento"])
+
+    def test_sin_montos_todo_queda_vacio(self):
+        self.assertEqual(
+            self.vacios(_resumen_sin_montos(), []),
+            {
+                "precio_promedio",
+                "crecimiento_ventas_netas",
+                "porcentaje_descuento",
+                "categoria_lider",
+            },
+        )
+
+    def test_sin_porcentaje_de_contado_no_cambian(self):
+        con_contado = _resumen_caso_1()
+        sin_contado = [{**p, "contado": None, "credito": None} for p in con_contado]
+        self.assertEqual(
+            _servicios().indicadores(sin_contado, CASO_1_POR_CATEGORIA),
+            _servicios().indicadores(con_contado, CASO_1_POR_CATEGORIA),
+        )
+
+
+class PruebaCategoriaLider(SimpleTestCase):
+    """Mayores ventas brutas; en un empate, la primera en orden."""
+
+    def lider(self, por_categoria):
+        return _servicios().indicadores(_resumen_caso_1(), por_categoria)["categoria_lider"]
+
+    def test_empate_gana_la_primera_en_orden(self):
+        self.assertEqual(
+            self.lider([("Z", Decimal("5")), ("M", Decimal("9")), ("A", Decimal("9"))]), "M"
+        )
+
+    def test_todas_en_cero_gana_la_primera(self):
+        self.assertEqual(self.lider([("Z", Decimal("0")), ("A", Decimal("0"))]), "Z")
+
+    def test_sin_categorias(self):
+        self.assertIsNone(self.lider([]))
+
+
+class PruebaResumenEntradas(SimpleTestCase):
+    """Entradas límite e inválidas (regla 3.3)."""
+
+    def test_rechaza_float(self):
+        s = _servicios()
+        periodo = {**_resumen_caso_1()[0], "ventas_brutas": 47678.0}
+        with self.assertRaises(TypeError):
+            s.controles_cuadre([periodo])
+        with self.assertRaises(TypeError):
+            s.indicadores([periodo], [])
+        with self.assertRaises(TypeError):
+            s.indicadores(_resumen_caso_1(), [("General", 1.5)])
+
+    def test_rechaza_unidades_invalidas(self):
+        s = _servicios()
+        for unidades in (-1, Decimal("1.5"), True):
+            for cambio in ({"unidades": unidades}, {"unidades_lineas": [unidades]}):
+                periodo = {**_resumen_caso_1()[0], **cambio}
+                with self.subTest(cambio=cambio):
+                    with self.assertRaises(ValueError):
+                        s.controles_cuadre([periodo])
+                    with self.assertRaises(ValueError):
+                        s.indicadores([periodo], [])
+
+    def test_sin_periodos(self):
+        self.assertEqual(
+            set(_servicios().indicadores([], []).values()), {None}
+        )
+
+    def test_crecimiento_negativo(self):
+        periodos = [
+            _periodo([10], "200.00", "0.00", "200.00"),
+            _periodo([10], "150.00", "0.00", "150.00"),
+        ]
+        self.assertEqual(
+            _servicios().indicadores(periodos, [])["crecimiento_ventas_netas"], Decimal("-25.00")
+        )
+
+    def test_medio_centavo_sube_y_hay_dos_decimales(self):
+        # 0,25 ÷ 2 = 0,125: sube a 0,13 (el redondeo bancario daría 0,12).
+        resultado = _servicios().indicadores([_periodo([2], "0.25", "0.00", "0.25")], [])
+        self.assertEqual(str(resultado["precio_promedio"]), "0.13")
+        self.assertEqual(str(resultado["porcentaje_descuento"]), "0.00")

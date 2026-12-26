@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
+from datetime import timedelta
 from pathlib import Path
 
 import environ
@@ -44,6 +45,8 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     "rest_framework",
+    "rest_framework_simplejwt",
+    "drf_spectacular",
     "core",
     "calculos",
     "web",
@@ -120,6 +123,50 @@ AUTH_PASSWORD_VALIDATORS = [
 
 # Internationalization
 # https://docs.djangoproject.com/en/5.2/topics/i18n/
+
+# API (sección 7 del PLAN, HU-18). La web no usa Django REST Framework.
+# Solo token, no la sesión de la web: así una petición sin token responde 401 y no 403.
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
+    ],
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+}
+
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=30),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=30),
+    # Al renovar se entrega también un refresh nuevo: la sesión solo se cierra
+    # tras 30 días sin usar la app.
+    "ROTATE_REFRESH_TOKENS": True,
+    # Cambiar la contraseña anula los tokens ya emitidos.
+    "CHECK_REVOKE_TOKEN": True,
+}
+
+# Documentación de la API en /api/docs/ (HU-19).
+SPECTACULAR_SETTINGS = {
+    "TITLE": "API de Predicont",
+    "DESCRIPTION": (
+        "Consulta del presupuesto de ventas de cada empresa. Es solo de lectura: "
+        "entrega lo que se guardó en la web.\n\n"
+        "**Cómo entrar:** envía tu usuario y contraseña a `/api/sesion/` y usa el `access` "
+        "que devuelve en el encabezado `Authorization: Bearer <access>`. Dura 30 minutos; "
+        "se renueva en `/api/sesion/renovar/`.\n\n"
+        "**Formato:** los montos y coeficientes van como texto, para no perder decimales. "
+        "Un dato que todavía no se puede calcular va en `null`, nunca en 0.\n\n"
+        "**Errores** (el motivo va en `detail`; en el 400, en el campo que falta): "
+        "400 si falta el usuario o la contraseña al iniciar sesión; "
+        "401 con credenciales incorrectas, sin token o con token vencido; "
+        "403 si la empresa no está asignada al usuario o si, al iniciar sesión, la "
+        "contraseña todavía es temporal; 404 si la empresa no existe o "
+        "todavía no tiene una proyección."
+    ),
+    "VERSION": "1.0.0",
+    # La ruta del esquema no se lista: solo los endpoints de la sección 7.1.
+    "SERVE_INCLUDE_SCHEMA": False,
+}
+
 
 LANGUAGE_CODE = "es-ec"
 

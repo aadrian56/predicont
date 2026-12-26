@@ -695,6 +695,120 @@ a:focus-visible {
     outline: 2px solid var(--grafito);
 }
 
+/* ---------- Participación ---------- */
+
+/* Barra del modo en uso; en modo calculado es el <summary> del formulario. */
+.barra-modo {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    border-left: 4px solid var(--amarillo);
+}
+
+.barra-modo .titulo-seccion {
+    display: block;
+}
+
+summary.barra-modo {
+    list-style: none;
+    cursor: pointer;
+}
+
+summary.barra-modo::-webkit-details-marker {
+    display: none;
+}
+
+summary.barra-modo:focus-visible {
+    outline: 2px solid var(--grafito);
+    outline-offset: 2px;
+}
+
+details[open] .barra-modo-abrir,
+details:not([open]) .barra-modo-cerrar {
+    display: none;
+}
+
+.seccion-participacion {
+    margin-top: 28px;
+}
+
+.seccion-participacion > .descripcion-pagina {
+    margin-bottom: 12px;
+}
+
+.seccion-participacion > .tabla-contenedor {
+    margin-top: 10px;
+}
+
+/* La usan las tarjetas de productos y, con otra separación, los campos de cada tarjeta. */
+.rejilla-porcentajes {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+    align-items: start;
+    gap: 16px;
+}
+
+.tarjeta > .rejilla-porcentajes {
+    gap: 12px 40px;
+}
+
+.rejilla-porcentajes h3 {
+    font-size: 15px;
+    margin-bottom: 12px;
+}
+
+.campo-porcentaje {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 90px auto;
+    gap: 0 10px;
+    align-items: center;
+    margin-bottom: 0;
+}
+
+.campo-porcentaje label {
+    margin-bottom: 0;
+    overflow-wrap: anywhere;
+}
+
+.campo-porcentaje input {
+    text-align: right;
+}
+
+.campo-porcentaje input[aria-invalid="true"] {
+    border-color: var(--error);
+}
+
+.campo-porcentaje .error-campo {
+    grid-column: 1 / -1;
+}
+
+.suma-porcentajes {
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px solid var(--borde);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--error);
+}
+
+.suma-porcentajes.suma-correcta {
+    color: var(--exito);
+}
+
+.acciones-participacion {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+    margin-top: 20px;
+}
+
+.acciones-participacion .error-campo {
+    margin-top: 0;
+}
+
 /* ---------- Tablas ---------- */
 
 .tabla-contenedor {

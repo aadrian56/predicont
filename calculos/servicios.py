@@ -5,7 +5,7 @@ base de datos. La web y la API las llaman, nunca las copian (regla 3.3).
 Todo se calcula con Decimal; nunca se acepta float.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
 
 # Paso 1: con menos periodos no se calcula la recta.
@@ -137,34 +137,41 @@ def _porcentaje_con_dos_decimales(fraccion):
     return f"{str(valor).replace('.', ',')} %"
 
 
+def ultima_con_ventas(unidades):
+    """Posición de la última línea con ventas mayores que 0, o None si ninguna vendió.
+
+    Es la línea que recibe el remanente (HU-33). La usan calcular_participacion
+    y la pantalla de participación, para que las dos señalen la misma.
+    """
+    return max((i for i, valor in enumerate(unidades) if valor > 0), default=None)
+
+
 def calcular_participacion(unidades):
     """Participación calculada de las líneas de un grupo.
 
     Recibe las unidades totales de cada línea del grupo (categorías sobre la
     empresa, o productos sobre su categoría), ya ordenadas: la última es la
-    de mayor orden y, si empatan, la de mayor id. Todas menos la última se
-    redondean a 4 decimales; la última recibe 1 menos la suma de las demás,
-    así el grupo siempre suma exactamente 1.
+    de mayor orden y, si empatan, la de mayor id. Cada línea se redondea a 4
+    decimales, menos la última con ventas, que recibe 1 menos la suma de las
+    demás: así el grupo suma exactamente 1. Las líneas sin ventas quedan en 0;
+    si ninguna vendió, el grupo entero queda en 0, sin error (HU-33).
     """
     valores = [_a_decimal(valor) for valor in unidades]
-    total = sum(valores, Decimal(0))
-    if total == 0:
-        raise ParticipacionInvalida(
-            "El grupo no tiene ventas en el historial, así que no se puede "
-            "calcular la participación; use la participación manual."
-        )
+    partes = [Decimal("0.0000")] * len(valores)
+    ultima = ultima_con_ventas(valores)
+    if ultima is None:
+        return partes
 
-    demas = [
-        (valor / total).quantize(CUATRO_DECIMALES, rounding=ROUND_HALF_UP)
-        for valor in valores[:-1]
-    ]
-    ultima = (UNO - sum(demas, Decimal(0))).quantize(CUATRO_DECIMALES)
-    if ultima < 0:
+    total = sum(valores, Decimal(0))
+    for i in range(ultima):
+        partes[i] = (valores[i] / total).quantize(CUATRO_DECIMALES, rounding=ROUND_HALF_UP)
+    partes[ultima] = (UNO - sum(partes, Decimal(0))).quantize(CUATRO_DECIMALES)
+    if partes[ultima] < 0:
         raise ParticipacionInvalida(
             "Por el redondeo, la última línea del grupo quedaría con "
             "participación negativa; use la participación manual."
         )
-    return demas + [ultima]
+    return partes
 
 
 def validar_participacion_manual(porcentajes):
@@ -241,3 +248,301 @@ def advertencias_proyeccion(valores):
         for valor in valores
         if valor.unidades < 0
     ]
+
+
+# Distribución (HU-13, paso 8 de la sección 5 del PLAN).
+
+
+class DistribucionInvalida(ParticipacionInvalida):
+    """Las unidades no se pueden repartir. El mensaje es el motivo."""
+
+
+@dataclass(frozen=True)
+class LineaReparto:
+    """Una categoría o un producto, con lo necesario para repartir.
+
+    participacion es la fracción sobre su grupo (paso 7) y unidades_vendidas,
+    el total del historial. nombre solo se usa en los mensajes. productos
+    queda vacío si la línea es la categoría.
+    """
+
+    nombre: str
+    participacion: Decimal
+    unidades_vendidas: int
+    productos: list["LineaReparto"] = field(default_factory=list)
+
+
+def _repartir_grupo(unidades, lineas, calculada, prefijo=""):
+    """Reparte unidades entre las líneas de un grupo, en su orden.
+
+    En modo calculado solo participan las líneas con ventas; en modo manual,
+    las que tienen un porcentaje mayor que 0. Las demás reciben 0. Cada una
+    recibe redondeo(unidades × participación), salvo la última que participa,
+    que recibe el remanente. prefijo es el nombre de la categoría en los
+    mensajes.
+    """
+    participan = [
+        i
+        for i, linea in enumerate(lineas)
+        if (linea.unidades_vendidas if calculada else linea.participacion) > 0
+    ]
+    reparto = [0] * len(lineas)
+    if not participan:
+        return reparto
+
+    *demas, ultima = participan
+    total = _a_decimal(unidades)
+    for i in demas:
+        parte = total * _a_decimal(lineas[i].participacion)
+        reparto[i] = int(parte.quantize(UNO, rounding=ROUND_HALF_UP))
+    remanente = int(total) - sum(reparto)
+    if remanente < 0:
+        solucion = (
+            "usa la participación manual" if calculada else "corrige los porcentajes"
+        )
+        raise DistribucionInvalida(
+            f"Al repartir {unidades} unidades, «{prefijo}{lineas[ultima].nombre}» "
+            f"quedaría con {remanente} por el redondeo; {solucion}."
+        )
+    reparto[ultima] = remanente
+    return reparto
+
+
+def distribuir(unidades, categorias, calculada):
+    """Paso 8: reparte las unidades de un periodo en dos niveles.
+
+    Recibe las unidades del periodo, las categorías en orden (LineaReparto) y
+    si la participación es calculada (True) o manual (False). Devuelve, en el
+    mismo orden, un par por categoría: sus unidades y la lista de unidades de
+    sus productos. En modo calculado, la última línea con ventas se decide por
+    unidades_vendidas y no por la participación, que puede quedar en 0,0000 por
+    el redondeo. En modo manual, la última es la última con porcentaje mayor
+    que 0, y las líneas con 0 % reciben 0.
+    Lanza DistribucionInvalida con el motivo si no se puede repartir.
+    """
+    if not categorias:
+        raise DistribucionInvalida(
+            "La empresa no tiene categorías entre las que repartir las unidades."
+        )
+    if calculada and all(categoria.unidades_vendidas == 0 for categoria in categorias):
+        raise DistribucionInvalida(
+            "La empresa no tiene ventas en el historial, así que no se puede hacer "
+            "la distribución calculada; usa la participación manual."
+        )
+
+    totales = _repartir_grupo(unidades, categorias, calculada)
+    return [
+        (total, _repartir_grupo(total, categoria.productos, calculada, f"{categoria.nombre} / "))
+        for total, categoria in zip(totales, categorias)
+    ]
+
+
+# Ventas brutas (HU-14, paso 9 de la sección 5 del PLAN).
+
+DOS_DECIMALES = Decimal("0.01")
+
+
+class PrecioFaltante(ValueError):
+    """A una o más líneas les falta el precio: no se calcula ningún monto (D-H6).
+
+    posiciones son los índices, en el orden recibido, de las líneas sin precio.
+    """
+
+    def __init__(self, posiciones):
+        super().__init__("Falta el precio de una o más líneas.")
+        self.posiciones = posiciones
+
+
+def ventas_brutas(lineas):
+    """Paso 9: ventas brutas de las líneas de un periodo.
+
+    lineas es la lista de pares (unidades, precio): unidades entero >= 0 y
+    precio Decimal (o un valor que Decimal acepte, nunca float) o None.
+    Devuelve (montos, total): cada monto es redondeo(unidades × precio, 2
+    decimales) y total es la suma de los montos. Si falta algún precio lanza
+    PrecioFaltante con todas las posiciones que faltan, sin montos parciales.
+    """
+    faltan = []
+    valores = []
+    for posicion, (unidades, precio) in enumerate(lineas):
+        if isinstance(unidades, bool) or not isinstance(unidades, int) or unidades < 0:
+            raise ValueError("Las unidades deben ser un número entero mayor o igual a 0.")
+        if precio is None:
+            faltan.append(posicion)
+            continue
+        precio = _a_decimal(precio)
+        if precio <= 0:
+            raise ValueError("El precio debe ser mayor que 0.")
+        valores.append((unidades, precio))
+    if faltan:
+        raise PrecioFaltante(faltan)
+
+    montos = [
+        (unidades * precio).quantize(DOS_DECIMALES, rounding=ROUND_HALF_UP)
+        for unidades, precio in valores
+    ]
+    return montos, sum(montos, Decimal("0.00"))
+
+
+# Contado y crédito (HU-30, paso 11 de la sección 5 del PLAN).
+
+
+def contado_credito(ventas_netas, porcentaje):
+    """Paso 11: separa las ventas netas de un periodo en contado y crédito.
+
+    porcentaje es la parte que se cobra al contado, de 0 a 100, como se guarda
+    en Presupuesto (no es una fracción). Contado = redondeo(ventas netas ×
+    porcentaje ÷ 100, 2 decimales). El crédito se obtiene restando, no con otro
+    redondeo, así los dos suman siempre las ventas netas.
+    Devuelve (contado, credito).
+    """
+    ventas_netas = _a_decimal(ventas_netas)
+    contado = (ventas_netas * _a_decimal(porcentaje) / 100).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP
+    )
+    return contado, ventas_netas - contado
+
+
+# Descuentos y ventas netas (HU-29, paso 10 de la sección 5 del PLAN).
+
+
+def aplicar_descuentos(lineas):
+    """Paso 10: descuentos y ventas netas de las líneas de un periodo.
+
+    lineas es la lista de pares (ventas_brutas, porcentaje), con el porcentaje
+    de 0 a 100 como se guarda en DescuentoLinea (no es una fracción).
+    Descuento = redondeo(ventas brutas × porcentaje ÷ 100, 2 decimales); la
+    venta neta se obtiene restando, sin otro redondeo, así neta + descuento es
+    siempre la venta bruta. Primero revisa todas las líneas, para no devolver
+    resultados parciales.
+    Devuelve (descuentos, netas, total_descuentos, total_netas).
+    """
+    valores = []
+    for bruta, porcentaje in lineas:
+        if bruta is None:
+            raise ValueError("Las ventas brutas deben ser un número mayor o igual a 0.")
+        bruta = _a_decimal(bruta)
+        if bruta < 0:
+            raise ValueError("Las ventas brutas deben ser un número mayor o igual a 0.")
+        if porcentaje is None:
+            raise ValueError("El descuento debe estar entre 0 % y 100 %.")
+        porcentaje = _a_decimal(porcentaje)
+        if not 0 <= porcentaje <= 100:
+            raise ValueError("El descuento debe estar entre 0 % y 100 %.")
+        valores.append((bruta, porcentaje))
+
+    descuentos = [
+        (bruta * porcentaje / 100).quantize(DOS_DECIMALES, rounding=ROUND_HALF_UP)
+        for bruta, porcentaje in valores
+    ]
+    netas = [
+        (bruta - descuento).quantize(DOS_DECIMALES, rounding=ROUND_HALF_UP)
+        for (bruta, _), descuento in zip(valores, descuentos)
+    ]
+    return descuentos, netas, sum(descuentos, Decimal("0.00")), sum(netas, Decimal("0.00"))
+
+
+# Cuadre e indicadores (HU-15, paso 13 de la sección 5 del PLAN).
+
+MONTOS_PERIODO = ("ventas_brutas", "descuento", "ventas_netas", "contado", "credito")
+
+
+def _validar_periodos(periodos):
+    """Revisa todos los periodos antes de calcular y devuelve una copia en Decimal.
+
+    Cada periodo lleva unidades, unidades_lineas y los cinco montos. Las
+    unidades son enteros >= 0; un monto en None es un dato que falta y se
+    conserva así, no pasa a 0.
+    """
+    revisados = []
+    for periodo in periodos:
+        for unidades in (periodo["unidades"], *periodo["unidades_lineas"]):
+            if isinstance(unidades, bool) or not isinstance(unidades, int) or unidades < 0:
+                raise ValueError("Las unidades deben ser un número entero mayor o igual a 0.")
+        revisado = {
+            "unidades": periodo["unidades"],
+            "unidades_lineas": list(periodo["unidades_lineas"]),
+        }
+        for campo in MONTOS_PERIODO:
+            monto = periodo[campo]
+            revisado[campo] = None if monto is None else _a_decimal(monto)
+        revisados.append(revisado)
+    return revisados
+
+
+def _hay_datos(periodos, campos):
+    """Si hay periodos y ninguno tiene vacío alguno de esos campos."""
+    return bool(periodos) and all(
+        periodo[campo] is not None for periodo in periodos for campo in campos
+    )
+
+
+def controles_cuadre(periodos):
+    """Paso 13: comprueba que los resultados del presupuesto cuadran.
+
+    unidades: la suma de las líneas es el total del periodo. descuentos:
+    brutas − descuentos = netas. contado_credito: contado + crédito = netas.
+    Cada control es True solo si se cumple en todos los periodos, con
+    diferencia de 0. Es None si no se puede comprobar: los tres si faltan las
+    ventas brutas, los descuentos o las netas, y solo contado_credito si falta
+    el contado o el crédito.
+    """
+    periodos = _validar_periodos(periodos)
+    controles = {"unidades": None, "descuentos": None, "contado_credito": None}
+    if not _hay_datos(periodos, ("ventas_brutas", "descuento", "ventas_netas")):
+        return controles
+
+    controles["unidades"] = all(p["unidades"] == sum(p["unidades_lineas"]) for p in periodos)
+    controles["descuentos"] = all(
+        p["ventas_brutas"] - p["descuento"] == p["ventas_netas"] for p in periodos
+    )
+    if _hay_datos(periodos, ("contado", "credito")):
+        controles["contado_credito"] = all(
+            p["contado"] + p["credito"] == p["ventas_netas"] for p in periodos
+        )
+    return controles
+
+
+def _total(periodos, campo):
+    """Suma de un campo en todos los periodos, o None si falta en alguno."""
+    if not _hay_datos(periodos, (campo,)):
+        return None
+    return sum(periodo[campo] for periodo in periodos)
+
+
+def _dividir(numerador, denominador, factor=1):
+    """numerador ÷ denominador × factor con 2 decimales; None si falta un dato o divide entre 0."""
+    if numerador is None or not denominador:
+        return None
+    return (Decimal(numerador) * factor / denominador).quantize(
+        DOS_DECIMALES, rounding=ROUND_HALF_UP
+    )
+
+
+def indicadores(periodos, ventas_por_categoria):
+    """Paso 13: indicadores del presupuesto, sobre los totales de todos los periodos.
+
+    ventas_por_categoria es la lista de pares (nombre, ventas brutas de todos
+    los periodos), en el orden de las categorías. Precio promedio = brutas ÷
+    unidades; crecimiento = variación de las netas del primer al último
+    periodo; % de descuento = descuentos ÷ brutas. Crecimiento y descuento son
+    porcentajes. El que no se puede calcular queda en None, nunca en 0. La
+    categoría líder es la de mayores ventas brutas; en un empate, la primera.
+    """
+    periodos = _validar_periodos(periodos)
+    por_categoria = [(nombre, _a_decimal(monto)) for nombre, monto in ventas_por_categoria]
+    brutas = _total(periodos, "ventas_brutas")
+
+    crecimiento = None
+    if len(periodos) > 1 and _hay_datos(periodos, ("ventas_netas",)):
+        primera, ultima = periodos[0]["ventas_netas"], periodos[-1]["ventas_netas"]
+        crecimiento = _dividir(ultima - primera, primera, 100)
+
+    # max devuelve el primero de los mayores: resuelve el empate por orden.
+    lider = max(por_categoria, key=lambda par: par[1])[0] if por_categoria else None
+    return {
+        "precio_promedio": _dividir(brutas, _total(periodos, "unidades")),
+        "crecimiento_ventas_netas": crecimiento,
+        "porcentaje_descuento": _dividir(_total(periodos, "descuento"), brutas, 100),
+        "categoria_lider": lider,
+    }
