@@ -1,8 +1,10 @@
 # Predicont
 
-Sistema de presupuesto de ventas del Grupo 3 (Computación Móvil y Presupuestos, ESPOCH Sede Morona Santiago). Calcula la proyección de ventas por mínimos cuadrados y el presupuesto de ventas por categorías y productos, para cualquier empresa. Tiene tres partes: Predicont Web (registro de datos, cálculo y revisión), Predicont API (servicio REST que consume la app) y Predicont Móvil (app Android de consulta, en la carpeta `android/` de este repositorio).
+Sistema de presupuesto de ventas del Grupo 3 (Computación Móvil y Presupuestos, ESPOCH Sede Morona Santiago). Calcula la proyección de ventas por mínimos cuadrados y el presupuesto de ventas por categorías y productos, para cualquier empresa. Tiene tres partes: Predicont Web (registro de datos, cálculo y revisión), Predicont API (servicio REST que consume la app) y Predicont Móvil (app Android de consulta, que se construye en el Sprint 3 en la carpeta `android/`).
 
 Equipo: Anthony Martínez (Scrum Master y desarrollador), Heidy Bacacela y Rosa Chimbolema (desarrolladoras).
+
+Al cierre del Sprint 2 funcionan la web y la API: registro de empresas, categorías, productos, historial y precios; proyección, participación y distribución de unidades; ventas brutas, descuentos, ventas netas, contado y crédito; resumen con indicadores; usuarios por rol, y consulta por API con token.
 
 ## 1. Estructura del proyecto
 
@@ -10,13 +12,12 @@ Equipo: Anthony Martínez (Scrum Master y desarrollador), Heidy Bacacela y Rosa 
 predicont/
 ├── CLAUDE.md    reglas para la IA
 ├── config/      configuración de Django (settings, urls)
-├── core/        modelos: empresas, categorías, productos, historial, precios
-├── calculos/    lógica en Python: mínimos cuadrados, proyección, participación
+├── core/        modelos y servicios: usuarios, empresas, historial, precios, descuentos y proyecciones
+├── calculos/    lógica en Python: mínimos cuadrados, participación, distribución, ventas e indicadores
 ├── web/         vistas y plantillas de la página web
 ├── api/         API REST con Django REST Framework
-├── fixtures/    Caso 1 y Caso 2 para pruebas y demostraciones
-├── docs/        PLAN.md (especificación), ESTADO.md (avance) e historias/ (fichas)
-├── android/     app Android en Kotlin (Android Studio abre solo esta carpeta)
+├── fixtures/    script que carga los casos de prueba
+├── docs/        PLAN.md (especificación), ESTADO.md (avance), historias/ (fichas) y diagrama entidad-relación
 ├── .claude/     skills del flujo de trabajo de Claude Code
 ├── manage.py
 ├── requirements.txt
@@ -146,11 +147,35 @@ python manage.py migrate
 python manage.py runserver
 ```
 
-`check` debe responder `System check identified no issues`. `migrate` crea las tablas en tu PostgreSQL y muestra una lista de `Applying ... OK`. `runserver` arranca el servidor: abre http://127.0.0.1:8000/ en el navegador y debe aparecer la página de bienvenida de Django. Para detenerlo, presiona Ctrl+C.
+`check` debe responder `System check identified no issues`. `migrate` crea las tablas en tu PostgreSQL y muestra una lista de `Applying ... OK`. `runserver` arranca el servidor: abre http://127.0.0.1:8000/ en el navegador y debe aparecer la pantalla de inicio de sesión de Predicont. Para detenerlo, presiona Ctrl+C.
 
-Para entrar al panel de administración en http://127.0.0.1:8000/admin/, crea tu usuario con `python manage.py createsuperuser`.
+Para entrar, crea tu usuario:
 
-Cuando existan los datos de prueba, se cargarán con `python manage.py loaddata calzados_andinos`.
+```powershell
+python manage.py createsuperuser
+```
+
+Ese usuario es superadministrador: ve todas las empresas en la web y también entra al panel de administración en http://127.0.0.1:8000/admin/, donde se crean los usuarios y se les asigna su rol y sus empresas.
+
+Para cargar los casos de prueba:
+
+```powershell
+python manage.py shell -c "exec(open('fixtures/cargar_casos_prueba.py', encoding='utf-8').read())"
+```
+
+Carga los tres casos principales (Caso 1, Calzados Andinos; Caso 2, una distribuidora; Caso 3, la empresa de la guía) y otras empresas para comprobar casos especiales. Después pide la contraseña de tres usuarios de prueba, uno por rol: `superadmin_prueba`, `contador_prueba` y `gerente_prueba`. La contraseña no se ve al escribirla, y si la dejas vacía ese usuario no se crea. Se puede correr varias veces: lo que ya existe no se modifica.
+
+Los casos se cargan sin proyección. Para ver el presupuesto, abre Proyección, elige la empresa, entra a "Proyectar periodos" y pulsa "Proyectar".
+
+La documentación de la API está en http://127.0.0.1:8000/api/docs/. Necesita conexión a internet, porque la página carga su interfaz desde un servidor externo.
+
+Para correr las pruebas automáticas:
+
+```powershell
+python manage.py test
+```
+
+Debe terminar en `OK`. Las pruebas usan una base temporal y no tocan tus datos.
 
 ## 7. Flujo de trabajo con Git
 
@@ -178,10 +203,10 @@ git pull origin develop
 python manage.py migrate
 ```
 
-Cada commit empieza con el ID de la tarea del tablero, así queda enlazado al Sprint Backlog:
+Cada commit empieza con el ID de la tarea del tablero, así queda enlazado al Sprint Backlog. Agrega solo los archivos de tu tarea, por su nombre:
 
 ```powershell
-git add .
+git add calculos/servicios.py calculos/tests.py
 git commit -m "TI-08.1: servicio de mínimos cuadrados"
 git push
 ```

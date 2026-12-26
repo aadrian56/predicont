@@ -57,6 +57,8 @@ Las ramas son `main` (versión estable), `develop` (integración) y una por inte
 
 Antes de empezar una tarea, cada uno actualiza su rama con `develop`, porque por ahí llegan las fichas y los planes aprobados.
 
+A `main` solo llega la entrega de cada sprint, por pull request y después de que el Product Owner la acepta. La entrega sale de una rama `entrega-sprint-n` creada desde `develop`, en la que se quitan los archivos internos de desarrollo (`.claude/`, `CLAUDE.md`, `docs/PLAN.md`, `docs/ESTADO.md` y `docs/historias/`). Nunca se une `main` ni una rama de entrega hacia `develop`, porque se borrarían esos archivos.
+
 ### 3.2 Commits
 
 Cada integrante hace commit de su propio trabajo desde su propia cuenta, porque la nota individual cuenta los commits de cada uno. Ninguna IA hace commit ni push. Formato del mensaje: `TI-08.1: servicio de minimos cuadrados con X consecutiva`. Para documentos de una historia: `HU-08: especificacion y plan` o `HU-08: cierre de la historia y actualizacion del PLAN`. Los commits son pequeños y de una sola tarea.
@@ -1078,7 +1080,7 @@ Decisiones al construir:
 - El superadministrador administra los usuarios desde el admin de Django (rol, empresas, desactivar y cambiar contraseñas); el contador tiene pantallas propias para sus gerentes. Los permisos de Django (`is_staff`, `is_superuser`) los decide el rol al guardar: solo el SUPERADMIN entra al admin.
 - En la web, una empresa no asignada responde 404, igual que una que no existe; la API responde 403 (sección 7.1).
 - Un usuario sin perfil que no es superusuario no tiene rol y no ve ninguna empresa.
-- D-H7: si el contador escribe un usuario que existe pero no es un gerente activo, se rechaza con un mensaje y no se cambia nada (respuesta provisional de Heidy, ratificada por Anthony el 24/12/2026; falta Rosa). Al gerente que ya existe no se le pide ni se le cambia la contraseña.
+- D-H7: si el contador escribe un usuario que existe pero no es un gerente activo, se rechaza con un mensaje y no se cambia nada (respuesta provisional de Heidy, ratificada por Anthony el 24/12/2026 y por Rosa el 26/12/2026). Al gerente que ya existe no se le pide ni se le cambia la contraseña.
 - La contraseña es temporal cuando otra persona la pone: el contador al crear un gerente, y el superadministrador al crear un usuario o al cambiar la de otro. Mientras lo sea, solo se abren "Cambiar contraseña" y "Cerrar sesión", y no se entra al admin.
 - El rol se lee en el menú con `user.perfil.rol`, sin context processor. Los usuarios de prueba de `web/tests.py` son SUPERADMIN, y el acceso por rol tiene sus propias pruebas.
 - El diagrama entidad-relación no se actualizó con los modelos del Sprint 2.
@@ -1231,7 +1233,7 @@ Responsable del cierre: Anthony. Siguen las mismas reglas que las del Sprint 1: 
 | Tarea | Nombre | Tipo | Horas | Responsable | Fechas |
 |---|---|---|---|---|---|
 | TI-00.4 | Prueba completa en la web y en la API con los Casos 1, 2 y 3, y correcciones | Corrección | 2 | Heidy | 29/12 |
-| TI-00.5 | Cierre del Sprint 2: tablero, documento, burndown, Sprint Review 2, Retrospectiva 2 y pull request de `develop` a `main` | Otra | 3 | Anthony | 29/12 |
+| TI-00.5 | Cierre del Sprint 2: tablero, documento, burndown, Sprint Review 2, Retrospectiva 2 y pull request de `entrega-sprint-2` a `main` | Otra | 3 | Anthony | 29/12 |
 
 ### 10.3 Sprint 3 (30/12/2026 al 07/01/2027)
 
