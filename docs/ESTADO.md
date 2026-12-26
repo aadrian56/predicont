@@ -45,7 +45,7 @@ Tareas comunes del sprint (no tienen ficha; se registran aquí). Responsable del
 
 | Tarea | Nombre | Responsable | Estado | Resultado y evidencia |
 |---|---|---|---|---|
-| TI-00.4 | Prueba completa en la web y en la API con los Casos 1, 2 y 3, y correcciones | Heidy | Hecha | Hecha por Heidy el 26/12/2026 con los Casos 1, 2 y 3 (empresas 4, 5 y 11 de su base). Web: los tres casos, y `gerente_prueba` queda bloqueado. API: `/api/sesion/`, `/api/empresas/` y, en las tres empresas, `/datos/`, `/proyeccion/`, `/presupuesto/` y `/resumen/` responden 200. Sin errores que corregir. Pruebas automáticas: 636 OK |
+| TI-00.4 | Prueba completa en la web y en la API con los Casos 1, 2 y 3, y correcciones | Heidy | Hecha | Hecha por Heidy el 26/12/2026 con los Casos 1, 2 y 3 (empresas 4, 5 y 11 de su base). Web: los tres casos, y `gerente_prueba` queda bloqueado. API: `/api/sesion/`, `/api/empresas/` y, en las tres empresas, `/datos/`, `/proyeccion/`, `/presupuesto/` y `/resumen/` responden 200. Los cálculos salieron bien. Al revisar la prueba se encontraron dos faltas de textos en la web (F-A5 y F-A6), que corrigió Anthony el mismo día. Pull requests #51 (prueba) y #53 (correcciones). Pruebas automáticas: 636 OK en la prueba y 642 OK después de las correcciones |
 | TI-00.5 | Cierre del Sprint 2: tablero, documento, burndown, Sprint Review 2, Retrospectiva 2 y pull request a `main` | Anthony | Pendiente | — |
 
 ## 3. Sprint 3 (30/12/2026 al 07/01/2027), 33 puntos
