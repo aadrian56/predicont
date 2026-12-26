@@ -1186,17 +1186,110 @@ class ParticipacionPantallaTests(TestCase):
                 self.assertContains(respuesta, 'Ahora usas la participación')
                 self.assertNotContains(respuesta, 'Se actualizó el reparto')
 
+    # Lineas y grupos sin ventas (HU-33, TI-33.2)
+
+    REMANENTE = 'Recibe 100 % menos la suma de las demás'
+    AVISO_ERROR = 'No se puede mostrar la participación.'
+
+    def crear_con_ventas(self, lineas):
+        """lineas: lista de (categoria, producto o None, [unidades por periodo])."""
+        empresa = crear_empresa('Empresa de prueba', 'unidades', TipoPeriodo.MENSUAL)
+        categorias = {}
+        historial = []
+        for nombre, nombre_producto, unidades in lineas:
+            if nombre not in categorias:
+                categorias[nombre] = crear_categoria(empresa, nombre)
+            categoria = categorias[nombre]
+            producto = crear_producto(categoria, nombre_producto) if nombre_producto else None
+            historial.append((categoria, producto, unidades))
+        self.cargar_historial(empresa.presupuestos.get(), historial)
+        return empresa
+
+    def procedimiento(self, respuesta):
+        """Filas del procedimiento: [[linea, division, participacion], ...]."""
+        tabla = respuesta.content.decode().split('Procedimiento</h2>')[1].split('</table>')[0]
+        filas = []
+        for fila in re.findall(r'<tr>(.*?)</tr>', tabla.split('<tbody>')[1], re.S):
+            celdas = [
+                ' '.join(re.sub(r'<[^>]+>|&nbsp;|↳', ' ', celda).split())
+                for celda in re.findall(r'<td>(.*?)</td>', fila, re.S)
+            ]
+            filas.append([celdas[0], celdas[3], celdas[4]])
+        return filas
+
+    def test_cp_16_el_remanente_va_en_la_ultima_linea_con_ventas(self):
+        empresa = self.crear_con_ventas([
+            ('A', None, [1, 0, 0, 0, 0]),
+            ('B', None, [0, 1, 0, 0, 0]),
+            ('C', None, [1, 1, 1, 1, 0]),
+            ('D', None, [0] * 5),
+        ])
+        self.assertEqual(self.procedimiento(self.client.get(self.url(empresa))), [
+            ['A', '1 ÷ 6', '16,67 %'],
+            ['B', '1 ÷ 6', '16,67 %'],
+            ['C', f'4 ÷ 6 {self.REMANENTE}', '66,66 %'],
+            ['D', '0 ÷ 6', '0,00 %'],
+        ])
+
+    def test_cp_17_empresa_sin_ventas(self):
+        empresa = self.crear_con_ventas([('A', None, [0] * 5), ('B', None, [0] * 5)])
+        respuesta = self.client.get(self.url(empresa))
+        self.assertNotContains(respuesta, self.AVISO_ERROR)
+        self.assertEqual(self.procedimiento(respuesta), [
+            ['A', 'Sin ventas', '0,00 %'],
+            ['B', 'Sin ventas', '0,00 %'],
+        ])
+
+    def test_productos_sin_ventas_en_una_empresa_que_si_vende(self):
+        empresa = self.crear_con_ventas([
+            ('A', None, [10] * 5), ('B', 'P1', [0] * 5), ('B', 'P2', [0] * 5),
+        ])
+        self.assertEqual(self.procedimiento(self.client.get(self.url(empresa))), [
+            ['A', f'50 ÷ 50 {self.REMANENTE}', '100,00 %'],
+            ['B', '0 ÷ 50', '0,00 %'],
+            ['P1', 'Sin ventas', '0,00 %'],
+            ['P2', 'Sin ventas', '0,00 %'],
+        ])
+
+    def test_el_remanente_de_los_productos_va_en_el_ultimo_con_ventas(self):
+        empresa = self.crear_con_ventas([
+            ('A', 'P1', [1] * 5), ('A', 'P2', [1] * 5), ('A', 'P3', [1] * 5), ('A', 'P4', [0] * 5),
+        ])
+        self.assertEqual(self.procedimiento(self.client.get(self.url(empresa)))[1:], [
+            ['P1', '5 ÷ 15', '33,33 %'],
+            ['P2', '5 ÷ 15', '33,33 %'],
+            ['P3', f'5 ÷ 15 {self.REMANENTE}', '33,34 %'],
+            ['P4', '0 ÷ 15', '0,00 %'],
+        ])
+
+    def test_empresa_sin_historial_queda_en_cero(self):
+        empresa = self.crear_con_ventas([
+            ('Herramientas', 'Martillo', []), ('Herramientas', 'Alicate', []),
+        ])
+        respuesta = self.client.get(self.url(empresa))
+        self.assertNotContains(respuesta, self.AVISO_ERROR)
+        self.assertEqual(self.procedimiento(respuesta), [
+            ['Herramientas', 'Sin ventas', '0,00 %'],
+            ['Martillo', 'Sin ventas', '0,00 %'],
+            ['Alicate', 'Sin ventas', '0,00 %'],
+        ])
+        # El formulario manual empieza en 0,00 y se puede usar.
+        self.assertContains(respuesta, 'value="0,00"', count=3)
+        self.assertContains(respuesta, 'value="guardar_manual"')
+
     # Errores de lectura
 
-    def test_categoria_con_productos_sin_ventas_muestra_el_motivo(self):
-        empresa = crear_empresa('Ferreteria de prueba', 'unidades', TipoPeriodo.MENSUAL)
-        herramientas = crear_categoria(empresa, 'Herramientas')
-        crear_producto(herramientas, 'Martillo')
-        crear_producto(herramientas, 'Alicate')
+    def test_remanente_negativo_muestra_el_motivo(self):
+        """Todas venden, pero por el redondeo la ultima quedaria en negativo."""
+        empresa = self.crear_con_ventas(
+            [(f'Linea {i}', None, [2000] * 5) for i in range(1, 7)]
+            + [('Linea 7', None, [1, 0, 0, 0, 0])]
+        )
         respuesta = self.client.get(self.url(empresa))
-        self.assertContains(respuesta, 'No se puede mostrar la participación.')
+        self.assertContains(respuesta, self.AVISO_ERROR)
         self.assertContains(respuesta, 'use la participación manual')
         self.assertContains(respuesta, 'value="guardar_manual"')
+        self.assertNotContains(respuesta, 'Procedimiento')
 
     # Menu y formulario
 
@@ -1921,6 +2014,13 @@ class DistribucionPantallaTests(TestCase):
         self.assertContains(respuesta, '<th>9</th>')
         self.assertNotContains(respuesta, '<th scope="col">Línea</th>')
         self.assertEqual(self.modo(), 'CALCULADA')
+
+    def test_cp_17_empresa_sin_ventas_dice_que_no_se_puede_repartir(self):
+        self.crear([('A', None, [0] * 5), ('B', None, [0] * 5)])
+        respuesta = self.proyectar()
+        self.assertContains(respuesta, 'Proyección guardada.')
+        self.assertContains(respuesta, 'No se pudieron repartir las unidades por línea.')
+        self.assertContains(respuesta, 'La empresa no tiene ventas en el historial')
 
     def test_proyeccion_negativa_no_muestra_la_distribucion(self):
         self.crear([('Linea', None, [500, 400, 300, 200, 100])])

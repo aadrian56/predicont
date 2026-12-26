@@ -189,7 +189,7 @@
                                 <td>{{ fila.unidades }}</td>
                                 <td>{{ fila.unidades_grupo }}</td>
                                 <td>
-                                    {% if fila.manual %}—{% else %}{{ fila.unidades }} ÷ {{ fila.unidades_grupo }}{% if fila.ultima %}<br><small class="ayuda-campo">Recibe 100 % menos la suma de las demás</small>{% endif %}{% endif %}
+                                    {% if fila.manual %}—{% elif not fila.unidades_grupo %}Sin ventas{% else %}{{ fila.unidades }} ÷ {{ fila.unidades_grupo }}{% if fila.ultima %}<br><small class="ayuda-campo">Recibe 100 % menos la suma de las demás</small>{% endif %}{% endif %}
                                 </td>
                                 <td>{{ fila.porcentaje }} %</td>
                                 <td>{% if fila.manual %}Manual{% else %}Calculado{% endif %}</td>

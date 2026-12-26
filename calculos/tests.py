@@ -202,7 +202,11 @@ def _participacion():
 
 
 class PruebaParticipacionCalculada(SimpleTestCase):
-    """Criterio 1 y CP-07: unidades de la línea ÷ unidades del grupo."""
+    """Criterio 1, CP-07 y CP-15 a CP-17: unidades de la línea ÷ unidades del grupo."""
+
+    def partes(self, unidades):
+        """La participación como texto, para comprobar también los 4 decimales."""
+        return [str(parte) for parte in _participacion().calcular_participacion(unidades)]
 
     def test_criterio_1(self):
         s = _participacion()
@@ -240,22 +244,56 @@ class PruebaParticipacionCalculada(SimpleTestCase):
         s = _participacion()
         self.assertEqual(s.calcular_participacion([589]), [Decimal("1.0000")])
 
+    # HU-33 (TI-33.2): líneas y grupos sin ventas.
+
+    def test_cp_15_linea_sin_ventas(self):
+        self.assertEqual(self.partes([100, 100, 0]), ["0.5000", "0.5000", "0.0000"])
+
+    def test_cp_16_la_ultima_linea_no_vendio(self):
+        self.assertEqual(
+            self.partes([1, 1, 4, 0]), ["0.1667", "0.1667", "0.6666", "0.0000"]
+        )
+
+    def test_cp_17_grupo_sin_ventas(self):
+        self.assertEqual(self.partes([0, 0]), ["0.0000", "0.0000"])
+
+    def test_el_remanente_va_a_la_ultima_linea_con_ventas(self):
+        casos = [
+            ([1, 1, 1, 0], ["0.3333", "0.3333", "0.3334", "0.0000"]),
+            ([1, 1, 1, 1, 1, 1, 0], ["0.1667"] * 5 + ["0.1665", "0.0000"]),
+            ([7, 0, 0], ["1.0000", "0.0000", "0.0000"]),
+            ([1, 0, 1], ["0.5000", "0.0000", "0.5000"]),
+        ]
+        for unidades, esperado in casos:
+            with self.subTest(unidades=unidades):
+                self.assertEqual(self.partes(unidades), esperado)
+
+    def test_redondeo_aritmetico(self):
+        # 1 ÷ 32 = 0,03125: el 5 sube, igual que en Excel.
+        self.assertEqual(self.partes([1, 31]), ["0.0313", "0.9687"])
+
+
+class PruebaUltimaConVentas(SimpleTestCase):
+    """HU-33: qué línea recibe el remanente, para el cálculo y para la pantalla."""
+
+    def test_posicion_de_la_ultima_linea_con_ventas(self):
+        s = _participacion()
+        casos = [([5, 3], 1), ([5, 3, 0], 1), ([7, 0, 0], 0), ([0, 0], None), ([], None)]
+        for unidades, esperada in casos:
+            with self.subTest(unidades=unidades):
+                self.assertEqual(s.ultima_con_ventas(unidades), esperada)
+
 
 class PruebaParticipacionInvalida(SimpleTestCase):
     """Casos en que la participación calculada no se puede obtener."""
 
-    def test_grupo_sin_ventas(self):
+    def test_ultima_linea_negativa_por_redondeo(self):
+        # Todas venden: seis líneas de 10 000 dan 0,1667 cada una, suman 1,0002
+        # y la última, que vendió 1, quedaría en -0,0002.
         s = _participacion()
         with self.assertRaises(s.ParticipacionInvalida) as contexto:
-            s.calcular_participacion([0, 0])
-        self.assertTrue(str(contexto.exception).strip())
-
-    def test_ultima_linea_negativa_por_redondeo(self):
-        # Seis líneas de 1/6 dan 0,1667 cada una, suman 1,0002 y la última
-        # quedaría en -0,0002.
-        s = _participacion()
-        with self.assertRaises(s.ParticipacionInvalida):
-            s.calcular_participacion([1, 1, 1, 1, 1, 1, 0])
+            s.calcular_participacion([10000] * 6 + [1])
+        self.assertIn("use la participación manual", str(contexto.exception))
 
     def test_rechaza_float(self):
         s = _participacion()

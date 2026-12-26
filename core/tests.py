@@ -611,12 +611,14 @@ class PruebaObtenerParticipacion(_BaseParticipacion):
         self.assertIn("Agua", str(contexto.exception))
 
     def test_categoria_con_productos_sin_ventas(self):
-        from calculos.servicios import ParticipacionInvalida
+        """HU-33: queda en 0, igual que sus productos, y no da error."""
         from core.servicios import obtener_participacion
 
         VentaHistorica.objects.filter(categoria=self.bebidas).update(unidades=0)
-        with self.assertRaises(ParticipacionInvalida):
-            obtener_participacion(self.presupuesto)
+        bebidas, snacks = obtener_participacion(self.presupuesto)
+        self.assertEqual(bebidas["participacion"], Decimal("0"))
+        self.assertEqual([p["participacion"] for p in bebidas["productos"]], [Decimal("0")] * 2)
+        self.assertEqual(snacks["participacion"], Decimal("1"))
 
 
 class PruebaGuardarParticipacionManual(_BaseParticipacion):
@@ -1426,6 +1428,55 @@ class PruebaLeerDistribucion(_BaseDistribucion):
         proyeccion.detalles.filter(categoria__isnull=False).delete()
         self.assertIn("proyecta otra vez", motivo_sin_reparto(proyeccion))
         self.assertEqual(proyeccion.detalles.count(), 3)
+
+
+class PruebaSinVentasDesdeElHistorial(_BaseDistribucion):
+    """HU-33 (TI-33.2): del historial al reparto, con líneas y grupos sin ventas."""
+
+    def partes(self, presupuesto):
+        """Participación calculada de las categorías, en orden."""
+        from core.servicios import obtener_participacion
+
+        return [dato["participacion"] for dato in obtener_participacion(presupuesto)]
+
+    def test_cp_15_linea_sin_ventas(self):
+        presupuesto = self.crear(
+            {"A": [], "B": [], "C": []}, {"A": [20] * 5, "B": [20] * 5, "C": [0] * 5}
+        )
+        self.assertEqual(self.partes(presupuesto), [Decimal("0.5"), Decimal("0.5"), Decimal("0")])
+        proyeccion = self.proyectar(presupuesto, [301] * 5, 1)
+        self.assertEqual(self.reparto(proyeccion), [[151, 150, 0]])
+
+    def test_cp_16_la_ultima_linea_no_vendio(self):
+        presupuesto = self.crear(
+            {n: [] for n in "ABCD"},
+            {"A": [1, 0, 0, 0, 0], "B": [0, 1, 0, 0, 0], "C": [1, 1, 1, 1, 0], "D": [0] * 5},
+        )
+        self.assertEqual(
+            self.partes(presupuesto),
+            [Decimal("0.1667"), Decimal("0.1667"), Decimal("0.6666"), Decimal("0")],
+        )
+        proyeccion = self.proyectar(presupuesto, [60] * 5, 1)
+        self.assertEqual(self.reparto(proyeccion), [[10, 10, 40, 0]])
+
+    def test_cp_17_empresa_sin_ventas(self):
+        from core.servicios import motivo_sin_reparto
+
+        presupuesto = self.crear({"A": [], "B": []}, {"A": [0] * 5, "B": [0] * 5})
+        self.assertEqual(self.partes(presupuesto), [Decimal("0"), Decimal("0")])
+        proyeccion = self.proyectar(presupuesto, [0] * 5)
+        self.assertEqual(self.totales(proyeccion), [0, 0, 0])
+        self.assertEqual(self.reparto(proyeccion), [[], [], []])
+        self.assertIn("La empresa no tiene ventas", motivo_sin_reparto(proyeccion))
+
+    def test_un_grupo_sin_ventas_no_impide_repartir_los_demas(self):
+        presupuesto = self.crear(
+            {"A": [], "B": [], "C": ["P1", "P2"]},
+            {"A": [30] * 5, "B": [10] * 5, "C / P1": [0] * 5, "C / P2": [0] * 5},
+        )
+        self.assertEqual(self.partes(presupuesto), [Decimal("0.75"), Decimal("0.25"), Decimal("0")])
+        proyeccion = self.proyectar(presupuesto, [40] * 5, 1)
+        self.assertEqual(self.reparto(proyeccion), [[30, 10, 0, 0]])
 
 
 # HU-01 (TI-01.4): usuarios, roles, empresas asignadas, descuentos y montos.

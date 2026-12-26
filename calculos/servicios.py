@@ -137,34 +137,41 @@ def _porcentaje_con_dos_decimales(fraccion):
     return f"{str(valor).replace('.', ',')} %"
 
 
+def ultima_con_ventas(unidades):
+    """Posición de la última línea con ventas mayores que 0, o None si ninguna vendió.
+
+    Es la línea que recibe el remanente (HU-33). La usan calcular_participacion
+    y la pantalla de participación, para que las dos señalen la misma.
+    """
+    return max((i for i, valor in enumerate(unidades) if valor > 0), default=None)
+
+
 def calcular_participacion(unidades):
     """Participación calculada de las líneas de un grupo.
 
     Recibe las unidades totales de cada línea del grupo (categorías sobre la
     empresa, o productos sobre su categoría), ya ordenadas: la última es la
-    de mayor orden y, si empatan, la de mayor id. Todas menos la última se
-    redondean a 4 decimales; la última recibe 1 menos la suma de las demás,
-    así el grupo siempre suma exactamente 1.
+    de mayor orden y, si empatan, la de mayor id. Cada línea se redondea a 4
+    decimales, menos la última con ventas, que recibe 1 menos la suma de las
+    demás: así el grupo suma exactamente 1. Las líneas sin ventas quedan en 0;
+    si ninguna vendió, el grupo entero queda en 0, sin error (HU-33).
     """
     valores = [_a_decimal(valor) for valor in unidades]
-    total = sum(valores, Decimal(0))
-    if total == 0:
-        raise ParticipacionInvalida(
-            "El grupo no tiene ventas en el historial, así que no se puede "
-            "calcular la participación; use la participación manual."
-        )
+    partes = [Decimal("0.0000")] * len(valores)
+    ultima = ultima_con_ventas(valores)
+    if ultima is None:
+        return partes
 
-    demas = [
-        (valor / total).quantize(CUATRO_DECIMALES, rounding=ROUND_HALF_UP)
-        for valor in valores[:-1]
-    ]
-    ultima = (UNO - sum(demas, Decimal(0))).quantize(CUATRO_DECIMALES)
-    if ultima < 0:
+    total = sum(valores, Decimal(0))
+    for i in range(ultima):
+        partes[i] = (valores[i] / total).quantize(CUATRO_DECIMALES, rounding=ROUND_HALF_UP)
+    partes[ultima] = (UNO - sum(partes, Decimal(0))).quantize(CUATRO_DECIMALES)
+    if partes[ultima] < 0:
         raise ParticipacionInvalida(
             "Por el redondeo, la última línea del grupo quedaría con "
             "participación negativa; use la participación manual."
         )
-    return demas + [ultima]
+    return partes
 
 
 def validar_participacion_manual(porcentajes):
