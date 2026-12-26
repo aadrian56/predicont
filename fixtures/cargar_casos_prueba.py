@@ -34,6 +34,10 @@ proyectado: Caso 1, Damas 5 % en julio (X = 7), Caballeros 4 % y Niños 3 % en
 agosto (X = 8); Caso 2, Snacks 10 % en X = 8; Caso 3 sin descuentos. Como el
 script no modifica una empresa que ya existe, en una base ya cargada se
 registran desde la pantalla de descuentos.
+
+Las empresas de CP-15, CP-16 y CP-17 (HU-33) tienen lineas o grupos sin ventas.
+Como el script tampoco modifica un usuario que ya existe, en una base ya cargada
+las ve un superadministrador, o se asignan a contador_prueba desde el admin.
 """
 
 from decimal import Decimal
@@ -127,6 +131,14 @@ def _una_linea(etiquetas, unidades):
     return [(etiqueta, {"General": valor}) for etiqueta, valor in zip(etiquetas, unidades)]
 
 
+def _varias_lineas(etiquetas, ventas):
+    """Historial de varias lineas. ventas: {nombre_linea: [unidades por periodo]}."""
+    return [
+        (etiqueta, {linea: unidades[i] for linea, unidades in ventas.items()})
+        for i, etiqueta in enumerate(etiquetas)
+    ]
+
+
 MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo"]
 M = ["M1", "M2", "M3", "M4", "M5"]
 
@@ -210,6 +222,28 @@ _cargar_empresa("CP-06 - Confiabilidad baja", "unidades", "MENSUAL",
 # CP-14: ventas constantes; b = 0 y R2 no aplica.
 _cargar_empresa("CP-14 - Ventas constantes", "unidades", "MENSUAL",
                 lineas=[("General", [])], historial=_una_linea(M, [100] * 5))
+
+# CP-15: ventas totales de 100, 100 y 0; participacion 50 %, 50 % y 0 %.
+_cargar_empresa("CP-15 - Una de tres sin ventas", "unidades", "MENSUAL",
+                lineas=[("A", []), ("B", []), ("C", [])],
+                historial=_varias_lineas(M, {"A": [20] * 5, "B": [20] * 5, "C": [0] * 5}))
+
+# CP-16: ventas totales de 1, 1, 4 y 0; el remanente va a C, la ultima con ventas.
+_cargar_empresa("CP-16 - Una de cuatro sin ventas", "unidades", "MENSUAL",
+                lineas=[("A", []), ("B", []), ("C", []), ("D", [])],
+                historial=_varias_lineas(M, {
+                    "A": [0, 0, 0, 0, 1], "B": [0, 0, 0, 1, 0], "C": [0, 1, 1, 1, 1], "D": [0] * 5,
+                }))
+
+# CP-17: todas las lineas en 0; participacion 0 % y no se puede distribuir.
+_cargar_empresa("CP-17 - Empresa sin ventas", "unidades", "MENSUAL",
+                lineas=[("A", []), ("B", [])],
+                historial=_varias_lineas(M, {"A": [0] * 5, "B": [0] * 5}))
+
+# Criterio 2 de HU-33 (PA-33.2 d): A vende, y B y sus dos productos quedan en 0 %.
+_cargar_empresa("CP-17 - Grupo sin ventas", "unidades", "MENSUAL",
+                lineas=[("A", []), ("B", ["P1", "P2"])],
+                historial=_varias_lineas(M, {"A": [10] * 5, "B / P1": [0] * 5, "B / P2": [0] * 5}))
 
 
 

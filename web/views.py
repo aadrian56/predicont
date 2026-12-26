@@ -23,6 +23,7 @@ from calculos.servicios import (
     proyectar,
     proyeccion_valida,
     serie_total,
+    ultima_con_ventas,
     validar_historial,
 )
 from core.models import Categoria, Presupuesto, Rol, UsuarioEmpresa
@@ -502,15 +503,16 @@ def _fila_participacion(nombre, dato, ultima, es_producto):
 
 
 def _filas_participacion(resultado):
+    """Filas del procedimiento. ultima marca la que recibe el remanente de su grupo (HU-33)."""
     filas = []
+    ultima = ultima_con_ventas([dato['unidades'] for dato in resultado])
     for i, dato in enumerate(resultado):
-        filas.append(
-            _fila_participacion(dato['categoria'].nombre, dato, i == len(resultado) - 1, False)
-        )
+        filas.append(_fila_participacion(dato['categoria'].nombre, dato, i == ultima, False))
         productos = dato['productos']
+        ultimo = ultima_con_ventas([producto['unidades'] for producto in productos])
         for j, producto in enumerate(productos):
             filas.append(
-                _fila_participacion(producto['producto'].nombre, producto, j == len(productos) - 1, True)
+                _fila_participacion(producto['producto'].nombre, producto, j == ultimo, True)
             )
     return filas
 
