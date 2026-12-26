@@ -727,10 +727,10 @@ TI-12.2 (Heidy): `ParticipacionForm` en `web/forms.py`; pantalla `participacion`
 Decisiones al construir:
 - Modo único por presupuesto.
 - La última línea del grupo es la de mayor `orden` (y luego `id`).
-- Un grupo en 0, o una última línea negativa, da un error con el motivo y se pide usar la participación manual.
+- Desde TI-33.2 (HU-33), un grupo sin ventas queda en 0 % y el remanente va a la última línea con ventas. Si aun así queda negativo, se muestra el motivo y se pide usar la participación manual.
 - La suma manual se valida exacta.
 - La participación calculada no se guarda; el reparto se guarda en HU-13.
-- D-A3 respondida por el PO: la participación queda en 0; el ajuste se estima en la Sprint Planning 2.
+- D-A3 respondida por el PO: la participación de un grupo sin ventas queda en 0. Hecho en HU-33 (TI-33.2).
 
 ### Tareas comunes del Sprint 1
 
@@ -826,7 +826,7 @@ Decisiones al construir:
 - Una categoría con productos no tiene fila propia en `DetalleProyeccion`: su subtotal es la suma de sus productos. La `participacion` de un producto es la de su categoría, no la de toda la empresa.
 - El motivo de una proyección sin reparto no se guarda, se obtiene al consultarla. Las proyecciones del Sprint 1 no tienen reparto: hay que proyectar otra vez.
 - El reparto se muestra en `proyeccion_unidades`; no hay URL, migraciones ni opción de menú nuevas.
-- Hasta TI-33.2, un grupo sin ventas en modo calculado se trata como "no se puede repartir", y una última línea sin ventas puede guardar una participación de 0,0001, aunque sus unidades quedan en 0.
+- Desde TI-33.2 (HU-33), en modo calculado un grupo sin ventas queda en 0 % y no impide repartir las demás líneas. Solo si toda la empresa está sin ventas se informa que no se puede repartir.
 
 ### HU-14 Calcular las ventas brutas
 
