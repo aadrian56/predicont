@@ -63,7 +63,7 @@
         <div>
             {% if aviso == 'sin_proyeccion' %}
                 <strong>Esta empresa todavía no tiene una proyección.</strong>
-                <a class="boton boton-secundario boton-pequeno" href="{% url 'proyeccion_unidades' %}?empresa={{ empresa.pk }}">Proyectar las unidades</a>
+                <a class="boton boton-secundario boton-pequeno" href="{% url 'proyeccion_unidades' %}?empresa={{ empresa.pk }}">Ir a proyectar</a>
             {% elif aviso == 'sin_reparto' %}
                 <strong>No se pudieron repartir las unidades por línea.</strong>
                 {{ detalle_aviso }}
@@ -75,7 +75,7 @@
             {% elif aviso == 'sin_actualizar' %}
                 <strong>Esta proyección no tiene todos sus montos calculados.</strong>
                 Se guardó con una versión anterior del sistema. Proyecta otra vez para verlos.
-                <a class="boton boton-secundario boton-pequeno" href="{% url 'proyeccion_unidades' %}?empresa={{ empresa.pk }}">Proyectar otra vez</a>
+                <a class="boton boton-secundario boton-pequeno" href="{% url 'proyeccion_unidades' %}?empresa={{ empresa.pk }}">Ir a proyectar otra vez</a>
             {% elif aviso == 'sin_porcentaje' %}
                 <strong>Falta registrar el porcentaje de contado.</strong>
                 Sin él no se separan las ventas al contado y a crédito.

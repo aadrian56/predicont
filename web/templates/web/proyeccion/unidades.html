@@ -37,7 +37,7 @@
                 {% if form.horizonte.help_text %}<small class="ayuda-campo">{{ form.horizonte.help_text }}</small>{% endif %}
                 {% for error in form.horizonte.errors %}<small class="error-campo">{{ error }}</small>{% endfor %}
             </div>
-            <button type="submit" class="boton">Proyectar</button>
+            <button type="submit" class="boton">Proyectar y guardar</button>
         </form>
     </div>
 
@@ -53,6 +53,9 @@
 
     {% if filas %}
         <h2>{% if vigente %}Proyección vigente{% else %}Proyección calculada{% endif %}</h2>
+        {% if vigente %}
+            <p class="descripcion-pagina">Guardada el {{ vigente.fecha_calculo|date:"d/m/Y" }} a las {{ vigente.fecha_calculo|date:"H:i" }}. Para actualizarla, presiona "Proyectar y guardar".</p>
+        {% endif %}
         <div class="tabla-contenedor">
             <table class="tabla">
                 <thead>

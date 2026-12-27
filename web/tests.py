@@ -1,6 +1,7 @@
 """Pruebas funcionales de la web: plantilla base, menú e inicio de sesión (TI-01.3) y pantalla de la recta (TI-08.3)."""
 
 import re
+from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 
@@ -1879,6 +1880,46 @@ class ProyeccionUnidadesTests(TestCase):
                 with self.subTest(url=url, texto=texto):
                     self.assertNotContains(respuesta, texto)
 
+    # Textos (F-A13)
+
+    def test_solo_un_boton_guarda_y_la_vigente_dice_cuando_se_guardo(self):
+        """Los demás botones abren esta pantalla y así lo dicen. La hora es la de Ecuador."""
+        empresa, presupuesto = self.caso_1()
+
+        def comprobar_enlace(nombre, texto):
+            with self.subTest(pantalla=nombre, texto=texto):
+                respuesta = self.client.get(reverse(nombre), {'empresa': empresa.pk})
+                self.assertContains(respuesta, f'href="{self.url(empresa)}">{texto}</a>', count=1)
+
+        for nombre in ('proyeccion', 'descuentos', 'contado_credito', 'resumen'):
+            comprobar_enlace(nombre, 'Ir a proyectar')
+        with self.subTest('el que guarda'):
+            guardar = '<button type="submit" class="boton">Proyectar y guardar</button>'
+            self.assertContains(self.client.get(self.url(empresa)), guardar, count=1)
+
+        self.proyectar(empresa, 3)
+        # Las 03:15 del 25 en UTC son las 22:15 del 24 en Ecuador.
+        presupuesto.proyecciones.update(
+            fecha_calculo=datetime(2026, 12, 25, 3, 15, tzinfo=timezone.utc)
+        )
+        with self.subTest('fecha de la vigente'):
+            self.assertRegex(
+                self.client.get(self.url(empresa)).content.decode(),
+                r'<h2>Proyección vigente</h2>\s*<p class="descripcion-pagina">Guardada el '
+                r'24/12/2026 a las 22:15\. Para actualizarla, presiona "Proyectar y guardar"\.</p>',
+            )
+        # Con precio y sin montos guardados, el resumen también lleva a proyectar otra vez.
+        PrecioLinea.objects.create(
+            presupuesto=presupuesto, categoria=empresa.categorias.get(), precio=Decimal('10')
+        )
+        comprobar_enlace('resumen', 'Ir a proyectar otra vez')
+
+        # Una proyección con negativos no se guarda: no hay fecha que mostrar.
+        negativa, _ = self.crear('Empresa negativa', [('Linea', None, self.NEGATIVO)])
+        respuesta = self.proyectar(negativa, 3)
+        self.assertContains(respuesta, '<h2>Proyección calculada</h2>')
+        self.assertNotContains(respuesta, 'Guardada el')
+
 
 class PeriodoHistoricoFormTests(TestCase):
     """HU-04 (TI-04.2): formulario de un periodo del historial.
@@ -3562,7 +3603,7 @@ class ResumenPantallaTests(SeccionConfiabilidad, TestCase):
         respuesta = self.ver()
         self.comprobar_confiabilidad(respuesta, None, None, 'anterior')
         self.assertNotContains(respuesta, 'No aplica')
-        boton = f'href="{self.url_de("proyeccion_unidades")}">Proyectar otra vez</a>'
+        boton = f'href="{self.url_de("proyeccion_unidades")}">Ir a proyectar otra vez</a>'
         self.assertContains(respuesta, boton, count=1)
         # Hacer lo que dice el aviso la calcula.
         self.proyectar()
