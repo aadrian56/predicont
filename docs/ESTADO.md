@@ -2,7 +2,7 @@
 
 Este archivo lo editan los tres integrantes, y también las skills. Para que no haya conflictos al unir ramas, cada persona cambia solo las filas de sus historias y escribe solo en su propia subsección de dudas y de faltas. Nadie agrega filas al final de las tablas de avance: las historias ya están listadas y solo se actualizan sus columnas.
 
-Las historias del Sprint 3 y de la reserva aparecen "Por asignar": su responsable y sus tareas se reparten entre los tres en la Sprint Planning de cada sprint.
+Las historias de la reserva aparecen "Por asignar": su responsable y sus tareas se reparten entre los tres en la Sprint Planning de cada sprint.
 
 Estados de una historia: Pendiente, Especificada, Planificada, En progreso, En revisión, Hecha y "Pasa al Sprint n". Una historia solo está Hecha cuando cumple la Definición de Hecho (sección 3.7 del PLAN).
 
@@ -48,27 +48,40 @@ Tareas comunes del sprint (no tienen ficha; se registran aquí). Responsable del
 | TI-00.4 | Prueba completa en la web y en la API con los Casos 1, 2 y 3, y correcciones | Heidy | Hecha | Hecha por Heidy el 26/12/2026 con los Casos 1, 2 y 3 (empresas 4, 5 y 11 de su base). Web: los tres casos, y `gerente_prueba` queda bloqueado. API: `/api/sesion/`, `/api/empresas/` y, en las tres empresas, `/datos/`, `/proyeccion/`, `/presupuesto/` y `/resumen/` responden 200. Los cálculos salieron bien. Al revisar la prueba se encontraron dos faltas de textos en la web (F-A5 y F-A6), que corrigió Anthony el mismo día. Pull requests #51 (prueba) y #53 (correcciones). Pruebas automáticas: 636 OK en la prueba y 642 OK después de las correcciones |
 | TI-00.5 | Cierre del Sprint 2: tablero, documento, burndown, Sprint Review 2, Retrospectiva 2 y pull request a `main` | Anthony | Pendiente | — |
 
-## 3. Sprint 3 (30/12/2026 al 07/01/2027), 33 puntos
+## 3. Sprint 3 (30/12/2026 al 07/01/2027), 47 puntos
 
 | Historia | Nombre | Responsable | Puntos | Estado | Ficha | Pull requests | Fecha de cierre |
 |---|---|---|---|---|---|---|---|
-| HU-20 | Iniciar y cerrar sesión en la app | Por asignar | 3 | Pendiente | — | — | — |
-| HU-21 | Resumen en la app | Por asignar | 5 | Pendiente | — | — | — |
-| HU-22 | Detalle por categoría y producto en la app | Por asignar | 3 | Pendiente | — | — | — |
-| HU-24 | Confiabilidad y cálculo en la app | Por asignar | 3 | Pendiente | — | — | — |
-| HU-10 | Gráfico de tendencia | Por asignar | 3 | Pendiente | — | — | — |
-| HU-28 | Registrar la disponibilidad | Por asignar | 3 | Pendiente | — | — | — |
-| HU-31 | Aviso de recálculo | Por asignar | 3 | Pendiente | — | — | — |
-| HU-11 | Indicador R² y confiabilidad | Por asignar | 2 | Pendiente | — | — | — |
-| IT-02 | Despliegue y APK | Por asignar | 8 | Pendiente | — | — | — |
+| HU-11 | Indicador R² y confiabilidad | Anthony | 2 | Pendiente | — | — | — |
+| HU-34 | Proyección con valores de referencia | Anthony | 3 | Pendiente | — | — | — |
+| HU-28 | Registrar la disponibilidad | Heidy | 3 | Pendiente | — | — | — |
+| HU-31 | Aviso de recálculo | Heidy | 3 | Pendiente | — | — | — |
+| HU-10 | Gráfico de tendencia | Heidy | 3 | Pendiente | — | — | — |
+| HU-20 | Iniciar y cerrar sesión en la app | Rosa | 3 | Pendiente | — | — | — |
+| HU-35 | Crear la contraseña en la app | Rosa | 3 | Pendiente | — | — | — |
+| HU-21 | Resumen en la app | Rosa | 5 | Pendiente | — | — | — |
+| IT-02 | Despliegue y APK | Anthony | 8 | Pendiente | — | — | — |
+| HU-22 | Detalle por categoría y producto en la app | Rosa | 3 | Pendiente | — | — | — |
+| HU-23 | Gráficos en la app | Heidy | 5 | Pendiente | — | — | — |
+| HU-24 | Confiabilidad y cálculo en la app | Anthony | 3 | Pendiente | — | — | — |
+| HU-25 | Manejo de errores y falta de conexión | Rosa | 3 | Pendiente | — | — | — |
 
-## 4. Reserva, 37 puntos
+Tareas comunes del sprint (no tienen ficha; se registran aquí). Responsable del cierre: Anthony.
+
+| Tarea | Nombre | Responsable | Estado | Resultado y evidencia |
+|---|---|---|---|---|
+| TI-00.6 | Prueba completa en la web publicada y en la app, tiempos de respuesta y correcciones | Heidy | Pendiente | — |
+| TI-00.7 | Manual técnico: arquitectura, API, instalación y despliegue, y unión del documento | Anthony | Pendiente | — |
+| TI-00.11 | Manual técnico: clases y modelo de datos, pantallas y desarrollo de los sprints | Heidy | Pendiente | — |
+| TI-00.8 | Manual de usuario de la web y de la app | Rosa | Pendiente | — |
+| TI-00.9 | Informe de cierre | Anthony | Pendiente | — |
+| TI-00.10 | Cierre del Sprint 3: tablero, documento, burndown, Sprint Review 3, Retrospectiva 3 y pull request a `main` | Anthony | Pendiente | — |
+
+## 4. Reserva, 29 puntos
 
 | Historia | Nombre | Responsable | Puntos | Estado | Ficha | Pull requests | Fecha de cierre |
 |---|---|---|---|---|---|---|---|
 | HU-16 | Gráfico de participación en la web | Por asignar | 3 | Pendiente | — | — | — |
-| HU-23 | Gráficos en la app | Por asignar | 5 | Pendiente | — | — | — |
-| HU-25 | Manejo de errores y falta de conexión | Por asignar | 3 | Pendiente | — | — | — |
 | HU-17 | Exportar el resumen | Por asignar | 3 | Pendiente | — | — | — |
 | HU-26 | Desbloqueo con PIN o huella | Por asignar | 5 | Pendiente | — | — | — |
 | HU-07 | Importar historial con plantilla | Por asignar | 5 | Pendiente | — | — | — |
@@ -83,7 +96,7 @@ No se lleva una tabla aparte: el burndown sale de las tablas de avance. Los punt
 |---|---|---|---|
 | Sprint 1 | 34 | 34 | 100 % |
 | Sprint 2 | 40 | — | — |
-| Sprint 3 | 33 | — | — |
+| Sprint 3 | 47 | — | — |
 
 ## 6. Dudas
 
@@ -97,6 +110,7 @@ Cada persona escribe solo en su subsección. Código: D-A, D-H o D-R (inicial de
 | D-A2 | 21/12/2026 | HU-09 | ¿Cómo se nombran los periodos proyectados? El PLAN muestra "Junio (X = 6)" en el Caso 1, pero no dice cómo se genera la etiqueta de un periodo futuro a partir de las etiquetas del historial (que el usuario escribe libremente, por ejemplo "Enero 2026"). No bloquea: mientras tanto se usa "Periodo X" (por ejemplo "Periodo 6") | Product Owner (duda de negocio) | PO, 22/12/2026: se nombran por periodo ("Periodo 6"), como funciona hoy | Respondida |
 | D-A3 | 21/12/2026 | HU-12 | Si un grupo suma 0 unidades en todo el historial (toda la empresa, o una categoría con productos que no vendieron nada), la participación calculada (unidades de la línea ÷ unidades del grupo) divide entre 0. ¿Qué debe pasar? Por ejemplo, rechazar el cálculo, repartir en partes iguales o dejar todas en 0. No bloquea: mientras tanto se muestra un error con el motivo y se pide usar la participación manual | Product Owner (duda de negocio) | PO, 22/12/2026: la participación queda en 0. Requiere un ajuste, que se estima en la Sprint Planning 2 | Respondida |
 | D-A4 | 24/12/2026 | HU-13 | El paso 8 rechaza el reparto si el remanente de la última línea sale negativo. Al guardar una participación no se guarda ningún cambio, pero el PLAN no dice qué pasa si ocurre al proyectar, con una participación ya guardada (por ejemplo, 3 unidades al 50 %, 50 % y 0 %). (1) ¿Se guarda la proyección solo con sus totales, sin reparto y con un aviso, o no se guarda? (2) Si la participación es calculada, no hay porcentajes que corregir: ¿se pide pasar a la participación manual? Bloquea solo esa parte de TI-13.2; TI-13.1 no queda bloqueada | Product Owner (duda de negocio) | Decisión del equipo, 24/12/2026; se informará al PO en la Sprint Review 2: (1) la proyección se guarda solo con el total de cada periodo; las unidades por línea y los montos quedan vacíos, y se muestra un aviso con el motivo. (2) Si la participación es calculada, el aviso recomienda usar la manual; el sistema no cambia de modo solo | Respondida (decisión del equipo) |
+| D-A5 | 26/12/2026 | HU-09 y las pantallas de la app | El 22/12 se respondió que los periodos proyectados se llamen "Periodo 6" (D-A2). En las maquetas de la app, el gerente ve los periodos vendidos con el nombre que usa su empresa (Mayo, T6) y los proyectados con otro ("Periodo 6"). ¿Se acepta que los proyectados sigan el mismo nombre: después de Mayo, Junio; después de T6, T7? Si el nombre no se reconoce, seguiría "Periodo 6". No bloquea: mientras tanto se usa "Periodo 6" | Product Owner (duda de negocio) | — | Abierta |
 
 ### Dudas de Heidy
 

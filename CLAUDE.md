@@ -24,7 +24,7 @@ Nunca edites `CLAUDE.md` ni nada dentro de `.claude/`. En `docs/PLAN.md` solo la
 
 ## Estructura del repositorio
 
-La estructura no se cambia. Nunca renombres, muevas ni borres las carpetas y apps existentes (`config/`, `core/`, `calculos/`, `web/`, `api/`) ni crees apps nuevas de Django sin aprobación de Anthony. Están previstas y sí se pueden usar las carpetas `docs/`, `fixtures/`, `android/`, `.claude/` y `.github/`, y dentro de cada app lo normal de Django (`templates/`, `static/`, `tests/`, `urls.py`, `serializers.py`, `servicios.py`). Si una historia necesita algo fuera de esto, detente y anótalo como duda.
+La estructura no se cambia. Nunca renombres, muevas ni borres las carpetas y apps existentes (`config/`, `core/`, `calculos/`, `web/`, `api/`) ni crees apps nuevas de Django sin aprobación de Anthony. Están previstas y sí se pueden usar las carpetas `docs/`, `fixtures/`, `android/`, `.claude/` y `.github/`, y dentro de cada app lo normal de Django (`templates/`, `static/`, `tests/`, `urls.py`, `serializers.py`, `servicios.py`). También está previsto `build.sh` en la raíz, para Render (IT-02). Si una historia necesita algo fuera de esto, detente y anótalo como duda.
 
 ## Código
 
@@ -36,11 +36,13 @@ El sistema sirve para cualquier empresa. Ningún dato del Excel de referencia (8
 
 En el cálculo se escriben primero las pruebas con los CP del PLAN y después el código. Una tarea no está lista si alguna prueba falla o si el resultado difiere en algo de un CP.
 
-En Android: Kotlin, arquitectura MVVM, Android 8.0 (API 26) como mínimo. Android Studio abre solo la carpeta `android/`.
+En Android: Kotlin, arquitectura MVVM, pantallas en XML con ViewBinding y fragments, Retrofit, Android 8.0 (API 26) como mínimo. Android Studio abre solo la carpeta `android/`.
 
 ## Git
 
 Ninguna skill hace commit ni push. Al terminar una tarea, la skill propone el mensaje con el formato `TI-xx.n: descripción corta` y la persona hace el commit desde su propia cuenta, porque la nota individual cuenta los commits de cada uno. Cada integrante trabaja en su rama (`anthony`, `heidy`, `rosa`) y todo entra a `develop` por pull request, aprobado por una integrante distinta de la autora. Los pull request que tocan `calculos/` o `docs/PLAN.md` los aprueba Anthony; si el autor es Anthony, aprueba Heidy o Rosa.
+
+A `main` solo llega la entrega de cada sprint, por pull request y después de que el Product Owner la acepta. La entrega sale de una rama `entrega-sprint-n` creada desde `develop`, en la que se quitan los archivos internos de desarrollo (`.claude/`, `CLAUDE.md`, `docs/PLAN.md`, `docs/ESTADO.md` y `docs/historias/`). Nunca se une `main` ni una rama de entrega hacia `develop`, porque se borrarían esos archivos.
 
 Nunca se suben `.env`, contraseñas, tokens ni claves de firma (`*.jks`). Nunca se pide ni se muestra el contenido del `.env`.
 
