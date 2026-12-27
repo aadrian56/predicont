@@ -36,19 +36,19 @@
             <table class="tabla">
                 <thead>
                     <tr>
-                        <th scope="col">X</th>
+                        <th scope="col" class="celda-numero">X</th>
                         <th scope="col">Periodo</th>
-                        {% for linea in lineas %}<th scope="col">{{ linea.nombre }}</th>{% endfor %}
+                        {% for linea in lineas %}<th scope="col" class="celda-numero">{{ linea.nombre }}</th>{% endfor %}
                         <th scope="col">Acciones</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for fila in filas %}
                         <tr>
-                            <td>{{ fila.periodo.numero }}</td>
+                            <td class="celda-numero">{{ fila.periodo.numero }}</td>
                             <td>{{ fila.periodo.etiqueta }}</td>
                             {% for valor in fila.valores %}
-                                {% if valor is None %}<td class="sin-dato">—</td>{% else %}<td>{{ valor }}</td>{% endif %}
+                                {% if valor is None %}<td class="celda-numero sin-dato">—</td>{% else %}<td class="celda-numero">{{ valor }}</td>{% endif %}
                             {% endfor %}
                             <td><a href="{% url 'historial_periodo_editar' empresa.pk fila.periodo.numero %}" class="boton boton-secundario boton-pequeno">Editar</a></td>
                         </tr>

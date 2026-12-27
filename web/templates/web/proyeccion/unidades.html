@@ -37,7 +37,7 @@
                 {% if form.horizonte.help_text %}<small class="ayuda-campo">{{ form.horizonte.help_text }}</small>{% endif %}
                 {% for error in form.horizonte.errors %}<small class="error-campo">{{ error }}</small>{% endfor %}
             </div>
-            <button type="submit" class="boton">Proyectar</button>
+            <button type="submit" class="boton">Proyectar y guardar</button>
         </form>
     </div>
 
@@ -53,28 +53,31 @@
 
     {% if filas %}
         <h2>{% if vigente %}Proyección vigente{% else %}Proyección calculada{% endif %}</h2>
+        {% if vigente %}
+            <p class="descripcion-pagina">Guardada el {{ vigente.fecha_calculo|date:"d/m/Y" }} a las {{ vigente.fecha_calculo|date:"H:i" }}. Para actualizarla, presiona "Proyectar y guardar".</p>
+        {% endif %}
         <div class="tabla-contenedor">
             <table class="tabla">
                 <thead>
                     <tr>
                         <th scope="col">Periodo</th>
-                        <th scope="col">X</th>
-                        <th scope="col">Unidades</th>
+                        <th scope="col" class="celda-numero">X</th>
+                        <th scope="col" class="celda-numero">Unidades</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for fila in filas %}
                         <tr>
                             <td>{{ fila.etiqueta }}</td>
-                            <td>{{ fila.x }}</td>
-                            <td>{% if fila.negativo %}<strong class="error-campo">{{ fila.unidades }}</strong>{% else %}{{ fila.unidades }}{% endif %}</td>
+                            <td class="celda-numero">{{ fila.x }}</td>
+                            <td class="celda-numero">{% if fila.negativo %}<strong class="error-campo">{{ fila.unidades }}</strong>{% else %}{{ fila.unidades }}{% endif %}</td>
                         </tr>
                     {% endfor %}
                 </tbody>
                 <tfoot>
                     <tr>
                         <th scope="row" colspan="2">Total</th>
-                        <th>{{ total }}</th>
+                        <th class="celda-numero">{{ total }}</th>
                     </tr>
                 </tfoot>
             </table>
@@ -102,24 +105,24 @@
                         <thead>
                             <tr>
                                 <th scope="col">Línea</th>
-                                {% for fila in filas %}<th scope="col">{{ fila.etiqueta }}</th>{% endfor %}
-                                <th scope="col">Total</th>
+                                {% for fila in filas %}<th scope="col" class="celda-numero">{{ fila.etiqueta }}</th>{% endfor %}
+                                <th scope="col" class="celda-numero">Total</th>
                             </tr>
                         </thead>
                         <tbody>
                             {% for linea in distribucion %}
                                 <tr>
                                     <td>{% if linea.es_producto %}&nbsp;&nbsp;↳ {% endif %}{{ linea.nombre }}</td>
-                                    {% for valor in linea.unidades %}<td>{{ valor }}</td>{% endfor %}
-                                    <td>{{ linea.total }}</td>
+                                    {% for valor in linea.unidades %}<td class="celda-numero">{{ valor }}</td>{% endfor %}
+                                    <td class="celda-numero">{{ linea.total }}</td>
                                 </tr>
                             {% endfor %}
                         </tbody>
                         <tfoot>
                             <tr>
                                 <th scope="row">Total</th>
-                                {% for fila in filas %}<th>{{ fila.unidades }}</th>{% endfor %}
-                                <th>{{ total }}</th>
+                                {% for fila in filas %}<th class="celda-numero">{{ fila.unidades }}</th>{% endfor %}
+                                <th class="celda-numero">{{ total }}</th>
                             </tr>
                         </tfoot>
                     </table>
@@ -147,24 +150,24 @@
                             <thead>
                                 <tr>
                                     <th scope="col">Línea</th>
-                                    {% for fila in filas %}<th scope="col">{{ fila.etiqueta }}</th>{% endfor %}
-                                    <th scope="col">Total</th>
+                                    {% for fila in filas %}<th scope="col" class="celda-numero">{{ fila.etiqueta }}</th>{% endfor %}
+                                    <th scope="col" class="celda-numero">Total</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {% for linea in ventas_brutas %}
                                     <tr>
                                         <td>{% if linea.es_producto %}&nbsp;&nbsp;↳ {% endif %}{{ linea.nombre }}</td>
-                                        {% for monto in linea.montos %}<td>{{ monto }}</td>{% endfor %}
-                                        <td>{{ linea.total }}</td>
+                                        {% for monto in linea.montos %}<td class="celda-numero">{{ monto }}</td>{% endfor %}
+                                        <td class="celda-numero">{{ linea.total }}</td>
                                     </tr>
                                 {% endfor %}
                             </tbody>
                             <tfoot>
                                 <tr>
                                     <th scope="row">Total</th>
-                                    {% for monto in brutas_periodos %}<th>{{ monto }}</th>{% endfor %}
-                                    <th>{{ brutas_total }}</th>
+                                    {% for monto in brutas_periodos %}<th class="celda-numero">{{ monto }}</th>{% endfor %}
+                                    <th class="celda-numero">{{ brutas_total }}</th>
                                 </tr>
                             </tfoot>
                         </table>

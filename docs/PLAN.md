@@ -173,7 +173,7 @@ Nombre de los periodos proyectados: continúan la secuencia que escribió la emp
 | Noviembre 2026, Diciembre 2026 | Enero 2027, Febrero 2027 |
 | Dos nombres que no siguen un orden | "Periodo" y su número, por ejemplo Periodo 6 |
 
-Se reconocen los nombres que terminan en número y los meses, completos o con tres letras, con o sin año. Solo se continúa si el último nombre es de verdad el que sigue al penúltimo. El nombre se guarda al proyectar: una proyección anterior conserva los suyos hasta proyectar otra vez.
+Se reconocen los nombres con un solo número, al final, y los meses, completos o con tres letras, solos o con un año de cuatro cifras. Se conservan los ceros (T06, T07) y las mayúsculas (MAYO, JUNIO). Con otro número además del final ("2026-12", "T4 2026"), con otra forma ("Nov-26") o con más de 60 caracteres, queda "Periodo" y su número. Solo se continúa si el último nombre es de verdad el que sigue al penúltimo. El nombre se guarda al proyectar: una proyección anterior conserva los suyos hasta proyectar otra vez.
 
 Recálculo del dinero: al guardar un precio, un descuento, el % de contado o la participación, un solo servicio de `core` vuelve a calcular los pasos 9 a 11 de la proyección vigente; si cambió la participación, también el paso 8. Las unidades totales proyectadas no cambian. Se bloquea solo lo que depende del dato que falta, y se avisa cuál es:
 
@@ -772,13 +772,13 @@ Hecha el 22/12/2026. Pull requests #9 (TI-09.1), #19 (TI-09.2) y #25 (cierre). F
 
 TI-09.1 (Anthony): `HORIZONTE_MINIMO`, `HORIZONTE_MAXIMO`, `HORIZONTE_POR_DEFECTO`, `HorizonteInvalido`, `AVISO_INCERTIDUMBRE`, `ValorProyectado`, `proyectar`, `proyeccion_valida` y `advertencias_proyeccion` en `calculos/servicios.py`; `guardar_proyeccion` en `core/servicios.py`, dentro de una transacción; pruebas con CP-03, CP-05 y CP-14 en `calculos/tests.py` y `core/tests.py`.
 
-TI-09.2 (Heidy): `HorizonteForm` en `web/forms.py`; pantalla `proyeccion_unidades` (`/proyeccion/unidades/?empresa=<id>`, `web/templates/web/proyeccion/unidades.html`) con el horizonte, la tabla con el total, las advertencias de negativos y el aviso de incertidumbre; enlace "Proyectar periodos" en `recta.html`; pruebas en `web/tests.py`.
+TI-09.2 (Heidy): `HorizonteForm` en `web/forms.py`; pantalla `proyeccion_unidades` (`/proyeccion/unidades/?empresa=<id>`, `web/templates/web/proyeccion/unidades.html`) con el horizonte, la tabla con el total, las advertencias de negativos y el aviso de incertidumbre; enlace "Ir a proyectar" en `recta.html`; pruebas en `web/tests.py`.
 
 Decisiones al construir:
 - a y b se usan sin redondear para proyectar; se redondean a 8 decimales solo al guardar.
 - Una proyección con negativos no crea ninguna fila; se muestran sus valores y las advertencias. El horizonte elegido sí se guarda.
 - Solo se guarda la fila del total por periodo (participación 1.0000); el reparto es de HU-13.
-- `r2` vacío con NO_APLICA significa "confiabilidad pendiente" hasta HU-11; la pantalla no muestra la confiabilidad.
+- El R² y la confiabilidad se guardan desde HU-11. Una proyección anterior tiene `r2` vacío y NO_APLICA.
 - Etiqueta "Periodo X", confirmada por el PO (D-A2). TI-11.3 la cambia para que siga el nombre que usa la empresa (D-A5).
 - El aviso de incertidumbre se muestra siempre con la tabla.
 - Pantalla propia, enlazada desde la recta; el menú no cambia. Después de guardar se redirige, para que recargar no cree otra proyección.
@@ -1297,7 +1297,7 @@ Lo que usan las historias siguientes:
 | `texto_ecuacion(recta)` (`core/servicios.py`) | Texto de la ecuación, igual en la web y en la API. Recibe la recta o la proyección guardada |
 | `aviso_resumen(proyeccion, totales, falta_porcentaje)` (`core/servicios.py`) | Devuelve `(tipo, detalle)` del primer dato que falta, o `(None, None)`. La web y la API ponen cada una su texto, y una prueba comprueba que digan lo mismo |
 | `proyeccion_o_404(empresa_id)` (`api/views.py`) | Devuelve la proyección vigente del presupuesto principal, o responde 404 con el motivo |
-| `r2`, `confiabilidad` y `pendiente_recalculo` | Van fijos en `null` en `api/views.py`; HU-11 y HU-31 los completan ahí |
+| `pendiente_recalculo` | Va fijo en `null` en `api/views.py`; HU-31 lo completa ahí. `r2` y `confiabilidad` salen desde HU-11 |
 | `_BaseConsultaTests` (`api/tests.py`) | Prepara los Casos 1 y 2 ya proyectados y un usuario con token, para probar endpoints |
 
 Decisiones al construir:
@@ -1381,6 +1381,38 @@ Tareas de ingeniería:
 | TI-11.2 | Guardar el R² al proyectar, mostrarlo en la web y entregarlo por la API junto con `tendencia` | Desarrollo | 2 | Anthony | 28/12 |
 | TI-11.3 | Nombres de los periodos proyectados según los de la empresa (F-A7), con pruebas | Corrección | 1 | Anthony | 28/12 |
 
+#### Implementado
+
+Hecha el 27/12/2026. Pull request #58. Ficha: [HU-11](historias/HU-11.md).
+
+TI-11.1 (Anthony): `valores_tendencia`, `redondear_unidades`, `calcular_r2`, `clasificar_confiabilidad` y el resultado `ResultadoR2` en `calculos/servicios.py`; pruebas con CP-01, CP-02, CP-06, CP-14 y CP-31 en `calculos/tests.py`. La corrección de F-A14, en `redondear_unidades`, hace que las unidades que terminan exactamente en ,5 se redondeen siempre igual que en Excel.
+
+TI-11.2 (Anthony): en `core/servicios.py`, `guardar_proyeccion` guarda el R² y su nivel, y se agregan `confiabilidad_guardada`, `obtener_tendencia` y `texto_r2`; sección del R², con sus avisos, en `web/templates/web/proyeccion/_confiabilidad.html`, que usan "Proyección" y "Resumen"; `r2`, `confiabilidad` y `tendencia` en `api/views.py` y `api/serializers.py`; pruebas en `core/tests.py`, `web/tests.py` y `api/tests.py`.
+
+TI-11.3 (Anthony): `etiquetas_siguientes` en `calculos/servicios.py`; `proyectar` recibe los nombres del historial y la vista `proyeccion_unidades` se los pasa; pruebas con CP-35 en `calculos/tests.py`, `web/tests.py` y `api/tests.py`. Corrige F-A7.
+
+Lo que usan las historias siguientes:
+
+| Elemento | Qué hace |
+|---|---|
+| `valores_tendencia(a, b, n)` (`calculos/servicios.py`) | Lista con lo que marca la recta en X = 1 … n, sin redondear. Con n más el horizonte da la recta completa del gráfico (HU-10) |
+| `redondear_unidades(valor)` (`calculos/servicios.py`) | Unidades enteras con redondeo aritmético. Lo usan `proyectar` y `tendencia` |
+| `calcular_r2(y, a, b)` (`calculos/servicios.py`) | Recibe las ventas de cada periodo, y la a y la b sin redondear. Devuelve `ResultadoR2`: `suma_residuos`, `suma_total`, `r2` (`None` si no aplica) y `confiabilidad` |
+| `proyectar(a, b, n, h, etiquetas=None)` (`calculos/servicios.py`) | `etiquetas` son los nombres del historial, en orden. Sin ellos, cada periodo se llama "Periodo" y su número |
+| `guardar_proyeccion(presupuesto, recta, resultado_r2, valores, usuario)` (`core/servicios.py`) | `resultado_r2` es lo que devuelve `calcular_r2`, y es obligatorio. HU-28 y HU-31 deben tenerlo en cuenta |
+| `confiabilidad_guardada(proyeccion)` (`core/servicios.py`) | Devuelve el nivel guardado, o `None` si la proyección es anterior a esta historia |
+| `obtener_tendencia(proyeccion)` (`core/servicios.py`) | Devuelve `numero`, `etiqueta`, `unidades` y `tendencia` de cada periodo que entró en el cálculo. Es lo que entrega la API |
+
+Decisiones al construir:
+- El R² y su nivel se guardan al proyectar. "Proyección" los calcula con el historial de hoy; "Resumen" y la API leen lo guardado. Pueden diferir hasta proyectar otra vez, y ese aviso es de HU-31.
+- El R² se muestra con 4 decimales a partir de los 6 que se guardan (`texto_r2`), para que las dos pantallas y la app digan lo mismo. En casos raros difiere en 0,0001 de redondear el valor completo.
+- El nivel se decide comparando el R² con 15 decimales, porque `Decimal` puede dejar un 0,90 exacto en 0,8999…9. Un 0,90 exacto es Alta y un 0,70 exacto, Media.
+- Una proyección anterior a esta historia y una que no aplica están guardadas igual (`r2` vacío y NO_APLICA). Dice "No aplica" solo si la b guardada es 0; si no, pide proyectar otra vez.
+- Baja, "No aplica" y la proyección anterior llevan su aviso en la sección del R²; Alta y Media, no. `aviso_resumen` y el `mensaje` de la API no hablan del R².
+- Nombres: continúan los meses, completos o de tres letras, solos o con un año de cuatro cifras, y los nombres con un solo número, al final. Se conservan los ceros y las mayúsculas. Con otro número ("2026-12", "T4 2026"), con otra forma ("Nov-26") o con más de 60 caracteres, queda "Periodo" y su número. "Setiembre" no se reconoce.
+- `tendencia` usa la a y la b guardadas, con 8 decimales: puede diferir en 1 si el valor termina en ,5, y puede ser negativa en los primeros periodos. HU-24 debe tenerlo en cuenta.
+- Sin modelos ni migraciones nuevas.
+
 ### HU-34 Proyección con valores de referencia
 
 Responsable: Anthony. Puntos: 3. Depende de: HU-09. Épica: E3.
@@ -1453,7 +1485,7 @@ Criterios de aceptación:
 
 Además: también se marca al agregar una categoría o un producto. Cambiar solo la etiqueta de un periodo no marca, porque no cambia el cálculo. Si no hay proyección vigente, no se marca nada.
 
-El aviso sale en el historial, en "Proyección de unidades" y en el resumen, con un botón que lleva a proyectar otra vez. Pulsar "Proyectar" es la confirmación y quita la marca. Guardar un precio, un descuento, el % de contado o la participación no la quita.
+El aviso sale en el historial, en "Proyección de unidades" y en el resumen, con un botón que lleva a proyectar otra vez. Pulsar "Proyectar y guardar" es la confirmación y quita la marca. Guardar un precio, un descuento, el % de contado o la participación no la quita.
 
 Si la proyección nueva tiene negativos, no se guarda: queda la anterior y el aviso sigue. Si al eliminar quedan menos de 5 periodos, no se puede proyectar, pero el último resultado se sigue viendo en "Proyección de unidades"; hoy esa pantalla solo muestra el error.
 
@@ -1686,7 +1718,7 @@ Además: va en la pestaña "Confiabilidad" y usa `/proyeccion/`. Un medidor marc
 | Media | Las ventas siguen la línea, con algunas variaciones | Úsala como referencia |
 | Baja | Las ventas se alejan mucho de la línea | Úsala con cuidado: conviene revisar el historial |
 
-Con `NO_APLICA` no hay medidor: se ve el motivo. En `null`, "—" y el aviso de que hay que proyectar otra vez en la web.
+Con `NO_APLICA` no hay medidor: se ve el motivo. En `null`, "—" y el aviso de que hay que proyectar otra vez en la web. La línea de tendencia puede quedar por debajo de 0 en los primeros periodos, y la app debe poder dibujarla.
 
 "Ver cómo se calculó" empieza cerrado, queda como componente para usarlo también en Gráficos (HU-23) y muestra el R² con 4 decimales, la ecuación, n, ΣX, ΣY, ΣX², ΣXY, b y a.
 
@@ -1786,13 +1818,13 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Recta por mínimos cuadrados con X consecutiva (`Recta`, `calcular_recta`) | Cálculo | `calculos/servicios.py` | HU-08 (TI-08.1) | 21/12/2026 |
 | Interpretación de la pendiente (`interpretar_recta`) | Cálculo | `calculos/servicios.py` | HU-08 (TI-08.1) | 21/12/2026 |
 | Historial de un presupuesto por línea y periodo (`obtener_historial`) | Servicio | `core/servicios.py` | HU-08 (TI-08.3) | 21/12/2026 |
-| Pantalla del procedimiento de la recta (URL `proyeccion`), con el enlace "Proyectar periodos" agregado por HU-09; desde HU-19, el texto de la ecuación sale de `texto_ecuacion` (`core`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/proyeccion/recta.html` | HU-08 (TI-08.3), HU-09 (TI-09.2), HU-19 (TI-19.1) | 21/12/2026; modificado el 25/12/2026 |
+| Pantalla del procedimiento de la recta (URL `proyeccion`), con el enlace a "Proyección de unidades" agregado por HU-09, que desde F-A13 dice "Ir a proyectar"; desde HU-19, el texto de la ecuación sale de `texto_ecuacion` (`core`); desde HU-11, lleva la sección del R² | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/proyeccion/recta.html` | HU-08 (TI-08.3), HU-09 (TI-09.2), HU-19 (TI-19.1), HU-11 (TI-11.2), TI-00.6 (F-A13) | 21/12/2026; modificado el 27/12/2026 |
 | Horizonte de la proyección y aviso de incertidumbre (`HORIZONTE_MINIMO`, `HORIZONTE_MAXIMO`, `HORIZONTE_POR_DEFECTO`, `HorizonteInvalido`, `AVISO_INCERTIDUMBRE`) | Cálculo | `calculos/servicios.py` | HU-09 (TI-09.1) | 21/12/2026 |
-| Proyección de unidades de 1 a 12 periodos con `ROUND_HALF_UP` (`ValorProyectado`, `proyectar`) | Cálculo | `calculos/servicios.py` | HU-09 (TI-09.1) | 21/12/2026 |
+| Proyección de unidades de 1 a 12 periodos con `ROUND_HALF_UP` (`ValorProyectado`, `proyectar`); desde HU-11, redondea con `redondear_unidades` y recibe los nombres del historial (`etiquetas`) | Cálculo | `calculos/servicios.py` | HU-09 (TI-09.1), HU-11 (TI-11.1 y TI-11.3) | 21/12/2026; modificado el 26/12/2026 |
 | Validez y advertencias de una proyección con negativos (`proyeccion_valida`, `advertencias_proyeccion`) | Cálculo | `calculos/servicios.py` | HU-09 (TI-09.1) | 21/12/2026 |
-| Guardado de la proyección vigente con la fila del total por periodo y, desde HU-13, las filas por línea (`guardar_proyeccion`) | Servicio | `core/servicios.py` | HU-09 (TI-09.1), HU-13 (TI-13.2) | 21/12/2026; modificado el 24/12/2026 |
+| Guardado de la proyección vigente con la fila del total por periodo y, desde HU-13, las filas por línea (`guardar_proyeccion`); desde HU-11, recibe `resultado_r2` y guarda el R² y su nivel | Servicio | `core/servicios.py` | HU-09 (TI-09.1), HU-13 (TI-13.2), HU-11 (TI-11.2) | 21/12/2026; modificado el 26/12/2026 |
 | Formulario del horizonte (`HorizonteForm`, `MENSAJE_HORIZONTE`) | Formulario | `web/forms.py` | HU-09 (TI-09.2) | 21/12/2026 |
-| Pantalla de proyección de unidades (URL `proyeccion_unidades`), con la sección "Distribución por línea" agregada por HU-13 y la sección "Ventas brutas" agregada por HU-14 | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/proyeccion/unidades.html` | HU-09 (TI-09.2), HU-13 (TI-13.2), HU-14 (TI-14.2) | 21/12/2026; modificado el 24/12/2026 |
+| Pantalla de proyección de unidades (URL `proyeccion_unidades`), con la sección "Distribución por línea" agregada por HU-13 y la sección "Ventas brutas" agregada por HU-14; desde HU-11, calcula el R² que se guarda, y los periodos siguen los nombres del historial | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/proyeccion/unidades.html` | HU-09 (TI-09.2), HU-13 (TI-13.2), HU-14 (TI-14.2), HU-11 (TI-11.2 y TI-11.3) | 21/12/2026; modificado el 26/12/2026 |
 | Participación calculada de un grupo (`ParticipacionInvalida`, `calcular_participacion`); desde HU-33, un grupo sin ventas queda en 0 y el remanente va a la última línea con ventas | Cálculo | `calculos/servicios.py` | HU-12 (TI-12.1), HU-33 (TI-33.2) | 21/12/2026; modificado el 26/12/2026 |
 | Validación de la participación manual (`validar_participacion_manual`) | Cálculo | `calculos/servicios.py` | HU-12 (TI-12.1) | 21/12/2026 |
 | Participación de un presupuesto, calculada o manual (`obtener_participacion`) | Servicio | `core/servicios.py` | HU-12 (TI-12.1) | 21/12/2026 |
@@ -1838,19 +1870,27 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Permiso por empresa (`AccesoEmpresa`): 404 si no existe, 403 si no está asignada | Permiso | `api/permisos.py` | HU-18 (TI-18.2) | 24/12/2026 |
 | Controles de cuadre e indicadores del presupuesto (`MONTOS_PERIODO`, `controles_cuadre`, `indicadores`) | Cálculo | `calculos/servicios.py` | HU-15 (TI-15.1) | 25/12/2026 |
 | Resumen de una proyección guardada, para la web y la API (`resumen_presupuesto`) | Servicio | `core/servicios.py` | HU-15 (TI-15.2) | 25/12/2026 |
-| Pantalla del resumen del presupuesto (URL `resumen`), con su aviso de lo que falta y sus valores con unidad (`_con_unidad`); desde HU-19, el aviso y la ecuación salen de `aviso_resumen` y `texto_ecuacion` (`core`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/resumen/resumen.html` | HU-15 (TI-15.2), HU-19 (TI-19.1 y TI-19.2) | 25/12/2026 |
+| Pantalla del resumen del presupuesto (URL `resumen`), con su aviso de lo que falta y sus valores con unidad (`_con_unidad`); desde HU-19, el aviso y la ecuación salen de `aviso_resumen` y `texto_ecuacion` (`core`); desde HU-11, lleva la sección del R² | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/resumen/resumen.html` | HU-15 (TI-15.2), HU-19 (TI-19.1 y TI-19.2), HU-11 (TI-11.2) | 25/12/2026; modificado el 26/12/2026 |
 | "Presupuesto principal" de una empresa, para la web y la API (`PRESUPUESTO_PRINCIPAL`, `presupuesto_principal`) | Servicio | `core/servicios.py` | HU-19 (TI-19.1) | 25/12/2026 |
 | Texto de la ecuación y valores con 4 decimales, para la web y la API (`texto_ecuacion`, `cuatro_decimales`) | Servicio | `core/servicios.py` | HU-19 (TI-19.1) | 25/12/2026 |
 | Primer dato que falta en el resumen, para la web y la API (`aviso_resumen`) | Servicio | `core/servicios.py` | HU-15 (TI-15.2), HU-19 (TI-19.2) | 25/12/2026 |
 | Empresas del usuario, con `tiene_proyeccion` (`GET /api/empresas/`, `ListaEmpresas`) | Endpoint | `api/views.py`, `api/serializers.py`, `api/urls.py` | HU-19 (TI-19.1) | 25/12/2026 |
 | Categorías, productos, precios e historial de una empresa (`GET /api/empresas/<id>/datos/`, `DatosEmpresa`) | Endpoint | `api/views.py`, `api/serializers.py`, `api/urls.py` | HU-19 (TI-19.1) | 25/12/2026 |
-| Sumatorias, coeficientes, ecuación y unidades de la proyección vigente (`GET /api/empresas/<id>/proyeccion/`, `ProyeccionEmpresa`), con 404 si no hay (`proyeccion_o_404`) | Endpoint | `api/views.py`, `api/serializers.py`, `api/urls.py` | HU-19 (TI-19.1) | 25/12/2026 |
+| Sumatorias, coeficientes, ecuación y unidades de la proyección vigente (`GET /api/empresas/<id>/proyeccion/`, `ProyeccionEmpresa`), con 404 si no hay (`proyeccion_o_404`); desde HU-11, también `r2`, `confiabilidad` y `tendencia` (`PeriodoTendenciaSerializer`) | Endpoint | `api/views.py`, `api/serializers.py`, `api/urls.py` | HU-19 (TI-19.1), HU-11 (TI-11.2) | 25/12/2026; modificado el 26/12/2026 |
 | Unidades y montos por línea y periodo (`GET /api/empresas/<id>/presupuesto/`, `PresupuestoEmpresa`), con el mensaje de lo que falta (`_lo_que_falta`, `MENSAJES_AVISO`) | Endpoint | `api/views.py`, `api/serializers.py`, `api/urls.py` | HU-19 (TI-19.2) | 25/12/2026 |
-| Totales, indicadores y controles de cuadre (`GET /api/empresas/<id>/resumen/`, `ResumenEmpresa`), con el mismo mensaje de lo que falta | Endpoint | `api/views.py`, `api/serializers.py`, `api/urls.py` | HU-19 (TI-19.2) | 25/12/2026 |
+| Totales, indicadores y controles de cuadre (`GET /api/empresas/<id>/resumen/`, `ResumenEmpresa`), con el mismo mensaje de lo que falta; desde HU-11, también `r2` y `confiabilidad` | Endpoint | `api/views.py`, `api/serializers.py`, `api/urls.py` | HU-19 (TI-19.2), HU-11 (TI-11.2) | 25/12/2026; modificado el 26/12/2026 |
 | Página de documentación de la API (`/api/docs/`, URL `api_docs` y `api_esquema`, `SPECTACULAR_SETTINGS`) | Documentación | `config/settings.py`, `api/urls.py` | HU-19 (TI-19.3) | 25/12/2026 |
 | Respuesta de `/api/sesion/` en la página de documentación (`IniciarSesionDocumentacion`) | Documentación | `api/serializers.py` | HU-19 (TI-19.3, F-A4) | 25/12/2026 |
 | Última línea con ventas de un grupo, la que recibe el remanente (`ultima_con_ventas`) | Cálculo | `calculos/servicios.py` | HU-33 (TI-33.2) | 26/12/2026 |
 | Empresas de CP-15, CP-16 y CP-17 en el script de casos de prueba | Datos de prueba | `fixtures/cargar_casos_prueba.py` | HU-33 (TI-33.2) | 26/12/2026 |
+| R² y nivel de confiabilidad (`ResultadoR2`, `calcular_r2`, `clasificar_confiabilidad`, `R2_MINIMO_ALTA`, `R2_MINIMO_MEDIA`) | Cálculo | `calculos/servicios.py` | HU-11 (TI-11.1) | 26/12/2026 |
+| Lo que marca la recta en cada periodo, sin redondear, para el R², la API y el gráfico (`valores_tendencia`) | Cálculo | `calculos/servicios.py` | HU-11 (TI-11.1) | 26/12/2026 |
+| Redondeo aritmético de unidades a entero, también en los valores que terminan en ,5 (`redondear_unidades`, `QUINCE_DECIMALES`) | Cálculo | `calculos/servicios.py` | HU-11 (TI-11.1, F-A14) | 26/12/2026; modificado el 27/12/2026 |
+| Nombres de los periodos proyectados, según los del historial (`etiquetas_siguientes`, `MESES`, `LARGO_ETIQUETA`) | Cálculo | `calculos/servicios.py` | HU-11 (TI-11.3, F-A7) | 26/12/2026 |
+| Nivel de confiabilidad guardado, o `None` si la proyección es anterior a HU-11 (`confiabilidad_guardada`) | Servicio | `core/servicios.py` | HU-11 (TI-11.2) | 26/12/2026 |
+| Lo vendido y lo que marca la recta en cada periodo, para la API (`obtener_tendencia`) | Servicio | `core/servicios.py` | HU-11 (TI-11.2) | 26/12/2026 |
+| R² con 4 decimales, a partir de los 6 que se guardan (`texto_r2`) | Servicio | `core/servicios.py` | HU-11 (TI-11.2) | 26/12/2026 |
+| Sección del R² y la confiabilidad, con sus avisos, para "Proyección" y "Resumen" (`_datos_confiabilidad`, `_suma_de_cuadrados`) | Vista y plantilla | `web/views.py`, `web/templates/web/proyeccion/_confiabilidad.html` | HU-11 (TI-11.2) | 26/12/2026 |
 
 ## 12. Material de referencia
 

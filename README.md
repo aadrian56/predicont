@@ -165,7 +165,7 @@ python manage.py shell -c "exec(open('fixtures/cargar_casos_prueba.py', encoding
 
 Carga los tres casos principales (Caso 1, Calzados Andinos; Caso 2, una distribuidora; Caso 3, la empresa de la guía) y otras empresas para comprobar casos especiales. Después pide la contraseña de tres usuarios de prueba, uno por rol: `superadmin_prueba`, `contador_prueba` y `gerente_prueba`. La contraseña no se ve al escribirla, y si la dejas vacía ese usuario no se crea. Se puede correr varias veces: lo que ya existe no se modifica.
 
-Los casos se cargan sin proyección. Para ver el presupuesto, abre Proyección, elige la empresa, entra a "Proyectar periodos" y pulsa "Proyectar".
+Los casos se cargan sin proyección. Para ver el presupuesto, abre Proyección, elige la empresa, entra a "Ir a proyectar" y pulsa "Proyectar y guardar".
 
 La documentación de la API está en http://127.0.0.1:8000/api/docs/. Necesita conexión a internet, porque la página carga su interfaz desde un servidor externo.
 
