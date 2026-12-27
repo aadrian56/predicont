@@ -1,0 +1,44 @@
+{% comment %}
+R² y confiabilidad (HU-11, TI-11.2). Va debajo de la ecuación en "Proyección" y en "Resumen".
+Los datos llegan en "confiabilidad", de _datos_confiabilidad; las dos sumas, solo en "Proyección".
+{% endcomment %}
+<div class="rejilla seccion-participacion" style="margin-bottom: 28px;">
+    {% if confiabilidad.nivel %}
+    <div class="rejilla rejilla-2">
+        <article class="tarjeta">
+            <span class="antetitulo">Coeficiente R²</span>
+            <h3>{% if confiabilidad.r2 %}R² = {{ confiabilidad.r2 }}{% else %}No aplica{% endif %}</h3>
+            <p>Mide qué tanto siguen las ventas a la recta. Su valor máximo es 1.</p>
+            {% if confiabilidad.suma_total %}
+            <p>R² = 1 − Σ(Y − Ŷ)² / Σ(Y − Ȳ)²</p>
+            <p>Σ(Y − Ŷ)² = {{ confiabilidad.suma_residuos }}. Ŷ es lo que marca la recta en cada periodo.</p>
+            <p>Σ(Y − Ȳ)² = {{ confiabilidad.suma_total }}. Ȳ es el promedio de Y.</p>
+            {% endif %}
+        </article>
+        <article class="tarjeta">
+            <span class="antetitulo">Confiabilidad</span>
+            <h3>{{ confiabilidad.nombre }}</h3>
+            <p>Alta si R² ≥ {{ confiabilidad.minimo_alta }}; Media de {{ confiabilidad.minimo_media }} a menos de {{ confiabilidad.minimo_alta }}; Baja si es menor a {{ confiabilidad.minimo_media }}.</p>
+        </article>
+    </div>
+    {% endif %}
+    {# Alta y Media no llevan aviso. Sin nivel, la proyección es anterior a HU-11. #}
+    {% if confiabilidad.nivel != 'ALTA' and confiabilidad.nivel != 'MEDIA' %}
+    <div class="aviso aviso-advertencia" role="status">
+        <span class="aviso-icono" aria-hidden="true">!</span>
+        <div>
+            {% if confiabilidad.nivel == 'BAJA' %}
+            <strong>La confiabilidad es baja.</strong>
+            Las ventas se alejan mucho de la recta: revisa el historial antes de usar esta proyección.
+            {% elif confiabilidad.nivel == 'NO_APLICA' %}
+            <strong>El R² no aplica.</strong>
+            Todas las ventas son iguales, así que no hay variación que medir.
+            {% else %}
+            <strong>Esta proyección no tiene su confiabilidad calculada.</strong>
+            Se guardó con una versión anterior del sistema. Proyecta otra vez para verla.
+            <a class="boton boton-secundario boton-pequeno" href="{% url 'proyeccion_unidades' %}?empresa={{ empresa.pk }}">Proyectar otra vez</a>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+</div>

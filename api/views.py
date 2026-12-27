@@ -21,10 +21,12 @@ from core.models import Empresa, Proyeccion
 from core.servicios import (
     PRESUPUESTO_PRINCIPAL,
     aviso_resumen,
+    confiabilidad_guardada,
     empresas_visibles,
     lineas_venta,
     obtener_historial,
     obtener_precios,
+    obtener_tendencia,
     periodos_con_ventas,
     precios_faltantes,
     presupuesto_principal,
@@ -142,7 +144,15 @@ class DatosEmpresa(GenericAPIView):
 
 
 class ProyeccionEmpresa(GenericAPIView):
-    """Sumatorias, coeficientes, ecuación y unidades de la proyección vigente."""
+    """Sumatorias, ecuación, confiabilidad, unidades y tendencia de la proyección vigente.
+
+    Si todas las ventas son iguales, r2 va en null y confiabilidad es NO_APLICA.
+    Si la proyección no tiene su confiabilidad calculada, los dos van en null: se
+    completan al proyectar otra vez en la web.
+
+    tendencia compara lo vendido con lo que marca la recta en cada periodo que
+    entró en el cálculo.
+    """
 
     permission_classes = [IsAuthenticated, AccesoEmpresa]
     serializer_class = ProyeccionSerializer
@@ -161,9 +171,9 @@ class ProyeccionEmpresa(GenericAPIView):
             "a": proyeccion.a,
             "b": proyeccion.b,
             "ecuacion": texto_ecuacion(proyeccion),
-            # Van en null hasta HU-11 y HU-31: no se copia el valor guardado.
-            "r2": None,
-            "confiabilidad": None,
+            "r2": proyeccion.r2,
+            "confiabilidad": confiabilidad_guardada(proyeccion),
+            # Va en null hasta HU-31: no se copia el valor guardado.
             "pendiente_recalculo": None,
             "horizonte": proyeccion.horizonte,
             "periodos": [
@@ -175,6 +185,7 @@ class ProyeccionEmpresa(GenericAPIView):
                 for periodo in resumen["periodos"]
             ],
             "total_unidades": resumen["totales"]["unidades"],
+            "tendencia": obtener_tendencia(proyeccion),
         }
         return Response(self.get_serializer(datos).data)
 
@@ -232,7 +243,8 @@ class ResumenEmpresa(GenericAPIView):
     """Ecuación, totales, indicadores y controles de cuadre de la proyección vigente.
 
     Lo que no se puede calcular va en null; si es porque falta un dato, mensaje
-    dice cuál. Un control es true solo si cuadra en todos los periodos.
+    dice cuál. Un control es true solo si cuadra en todos los periodos. r2 y
+    confiabilidad son los mismos de proyeccion/, y mensaje no habla de ellos.
     """
 
     permission_classes = [IsAuthenticated, AccesoEmpresa]
@@ -245,9 +257,9 @@ class ResumenEmpresa(GenericAPIView):
             "empresa_id": empresa_id,
             "fecha_calculo": proyeccion.fecha_calculo,
             "ecuacion": texto_ecuacion(proyeccion),
-            # Van en null hasta HU-11 y HU-31: no se copia el valor guardado.
-            "r2": None,
-            "confiabilidad": None,
+            "r2": proyeccion.r2,
+            "confiabilidad": confiabilidad_guardada(proyeccion),
+            # Va en null hasta HU-31: no se copia el valor guardado.
             "pendiente_recalculo": None,
             **_lo_que_falta(proyeccion, resumen["totales"]),
             "periodos": [

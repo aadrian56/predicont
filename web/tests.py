@@ -273,7 +273,41 @@ class InicioPantallaTests(TestCase):
         self.comprobar_sin_etapas(respuesta)
 
 
-class PantallaRectaTests(TestCase):
+class SeccionConfiabilidad:
+    """Lo que se lee en la sección del R² (HU-11): la misma en "Proyección" y en "Resumen"."""
+
+    AVISOS = {
+        'baja': 'La confiabilidad es baja. Las ventas se alejan mucho de la recta: '
+                'revisa el historial antes de usar esta proyección.',
+        'no_aplica': 'El R² no aplica. Todas las ventas son iguales, así que no hay '
+                     'variación que medir.',
+        'anterior': 'Esta proyección no tiene su confiabilidad calculada. Se guardó con una '
+                    'versión anterior del sistema. Proyecta otra vez para verla.',
+    }
+    # CP-06, CP-14 y ventas que varían con b = 0: ventas, R², nivel y aviso.
+    NIVELES = (
+        ([100, 115, 110, 130, 135], 'R² = 0,8705', 'Media', None),
+        ([200, 230, 210, 250, 240], 'R² = 0,5814', 'Baja', 'baja'),
+        ([100, 100, 100, 100, 100], 'No aplica', 'No aplica', 'no_aplica'),
+        ([100, 110, 100, 110, 100], 'R² = 0,0000', 'Baja', 'baja'),
+    )
+
+    def comprobar_confiabilidad(self, respuesta, r2, nivel, aviso=None):
+        """Las dos tarjetas (ninguna si nivel es None) y el único aviso de la sección."""
+        html = respuesta.content.decode()
+        tarjetas = re.findall(
+            r'<span class="antetitulo">(Coeficiente R²|Confiabilidad)</span>\s*<h3>(.*?)</h3>', html
+        )
+        esperadas = [('Coeficiente R²', r2), ('Confiabilidad', nivel)] if nivel else []
+        self.assertEqual(tarjetas, esperadas)
+        texto = ' '.join(re.sub(r'<[^>]+>', ' ', html).split())
+        for nombre, frase in self.AVISOS.items():
+            with self.subTest(aviso=nombre):
+                self.assertEqual(texto.count(frase), 1 if nombre == aviso else 0)
+        self.assertContains(respuesta, 'class="aviso aviso-advertencia"', count=1 if aviso else 0)
+
+
+class PantallaRectaTests(SeccionConfiabilidad, TestCase):
     """Pantalla del procedimiento de la recta (HU-08, TI-08.3).
 
     Los datos de los casos del PLAN solo aparecen aquí, en las pruebas (regla 3.3).
@@ -424,6 +458,44 @@ class PantallaRectaTests(TestCase):
         self.assertContains(respuesta, '766,0000')
         self.assertContains(respuesta, 'Y = 760,0000 + 80,0000X')
         self.assertEqual(respuesta.context['recta'].a, 760)
+
+    # R² y confiabilidad (HU-11, TI-11.2)
+
+    def test_r2_con_su_procedimiento(self):
+        """CP-01 y CP-02: el R², su nivel, la fórmula y las dos sumas."""
+        casos = (
+            ([('Linea', None, self.CASO_1)], 'R² = 0,9907', '600,0000', '64 600,0000'),
+            (
+                [
+                    ('Bebidas', 'Jugo', self.JUGO),
+                    ('Bebidas', 'Agua', self.AGUA),
+                    ('Snacks', None, self.SNACKS),
+                ],
+                'R² = 0,9581', '157,2762', '3 757,3333',
+            ),
+        )
+        for lineas, r2, residuos, total in casos:
+            with self.subTest(r2=r2):
+                empresa, _ = self.crear_empresa(f'Empresa con {r2}', lineas)
+                respuesta = self.abrir(empresa)
+                self.comprobar_confiabilidad(respuesta, r2, 'Alta')
+                for texto in (
+                    'R² = 1 − Σ(Y − Ŷ)² / Σ(Y − Ȳ)²',
+                    f'Σ(Y − Ŷ)² = {residuos}',
+                    f'Σ(Y − Ȳ)² = {total}',
+                    'Alta si R² ≥ 0,90; Media de 0,70 a menos de 0,90; Baja si es menor a 0,70.',
+                ):
+                    self.assertContains(respuesta, texto)
+
+    def test_niveles_de_confiabilidad_y_sus_avisos(self):
+        for numero, (serie, r2, nivel, aviso) in enumerate(self.NIVELES):
+            with self.subTest(serie=serie):
+                empresa, _ = self.crear_empresa(f'Empresa {numero}', [('Linea', None, serie)])
+                self.comprobar_confiabilidad(self.abrir(empresa), r2, nivel, aviso)
+
+    def test_sin_recta_no_hay_r2(self):
+        empresa, _ = self.crear_empresa('Empresa corta', [('Linea', None, [10, 20, 30, 40])])
+        self.comprobar_confiabilidad(self.abrir(empresa), None, None)
 
 
 class SinDatosDelExcelTests(SimpleTestCase):
@@ -3123,7 +3195,7 @@ class GerentesYClaveTemporalTests(TestCase):
         self.assertNotContains(self.client.get(reverse('inicio')), reverse('gerente_lista'))
 
 
-class ResumenPantallaTests(TestCase):
+class ResumenPantallaTests(SeccionConfiabilidad, TestCase):
     """HU-15 (TI-15.2): resumen del presupuesto, de principio a fin (CP-11, CP-12)."""
 
     SIN_PROYECCION = 'Esta empresa todavía no tiene una proyección.'
@@ -3343,6 +3415,60 @@ class ResumenPantallaTests(TestCase):
             descuento=Decimal('1128.61')
         )
         self.assertEqual(self.cuadre(self.ver()), ['Cuadra', 'No cuadra', 'Cuadra'])
+
+    # R² y confiabilidad (HU-11, TI-11.2)
+
+    def ver_recta(self):
+        """La pantalla "Proyección" de la misma empresa."""
+        return self.client.get(self.url_de('proyeccion'))
+
+    def vender(self, serie):
+        """Cambia las ventas de una empresa con una sola línea, sin proyectar."""
+        ventas = VentaHistorica.objects.filter(periodo__presupuesto=self.presupuesto)
+        for numero, unidades in enumerate(serie, start=1):
+            ventas.filter(periodo__numero=numero).update(unidades=unidades)
+
+    def test_r2_sin_su_procedimiento(self):
+        self.caso_1()
+        respuesta = self.ver()
+        self.comprobar_confiabilidad(respuesta, 'R² = 0,9907', 'Alta')
+        self.assertNotContains(respuesta, 'Σ(Y')
+
+    def test_niveles_de_confiabilidad_y_sus_avisos(self):
+        self.crear({'General': [10] * 5})
+        for serie, r2, nivel, aviso in self.NIVELES:
+            with self.subTest(serie=serie):
+                self.vender(serie)
+                self.proyectar()
+                self.comprobar_confiabilidad(self.ver(), r2, nivel, aviso)
+
+    def test_el_r2_es_el_guardado_hasta_proyectar_otra_vez(self):
+        self.crear({'General': [100, 115, 110, 130, 135]})
+        self.proyectar()
+        self.vender([100] * 5)
+        self.comprobar_confiabilidad(self.ver(), 'R² = 0,8705', 'Media')
+        self.comprobar_confiabilidad(self.ver_recta(), 'No aplica', 'No aplica', 'no_aplica')
+        self.proyectar()
+        self.comprobar_confiabilidad(self.ver(), 'No aplica', 'No aplica', 'no_aplica')
+
+    def test_proyeccion_anterior_a_la_confiabilidad(self):
+        self.caso_1()
+        self.presupuesto.proyecciones.update(r2=None, confiabilidad='NO_APLICA')
+        respuesta = self.ver()
+        self.comprobar_confiabilidad(respuesta, None, None, 'anterior')
+        self.assertNotContains(respuesta, 'No aplica')
+        boton = f'href="{self.url_de("proyeccion_unidades")}">Proyectar otra vez</a>'
+        self.assertContains(respuesta, boton, count=1)
+        # Hacer lo que dice el aviso la calcula.
+        self.proyectar()
+        self.comprobar_confiabilidad(self.ver(), 'R² = 0,9907', 'Alta')
+
+    def test_el_mismo_r2_en_las_dos_pantallas(self):
+        """0,0928497... se guarda como 0,092850; redondeado directo se vería 0,0928."""
+        self.crear({'General': [230, 165, 120, 230, 150]})
+        self.proyectar()
+        for respuesta in (self.ver_recta(), self.ver()):
+            self.comprobar_confiabilidad(respuesta, 'R² = 0,0929', 'Baja', 'baja')
 
     # Lo que falta
 

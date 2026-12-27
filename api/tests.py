@@ -21,7 +21,13 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
 from api.permisos import AccesoEmpresa
-from calculos.servicios import MONTOS_PERIODO, calcular_recta, proyectar, serie_total
+from calculos.servicios import (
+    MONTOS_PERIODO,
+    calcular_r2,
+    calcular_recta,
+    proyectar,
+    serie_total,
+)
 from core.models import (
     Empresa,
     PerfilUsuario,
@@ -44,6 +50,7 @@ from core.servicios import (
     guardar_proyeccion,
     obtener_historial,
     presupuesto_principal,
+    texto_r2,
 )
 
 CLAVE = "Clave-de-prueba-2026"
@@ -441,9 +448,25 @@ class _BaseConsultaTests(TestCase):
     def proyectar_empresa(empresa, horizonte):
         """Proyecta como la web, con el historial actual, y devuelve la proyección guardada."""
         presupuesto = presupuesto_principal(empresa)
-        recta = calcular_recta(serie_total(obtener_historial(presupuesto)["lineas"]))
+        y = serie_total(obtener_historial(presupuesto)["lineas"])
+        recta = calcular_recta(y)
+        resultado_r2 = calcular_r2(y, recta.a, recta.b)
         valores = proyectar(recta.a, recta.b, recta.n, horizonte)
-        return guardar_proyeccion(presupuesto, recta, valores, None)
+        return guardar_proyeccion(presupuesto, recta, resultado_r2, valores, None)
+
+    def situaciones_r2(self):
+        """Pasa el Caso 1 por las tres situaciones del R² y da lo que toca en cada una.
+
+        Con el R² guardado; con una proyección anterior a HU-11, que no lo tiene;
+        y con todas las ventas iguales (CP-14).
+        """
+        yield {"r2": "0.990712", "confiabilidad": "ALTA"}
+        presupuesto = presupuesto_principal(self.caso_1)
+        presupuesto.proyecciones.update(r2=None, confiabilidad="NO_APLICA")
+        yield {"r2": None, "confiabilidad": None}
+        VentaHistorica.objects.filter(periodo__presupuesto=presupuesto).update(unidades=100)
+        self.proyectar_empresa(self.caso_1, 3)
+        yield {"r2": None, "confiabilidad": "NO_APLICA"}
 
     def pedir(self, ruta, empresa=None, usuario=None):
         """GET con token. empresa: una Empresa, un id, o None si la ruta no lleva empresa."""
@@ -598,7 +621,7 @@ class DatosEmpresaTests(_BaseConsultaTests):
 
 
 class ProyeccionEmpresaTests(_BaseConsultaTests):
-    """GET /api/empresas/<id>/proyeccion/ (criterios 1 y 2; CP-01 sin R² y CP-03)."""
+    """GET /api/empresas/<id>/proyeccion/ (criterios 1 y 2; CP-01 a CP-03, CP-14 y CP-31)."""
 
     def test_caso_1(self):
         self.assertEqual(reverse("api_proyeccion", args=[1]), "/api/empresas/1/proyeccion/")
@@ -619,8 +642,8 @@ class ProyeccionEmpresaTests(_BaseConsultaTests):
             "a": "760.00000000",
             "b": "80.00000000",
             "ecuacion": "Y = 760,0000 + 80,0000X",
-            "r2": None,
-            "confiabilidad": None,
+            "r2": "0.990712",
+            "confiabilidad": "ALTA",
             "pendiente_recalculo": None,
             "horizonte": 3,
             "periodos": [
@@ -629,6 +652,13 @@ class ProyeccionEmpresaTests(_BaseConsultaTests):
                 {"numero": 8, "etiqueta": "Periodo 8", "unidades": 1400},
             ],
             "total_unidades": 3960,
+            "tendencia": [
+                {"numero": 1, "etiqueta": "Enero", "unidades": 850, "tendencia": 840},
+                {"numero": 2, "etiqueta": "Febrero", "unidades": 920, "tendencia": 920},
+                {"numero": 3, "etiqueta": "Marzo", "unidades": 980, "tendencia": 1000},
+                {"numero": 4, "etiqueta": "Abril", "unidades": 1080, "tendencia": 1080},
+                {"numero": 5, "etiqueta": "Mayo", "unidades": 1170, "tendencia": 1160},
+            ],
         })
 
     def test_caso_2(self):
@@ -641,6 +671,31 @@ class ProyeccionEmpresaTests(_BaseConsultaTests):
         self.assertEqual(datos["ecuacion"], "Y = 195,4667 + 14,3429X")
         self.assertEqual([p["unidades"] for p in datos["periodos"]], [296, 310, 325, 339])
         self.assertEqual((datos["horizonte"], datos["total_unidades"]), (4, 1270))
+        self.assertEqual((datos["r2"], datos["confiabilidad"]), ("0.958142", "ALTA"))
+        self.assertEqual(
+            [periodo["tendencia"] for periodo in datos["tendencia"]],
+            [210, 224, 238, 253, 267, 282],
+        )
+
+    def test_r2_y_confiabilidad_segun_lo_guardado(self):
+        for esperado in self.situaciones_r2():
+            with self.subTest(esperado=esperado):
+                datos = self.pedir("api_proyeccion", self.caso_1).json()
+                self.assertEqual({campo: datos[campo] for campo in esperado}, esperado)
+
+    def test_la_tendencia_lleva_las_ventas_de_hoy_como_datos(self):
+        """Editar una venta cambia las unidades, no lo que marca la recta guardada."""
+        ventas = VentaHistorica.objects.filter(periodo__numero=1)
+        for empresa, marca in ((self.caso_1, 840), (self.caso_2, 210)):
+            with self.subTest(empresa=empresa.nombre):
+                ventas.filter(periodo__presupuesto__empresa=empresa).update(unidades=5)
+                historial = self.pedir("api_datos", empresa).json()["historial"]
+                tendencia = self.pedir("api_proyeccion", empresa).json()["tendencia"]
+                self.assertEqual(
+                    [(p["numero"], p["etiqueta"], p["unidades"]) for p in tendencia],
+                    [(p["numero"], p["etiqueta"], p["total_unidades"]) for p in historial],
+                )
+                self.assertEqual((tendencia[0]["unidades"], tendencia[0]["tendencia"]), (15, marca))
 
     def test_la_ecuacion_es_la_de_la_web(self):
         contador = crear_usuario("contador", Rol.CONTADOR)
@@ -658,14 +713,12 @@ class ProyeccionEmpresaTests(_BaseConsultaTests):
         datos = self.pedir("api_proyeccion", self.caso_1).json()
         self.assertEqual((datos["horizonte"], datos["total_unidades"]), (1, 1240))
 
-    def test_no_entrega_la_confiabilidad_ni_la_marca_guardadas(self):
+    def test_no_entrega_la_marca_guardada(self):
         presupuesto = presupuesto_principal(self.caso_1)
         presupuesto.pendiente_recalculo = True
         presupuesto.save()
-        presupuesto.proyecciones.update(r2=Decimal("0.990700"), confiabilidad="ALTA")
         datos = self.pedir("api_proyeccion", self.caso_1).json()
-        for campo in ("r2", "confiabilidad", "pendiente_recalculo"):
-            self.assertIsNone(datos[campo], campo)
+        self.assertIsNone(datos["pendiente_recalculo"])
 
     def test_acceso_y_sin_proyeccion(self):
         self.comprobar_acceso("api_proyeccion")
@@ -937,8 +990,8 @@ class ResumenEmpresaTests(_BasePresupuestoTests):
         self.assertEqual(datos, {
             "empresa_id": self.caso_1.pk,
             "ecuacion": "Y = 760,0000 + 80,0000X",
-            "r2": None,
-            "confiabilidad": None,
+            "r2": "0.990712",
+            "confiabilidad": "ALTA",
             "pendiente_recalculo": None,
             "lineas_sin_precio": [],
             "mensaje": None,
@@ -1062,6 +1115,23 @@ class ResumenEmpresaTests(_BasePresupuestoTests):
                     [control["cumple"] for control in pantalla["controles"]],
                 )
 
+    def test_el_mismo_r2_y_nivel_que_las_dos_pantallas(self):
+        """"Proyección" lo calcula en el momento; "Resumen" y la API leen el guardado."""
+        for empresa in (self.caso_1, self.caso_2):
+            datos = self.consultar(empresa)
+            esperado = (texto_r2(Decimal(datos["r2"])), datos["confiabilidad"])
+            for nombre in ("proyeccion", "resumen"):
+                with self.subTest(empresa=empresa.nombre, pantalla=nombre):
+                    seccion = self.ver_pantalla(nombre, empresa).context["confiabilidad"]
+                    self.assertEqual((seccion["r2"], seccion["nivel"]), esperado)
+
+    def test_r2_y_confiabilidad_son_los_de_proyeccion(self):
+        for esperado in self.situaciones_r2():
+            for ruta in (self.ruta, "api_proyeccion"):
+                with self.subTest(esperado=esperado, ruta=ruta):
+                    datos = self.pedir(ruta, self.caso_1).json()
+                    self.assertEqual({campo: datos[campo] for campo in esperado}, esperado)
+
     def test_el_mensaje_es_el_de_la_pantalla(self):
         """La API y la plantilla tienen cada una su texto: si uno cambia, esta prueba falla."""
         for mensaje in self.faltantes():
@@ -1072,15 +1142,13 @@ class ResumenEmpresaTests(_BasePresupuestoTests):
                 for frase in mensaje.split(". "):
                     self.assertContains(pantalla, frase)
 
-    def test_no_entrega_la_confiabilidad_ni_la_marca_guardadas(self):
+    def test_no_entrega_la_marca_guardada(self):
         presupuesto = presupuesto_principal(self.caso_1)
         presupuesto.pendiente_recalculo = True
         presupuesto.save()
-        presupuesto.proyecciones.update(r2=Decimal("0.990700"), confiabilidad="ALTA")
-        datos = self.consultar(self.caso_1)
-        for campo in ("r2", "confiabilidad", "pendiente_recalculo"):
-            self.assertIsNone(datos[campo], campo)
-        self.assertIsNone(self.pedir("api_presupuesto", self.caso_1).json()["pendiente_recalculo"])
+        for ruta in (self.ruta, "api_presupuesto"):
+            datos = self.pedir(ruta, self.caso_1).json()
+            self.assertIsNone(datos["pendiente_recalculo"], ruta)
 
     def test_acceso_y_sin_proyeccion(self):
         self.comprobar_acceso(self.ruta)

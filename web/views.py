@@ -14,10 +14,13 @@ from django.views.decorators.http import require_POST, require_safe
 
 from calculos.servicios import (
     AVISO_INCERTIDUMBRE,
+    R2_MINIMO_ALTA,
+    R2_MINIMO_MEDIA,
     HistorialInvalido,
     HorizonteInvalido,
     ParticipacionInvalida,
     advertencias_proyeccion,
+    calcular_r2,
     calcular_recta,
     interpretar_recta,
     proyectar,
@@ -26,7 +29,7 @@ from calculos.servicios import (
     ultima_con_ventas,
     validar_historial,
 )
-from core.models import Categoria, Presupuesto, Rol, UsuarioEmpresa
+from core.models import Categoria, Presupuesto, Proyeccion, Rol, UsuarioEmpresa
 from core.servicios import (
     PRESUPUESTO_PRINCIPAL,
     agregar_gerente,
@@ -34,6 +37,7 @@ from core.servicios import (
     aviso_historial,
     aviso_resumen,
     cambiar_modo_participacion,
+    confiabilidad_guardada,
     crear_categoria,
     crear_empresa,
     crear_producto,
@@ -63,6 +67,7 @@ from core.servicios import (
     resumen_presupuesto,
     rol_usuario,
     texto_ecuacion,
+    texto_r2,
     tiene_clave_temporal,
     unidades_de_periodo,
 )
@@ -220,6 +225,30 @@ def _sin_decimales(valor):
     return f'{int(valor):,}'.replace(',', ' ')
 
 
+# R² y confiabilidad (HU-11, TI-11.2): los usan "Proyección" y "Resumen".
+
+
+def _suma_de_cuadrados(valor):
+    """Solo presentación: 4 decimales, espacio de miles y coma decimal (12 345,6789)."""
+    entero, decimales = cuatro_decimales(valor).split(',')
+    return f'{_sin_decimales(entero)},{decimales}'
+
+
+def _datos_confiabilidad(r2, nivel):
+    """Lo que muestra _confiabilidad.html: el R² con 4 decimales, el nivel y sus límites.
+
+    r2 es None si no aplica. nivel es None si la proyección se guardó antes de
+    HU-11 (confiabilidad_guardada). Los límites son los de calculos.
+    """
+    return {
+        'r2': None if r2 is None else texto_r2(r2),
+        'nivel': nivel,
+        'nombre': Proyeccion.Confiabilidad(nivel).label if nivel else None,
+        'minimo_alta': str(R2_MINIMO_ALTA).replace('.', ','),
+        'minimo_media': str(R2_MINIMO_MEDIA).replace('.', ','),
+    }
+
+
 @acceso_contador
 def proyeccion(request):
     """Procedimiento de la recta del "Presupuesto principal" de una empresa.
@@ -255,6 +284,8 @@ def proyeccion(request):
         contexto['error'] = str(error)
         return render(request, 'web/proyeccion/recta.html', contexto)
 
+    # Siempre el del historial de hoy; el guardado al proyectar se ve en el resumen.
+    resultado_r2 = calcular_r2(y, recta.a, recta.b)
     contexto.update(
         recta=recta,
         # X² y X·Y de cada fila solo se muestran; las sumatorias salen de calcular_recta.
@@ -274,6 +305,11 @@ def proyeccion(request):
         b_texto=cuatro_decimales(recta.b),
         ecuacion=texto_ecuacion(recta),
         interpretacion=interpretar_recta(recta.b),
+        confiabilidad={
+            **_datos_confiabilidad(resultado_r2.r2, resultado_r2.confiabilidad),
+            'suma_residuos': _suma_de_cuadrados(resultado_r2.suma_residuos),
+            'suma_total': _suma_de_cuadrados(resultado_r2.suma_total),
+        },
         a_referencia=(
             cuatro_decimales(presupuesto.a_referencia)
             if presupuesto.a_referencia is not None else None
@@ -386,7 +422,8 @@ def proyeccion_unidades(request):
     historial = obtener_historial(presupuesto)
     try:
         validar_historial(historial['numeros'])
-        recta = calcular_recta(serie_total(historial['lineas']))
+        y = serie_total(historial['lineas'])
+        recta = calcular_recta(y)
     except HistorialInvalido as error:
         contexto['error'] = str(error)
         contexto['form'] = HorizonteForm(initial={'horizonte': presupuesto.horizonte})
@@ -404,7 +441,8 @@ def proyeccion_unidades(request):
                 form.add_error('horizonte', str(error))
             else:
                 if proyeccion_valida(valores):
-                    guardar_proyeccion(presupuesto, recta, valores, request.user)
+                    resultado_r2 = calcular_r2(y, recta.a, recta.b)
+                    guardar_proyeccion(presupuesto, recta, resultado_r2, valores, request.user)
                     messages.success(request, 'Proyección guardada.')
                     return redirect(url)
                 # Con negativos no se guarda: se muestran los valores tal cual.
@@ -817,6 +855,7 @@ def resumen(request):
         aviso=aviso,
         detalle_aviso=detalle,
         ecuacion=texto_ecuacion(vigente),
+        confiabilidad=_datos_confiabilidad(vigente.r2, confiabilidad_guardada(vigente)),
         filas=[
             {
                 'etiqueta': periodo['etiqueta'],
