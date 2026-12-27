@@ -275,6 +275,17 @@ class PruebaRedondearUnidades(SimpleTestCase):
     def test_devuelve_un_entero(self):
         self.assertIsInstance(_servicios().redondear_unidades(Decimal("1240.2")), int)
 
+    def test_un_5_exacto_sube_aunque_decimal_lo_deje_por_debajo(self):
+        """F-A14: el noveno periodo es 92,5, pero a + b·9 da 92,4999...96."""
+        recta = calcular_recta([100, 100, 100, 100, 95, 95, 95])
+        self.assertLess(recta.a + recta.b * 9, Decimal("92.5"))
+        noveno = _servicios().proyectar(recta.a, recta.b, recta.n, 3)[1]
+        self.assertEqual((noveno.numero, noveno.unidades), (9, 93))
+
+    def test_cerca_de_5_sin_llegar_no_sube(self):
+        """El valor más cercano a 92,5 que no debe subir: tiene 15 decimales."""
+        self.assertEqual(_servicios().redondear_unidades(Decimal("92.499999999999999")), 92)
+
 
 class PruebaCalcularR2(SimpleTestCase):
     """Criterios 1, 2 y 3: CP-01, CP-02, CP-06 y CP-14, y el caso b = 0."""

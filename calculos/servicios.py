@@ -142,8 +142,11 @@ def redondear_unidades(valor):
     """Unidades enteras con redondeo aritmético, igual que Excel.
 
     0,5 sube; con negativos, -2,5 da -3. La usan proyectar y la tendencia.
+    Primero redondea a 15 decimales, porque un 92,5 exacto puede llegar como
+    92,4999...96 y bajaría a 92 (F-A14).
     """
-    return int(_a_decimal(valor).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+    valor = _a_decimal(valor).quantize(QUINCE_DECIMALES, rounding=ROUND_HALF_UP)
+    return int(valor.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
 # Límites que dio el Product Owner (17/12/2026).
