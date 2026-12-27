@@ -1,6 +1,6 @@
 # Predicont: plan maestro del sistema
 
-Grupo 3, Computación Móvil y Presupuestos, ESPOCH Sede Morona Santiago. Versión 2, 22/12/2026: agrega el Sprint 2 y el diseño de la API.
+Grupo 3, Computación Móvil y Presupuestos, ESPOCH Sede Morona Santiago. Versión 3, 26/12/2026: agrega el Sprint 3, las pantallas de la app y el despliegue.
 
 ## 0. Cómo usar este plan
 
@@ -10,7 +10,7 @@ El avance diario, las dudas y las faltas no van aquí sino en `docs/ESTADO.md`. 
 
 La fuente para el docente es el Word del entregable. Si cambia algo de la especificación, se actualizan los dos en la misma fecha.
 
-Partes pendientes de este plan: las secciones 8 (pantallas) y 9 (despliegue) y las historias del Sprint 3 y de la reserva (10.3 y 10.4). Se escriben a más tardar en la Sprint Planning del 30/12/2026.
+Parte pendiente de este plan: las historias de la reserva (10.4).
 
 ## 1. Resumen del proyecto
 
@@ -22,7 +22,7 @@ El Excel de Calzados Andinos es el caso de referencia, no el límite: el sistema
 
 Roles del proyecto: el Product Owner es el Ing. Guido Logroño (Presupuestos); el coach y evaluador es el Ing. Paúl Machado (Computación Móvil); Anthony Martínez es Scrum Master y desarrollador (cálculo, integración y despliegue); Heidy Bacacela desarrolla la web y la base de datos; Rosa Chimbolema desarrolla la API y la app. "Responsable" de una historia significa quien coordina y responde por ella, no quien la hace sola.
 
-Roles del sistema: el superadministrador tiene acceso total: ve todas las empresas, crea usuarios de cualquier rol y asigna qué empresas ve cada uno; el contador crea empresas (la que crea se le asigna sola), crea gerentes y los asigna a sus empresas, registra datos, calcula y revisa en la web, y ve solo las que tiene asignadas; el gerente puede tener varias empresas y solo las consulta desde la app; en la web solo puede cambiar su contraseña.
+Roles del sistema: el superadministrador tiene acceso total: ve todas las empresas, crea usuarios de cualquier rol y asigna qué empresas ve cada uno; el contador crea empresas (la que crea se le asigna sola), crea gerentes y los asigna a sus empresas, registra datos, calcula y revisa en la web, y ve solo las que tiene asignadas; el gerente puede tener varias empresas y solo las consulta desde la app. Si su contraseña es temporal, crea la suya en la misma app (HU-35); en la web solo puede cambiar su contraseña.
 
 Fuera de alcance en esta versión: impuestos, presupuesto de cobros, otros métodos de pronóstico, conversión automática entre tipos de periodo, varias monedas, subcategorías, facturación e inventarios, iOS, notificaciones y edición desde el celular.
 
@@ -43,11 +43,12 @@ predicont/
 ├── api/               API REST
 ├── fixtures/          Caso 1 y Caso 2 para pruebas y demostraciones
 ├── android/           app Kotlin (Android Studio abre solo esta carpeta)
+├── build.sh          construcción en Render (IT-02)
 ├── manage.py
 └── requirements.txt
 ```
 
-Flujo de datos: el contador ingresa los datos en `web`, que los guarda con los modelos de `core`; al calcular, `web` lee los datos, llama a las funciones de `calculos` y guarda el resultado; `api` entrega esos resultados ya calculados; la app solo muestra lo que entrega la API.
+Flujo de datos: el contador ingresa los datos en `web`, que los guarda con los modelos de `core`; al calcular, `web` lee los datos, llama a las funciones de `calculos` y guarda el resultado; `api` entrega esos resultados ya calculados; la app solo muestra lo que entrega la API; las pocas cuentas que hace son para mostrar (sección 8.2).
 
 ## 3. Reglas del equipo
 
@@ -73,7 +74,7 @@ El sistema sirve para cualquier empresa: ningún dato del Excel ni de los casos 
 
 ### 3.4 Código Android
 
-Kotlin, arquitectura MVVM (pantallas, ViewModel, repositorio y fuente de datos remota), Retrofit para consumir la API, Android 8.0 (API 26) como mínimo. Android Studio abre solo la carpeta `android/`. El proyecto se crea con File > New > New Project dentro de `predicont/android`, sin activar la opción de crear un repositorio Git, porque el repositorio ya existe. La clave de firma del APK (`*.jks`) nunca se sube.
+Kotlin, arquitectura MVVM (pantallas, ViewModel, repositorio y fuente de datos remota), Retrofit para consumir la API, pantallas en XML con ViewBinding y fragments, Android 8.0 (API 26) como mínimo. Android Studio abre solo la carpeta `android/`. El proyecto se crea con File > New > New Project dentro de `predicont/android`, sin activar la opción de crear un repositorio Git, porque el repositorio ya existe. La clave de firma del APK (`*.jks`) nunca se sube.
 
 ### 3.5 Base de datos, migraciones y secretos
 
@@ -109,7 +110,7 @@ La IA no inventa requisitos: si la especificación no alcanza, anota la duda en 
 
 ### 3.10 Estructura del repositorio
 
-La estructura de la sección 2 no se cambia: no se renombran, mueven ni borran las carpetas y apps existentes (`config`, `core`, `calculos`, `web`, `api`), ni se crean apps nuevas de Django sin aprobación de Anthony. Sí se agregan las carpetas previstas (`docs/`, `fixtures/`, `android/`, `.claude/`, `.github/`) y, dentro de cada app, lo normal de Django: `templates/`, `static/`, `tests/`, `urls.py`, `forms.py`, `serializers.py`. Si una historia necesita algo distinto, se anota como duda para Anthony.
+La estructura de la sección 2 no se cambia: no se renombran, mueven ni borran las carpetas y apps existentes (`config`, `core`, `calculos`, `web`, `api`), ni se crean apps nuevas de Django sin aprobación de Anthony. Sí se agregan las carpetas previstas (`docs/`, `fixtures/`, `android/`, `.claude/`, `.github/`) y, dentro de cada app, lo normal de Django: `templates/`, `static/`, `tests/`, `urls.py`, `forms.py`, `serializers.py`. También está previsto `build.sh` en la raíz, para Render (IT-02). Si una historia necesita algo distinto, se anota como duda para Anthony.
 
 ### 3.11 Sprint Planning
 
@@ -136,7 +137,7 @@ Todos los modelos van en la app `core`. Los nombres de campo de esta tabla son l
 | `PrecioLinea` | `presupuesto`, `categoria`, `producto` (opcional), `precio` (2 decimales, mayor que 0) | Un precio por línea: por producto, o promedio de la categoría sin productos |
 | `ParticipacionManual` | `presupuesto`, `categoria`, `producto` (opcional), `porcentaje` (fracción con 4 decimales, por ejemplo 0,4500) | Solo se usa en modo MANUAL; categorías suman 1, y los productos de cada categoría suman 1 |
 | `DescuentoLinea` | `presupuesto`, `categoria`, `producto` (opcional), `numero_periodo` (X proyectado), `porcentaje` (0 a 100, 2 decimales) | Si no hay fila, el descuento es 0 |
-| `Disponibilidad` | `presupuesto`, `numero_periodo` (X proyectado), `unidades` | Opcional; se compara con el total proyectado del periodo |
+| `Disponibilidad` | `presupuesto`, `numero_periodo` (X proyectado), `unidades` (entero ≥ 0) | Opcional; se compara con el total proyectado del periodo. Sin fila no se compara; 0 es un dato |
 | `Proyeccion` | `presupuesto`, `creado_por`, `fecha_calculo`, `n`, `suma_x`, `suma_y`, `suma_x2`, `suma_xy`, `a`, `b` (8 decimales), `r2` (6 decimales, vacío si no aplica), `confiabilidad` (ALTA, MEDIA, BAJA, NO_APLICA), `horizonte`, `vigente` (sí o no) | Cada proyección crea una fila; la última válida es la vigente. El recálculo del dinero actualiza el detalle de la vigente y no crea otra |
 | `DetalleProyeccion` | `proyeccion`, `numero_periodo`, `etiqueta`, `categoria` y `producto` (los dos vacíos en la fila del total), `participacion` (4 decimales), `unidades` (entero ≥ 0; una proyección con valores negativos no se guarda, ver paso 6 de la sección 5), `ventas_brutas`, `descuento`, `ventas_netas`, `contado`, `credito` (2 decimales), `faltante_disponibilidad` (opcional) | Una fila por línea y periodo, más la del total. Los montos aceptan vacío: quedan vacíos, no en 0, si falta un precio; contado y crédito, también si no hay % de contado |
 
@@ -151,8 +152,8 @@ Todos los datos de un cálculo usan el mismo tipo de periodo y todas las líneas
 | 1 | Serie total | Y = unidades de la empresa en cada periodo (suma de todas sus líneas); X = 1, 2, … n, con n ≥ 5 y sin huecos | `validar_historial`, `serie_total` | HU-04, HU-08 |
 | 2 | Sumatorias | n, ΣX, ΣY, ΣX², ΣXY | `calcular_recta` | HU-08 |
 | 3 | Pendiente e intercepto | b = (n·ΣXY − ΣX·ΣY) / (n·ΣX² − (ΣX)²); a = (ΣY − b·ΣX) / n | `calcular_recta` | HU-08 |
-| 4 | Ecuación | Y = a + b·X. Interpretación: "cada periodo se venden en promedio b unidades más (o menos si b es negativa)". Un valor de referencia (por ejemplo a = 766) se muestra aparte y no reemplaza al calculado | `calcular_recta` | HU-08 |
-| 5 | Confiabilidad | R² = 1 − Σ(Y − Ŷ)² / Σ(Y − Ȳ)². Alta si R² ≥ 0,90; Media de 0,70 a menos de 0,90; Baja si es menor a 0,70, con advertencia. Si todas las ventas son iguales, b = 0 y R² "no aplica" con aviso | `calcular_r2`, `clasificar_confiabilidad` | HU-11 |
+| 4 | Ecuación | Y = a + b·X. Interpretación: "cada periodo se venden en promedio b unidades más (o menos si b es negativa)". Un valor de referencia (por ejemplo a = 766) se muestra aparte y no reemplaza al calculado; su proyección se ve en una segunda tabla | `calcular_recta` | HU-08, HU-34 |
+| 5 | Confiabilidad | R² = 1 − Σ(Y − Ŷ)² / Σ(Y − Ȳ)². Alta si R² ≥ 0,90; Media de 0,70 a menos de 0,90; Baja si es menor a 0,70, con advertencia. Se clasifica con el valor sin redondear. Si todas las ventas son iguales, b = 0 y R² "no aplica" con aviso | `valores_tendencia` (Ŷ), `calcular_r2`, `clasificar_confiabilidad` | HU-11 |
 | 6 | Proyección | Para X = n+1 … n+h (h de 1 a 12, 3 por defecto): redondeo(a + b·X). 0 es válido. Un valor negativo muestra advertencia, no se reemplaza por 0 y la proyección no se guarda como válida | `proyectar` | HU-09 |
 | 7 | Participación | Manual (categorías suman 100 % y los productos de cada categoría también) o calculada: unidades totales de la línea ÷ unidades totales del grupo (categorías sobre la empresa; productos sobre su categoría). Se redondea a 4 decimales; la última línea del grupo recibe 1 menos la suma de las demás. En modo calculado, "última línea" es la última con ventas mayores que 0, y las líneas sin ventas quedan en 0. Un grupo sin ventas queda en 0 % sin error | `calcular_participacion`, `validar_participacion_manual` | HU-12 |
 | 8 | Distribución | Primero por categorías y luego por productos. Todas las líneas excepto la última: redondeo(unidades × participación); la última recibe el remanente. En modo calculado, "última línea" es la última con ventas mayores que 0, y las líneas sin ventas reciben 0 unidades; en modo manual es la última con porcentaje mayor que 0, y las líneas con 0 % reciben 0 unidades. Si el remanente es negativo, se rechaza y se piden porcentajes corregidos. Si toda la empresa está sin ventas, se informa que no se puede distribuir | `distribuir` | HU-13 |
@@ -263,10 +264,18 @@ Los valores se recalcularon el 22/12/2026 y coinciden con los de la guía.
 | CP-20 | Falta un precio | Caso 1 sin el precio de Niños | Se ven las unidades; todos los montos vacíos (`null` en la API) y se indica que falta el precio de Niños | HU-14, HU-19 |
 | CP-21 | API sin token o con token vencido | Petición a un endpoint de consulta | 401 | HU-18 |
 | CP-22 | API con empresa no asignada | Gerente pide una empresa que no tiene | 403 | HU-18 |
-| CP-23 | Proyección con valores de referencia | Caso 1 con a = 766 y b = 80; h = 3 | Segunda tabla, aparte: 1 246, 1 326 y 1 406; total 3 978. La proyección oficial y el presupuesto siguen con a = 760 | Sprint 3 |
+| CP-23 | Proyección con valores de referencia | Caso 1 con a = 766 y b = 80; h = 3 | Segunda tabla, aparte: 1 246, 1 326 y 1 406; total 3 978. La proyección oficial y el presupuesto siguen con a = 760 | HU-34 |
 | CP-24 | Usuario desactivado o con contraseña cambiada | Se usa un token emitido antes, directamente y después de renovarlo | 401 al consultar en los dos casos | HU-18 |
 | CP-25 | Gerente con varias empresas | Dos contadores asignan una empresa cada uno al mismo gerente | El gerente ve las dos; cada contador ve y quita solo la suya | HU-01 |
-| CP-26 | Contraseña temporal | Un contador crea un gerente y este intenta entrar a la app; luego cambia su contraseña en la web | Primero 403 con el aviso de cambiarla; después entra con la nueva, y la temporal ya no sirve | HU-01, HU-18 |
+| CP-26 | Contraseña temporal | Un contador crea un gerente y este intenta entrar a la app; luego cambia su contraseña, en la app o en la web | Primero 403, sin tokens; después entra con la nueva, y la temporal ya no sirve | HU-01, HU-18, HU-35 |
+| CP-27 | Aviso de recálculo | Caso 1: después de proyectar, las ventas de mayo pasan de 1 170 a 1 200 | Queda pendiente de recalcular y se siguen viendo 1 240, 1 320 y 1 400; al proyectar otra vez, b = 86, a = 748 y 1 264, 1 350 y 1 436 (total 4 050), sin aviso | HU-31 |
+| CP-28 | App sin conexión | Se abre el resumen del Caso 1 con conexión y después en modo avión | Aviso, botón de reintentar y el último resumen consultado con su fecha y hora; la app no se cierra | HU-25 |
+| CP-29 | Límite de intentos | Seis inicios de sesión seguidos en la API con el mismo usuario y contraseña incorrecta | Los cinco primeros responden 401 y el sexto, 429; al pasar un minuto se puede volver a intentar | IT-02 |
+| CP-30 | Crear la contraseña en la app | Gerente con contraseña temporal; prueba con una nueva de 5 caracteres, con la misma temporal y con una válida; al final, otra vez con la temporal | Las dos primeras, 400 con el motivo; la válida, 200 con los tokens, y la app abre "Mis empresas"; la temporal, 401 | HU-35 |
+| CP-31 | Tendencia de cada periodo vendido | Casos 1 y 2 | Caso 1: 840, 920, 1 000, 1 080 y 1 160; el que más se aleja es el tercero (980, 20 menos). Caso 2: 210, 224, 238, 253, 267 y 282; el tercero (228, 10 menos) | HU-11, HU-24 |
+| CP-32 | Parte de cada categoría y producto en la app | Casos 1 y 2, total de los periodos proyectados | Caso 1: 45, 35 y 20 % de las unidades; 44, 41 y 15 % del dinero. Caso 2: Bebidas 60 % y Snacks 40 % de las unidades; 44 y 56 % del dinero; Jugo 40 % y 33 %; Agua 20 % y 11 % | HU-23 |
+| CP-33 | "Ver cómo se calculó" de Gráficos | Casos 1 y 2, octavo periodo | Caso 1: 760 + 80 × 8 = 1 400; Damas, 45 % de 1 400 = 630. Caso 2: 195,4667 + 14,3429 × 8 = 310,21, que se redondea a 310; Bebidas, 186 de 310; Jugo, 66,55 % de 186 = 124 | HU-23 |
+| CP-34 | Ventas registradas después de proyectar, en la app | Caso 1: después de proyectar, se registra el sexto periodo con 1 250 | El sexto periodo sale una sola vez, por vender y con 1 240, y Resumen avisa que falta recalcular; al proyectar otra vez, sale como vendido con 1 250 | HU-22, HU-23 |
 
 En el Sprint 1, la HU-08 verifica b, a y las sumatorias de CP-01, CP-02, CP-04 y CP-14; los valores de R² de esos casos los verifica la HU-11.
 
@@ -283,18 +292,18 @@ La rúbrica final usa la numeración de la guía. Esta tabla dice con qué caso 
 | CP-06 | CP-02 |
 | CP-07 | CP-03 |
 | CP-08 y CP-09 | CP-18 |
-| CP-10 (coeficientes manuales) | CP-23, en el Sprint 3 |
+| CP-10 (coeficientes manuales) | CP-23 (HU-34), en el Sprint 3 |
 | CP-11 | CP-08 |
 | CP-12 | CP-04 |
 | CP-13 | CP-21 |
 | CP-14 | CP-22 |
-| CP-15 (app sin conexión) | HU-25, en la reserva |
+| CP-15 (app sin conexión) | CP-28 (HU-25), en el Sprint 3 |
 
 ## 7. API REST
 
 ### 7.1 Reglas generales
 
-La API es solo de consulta: la app no modifica datos. Todas las direcciones piden token, salvo iniciar sesión, renovarla y ver la documentación. La API no calcula: entrega lo que guardó la web, del "Presupuesto principal" y su proyección vigente.
+La API es solo de consulta: la app no modifica los datos de las empresas. La única excepción es la contraseña temporal, que el propio usuario cambia por la suya (HU-35). Todas las direcciones piden token, salvo iniciar sesión, renovarla, crear la contraseña y ver la documentación. La API no calcula: entrega lo que guardó la web, del "Presupuesto principal" y su proyección vigente. Solo `tendencia` se obtiene al consultar, con la recta guardada y la misma función de `calculos` que usa la web.
 
 El token se maneja con `djangorestframework-simplejwt` y la documentación con `drf-spectacular`. El token de acceso dura 30 minutos y el de renovación 30 días; al renovar se entrega también un token de renovación nuevo, así la sesión solo se cierra tras 30 días sin usar la app. La API acepta solo autenticación por token, no la sesión de la web, para que una petición sin token responda 401 y no 403.
 
@@ -306,24 +315,26 @@ Puede consultar la API cualquier usuario activo, de cualquier rol, y ve las mism
 |---|---|---|---|
 | POST | `/api/sesion/` | Token de acceso y de renovación | TI-18.1 |
 | POST | `/api/sesion/renovar/` | Tokens nuevos | TI-18.1 |
+| POST | `/api/sesion/clave/` | Cambia la contraseña temporal y entrega los tokens | TI-35.1 |
 | GET | `/api/empresas/` | Empresas asignadas al usuario | TI-19.1 |
 | GET | `/api/empresas/<id>/datos/` | Categorías, productos, precios e historial | TI-19.1 |
-| GET | `/api/empresas/<id>/proyeccion/` | Sumatorias, a, b, ecuación y unidades proyectadas | TI-19.1 |
+| GET | `/api/empresas/<id>/proyeccion/` | Sumatorias, a, b, ecuación, unidades proyectadas y lo que marca la tendencia en cada periodo vendido | TI-19.1; TI-11.2 agrega `tendencia` |
 | GET | `/api/empresas/<id>/presupuesto/` | Unidades y montos por línea y periodo | TI-19.2 |
 | GET | `/api/empresas/<id>/resumen/` | Totales, indicadores y controles de cuadre | TI-19.2 |
 | GET | `/api/docs/` | Documentación navegable | TI-19.3 |
 
-Formato: los montos, precios, porcentajes, participaciones, coeficientes y sumatorias van como texto con punto decimal, para no perder decimales; las unidades, como número entero; las fechas, en ISO 8601. Un dato que todavía no se puede calcular va en `null`, nunca en 0. `r2` y `confiabilidad` van en `null` hasta HU-11, y `pendiente_recalculo` hasta HU-31.
+Formato: los montos, precios, porcentajes, participaciones, coeficientes y sumatorias van como texto con punto decimal, para no perder decimales; las unidades, como número entero; las fechas, en ISO 8601. Un dato que todavía no se puede calcular va en `null`, nunca en 0. `r2` lleva 6 decimales y `confiabilidad` es `ALTA`, `MEDIA`, `BAJA` o `NO_APLICA`; con `NO_APLICA`, `r2` va en `null`. Los dos van en `null` si la proyección se guardó antes de HU-11. `pendiente_recalculo` es `true` si el historial cambió después de proyectar, y `false` si no (HU-31).
 
 `fecha_calculo` es la fecha de la proyección; no cambia al recalcular el dinero.
 
 | Código | Cuándo |
 |---|---|
 | 200 | Respuesta correcta |
-| 400 | Faltan el usuario o la contraseña |
+| 400 | Faltan el usuario o la contraseña, o la contraseña nueva no cumple las reglas (HU-35) |
 | 401 | Credenciales incorrectas, sin token o con token vencido |
 | 403 | La empresa existe, pero no está asignada al usuario; o, al iniciar sesión, el usuario todavía tiene una contraseña temporal |
 | 404 | La empresa no existe, o se pide su proyección, presupuesto o resumen y todavía no tiene una proyección guardada |
+| 429 | Más de 5 intentos de inicio de sesión, o de crear la contraseña, en un minuto con el mismo usuario y desde la misma dirección (IT-02) |
 
 Los errores llevan el motivo en `detail`, como en Django REST Framework. En el 400 de `/api/sesion/`, el motivo va en el campo que falta.
 
@@ -331,7 +342,9 @@ Los errores llevan el motivo en `detail`, como en Django REST Framework. En el 4
 
 Los ejemplos usan el Caso 1. Los `id` son de muestra.
 
-`POST /api/sesion/` recibe `username` y `password`, y devuelve `access` y `refresh`. `POST /api/sesion/renovar/` recibe `refresh` y devuelve `access` y `refresh`. Son los nombres de la librería. Si el usuario tiene una contraseña temporal, iniciar sesión responde 403, sin tokens, con el motivo "Cambia tu contraseña en la web antes de usar la app.". Esta comprobación va en TI-18.2, porque usa el campo que crea TI-01.4.
+`POST /api/sesion/` recibe `username` y `password`, y devuelve `access` y `refresh`. `POST /api/sesion/renovar/` recibe `refresh` y devuelve `access` y `refresh`. Son los nombres de la librería. Si el usuario tiene una contraseña temporal, iniciar sesión responde 403, sin tokens, con el motivo "Cambia tu contraseña en la web antes de usar la app.". Esta comprobación va en TI-18.2, porque usa el campo que crea TI-01.4. TI-35.1 cambia ese motivo por "Tu contraseña es temporal: crea la tuya para entrar.".
+
+`POST /api/sesion/clave/` recibe `username`, `password` (la temporal) y `nueva`, y devuelve `access` y `refresh`, como al iniciar sesión. Si la nueva no cumple las reglas, responde 400 con los motivos en `nueva`; si la temporal es incorrecta, 401. Solo sirve para una contraseña temporal: si ya no lo es, responde 403.
 
 `GET /api/empresas/`
 
@@ -370,18 +383,23 @@ Los ejemplos usan el Caso 1. Los `id` son de muestra.
   "a": "760.00000000",
   "b": "80.00000000",
   "ecuacion": "Y = 760,0000 + 80,0000X",
-  "r2": null,
-  "confiabilidad": null,
-  "pendiente_recalculo": null,
+  "r2": "0.990712",
+  "confiabilidad": "ALTA",
+  "pendiente_recalculo": false,
   "horizonte": 3,
   "periodos": [
     {"numero": 6, "etiqueta": "Periodo 6", "unidades": 1240},
     {"numero": 7, "etiqueta": "Periodo 7", "unidades": 1320},
     {"numero": 8, "etiqueta": "Periodo 8", "unidades": 1400}
   ],
-  "total_unidades": 3960
+  "total_unidades": 3960,
+  "tendencia": [
+    {"numero": 1, "etiqueta": "Enero", "unidades": 850, "tendencia": 840}
+  ]
 }
 ```
+
+`tendencia` trae una fila por cada periodo vendido que entró en el cálculo (los `n` primeros): lo que se vendió y lo que marca la recta, a + b·X, redondeado a entero (CP-31). No se guarda: sale de `valores_tendencia` con la a, la b y la n de la proyección vigente. Las unidades son las del historial de hoy; si un periodo se eliminó después de proyectar, no aparece.
 
 `GET /api/empresas/1/presupuesto/`. Cada periodo trae una fila por línea y su total. El contado y el crédito se calculan sobre el total del periodo, por eso no van en las líneas.
 
@@ -389,7 +407,7 @@ Los ejemplos usan el Caso 1. Los `id` son de muestra.
 {
   "empresa_id": 1,
   "fecha_calculo": "2026-12-29T15:00:00-05:00",
-  "pendiente_recalculo": null,
+  "pendiente_recalculo": false,
   "porcentaje_contado": "60.00",
   "lineas_sin_precio": [],
   "mensaje": null,
@@ -417,9 +435,9 @@ Una proyección sin reparto (guardada en el Sprint 1, o con la participación ma
   "empresa_id": 1,
   "fecha_calculo": "2026-12-29T15:00:00-05:00",
   "ecuacion": "Y = 760,0000 + 80,0000X",
-  "r2": null,
-  "confiabilidad": null,
-  "pendiente_recalculo": null,
+  "r2": "0.990712",
+  "confiabilidad": "ALTA",
+  "pendiente_recalculo": false,
   "lineas_sin_precio": [],
   "mensaje": null,
   "periodos": [
@@ -433,13 +451,68 @@ Una proyección sin reparto (guardada en el Sprint 1, o con la participación ma
 
 `crecimiento_ventas_netas` y `porcentaje_descuento` son porcentajes con 2 decimales. Los controles de cuadre van en `null` si no hay montos, y los indicadores, en los casos sin división de la sección 5.
 
-## 8. Pantallas
+## 8. Pantallas de la app
 
-Pendiente. Las maquetas de la app se escriben para el 30/12/2026.
+Maquetas aprobadas el 26/12/2026 y navegables en [Maquetas de Predicont Móvil](https://claude.ai/artifact/8m6ketrjRvw7wqGQR5BE9U): se abren con "Play" desde el inicio de sesión. Muestran el Caso 1 (mensual, sin productos) y el Caso 2 (trimestral, con productos). Si una maqueta y este plan dicen cosas distintas, vale el plan. Sus cifras son de los casos de prueba y no van en el código.
+
+### 8.1 Qué muestra cada pantalla
+
+| Pantalla | Contenido | Datos | Historia |
+|---|---|---|---|
+| Inicio de sesión | Cuatro láminas que pasan solas (cuánto vas a vender, qué deja más dinero, mes a mes y qué tan segura es la proyección); abajo, usuario, contraseña e "Iniciar sesión" | `/api/sesion/` | HU-20 |
+| Crea tu contraseña | Cuatro láminas con consejos (que sea larga, mezcla letras y números, no uses tus datos, es solo tuya), los dos campos, tres reglas que se marcan al cumplirse y "Guardar y entrar" | `/api/sesion/clave/` | HU-35 |
+| Mis empresas | Una tarjeta por empresa: cuánto se espera vender y en qué periodos, cuánto crece y una barra por periodo. Sin proyección, dice que la calcula el contador en la web. Botón "Salir" | `/empresas/` y `/resumen/` de cada empresa con proyección | HU-21 |
+| Resumen | Total de ventas netas y crecimiento, barras por periodo, contado y crédito con su porcentaje y su monto, la categoría que más dinero deja, precio promedio, ventas brutas y descuentos | `/resumen/`, y `porcentaje_contado` de `/presupuesto/` | HU-21 |
+| Gráficos | Botones Todo, categorías y productos, que cambian las dos gráficas: tendencia (vendido y por vender) y círculo en unidades o en dinero. Al final, "Ver cómo se calculó" | `/datos/`, `/presupuesto/` y `/proyeccion/` | HU-23 |
+| Por mes | Barras de todos los periodos, apiladas por categoría; al tocar uno, sus categorías y productos | `/datos/` y `/presupuesto/` | HU-22 |
+| Confiabilidad | Medidor con el nivel, el porqué con barras y la línea de tendencia, y dos partes plegables: "¿Qué significa cada nivel?" y "Ver cómo se calculó" | `/proyeccion/` | HU-24 |
+| Sin conexión | La misma pantalla con el último dato guardado; arriba, el aviso, su fecha y "Reintentar" | Lo guardado en el teléfono | HU-25 |
+
+### 8.2 Reglas comunes
+
+Navegación. Dentro de una empresa, arriba van su nombre, su tipo de periodo y su unidad, con el botón "Mis empresas" a la derecha; no hay flecha, porque no decía adónde llevaba. Abajo va el menú con las cuatro pestañas. La tercera se llama según `tipo_periodo`: Por semana, Por mes, Por trimestre o Por año; en este plan se le dice "Por mes". El atrás del celular vuelve de cualquier pestaña a Resumen, de Resumen a "Mis empresas" y de ahí sale de la app, sin cerrar la sesión.
+
+Tamaños. La app se acomoda al ancho y al alto del celular: nada lleva un ancho fijo y, si el contenido no entra, la pantalla se desliza hacia abajo con el menú fijo. Cuando falta espacio, el dibujo de las láminas se achica antes que el texto, y etiquetas como "Más dinero" bajan a otra línea en lugar de montarse. Las maquetas se probaron en vertical en 360 x 640, 393 x 852, 412 x 915 y 480 x 960. Cada pantalla de la app se prueba al menos en 360 x 640 y en 412 x 915.
+
+Textos. Cada parte lleva una pregunta como título y la responde en una frase, para que el gerente entienda sin que nadie le explique. Se dice "Ya vendido" y "Por vender", no "histórico" y "proyectado". Las fórmulas solo van en "Ver cómo se calculó".
+
+Periodos. La app muestra la `etiqueta` que entrega la API y nunca la inventa. En los ejes se abrevia: los meses con sus tres primeras letras y "Periodo 6" con su número. Según `tipo_periodo` dice semana, mes, trimestre o año. Las maquetas muestran junio o T7, pero hoy los proyectados se llaman "Periodo 6": cambiarlo depende de la respuesta del Product Owner a D-A5.
+
+Ventas registradas después de proyectar. `/datos/` entrega el historial de hoy y la proyección puede ser anterior. Para que un periodo no salga dos veces, la app muestra como vendidos solo los que tienen un `numero` menor que el del primer periodo proyectado; los demás aparecen cuando se proyecta otra vez (CP-34). El aviso de que falta recalcular sale en Resumen (HU-21).
+
+Comparaciones. Las unidades por vender se comparan siempre con el último periodo vendido. El crecimiento del dinero es el `crecimiento_ventas_netas` de la API, que va del primer al último periodo proyectado, y la app dice cuáles son. Si sube, va en verde con flecha hacia arriba y "más que"; si baja, en rojo con flecha hacia abajo y "menos que"; si no cambia, "Igual".
+
+Cuentas de la app. Los montos, las unidades, la recta y el R² son siempre los de la API. La app solo hace cuentas para mostrar: sumar productos o periodos, restar para comparar y sacar qué parte del total es cada categoría o producto. "Ver cómo se calculó" escribe la cuenta con los datos de la API, pero el resultado que se muestra es siempre el de la API. Los porcentajes se redondean a entero, así que pueden sumar 99 o 101; solo la participación de esa cuenta lleva 2 decimales.
+
+Dinero. De lo ya vendido solo se muestran unidades, porque el sistema no guarda a qué precio se vendió. Los montos llevan el código de moneda de la empresa. Un dato en `null` se ve como "—", con el `mensaje` de la API.
+
+Colores. Cada categoría conserva su color en todas las pantallas, según su orden: negro `#1F201E`, oliva `#7A7400`, amarillo `#F2E600`, azul `#4A90D9` y violeta `#5B3FA0`; desde la sexta, en los gráficos van juntas como "Otras", en gris `#BDBBB0`. Se eligieron para que también las distinga una persona con daltonismo, y siempre van con su nombre. Los productos usan el color de su categoría.
+
+Periodo elegido. Gráficos y "Por mes" abren en el primer periodo por vender.
+
+Muchos periodos. Las barras se deslizan de lado y abren donde se vea el periodo elegido. Los botones de categorías y productos también se deslizan.
+
+Teclado. Al tocar un campo, el cuadro sube y el botón principal queda a la vista en celulares grandes y pequeños; al cerrarlo, baja. Si en un celular muy pequeño no entra todo el cuadro, se desliza con el campo activo a la vista. La tecla de acción dice "Siguiente" en el primer campo y "Listo" en el último.
+
+Láminas. Pasan solas cada 4 segundos y también al deslizarlas o tocar los puntos. No llevan cifras. Si el teléfono tiene desactivadas las animaciones, no pasan solas.
+
+Gráficos. La tendencia y el círculo usan MPAndroidChart 3.1.0, que funciona con pantallas en XML desde Android 4 y ya trae el toque, el degradado y el círculo. Las barras y el medidor se dibujan con vistas propias. Se descartó Vico porque su gráfico circular todavía es experimental. Se instala con `implementation("com.github.PhilJay:MPAndroidChart:v3.1.0")`, con la `v`, y agregando `https://jitpack.io` a los repositorios de `settings.gradle.kts`.
 
 ## 9. Entorno y despliegue
 
-La instalación local está en el README del repositorio. El despliegue en Render se escribe con IT-02, en el Sprint 3.
+La instalación local está en el README del repositorio.
+
+La web y la API se publican juntas en Render, con el plan gratis (IT-02). El servicio se construye con `build.sh`: instala las dependencias, junta los archivos estáticos y aplica las migraciones. Usa Gunicorn como servidor y WhiteNoise para los archivos estáticos.
+
+Durante el Sprint 3 se publica desde `develop`. Cuando el Product Owner acepta la entrega, el servicio pasa a `main`.
+
+Las variables se escriben en el panel de Render, nunca en el repositorio: `SECRET_KEY`, `DEBUG` (apagado), `ALLOWED_HOSTS`, `DATABASE_URL` y las del superadministrador inicial, que se crea al construir porque el plan gratis no tiene consola.
+
+Límites del plan gratis, comprobados el 26/12/2026 en la documentación de Render: el servicio se detiene tras 15 minutos sin visitas y tarda cerca de un minuto en volver; la base de datos dura 30 días desde que se crea. Por eso la app espera más tiempo y avisa que el servidor está iniciando (HU-20), la base se crea el 31/12, y antes de cada presentación se abre la página.
+
+El script de casos de prueba no se corre en Render. Los datos de la demostración se registran a mano en la web publicada.
+
+El APK se firma con una clave que guarda Anthony fuera del repositorio, con una copia. Se descarga desde una publicación (Release) de GitHub.
 
 ## 10. Historias por sprint
 
@@ -1237,18 +1310,420 @@ Responsable del cierre: Anthony. Siguen las mismas reglas que las del Sprint 1: 
 
 ### 10.3 Sprint 3 (30/12/2026 al 07/01/2027)
 
-Historias: HU-20, HU-21, HU-22, HU-24, HU-10, HU-28, HU-31, HU-11 e IT-02 (33 puntos). Especificación pendiente.
+Objetivo: el gerente consulta el presupuesto desde su celular y el sistema queda publicado. Compromiso: 47 puntos. El código empieza el 28/12 con lo que no depende de nadie. No se trabaja el 01/01. Sprint Review 3: 07/01. Entrega final: 08/01.
 
-Para revisar en su Sprint Planning:
+| Integrante | Responsable de | Puntos | Horas de sus tareas |
+|---|---|---|---|
+| Anthony | HU-11, HU-34, IT-02, HU-24 | 16 | 24 |
+| Heidy | HU-28, HU-31, HU-10, HU-23 | 14 | 24 |
+| Rosa | HU-20, HU-35, HU-21, HU-22, HU-25 | 17 | 28 |
 
-- Segunda tabla "Proyección con valores de referencia" (CP-23), para cumplir el CP-10 de la guía, con un campo en la web para registrar el valor de referencia, que hoy solo se escribe en el admin.
-- HU-26, desbloqueo con huella, rostro o PIN del teléfono, hoy en la reserva.
-- HU-25, falta de conexión, hoy en la reserva: la rúbrica final evalúa el manejo de errores de la app (CP-15 de la guía).
-- Límite de intentos de inicio de sesión en la API, con el despliegue (IT-02).
+Las tareas comunes van aparte, al final de esta sección.
+
+| Etapa | Fechas | Historias |
+|---|---|---|
+| 1 | 28/12 al 31/12 | HU-11, HU-34, HU-28, HU-31, HU-10, HU-20 y después HU-21; la API de HU-35; web y API publicadas (IT-02) |
+| 2 | 02/01 al 05/01 | HU-22, HU-23, HU-24, HU-25 y el APK (IT-02), que esperan a HU-21; la pantalla de HU-35 |
+| 3 | 06/01 al 07/01 | Prueba completa, correcciones y Sprint Review 3 |
+
+Si hay atraso, sale primero el gráfico de participación de HU-23. Si el Product Owner pide cambios en la Sprint Review 2, entran en la etapa 1.
+
+Para no chocar en las mismas plantillas, cada historia pone su sección en un archivo aparte dentro de `web/templates/web/` y agrega una sola línea en la pantalla. HU-34, HU-31 y HU-10 cambian "Proyección de unidades"; HU-11, HU-28 y HU-31, el resumen.
+
+Migraciones: solo HU-28 cambia la base de datos.
+
+Datos de prueba: TI-28.2 agrega la disponibilidad de los Casos 1 y 2 (CP-13) a `fixtures/cargar_casos_prueba.py`.
+
+Las pantallas de la app están en la sección 8. El menú inferior tiene cuatro pestañas: Resumen, Gráficos, Por mes y Confiabilidad. TI-21.1 las deja creadas, con las consultas a la API que usan las cuatro, y cada historia llena la suya, para no tocar la pantalla de otra persona. Por eso HU-22, HU-23 y HU-24 solo necesitan TI-21.1: si TI-21.2 se atrasa, pueden empezar igual. Al final, HU-23 usa el plegable que crea TI-24.1.
+
+### HU-11 Indicador R² y confiabilidad
+
+Responsable: Anthony. Puntos: 2. Depende de: HU-08. Épica: E3.
+
+Historia: Como contador, quiero ver el coeficiente R² y su nivel de confiabilidad, para saber si la proyección lineal es confiable.
+
+Criterios de aceptación:
+
+1. Caso impar: R² = 0,9907.
+2. Caso par: R² = 0,9581.
+3. Alta si R² ≥ 0,90; Media de 0,70 a menos de 0,90; Baja si es menor a 0,70, con una advertencia para revisar el historial.
+
+Además: el R² se ve en "Proyección", con su procedimiento, y en "Resumen". Se muestra con 4 decimales, pero se clasifica con el valor sin redondear. Si todas las ventas son iguales dice "No aplica", con un aviso; si las ventas varían y b = 0, R² es 0 y la confiabilidad es Baja.
+
+El R² se guarda al proyectar. Una proyección guardada antes de esta historia no lo tiene: la web pide proyectar otra vez y la API entrega `r2` y `confiabilidad` en `null`. La API entrega los dos en `/proyeccion/` y `/resumen/` (sección 7), y los usa HU-24.
+
+`valores_tendencia` da lo que marca la recta en cada periodo vendido. Se calcula una sola vez, en `calculos`, y sirve para el R², para el gráfico de la web (HU-10) y para la app: la API lo entrega en `tendencia` (sección 7.2).
+
+Sin modelos ni migraciones nuevas: `Proyeccion` ya tiene `r2` y `confiabilidad`.
+
+Casos de prueba: CP-01, CP-02, CP-06, CP-14 y CP-31. Paso del modelo de cálculo: 5.
+
+Tareas de ingeniería:
+
+| Tarea | Nombre | Tipo | Horas | Responsable | Fechas |
+|---|---|---|---|---|---|
+| TI-11.1 | Funciones `valores_tendencia`, `calcular_r2` y `clasificar_confiabilidad` con pruebas | Desarrollo | 2 | Anthony | 28/12 |
+| TI-11.2 | Guardar el R² al proyectar, mostrarlo en la web y entregarlo por la API junto con `tendencia` | Desarrollo | 2 | Anthony | 28/12 |
+
+### HU-34 Proyección con valores de referencia
+
+Responsable: Anthony. Puntos: 3. Depende de: HU-09. Épica: E3.
+
+Historia: Como contador, quiero registrar un valor de referencia para a y b y ver una segunda tabla con esa proyección, para compararla con el resultado oficial.
+
+Criterios de aceptación:
+
+1. El contador escribe en la web los valores de referencia de a y b.
+2. En el Caso 1, con a = 766, b = 80 y 3 periodos, la segunda tabla muestra 1 246, 1 326 y 1 406, con un total de 3 978.
+3. La proyección oficial y el presupuesto no cambian: siguen con el a calculado (760).
+
+Además: el formulario y la tabla van en "Proyección de unidades", debajo de la proyección oficial. Se escriben los dos valores o ninguno; dejar los dos vacíos los quita. Aceptan hasta 4 decimales, y b puede ser negativa.
+
+La tabla usa los mismos periodos de la proyección vigente y muestra las unidades oficiales, las de referencia y la diferencia (en el Caso 1, 6 por periodo y 18 en total). Sin proyección vigente no aparece. Un resultado negativo se muestra con un aviso y no se cambia por 0.
+
+La proyección de referencia no se guarda como `Proyeccion` y no aparece en el resumen, la API ni la app. El bloque "Valor de referencia" de la pantalla de la recta (HU-08) sigue igual.
+
+Sin modelos ni migraciones nuevas: `Presupuesto` ya tiene `a_referencia` y `b_referencia`, que hasta ahora se escriben en el admin.
+
+Esta tabla es la decisión DE-11, que se informa al Product Owner en la Sprint Review 2. Por eso la historia empieza el 30/12.
+
+Caso de prueba: CP-23. Paso del modelo de cálculo: 6, con los valores de referencia.
+
+Tareas de ingeniería:
+
+| Tarea | Nombre | Tipo | Horas | Responsable | Fechas |
+|---|---|---|---|---|---|
+| TI-34.1 | Guardar los valores de referencia y calcular su proyección, con pruebas | Desarrollo | 2 | Anthony | 30/12 |
+| TI-34.2 | Formulario y segunda tabla en "Proyección de unidades" | Desarrollo | 3 | Anthony | 30/12 al 31/12 |
+
+### HU-28 Registrar la disponibilidad
+
+Responsable: Heidy. Puntos: 3. Depende de: HU-09. Épica: E4.
+
+Historia: Como contador, quiero registrar cuántas unidades puede ofrecer la empresa en cada periodo proyectado, para saber si la proyección se puede cumplir.
+
+Criterios de aceptación:
+
+1. Se registra la disponibilidad por periodo en la unidad de medida de la empresa.
+2. Con una proyección de 1 400 y una disponibilidad de 1 200 se muestra una alerta con la diferencia de 200.
+3. La disponibilidad no modifica las unidades proyectadas.
+
+Además: tiene su propia pantalla, "Disponibilidad", con su opción en el menú y una casilla por periodo de la proyección vigente; sin ella no hay formulario. Se compara con el total de la empresa, no por producto. Dejar una casilla vacía quita el dato y ese periodo no se compara; un 0 sí se compara.
+
+La alerta dice cuántas unidades faltan. Se ve en esa pantalla y en el resumen; no sale en la API ni en la app. Lo que falta se guarda en `faltante_disponibilidad`, en la fila del total del periodo, y se actualiza al guardar la disponibilidad y al proyectar. Los datos de periodos fuera de la proyección vigente se conservan y no se usan, igual que los descuentos.
+
+Crea la tabla `Disponibilidad` y el campo `faltante_disponibilidad` en una migración nueva.
+
+Caso de prueba: CP-13. Paso del modelo de cálculo: 12.
+
+Tareas de ingeniería:
+
+| Tarea | Nombre | Tipo | Horas | Responsable | Fechas |
+|---|---|---|---|---|---|
+| TI-28.1 | Modelo, migración y función `comparar_disponibilidad` con pruebas | Desarrollo | 2 | Heidy | 28/12 |
+| TI-28.2 | Pantalla "Disponibilidad" con sus alertas, y alerta en el resumen | Desarrollo | 3 | Heidy | 29/12 |
+
+### HU-31 Aviso de recálculo
+
+Responsable: Heidy. Puntos: 3. Depende de: HU-04 y HU-09. Épica: E3.
+
+Historia: Como contador, quiero que el sistema me avise cuando cambio el historial después de calcular, para decidir cuándo recalcular.
+
+Criterios de aceptación:
+
+1. Al agregar, editar o eliminar un dato del historial, la proyección queda marcada como "pendiente de recalcular".
+2. El recálculo ocurre solo cuando el usuario lo confirma.
+3. Se conserva el último resultado calculado como referencia hasta que se confirme el recálculo; el historial completo de proyecciones corresponde a HU-27.
+
+Además: también se marca al agregar una categoría o un producto. Cambiar solo la etiqueta de un periodo no marca, porque no cambia el cálculo. Si no hay proyección vigente, no se marca nada.
+
+El aviso sale en el historial, en "Proyección de unidades" y en el resumen, con un botón que lleva a proyectar otra vez. Pulsar "Proyectar" es la confirmación y quita la marca. Guardar un precio, un descuento, el % de contado o la participación no la quita.
+
+Si la proyección nueva tiene negativos, no se guarda: queda la anterior y el aviso sigue. Si al eliminar quedan menos de 5 periodos, no se puede proyectar, pero el último resultado se sigue viendo en "Proyección de unidades"; hoy esa pantalla solo muestra el error.
+
+La API entrega `pendiente_recalculo` en `/proyeccion/`, `/presupuesto/` y `/resumen/` (sección 7). Sin modelos ni migraciones nuevas: `Presupuesto` ya tiene el campo.
+
+Caso de prueba: CP-27.
+
+Tareas de ingeniería:
+
+| Tarea | Nombre | Tipo | Horas | Responsable | Fechas |
+|---|---|---|---|---|---|
+| TI-31.1 | Marcar y quitar `pendiente_recalculo`, y entregarlo por la API, con pruebas | Desarrollo | 2 | Heidy | 30/12 |
+| TI-31.2 | Aviso en el historial, la proyección y el resumen | Desarrollo | 2 | Heidy | 30/12 |
+
+### HU-10 Gráfico de tendencia
+
+Responsable: Heidy. Puntos: 3. Depende de: HU-09 y HU-11. Épica: E3.
+
+Historia: Como contador o gerente, quiero ver un gráfico con las ventas reales, la recta y la proyección, para entender la tendencia.
+
+Criterios de aceptación:
+
+1. Muestra los puntos históricos.
+2. Muestra la recta y los periodos proyectados diferenciados.
+3. Los ejes indican el periodo y la unidad de medida.
+
+Además: va en "Proyección de unidades", debajo de la tabla, y se dibuja con la proyección vigente; sin ella no aparece. Las ventas reales y las proyectadas se distinguen por el color y también por la forma. Funciona sin internet, por si falla la conexión en la presentación. La recta se dibuja completa, con `valores_tendencia` de HU-11. El gerente ve su gráfico en la app, con HU-23.
+
+Se comprueba con el Caso 1: cinco puntos reales, la recta y tres puntos proyectados (1 240, 1 320 y 1 400). Sin modelos ni migraciones nuevas.
+
+Tareas de ingeniería:
+
+| Tarea | Nombre | Tipo | Horas | Responsable | Fechas |
+|---|---|---|---|---|---|
+| TI-10.1 | Datos del gráfico (puntos reales, recta y proyección) con pruebas | Desarrollo | 1 | Heidy | 31/12 |
+| TI-10.2 | Gráfico en "Proyección de unidades" | Desarrollo | 3 | Heidy | 31/12 |
+
+### HU-20 Iniciar y cerrar sesión en la app
+
+Responsable: Rosa. Puntos: 3. Depende de: HU-18. Épica: E6.
+
+Historia: Como gerente, quiero iniciar sesión una sola vez y mantenerla abierta, para consultar sin escribir mi contraseña cada vez.
+
+Criterios de aceptación:
+
+1. Credenciales válidas abren la pantalla principal y la sesión queda guardada.
+2. Credenciales inválidas muestran un mensaje claro.
+3. Un botón permite cerrar la sesión.
+
+Además: TI-20.1 crea el proyecto en `android/` con la base que usan las demás historias: capas de MVVM, Retrofit, colores de la web y la dirección de la API, que es la del servidor local al desarrollar y la de Render en el APK. También agrega `android/keystore.properties` al `.gitignore`, la librería de los gráficos y los colores de las categorías (sección 8.2).
+
+El inicio lleva las láminas y el cuadro que sube con el teclado (sección 8). Las láminas son un componente que recibe el dibujo, el título y el texto, para usarlo también en "Crea tu contraseña" (HU-35).
+
+La sesión se guarda cifrada en el teléfono y la contraseña no se guarda nunca. El token se renueva solo. Si la renovación falla, o la consulta responde 401 justo después de renovar, la app vuelve al inicio de sesión con un aviso (sección 7.1). Los mensajes de un 401 los escribe la app, porque la librería de la API los envía en inglés.
+
+El servidor gratis tarda cerca de un minuto en volver si nadie lo estaba usando (sección 9). Por eso la app espera hasta 90 segundos por respuesta y, si pasan más de 5, avisa que el servidor está iniciando. TI-20.2 lo deja listo para todas las consultas, porque con la sesión guardada la primera es la de "Mis empresas". Si aun así no responde, sigue HU-25.
+
+Con una contraseña temporal, la app abre "Crea tu contraseña" (HU-35); hasta que esa pantalla exista, muestra el motivo que envía la API.
+
+Casos de prueba: CP-24 y CP-26, vistos desde la app.
+
+Tareas de ingeniería:
+
+| Tarea | Nombre | Tipo | Horas | Responsable | Fechas |
+|---|---|---|---|---|---|
+| TI-20.1 | Proyecto Android base: MVVM, Retrofit, librería de gráficos, colores y dirección de la API | Desarrollo | 3 | Rosa | 28/12 |
+| TI-20.2 | Iniciar, mantener y cerrar la sesión, con las láminas del inicio y pruebas | Desarrollo | 5 | Rosa | 28/12 al 30/12 |
+
+### HU-35 Crear la contraseña en la app
+
+Responsable: Rosa. Puntos: 3. Depende de: HU-18 y HU-20. Épica: E6.
+
+Historia: Como gerente, quiero cambiar mi contraseña temporal desde la app, para empezar a usarla sin entrar a la web.
+
+Criterios de aceptación:
+
+1. Si la contraseña es temporal, la app muestra "Crea tu contraseña" en lugar de entrar.
+2. La nueva se escribe dos veces y cumple las mismas reglas que en la web. Si algo falla, la app dice qué.
+3. Al guardarla, el gerente entra directo a sus empresas y la temporal ya no sirve.
+4. Sin la contraseña temporal correcta no se puede cambiar.
+
+Además: la pantalla se abre cuando iniciar sesión responde 403, y usa el usuario y la contraseña temporal que el gerente acaba de escribir, que no se guardan en el teléfono. La app revisa que las dos sean iguales, que tengan 8 caracteres o más y que no sean solo números; las demás reglas las revisa la API con los validadores de Django (sección 7.2). Lleva láminas con consejos y sube con el teclado, como el inicio (sección 8).
+
+La contraseña nueva no puede ser igual a la temporal, ni en la app ni en la web, porque quien creó la cuenta la conoce. Hoy la web permite repetirla: TI-35.1 lo corrige en las dos con la misma función. No hay modelos ni migraciones nuevas, porque se usa `debe_cambiar_clave`.
+
+Casos de prueba: CP-26 y CP-30.
+
+Tareas de ingeniería:
+
+| Tarea | Nombre | Tipo | Horas | Responsable | Fechas |
+|---|---|---|---|---|---|
+| TI-35.1 | API para cambiar la contraseña temporal, con pruebas | Desarrollo | 2 | Heidy | 28/12 |
+| TI-35.2 | Pantalla "Crea tu contraseña" en la app, con pruebas | Desarrollo | 2 | Rosa | 04/01 al 05/01 |
+
+### HU-21 Resumen en la app
+
+Responsable: Rosa. Puntos: 5. Depende de: HU-19 y HU-20. Épica: E6.
+
+Historia: Como gerente, quiero elegir una empresa y ver el resumen del presupuesto, para conocer las ventas proyectadas desde mi celular.
+
+Criterios de aceptación:
+
+1. Lista solo las empresas asignadas.
+2. Muestra unidades y dinero de los periodos proyectados, el crecimiento y la categoría líder, con los mismos valores de la web.
+3. Se llega al resumen en 3 toques o menos tras abrir la app.
+
+Además: con la sesión guardada, la app abre en la lista de empresas y con un toque se llega al resumen. "Mis empresas" muestra cómo viene cada una: pide el `/resumen/` de las que tienen proyección, y cada tarjeta se llena apenas llega su respuesta. Si una falla, se ve solo su nombre y se puede abrir igual. No se suman las empresas entre sí, porque pueden tener distinto tipo de periodo. La que no tiene proyección lo dice (`tiene_proyeccion`).
+
+El resumen sale de `/resumen/` y los números se escriben igual que en la web ("152 262,00"). El porcentaje de contado sale de `/presupuesto/` y el de crédito es el resto hasta 100. Con un solo periodo proyectado no hay crecimiento y esa línea no aparece.
+
+La cabecera con el botón "Mis empresas" y el atrás del celular siguen la sección 8.2 y sirven para las cuatro pestañas.
+
+Un dato en `null` se ve como "—", con el `mensaje` de la API. Si `pendiente_recalculo` es `true`, avisa que el historial cambió y que se ve el último resultado confirmado.
+
+Casos de prueba: CP-11 y CP-12, con los valores del Caso 1 en la app, y CP-20.
+
+Tareas de ingeniería:
+
+| Tarea | Nombre | Tipo | Horas | Responsable | Fechas |
+|---|---|---|---|---|---|
+| TI-21.1 | "Mis empresas", cabecera, menú inferior con las cuatro pestañas y consultas a la API | Desarrollo | 3 | Rosa | 30/12 |
+| TI-21.2 | Pestaña "Resumen", con pruebas | Desarrollo | 4 | Rosa | 31/12 |
+
+### HU-22 Detalle por categoría y producto en la app
+
+Responsable: Rosa. Puntos: 3. Depende de: HU-21. Épica: E6.
+
+Historia: Como gerente, quiero ver el detalle por categoría, producto y periodo, para analizar qué aporta más.
+
+Criterios de aceptación:
+
+1. Muestra unidades y ventas brutas por categoría y producto.
+2. Permite cambiar de periodo.
+3. Los totales cuadran con el resumen.
+
+Además: usa `/datos/` para lo ya vendido y `/presupuesto/` para lo que está por vender. Arriba van las barras de todos los periodos, en unidades y apiladas por categoría; al tocar una se ve su detalle abajo. La pestaña se llama "Por mes" o según el tipo de periodo (sección 8.2).
+
+Un periodo por vender muestra, en cada categoría, las unidades, su parte del total, las ventas brutas, el descuento si lo tiene y la diferencia con el último periodo vendido. Los productos van dentro de su categoría, con su parte de ella. La categoría con más ventas brutas en ese periodo lleva la etiqueta "Más dinero". Un periodo ya vendido muestra solo las unidades.
+
+El total del periodo es el que entrega la API y el subtotal de una categoría es la suma de sus productos. Si no hay reparto o falta un precio, muestra el `mensaje`.
+
+Casos de prueba: CP-09 y CP-11, con los valores de los Casos 1 y 2 en la app, y CP-34.
+
+Tareas de ingeniería:
+
+| Tarea | Nombre | Tipo | Horas | Responsable | Fechas |
+|---|---|---|---|---|---|
+| TI-22.1 | Pestaña "Por mes", con pruebas | Desarrollo | 7 | Rosa | 02/01 al 03/01 |
+
+### HU-25 Manejo de errores y falta de conexión
+
+Responsable: Rosa. Puntos: 3. Depende de: HU-21. Épica: E6.
+
+Historia: Como gerente, quiero mensajes claros cuando no hay conexión, para saber qué ocurre y reintentar.
+
+Criterios de aceptación:
+
+1. Sin red se muestra un aviso y el botón de reintentar.
+2. Se muestra el último dato consultado con su fecha.
+3. La app no se cierra ante errores de la API.
+
+Además: guarda en el teléfono la última respuesta de cada empresa con su fecha y hora, para "Mis empresas" y las cuatro pestañas, y la borra al cerrar la sesión. "Reintentar" vuelve a consultar: si hay conexión, el aviso desaparece y se ven los datos nuevos. El mensaje distingue entre no tener internet y que el servidor no responda. Si no hay nada guardado, muestra solo el aviso y el botón.
+
+Caso de prueba: CP-28.
+
+Tareas de ingeniería:
+
+| Tarea | Nombre | Tipo | Horas | Responsable | Fechas |
+|---|---|---|---|---|---|
+| TI-25.1 | Avisos, reintento y último dato guardado, con pruebas | Desarrollo | 4 | Rosa | 03/01 al 04/01 |
+
+### HU-23 Gráficos en la app
+
+Responsable: Heidy. Puntos: 5. Depende de: HU-21 y HU-24 (solo el plegable). Épica: E6.
+
+Historia: Como gerente, quiero ver los gráficos de tendencia y de participación en la app, para entender la evolución de las ventas.
+
+Criterios de aceptación:
+
+1. Muestra históricos y proyección en el gráfico de tendencia.
+2. Muestra la participación en un gráfico circular.
+3. Se adaptan al tamaño de la pantalla.
+
+Además: van en la pestaña "Gráficos". Arriba hay botones fijos: Todo, cada categoría y, si la categoría elegida tiene productos, una segunda fila con ellos. La selección manda en toda la pantalla, así que las dos gráficas cambian a la vez; tocar una parte del círculo también cambia la selección.
+
+El de tendencia usa `/datos/` y `/presupuesto/`. Muestra las unidades de cada periodo, lo vendido en gris y lo que está por vender en amarillo; al tocar o arrastrar se lee el valor de ese periodo y su diferencia con el último vendido. No dibuja la recta completa, que está en la web (HU-10).
+
+El circular suma todos los periodos por vender y se ve en unidades o en dinero (ventas brutas), porque la categoría que más vende puede no ser la que más dinero deja (CP-32). Lo que no está elegido queda en gris. Si no hay reparto, muestra el `mensaje` de la API en lugar de los gráficos por categoría; si falta un precio, lo muestra en "Dinero" y las unidades se ven igual.
+
+"Ver cómo se calculó" va al final, empieza cerrado y al abrirse la pantalla baja para mostrarlo. Usa el plegable que crea TI-24.1 e indica la ecuación, como pide la guía. Explica lo que esté elegido:
+
+| Elegido | Qué muestra |
+|---|---|
+| Todo | La `ecuacion` de `/proyeccion/`, qué es X y la cuenta del periodo: a + b × X (con signo menos si b es negativa), con hasta 2 decimales en el resultado, y las unidades a las que se redondea |
+| Categoría sin productos | Su `participacion` y la cuenta sobre el total del periodo |
+| Categoría con productos | Cuántas unidades del total son suyas y el porcentaje del círculo. No lleva la participación con decimales, porque la API entrega la de cada producto dentro de su categoría y no la de ella |
+| Producto | Su `participacion` dentro de la categoría y la cuenta sobre las unidades de esa categoría |
+| Periodo ya vendido | Que es el dato real y no se calcula |
+
+Si la cuenta difiere en 1 de las unidades de la API, es por el remanente que recibe la última línea (paso 8 de la sección 5): se muestran las de la API.
+
+Casos de prueba: CP-32, CP-33 y CP-34.
+
+Tareas de ingeniería:
+
+| Tarea | Nombre | Tipo | Horas | Responsable | Fechas |
+|---|---|---|---|---|---|
+| TI-23.1 | Gráfico de tendencia, con los botones por categoría y producto, y "Ver cómo se calculó" | Desarrollo | 6 | Heidy | 02/01 al 03/01 |
+| TI-23.2 | Gráfico circular en unidades y en dinero, con pruebas | Desarrollo | 3 | Heidy | 03/01 al 04/01 |
+
+### HU-24 Confiabilidad y cálculo en la app
+
+Responsable: Anthony. Puntos: 3. Depende de: HU-21 y HU-11. Épica: E6.
+
+Historia: Como gerente, quiero ver qué tan confiable es la proyección y, si lo deseo, cómo se calculó, para confiar en los números.
+
+Criterios de aceptación:
+
+1. Muestra la confiabilidad como Alta, Media o Baja.
+2. Una sección plegable "Ver cómo se calculó" muestra la ecuación y el procedimiento.
+3. Los valores coinciden con la web.
+
+Además: va en la pestaña "Confiabilidad" y usa `/proyeccion/`. Un medidor marca el R² en porcentaje, sin decimales, sobre las zonas Baja, Media y Alta. El nivel es siempre el de la API: si el redondeo se ve en otra zona (por ejemplo 89,96 %, que es Media), el porcentaje se muestra con 2 decimales.
+
+"¿Por qué es alta?" (o media, o baja) lo explica con los datos de la empresa: una barra por periodo vendido con la línea de tendencia encima, que se tocan para comparar lo vendido con lo que marcaba la tendencia, y que abre en el que más se alejó; el porcentaje de los cambios que sigue la tendencia; y con cuántos periodos se calculó. La primera razón depende del nivel:
+
+| Nivel | Primera razón | Consejo del medidor |
+|---|---|---|
+| Alta | Las ventas van casi sobre la línea | Buena guía para planificar |
+| Media | Las ventas siguen la línea, con algunas variaciones | Úsala como referencia |
+| Baja | Las ventas se alejan mucho de la línea | Úsala con cuidado: conviene revisar el historial |
+
+Con `NO_APLICA` no hay medidor: se ve el motivo. En `null`, "—" y el aviso de que hay que proyectar otra vez en la web.
+
+"Ver cómo se calculó" empieza cerrado, queda como componente para usarlo también en Gráficos (HU-23) y muestra el R² con 4 decimales, la ecuación, n, ΣX, ΣY, ΣX², ΣXY, b y a.
+
+Casos de prueba: CP-01, CP-02, CP-06 y CP-31, vistos desde la app.
+
+Tareas de ingeniería:
+
+| Tarea | Nombre | Tipo | Horas | Responsable | Fechas |
+|---|---|---|---|---|---|
+| TI-24.1 | Pestaña "Confiabilidad", con pruebas | Desarrollo | 6 | Anthony | 02/01 al 03/01 |
+
+### IT-02 Despliegue y APK
+
+Responsable: Anthony. Puntos: 8. Depende de: HU-21 (solo el APK). Épica: E0.
+
+Ítem técnico: desplegar la web y la API en Render y generar el APK firmado, con un límite de intentos al iniciar sesión en la API.
+
+Criterios de terminado:
+
+1. La web y la API responden en una dirección pública con HTTPS.
+2. El APK firmado se instala en un teléfono y consulta la API publicada.
+3. El sexto intento de inicio de sesión en un minuto responde 429.
+
+Además: el despliegue sigue la sección 9. El límite es de 5 intentos por minuto para cada usuario y dirección, en `/api/sesion/` y en `/api/sesion/clave/` (HU-35); la app muestra el motivo. Sus tareas empiezan en TI-02.3 porque HU-02 ya usó TI-02.1 y TI-02.2; su ficha es `docs/historias/IT-02.md`.
+
+Las contraseñas de la clave de firma van en `android/keystore.properties`, que tampoco se sube: TI-20.1 lo agrega al `.gitignore`.
+
+Casos de prueba: CP-21, CP-22 y CP-29 en la dirección publicada.
+
+Tareas de ingeniería:
+
+| Tarea | Nombre | Tipo | Horas | Responsable | Fechas |
+|---|---|---|---|---|---|
+| TI-02.3 | Límite de intentos de inicio de sesión en la API, con pruebas | Desarrollo | 2 | Anthony | 03/01 |
+| TI-02.4 | Preparar la configuración de producción y publicar la web y la API | Desarrollo | 4 | Anthony | 29/12 al 31/12 |
+| TI-02.5 | APK firmado: uno de prueba el 03/01 y el final el 05/01 | Desarrollo | 3 | Anthony | 03/01 al 05/01 |
+
+### Tareas comunes del Sprint 3
+
+Responsable del cierre: Anthony. Siguen las mismas reglas que las del Sprint 1: no tienen ficha y su resultado se registra en `docs/ESTADO.md`. La numeración continúa desde TI-00.5.
+
+| Tarea | Nombre | Tipo | Horas | Responsable | Fechas |
+|---|---|---|---|---|---|
+| TI-00.6 | Prueba completa en la web publicada y en la app con los Casos 1, 2 y 3, tiempos de respuesta y correcciones | Corrección | 4 | Heidy | 06/01 |
+| TI-00.7 | Manual técnico: arquitectura, API, instalación y despliegue, y unión del documento | Otra | 3 | Anthony | 03/01 al 05/01 |
+| TI-00.11 | Manual técnico: clases y modelo de datos (con el diagrama actualizado por HU-28), pantallas y desarrollo de los sprints | Otra | 3 | Heidy | 04/01 al 05/01 |
+| TI-00.8 | Manual de usuario de la web y de la app | Otra | 5 | Rosa | 05/01 al 06/01 |
+| TI-00.9 | Informe de cierre; lo escriben los tres y lo une Anthony | Otra | 3 | Anthony | 06/01 al 07/01 |
+| TI-00.10 | Cierre del Sprint 3: tablero, documento, burndown, Sprint Review 3, Retrospectiva 3 y pull request de `entrega-sprint-3` a `main` | Otra | 3 | Anthony | 07/01 al 08/01 |
 
 ### 10.4 Reserva
 
-Historias: HU-16, HU-23, HU-25, HU-17, HU-26, HU-07, HU-27 y HU-32 (37 puntos). Especificación pendiente. HU-06 fue eliminada el 18/12/2026.
+Historias: HU-16, HU-17, HU-26, HU-07, HU-27 y HU-32 (29 puntos). Especificación pendiente. HU-06 fue eliminada el 18/12/2026.
 
 ## 11. Inventario de lo construido
 
@@ -1411,3 +1886,14 @@ Trabajo previo que sirve como idea para las historias pendientes. No cuenta como
 | 24/12/2026 | La última línea con ventas se determina por las unidades del historial. Los botones de modo de participación también recalculan | Equipo (D-A4) |
 | 24/12/2026 | Si al pulsar "usar calculada" o "usar manual" no se puede repartir por cualquier motivo (falta un % o no hay ventas) y hay una proyección vigente, el modo no cambia, se conserva el reparto anterior y se muestra el motivo | Equipo, plan de HU-13 |
 | 24/12/2026 | En modo manual, el remanente va a la última línea con porcentaje mayor que 0; las líneas con 0 % reciben 0. Cambia el CP-10 | Equipo; se informa al PO en la Sprint Review 2, porque ajusta su respuesta sobre el remanente |
+| 26/12/2026 | Sprint 3 con 44 puntos: se agrega HU-34, valores de referencia (3 puntos), y HU-23 y HU-25 vuelven de la reserva, porque la rúbrica final evalúa el gráfico de tendencia y el manejo de errores de la app. Reparto: Anthony HU-11, HU-34, IT-02 y HU-24; Heidy HU-28, HU-31, HU-10 y HU-23; Rosa HU-20, HU-21, HU-22 y HU-25 | Equipo, Sprint Planning 3 |
+| 26/12/2026 | Los valores de referencia de a y b se escriben los dos o ninguno; su proyección se ve en una tabla con la oficial y la diferencia, y no se guarda | Equipo, especificación de HU-34 |
+| 26/12/2026 | La disponibilidad se compara con el total de la empresa en cada periodo y se ve solo en la web | Equipo, especificación de HU-28 |
+| 26/12/2026 | El aviso de recálculo también sale al agregar una categoría o un producto; se quita solo al proyectar otra vez. Se agrega el CP-27 | Equipo, especificación de HU-31 |
+| 26/12/2026 | La app usa pantallas en XML con ViewBinding y fragments, como la práctica de la materia, y un menú inferior con cuatro pestañas (Resumen, Gráficos, Por mes y Confiabilidad) | Equipo, especificación de HU-20 |
+| 26/12/2026 | La app guarda la última consulta de cada empresa y la borra al cerrar la sesión. Se agrega el CP-28 | Equipo, especificación de HU-25 |
+| 26/12/2026 | Límite de 5 intentos de inicio de sesión por minuto en la API (CP-29). La web y la API se publican en Render desde `develop` y pasan a `main` con la entrega aceptada | Equipo, especificación de IT-02 |
+| 26/12/2026 | El gerente crea su contraseña en la app cuando la suya es temporal, sin pasar por la web. Se agrega HU-35 (3 puntos, voto unánime) y el Sprint 3 pasa de 44 a 47 puntos; Heidy hace la API y Rosa la pantalla. Se agrega el CP-30 | Equipo, por WhatsApp |
+| 26/12/2026 | Maquetas de la app aprobadas (sección 8). La app explica con preguntas y gráficos, deja las fórmulas en "Ver cómo se calculó" y solo hace cuentas para mostrar. Los gráficos se ven por categoría y producto, en unidades y en dinero. Un botón "Mis empresas" reemplaza a la flecha, la pestaña del detalle se llama según el tipo de periodo y todo se acomoda al tamaño del celular. Se agregan el CP-32, el CP-33 y el CP-34 | Anthony, maquetas de la app |
+| 26/12/2026 | La API entrega lo que marca la tendencia en cada periodo vendido (`tendencia`), para explicar la confiabilidad. Se calcula en HU-11 y lo usa también HU-10. Se agrega el CP-31 | Anthony, maquetas de la app |
+| 26/12/2026 | Los gráficos de la app usan MPAndroidChart 3.1.0 | Anthony, maquetas de la app |
