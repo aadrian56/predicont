@@ -555,6 +555,16 @@ class PruebaProyeccionCasos(SimpleTestCase):
         valores = s.proyectar(Decimal("760"), Decimal("80"), 5, 1)
         self.assertEqual(valores[0].etiqueta, "Periodo 6")
 
+    def test_con_los_nombres_del_historial(self):
+        """CP-35: solo cambian los nombres; las unidades son las de CP-03."""
+        s = _servicios()
+        recta = calcular_recta(CASO_1_SERIE)
+        valores = s.proyectar(recta.a, recta.b, recta.n, 3, MESES[:5])
+        self.assertEqual(
+            [(v.numero, v.etiqueta, v.unidades) for v in valores],
+            [(6, "Junio", 1240), (7, "Julio", 1320), (8, "Agosto", 1400)],
+        )
+
 
 class PruebaProyeccionNegativa(SimpleTestCase):
     """CP-05: 0 es válido; los negativos tienen advertencia y no se reemplazan por 0."""
@@ -615,6 +625,118 @@ class PruebaHorizonte(SimpleTestCase):
         for h in (0, 13, 3.0):
             with self.subTest(h=h), self.assertRaises(s.HorizonteInvalido):
                 s.proyectar(Decimal("760"), Decimal("80"), 5, h)
+
+
+# Nombres de los periodos proyectados (HU-11, TI-11.3). Paso 6 de la sección 5.
+
+MESES = [
+    "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+    "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+]
+
+
+class PruebaEtiquetasSiguientes(SimpleTestCase):
+    """CP-35 y las decisiones 2 y 3 de HU-11. Deciden los dos últimos nombres del historial."""
+
+    def comprobar(self, casos):
+        """casos: los dos últimos nombres de un historial de 5 periodos, y los que siguen."""
+        for ultimos, esperados in casos:
+            with self.subTest(ultimos=ultimos):
+                historial = ["Uno", "Dos", "Tres", *ultimos]
+                self.assertEqual(
+                    _servicios().etiquetas_siguientes(historial, 5, len(esperados)), esperados
+                )
+
+    def comprobar_no_sigue(self, *casos):
+        self.comprobar([(ultimos, ["Periodo 6", "Periodo 7"]) for ultimos in casos])
+
+    def test_cp_35(self):
+        casos = (
+            (MESES[:5], ["Junio", "Julio", "Agosto"]),
+            (["T1", "T2", "T3", "T4", "T5", "T6"], ["T7", "T8"]),
+            ([f"Periodo {numero}" for numero in range(1, 6)], ["Periodo 6"]),
+            ([f"{mes} 2026" for mes in MESES[7:]], ["Enero 2027"]),
+            (["Verano", "Carnaval", "Aniversario", "Feria", "Rebajas"], ["Periodo 6"]),
+        )
+        for historial, esperados in casos:
+            with self.subTest(historial=historial):
+                obtenidos = _servicios().etiquetas_siguientes(
+                    historial, len(historial), len(esperados)
+                )
+                self.assertEqual(obtenidos, esperados)
+
+    def test_sigue_el_numero_de_la_empresa_y_no_el_del_sistema(self):
+        self.comprobar([(["Periodo 10", "Periodo 11"], ["Periodo 12", "Periodo 13"])])
+
+    def test_los_doce_meses(self):
+        """Completos y de tres letras, solos y con año, también de diciembre a enero."""
+        for nombres in (MESES, [mes[:3] for mes in MESES]):
+            solos = nombres * 2
+            con_anio = [f"{mes} {anio}" for anio in (2026, 2027) for mes in nombres]
+            for serie in (solos, con_anio):
+                self.comprobar([(serie[i:i + 2], serie[i + 2:i + 5]) for i in range(12)])
+
+    def test_doce_periodos(self):
+        self.comprobar([(["Abril", "Mayo"], MESES[5:] + MESES[:5])])
+
+    def test_conserva_los_ceros(self):
+        self.comprobar([
+            (["T05", "T06"], ["T07", "T08"]),
+            (["T08", "T09"], ["T10", "T11"]),
+            (["T9", "T10"], ["T11"]),
+            (["01", "02"], ["03"]),
+            (["98", "99"], ["100"]),
+        ])
+
+    def test_conserva_las_mayusculas(self):
+        self.comprobar([
+            (["ABRIL", "MAYO"], ["JUNIO"]),
+            (["abril", "mayo"], ["junio"]),
+            (["NOV 2026", "DIC 2026"], ["ENE 2027"]),
+            # Al comparar no importan: el nombre nuevo se escribe como el último.
+            (["abril", "Mayo"], ["Junio"]),
+            (["t5", "T6"], ["T7"]),
+        ])
+
+    def test_anios(self):
+        self.comprobar([
+            (["2025", "2026"], ["2027", "2028"]),
+            (["Año 2025", "Año 2026"], ["Año 2027"]),
+            (["Diciembre 2025", "Enero 2026"], ["Febrero 2026"]),
+            # Una empresa que solo registra noviembres.
+            (["Noviembre de 2025", "Noviembre de 2026"], ["Noviembre de 2027"]),
+        ])
+
+    def test_con_otro_numero_ademas_del_final_no_sigue(self):
+        """Sin esta regla, después de 2026-12 seguiría 2026-13, que no existe."""
+        self.comprobar_no_sigue(
+            ["2026-11", "2026-12"], ["T3 2026", "T4 2026"], ["T4 2025", "T4 2026"],
+            ["26-11", "26-12"], ["Año 1 T3", "Año 1 T4"], ["Local 2 T5", "Local 2 T6"],
+        )
+
+    def test_otra_forma_no_sigue(self):
+        self.comprobar_no_sigue(
+            ["Oct-26", "Nov-26"], ["Octubre de 2026", "Noviembre de 2026"],
+            ["Ene.", "Feb."], ["1T", "2T"],
+        )
+
+    def test_si_el_ultimo_no_sigue_al_penultimo_no_continua(self):
+        self.comprobar_no_sigue(
+            ["Abril", "Junio"], ["Mayo", "Abril"], ["T5", "T5"], ["Semana 4", "Mes 5"],
+            ["Abr", "Mayo"], ["T05", "T6"], ["Abril 2025", "Mayo 2026"], ["Feria", "T6"],
+        )
+
+    def test_sin_nombres(self):
+        for etiquetas in (None, [], ["Mayo"]):
+            with self.subTest(etiquetas=etiquetas):
+                self.assertEqual(
+                    _servicios().etiquetas_siguientes(etiquetas, 5, 2), ["Periodo 6", "Periodo 7"]
+                )
+
+    def test_60_caracteres(self):
+        """El que termina en 9 entra justo; el que termina en 10 tendría 61."""
+        texto = "T" * 59
+        self.comprobar([([f"{texto}7", f"{texto}8"], [f"{texto}9", "Periodo 7"])])
 
 
 # Pruebas de la distribución (HU-13, TI-13.1). Paso 8 de la sección 5.

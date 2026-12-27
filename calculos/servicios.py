@@ -5,6 +5,7 @@ base de datos. La web y la API las llaman, nunca las copian (regla 3.3).
 Todo se calcula con Decimal; nunca se acepta float.
 """
 
+import re
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -288,17 +289,82 @@ class ValorProyectado:
     etiqueta: str
 
 
-def _etiqueta_proyectada(numero):
-    # Provisional hasta que el Product Owner responda D-A2.
-    return f"Periodo {numero}"
+# Nombres de los periodos proyectados (HU-11, TI-11.3).
+
+MESES = (
+    "enero", "febrero", "marzo", "abril", "mayo", "junio",
+    "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+)
+
+# Lo que admite el campo donde se guarda el nombre (DetalleProyeccion.etiqueta).
+LARGO_ETIQUETA = 60
 
 
-def proyectar(a, b, n, h):
+def _mes_siguiente(mes):
+    """JUNIO después de MAYO, Jun después de May; None si no es un mes."""
+    for nombres in (MESES, [nombre[:3] for nombre in MESES]):
+        if mes.lower() in nombres:
+            siguiente = nombres[(nombres.index(mes.lower()) + 1) % len(MESES)]
+            if mes.isupper():
+                return siguiente.upper()
+            return siguiente.capitalize() if mes[0].isupper() else siguiente
+    return None
+
+
+def _etiqueta_siguiente(etiqueta):
+    """El nombre que sigue a uno dado, o None si no reconoce su forma.
+
+    Reconoce un mes, completo o de tres letras, solo o con un año de cuatro
+    cifras; y un texto con un solo número, al final, que conserva sus ceros
+    (T10 después de T09). Con otro número además del final no sigue: después
+    de 2026-12 daría 2026-13, que no existe.
+    """
+    partes = re.fullmatch(r"([A-Za-z]+)(?: ([0-9]{4}))?", etiqueta)
+    mes = _mes_siguiente(partes[1]) if partes else None
+    if mes and partes[2]:
+        # Al llegar a enero empieza otro año.
+        anio = int(partes[2]) + (1 if mes[:3].lower() == "ene" else 0)
+        return f"{mes} {anio}"
+    if mes:
+        return mes
+    partes = re.fullmatch(r"([^0-9]*)([0-9]+)", etiqueta)
+    if partes:
+        texto, numero = partes.groups()
+        return texto + str(int(numero) + 1).zfill(len(numero))
+    return None
+
+
+def etiquetas_siguientes(etiquetas, n, h):
+    """Paso 6: nombres de los periodos n+1 ... n+h, según los del historial.
+
+    etiquetas son los nombres del historial, en orden. Solo se continúan si el
+    último es de verdad el que sigue al penúltimo, sin mirar las mayúsculas; si
+    no, queda "Periodo" y su número. También queda así un nombre que no entre
+    en LARGO_ETIQUETA. Los nuevos se escriben como el último.
+    """
+    nombres = [f"Periodo {numero}" for numero in range(n + 1, n + h + 1)]
+    if not etiquetas or len(etiquetas) < 2:
+        return nombres
+    penultima, ultima = etiquetas[-2:]
+    esperada = _etiqueta_siguiente(penultima)
+    if esperada is None or esperada.lower() != ultima.lower():
+        return nombres
+    for posicion in range(h):
+        ultima = _etiqueta_siguiente(ultima)
+        if len(ultima) <= LARGO_ETIQUETA:
+            nombres[posicion] = ultima
+    return nombres
+
+
+def proyectar(a, b, n, h, etiquetas=None):
     """Paso 6: unidades = redondeo(a + b·X) para X = n+1 ... n+h.
 
     a y b llegan sin redondear, tal como los da calcular_recta. El redondeo
     es aritmético (0,5 sube; con negativos, -2,5 da -3, igual que Excel).
     0 es válido y los negativos no se reemplazan por 0.
+
+    etiquetas son los nombres del historial, en orden: cada periodo lleva el
+    que sigue (etiquetas_siguientes). Sin ellos, "Periodo" y su número.
     """
     if (
         not isinstance(h, int)
@@ -310,11 +376,11 @@ def proyectar(a, b, n, h):
         )
     a = _a_decimal(a)
     b = _a_decimal(b)
-    valores = []
-    for numero in range(n + 1, n + h + 1):
-        unidades = redondear_unidades(a + b * numero)
-        valores.append(ValorProyectado(numero, unidades, _etiqueta_proyectada(numero)))
-    return valores
+    nombres = etiquetas_siguientes(etiquetas, n, h)
+    return [
+        ValorProyectado(numero, redondear_unidades(a + b * numero), nombre)
+        for numero, nombre in enumerate(nombres, start=n + 1)
+    ]
 
 
 def proyeccion_valida(valores):

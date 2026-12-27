@@ -1718,7 +1718,7 @@ class ProyeccionUnidadesTests(TestCase):
         self.assertContains(respuesta, 'Proyección guardada.')
         self.assertEqual(self.unidades_en_tabla(respuesta), [1240, 1320, 1400])
         self.assertContains(respuesta, '<th>3960</th>')
-        self.assertContains(respuesta, 'Periodo 6')
+        self.assertContains(respuesta, '<td>M6</td>')
         proyeccion = presupuesto.proyecciones.get()
         self.assertTrue(proyeccion.vigente)
         # Por periodo: la fila del total y la de su unica linea (HU-13).
@@ -1776,6 +1776,40 @@ class ProyeccionUnidadesTests(TestCase):
         self.assertEqual(presupuesto.proyecciones.filter(vigente=True).count(), 1)
         self.assertEqual(presupuesto.proyecciones.count(), 2)
         self.assertNotContains(respuesta, 'No aplica')
+
+    # Nombres de los periodos (HU-11, TI-11.3)
+
+    def nombrar(self, presupuesto, *ultimos):
+        """Cambia los nombres de los periodos 4 y 5 del historial, sin proyectar."""
+        for numero, etiqueta in enumerate(ultimos, start=4):
+            presupuesto.periodos_historicos.filter(numero=numero).update(etiqueta=etiqueta)
+
+    def test_la_guardada_conserva_sus_nombres_hasta_proyectar_otra_vez(self):
+        empresa, presupuesto = self.caso_1()
+        self.proyectar(empresa, 1)
+        self.nombrar(presupuesto, 'Noviembre 2026', 'Diciembre 2026')
+        self.assertContains(self.client.get(self.url(empresa)), '<td>M6</td>')
+        respuesta = self.proyectar(empresa, 1)
+        self.assertContains(respuesta, '<td>Enero 2027</td>')
+        self.assertNotContains(respuesta, '<td>M6</td>')
+
+    def test_un_nombre_de_60_caracteres_se_guarda(self):
+        """El primero entra justo en la base; el segundo tendría 61 y queda "Periodo 7"."""
+        empresa, presupuesto = self.caso_1()
+        texto = 'T' * 59
+        self.nombrar(presupuesto, f'{texto}7', f'{texto}8')
+        respuesta = self.proyectar(empresa, 2)
+        self.assertContains(respuesta, 'Proyección guardada.')
+        for nombre in (f'{texto}9', 'Periodo 7'):
+            self.assertContains(respuesta, f'<td>{nombre}</td>')
+
+    def test_los_negativos_que_no_se_guardan_tambien_llevan_el_nombre(self):
+        empresa, presupuesto = self.crear('Empresa en baja', [('Linea', None, self.NEGATIVO)])
+        self.nombrar(presupuesto, 'Abril', 'Mayo')
+        respuesta = self.proyectar(empresa, 3, follow=False)
+        self.assertContains(respuesta, 'no se guardó')
+        for nombre in ('Junio', 'Julio', 'Agosto'):
+            self.assertContains(respuesta, f'<td>{nombre}</td>')
 
     # Historial invalido
 
@@ -2175,7 +2209,7 @@ class DistribucionPantallaTests(TestCase):
     def test_tabla_del_caso_2_con_subtotal_y_totales(self):
         self.caso_2()
         self.assertEqual(self.tabla(self.proyectar(4)), [
-            ['Línea', 'Periodo 7', 'Periodo 8', 'Periodo 9', 'Periodo 10', 'Total'],
+            ['Línea', 'M7', 'M8', 'M9', 'M10', 'Total'],
             ['Bebidas', '178', '186', '195', '204', '763'],
             ['Jugo', '118', '124', '130', '136', '508'],
             ['Agua', '60', '62', '65', '68', '255'],
@@ -2326,7 +2360,7 @@ class VentasBrutasPantallaTests(TestCase):
         self.caso_2()
         respuesta = self.proyectar(4)
         self.assertEqual(self.tabla(respuesta), [
-            ['Línea', 'Periodo 7', 'Periodo 8', 'Periodo 9', 'Periodo 10', 'Total'],
+            ['Línea', 'T7', 'T8', 'T9', 'T10', 'Total'],
             ['Bebidas', '195,50', '204,60', '214,50', '224,40', '839,00'],
             ['Jugo', '147,50', '155,00', '162,50', '170,00', '635,00'],
             ['Agua', '48,00', '49,60', '52,00', '54,40', '204,00'],
@@ -2555,7 +2589,7 @@ class ContadoCreditoPantallaTests(TestCase):
         for titulo in ('Periodo', 'Ventas netas', 'Contado', 'Crédito'):
             self.assertRegex(respuesta.content.decode(), rf'<th scope="col"[^>]*>{titulo}</th>')
         for numero in (6, 7, 8):
-            self.assertContains(respuesta, f'<td>Periodo {numero}</td>')
+            self.assertContains(respuesta, f'<td>M{numero}</td>')
         # Tres montos en cada uno de los 3 periodos y en el total: vacíos, no en 0.
         self.assertContains(respuesta, '<td class="celda-numero">—</td>', count=12)
 
@@ -2682,9 +2716,9 @@ class ContadoCreditoMontosTests(TestCase):
         respuesta = self.ver()
         self.assertEqual(self.tabla(respuesta), [
             self.ENCABEZADO,
-            ['Periodo 6', '47 678,00', '28 606,80', '19 071,20'],
-            ['Periodo 7', '49 625,40', '29 775,24', '19 850,16'],
-            ['Periodo 8', '52 712,80', '31 627,68', '21 085,12'],
+            ['M6', '47 678,00', '28 606,80', '19 071,20'],
+            ['M7', '49 625,40', '29 775,24', '19 850,16'],
+            ['M8', '52 712,80', '31 627,68', '21 085,12'],
             ['Total', '150 016,20', '90 009,72', '60 006,48'],
         ])
         self.comprobar_aviso(respuesta)
@@ -2701,10 +2735,10 @@ class ContadoCreditoMontosTests(TestCase):
         self.guardar_descuentos({('Snacks', 8): '10'})
         self.assertEqual(self.tabla(self.ver()), [
             self.ENCABEZADO,
-            ['Periodo 7', '443,30', '310,31', '132,99'],
-            ['Periodo 8', '438,96', '307,27', '131,69'],
-            ['Periodo 9', '487,50', '341,25', '146,25'],
-            ['Periodo 10', '507,90', '355,53', '152,37'],
+            ['M7', '443,30', '310,31', '132,99'],
+            ['M8', '438,96', '307,27', '131,69'],
+            ['M9', '487,50', '341,25', '146,25'],
+            ['M10', '507,90', '355,53', '152,37'],
             ['Total', '1 877,66', '1 314,36', '563,30'],
         ])
 
@@ -2748,7 +2782,7 @@ class ContadoCreditoMontosTests(TestCase):
     def test_sin_porcentaje_se_ven_las_ventas_netas(self):
         self.caso_1(porcentaje=None)
         respuesta = self.ver()
-        self.assertEqual(self.tabla(respuesta)[1], ['Periodo 6', '47 678,00', '—', '—'])
+        self.assertEqual(self.tabla(respuesta)[1], ['M6', '47 678,00', '—', '—'])
         self.assertEqual(self.tabla(respuesta)[-1], ['Total', '150 016,20', '—', '—'])
         self.comprobar_aviso(respuesta, self.SIN_PORCENTAJE)
         # Quitar un porcentaje ya guardado deja la pantalla igual.
@@ -3366,9 +3400,9 @@ class ResumenPantallaTests(SeccionConfiabilidad, TestCase):
         self.assertContains(respuesta, 'Y = 760,0000 + 80,0000X')
         self.assertEqual(self.tabla(respuesta), [
             self.ENCABEZADO,
-            ['Periodo 6', '1 240', '47 678,00', '0,00', '47 678,00', '28 606,80', '19 071,20'],
-            ['Periodo 7', '1 320', '50 754,00', '1 128,60', '49 625,40', '29 775,24', '19 850,16'],
-            ['Periodo 8', '1 400', '53 830,00', '1 117,20', '52 712,80', '31 627,68', '21 085,12'],
+            ['M6', '1 240', '47 678,00', '0,00', '47 678,00', '28 606,80', '19 071,20'],
+            ['M7', '1 320', '50 754,00', '1 128,60', '49 625,40', '29 775,24', '19 850,16'],
+            ['M8', '1 400', '53 830,00', '1 117,20', '52 712,80', '31 627,68', '21 085,12'],
             ['Total', '3 960', '152 262,00', '2 245,80', '150 016,20', '90 009,72', '60 006,48'],
         ])
         self.assertEqual(
@@ -3391,16 +3425,31 @@ class ResumenPantallaTests(SeccionConfiabilidad, TestCase):
         self.assertContains(respuesta, 'Y = 195,4667 + 14,3429X')
         self.assertEqual(self.tabla(respuesta), [
             self.ENCABEZADO,
-            ['Periodo 7', '296', '443,30', '0,00', '443,30', '310,31', '132,99'],
-            ['Periodo 8', '310', '465,00', '26,04', '438,96', '307,27', '131,69'],
-            ['Periodo 9', '325', '487,50', '0,00', '487,50', '341,25', '146,25'],
-            ['Periodo 10', '339', '507,90', '0,00', '507,90', '355,53', '152,37'],
+            ['M7', '296', '443,30', '0,00', '443,30', '310,31', '132,99'],
+            ['M8', '310', '465,00', '26,04', '438,96', '307,27', '131,69'],
+            ['M9', '325', '487,50', '0,00', '487,50', '341,25', '146,25'],
+            ['M10', '339', '507,90', '0,00', '507,90', '355,53', '152,37'],
             ['Total', '1 270', '1 903,70', '26,04', '1 877,66', '1 314,36', '563,30'],
         ])
         self.assertEqual(
             self.indicadores(respuesta), ['1,50 USD', '14,57 %', '1,37 %', 'Snacks']
         )
         self.assertEqual(self.cuadre(respuesta), ['Cuadra'] * 3)
+
+    def test_los_nombres_siguen_los_del_historial_en_las_cuatro_pantallas(self):
+        """CP-35: después de Mayo, Junio, Julio y Agosto (HU-11, TI-11.3)."""
+        self.caso_1()
+        for numero, mes in enumerate(('Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo'), start=1):
+            self.presupuesto.periodos_historicos.filter(numero=numero).update(etiqueta=mes)
+        self.proyectar()
+        for pantalla in ('proyeccion_unidades', 'descuentos', 'contado_credito', 'resumen'):
+            respuesta = self.client.get(self.url_de(pantalla))
+            for nombre in ('Junio', 'Julio', 'Agosto'):
+                with self.subTest(pantalla=pantalla, nombre=nombre):
+                    # En una celda o en un encabezado de la tabla.
+                    self.assertContains(respuesta, f'>{nombre}</t')
+            with self.subTest(pantalla=pantalla):
+                self.assertNotContains(respuesta, 'Periodo 6')
 
     def test_la_ecuacion_es_la_de_la_proyeccion_guardada(self):
         self.caso_1()

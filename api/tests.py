@@ -448,10 +448,11 @@ class _BaseConsultaTests(TestCase):
     def proyectar_empresa(empresa, horizonte):
         """Proyecta como la web, con el historial actual, y devuelve la proyección guardada."""
         presupuesto = presupuesto_principal(empresa)
-        y = serie_total(obtener_historial(presupuesto)["lineas"])
+        historial = obtener_historial(presupuesto)
+        y = serie_total(historial["lineas"])
         recta = calcular_recta(y)
         resultado_r2 = calcular_r2(y, recta.a, recta.b)
-        valores = proyectar(recta.a, recta.b, recta.n, horizonte)
+        valores = proyectar(recta.a, recta.b, recta.n, horizonte, historial["etiquetas"])
         return guardar_proyeccion(presupuesto, recta, resultado_r2, valores, None)
 
     def situaciones_r2(self):
@@ -621,7 +622,7 @@ class DatosEmpresaTests(_BaseConsultaTests):
 
 
 class ProyeccionEmpresaTests(_BaseConsultaTests):
-    """GET /api/empresas/<id>/proyeccion/ (criterios 1 y 2; CP-01 a CP-03, CP-14 y CP-31)."""
+    """GET /api/empresas/<id>/proyeccion/ (criterios 1 y 2; CP-01 a CP-03, CP-14, CP-31 y CP-35)."""
 
     def test_caso_1(self):
         self.assertEqual(reverse("api_proyeccion", args=[1]), "/api/empresas/1/proyeccion/")
@@ -647,9 +648,9 @@ class ProyeccionEmpresaTests(_BaseConsultaTests):
             "pendiente_recalculo": None,
             "horizonte": 3,
             "periodos": [
-                {"numero": 6, "etiqueta": "Periodo 6", "unidades": 1240},
-                {"numero": 7, "etiqueta": "Periodo 7", "unidades": 1320},
-                {"numero": 8, "etiqueta": "Periodo 8", "unidades": 1400},
+                {"numero": 6, "etiqueta": "Junio", "unidades": 1240},
+                {"numero": 7, "etiqueta": "Julio", "unidades": 1320},
+                {"numero": 8, "etiqueta": "Agosto", "unidades": 1400},
             ],
             "total_unidades": 3960,
             "tendencia": [
@@ -669,7 +670,10 @@ class ProyeccionEmpresaTests(_BaseConsultaTests):
         )
         self.assertEqual((datos["a"], datos["b"]), ("195.46666667", "14.34285714"))
         self.assertEqual(datos["ecuacion"], "Y = 195,4667 + 14,3429X")
-        self.assertEqual([p["unidades"] for p in datos["periodos"]], [296, 310, 325, 339])
+        self.assertEqual(
+            [(p["etiqueta"], p["unidades"]) for p in datos["periodos"]],
+            [("T7", 296), ("T8", 310), ("T9", 325), ("T10", 339)],
+        )
         self.assertEqual((datos["horizonte"], datos["total_unidades"]), (4, 1270))
         self.assertEqual((datos["r2"], datos["confiabilidad"]), ("0.958142", "ALTA"))
         self.assertEqual(
@@ -825,7 +829,7 @@ class PresupuestoEmpresaTests(_BasePresupuestoTests):
         damas, caballeros, ninos = (categoria for categoria, _ in self.claves_1.values())
         self.assertEqual(periodos[1], {
             "numero": 7,
-            "etiqueta": "Periodo 7",
+            "etiqueta": "Julio",
             "lineas": [
                 {"categoria_id": damas, "categoria": "Damas", "producto_id": None,
                  "producto": None, "participacion": "0.4500", "unidades": 594,
@@ -996,13 +1000,13 @@ class ResumenEmpresaTests(_BasePresupuestoTests):
             "lineas_sin_precio": [],
             "mensaje": None,
             "periodos": [
-                {"numero": 6, "etiqueta": "Periodo 6", "unidades": 1240,
+                {"numero": 6, "etiqueta": "Junio", "unidades": 1240,
                  "ventas_brutas": "47678.00", "descuento": "0.00", "ventas_netas": "47678.00",
                  "contado": "28606.80", "credito": "19071.20"},
-                {"numero": 7, "etiqueta": "Periodo 7", "unidades": 1320,
+                {"numero": 7, "etiqueta": "Julio", "unidades": 1320,
                  "ventas_brutas": "50754.00", "descuento": "1128.60", "ventas_netas": "49625.40",
                  "contado": "29775.24", "credito": "19850.16"},
-                {"numero": 8, "etiqueta": "Periodo 8", "unidades": 1400,
+                {"numero": 8, "etiqueta": "Agosto", "unidades": 1400,
                  "ventas_brutas": "53830.00", "descuento": "1117.20", "ventas_netas": "52712.80",
                  "contado": "31627.68", "credito": "21085.12"},
             ],

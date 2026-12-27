@@ -436,7 +436,7 @@ def proyeccion_unidades(request):
             presupuesto.horizonte = horizonte
             presupuesto.save(update_fields=['horizonte', 'actualizado_en'])
             try:
-                valores = proyectar(recta.a, recta.b, recta.n, horizonte)
+                valores = proyectar(recta.a, recta.b, recta.n, horizonte, historial['etiquetas'])
             except HorizonteInvalido as error:
                 form.add_error('horizonte', str(error))
             else:
