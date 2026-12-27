@@ -1065,7 +1065,7 @@ class ParticipacionPantallaTests(TestCase):
     def test_modo_calculado_cp_07_y_procedimiento(self):
         respuesta = self.client.get(self.url(self.crear_caso_2()))
         html = respuesta.content.decode()
-        for texto in ('60,04 %', '39,96 %', '66,55 %', '33,45 %', '885 ÷ 1474', '589 ÷ 1474',
+        for texto in ('60,04 %', '39,96 %', '66,55 %', '33,45 %', '885 ÷ 1 474', '589 ÷ 1 474',
                       '589 ÷ 885', '296 ÷ 885', 'Participación calculada'):
             with self.subTest(texto=texto):
                 self.assertIn(texto, html)
@@ -1083,7 +1083,7 @@ class ParticipacionPantallaTests(TestCase):
             (categorias[2], None, [40] * 5),
         ])
         html = self.client.get(self.url(empresa)).content.decode()
-        for texto in ('45,00 %', '35,00 %', '20,00 %', '450 ÷ 1000'):
+        for texto in ('45,00 %', '35,00 %', '20,00 %', '450 ÷ 1 000'):
             with self.subTest(texto=texto):
                 self.assertIn(texto, html)
 
@@ -1370,7 +1370,7 @@ class ParticipacionPantallaTests(TestCase):
         for fila in re.findall(r'<tr>(.*?)</tr>', tabla.split('<tbody>')[1], re.S):
             celdas = [
                 ' '.join(re.sub(r'<[^>]+>|&nbsp;|↳', ' ', celda).split())
-                for celda in re.findall(r'<td>(.*?)</td>', fila, re.S)
+                for celda in re.findall(r'<td[^>]*>(.*?)</td>', fila, re.S)
             ]
             filas.append([celdas[0], celdas[3], celdas[4]])
         return filas
@@ -1434,6 +1434,24 @@ class ParticipacionPantallaTests(TestCase):
         # El formulario manual empieza en 0,00 y se puede usar.
         self.assertContains(respuesta, 'value="0,00"', count=3)
         self.assertContains(respuesta, 'value="guardar_manual"')
+
+    def test_las_unidades_de_mil_o_mas_llevan_su_espacio(self):
+        """F-A10: espacio de miles, y celda-numero para no partir números ni divisiones."""
+        empresa = self.crear_con_ventas([
+            ('A', None, [1500] * 5), ('B', 'P1', [500] * 5), ('C', 'P2', [0] * 5),
+        ])
+        respuesta = self.client.get(self.url(empresa))
+        tabla = respuesta.content.decode().split('Procedimiento</h2>')[1].split('</table>')[0]
+        self.assertEqual(re.findall(r'class="celda-numero">(.*?)</(?:th|td|span)>', tabla), [
+            'Unidades', 'Unidades del grupo', 'Participación',
+            '7 500', '10 000', '7 500 ÷ 10 000', '75,00 %',
+            '2 500', '10 000', '2 500 ÷ 10 000', '25,00 %',
+            '2 500', '2 500', '2 500 ÷ 2 500', '100,00 %',
+            '0', '10 000', '0 ÷ 10 000', '0,00 %',
+            '0', '0', '0,00 %',
+        ])
+        # El último producto no divide: su categoría no vendió nada.
+        self.assertEqual(self.procedimiento(respuesta)[-1], ['P2', 'Sin ventas', '0,00 %'])
 
     # Errores de lectura
 
@@ -2039,7 +2057,21 @@ class HistorialPantallaTests(TestCase):
         self.registrar(1)
         crear_categoria(self.empresa, 'Galletas')
         respuesta = self.client.get(self.url_lista)
-        self.assertContains(respuesta, '<td class="sin-dato">—</td>', html=True)
+        self.assertContains(respuesta, '<td class="celda-numero sin-dato">—</td>', html=True)
+
+    def test_las_unidades_de_mil_o_mas_llevan_su_espacio(self):
+        """F-A10: espacio de miles y celda-numero. Un dato vacío sigue saliendo como "—"."""
+        self.client.post(self.url_nuevo, self.datos(producto='1270', categoria='12345'))
+        crear_categoria(self.empresa, 'Vinos')
+        html = self.client.get(self.url_lista).content.decode()
+        self.assertEqual(re.findall(r'class="celda-numero[^"]*">(.*?)</t[hd]>', html), [
+            'X', 'Panes / Integral', 'Tortas', 'Vinos',
+            '1', '1 270', '12 345', '—',
+        ])
+        # En las casillas donde se escribe van sin espacio.
+        respuesta = self.client.get(self.url_editar(1))
+        for valor in ('1270', '12345'):
+            self.assertContains(respuesta, f'value="{valor}"')
 
     def test_formulario_nuevo_muestra_el_numero_y_las_lineas(self):
         self.registrar(2)

@@ -529,11 +529,13 @@ DOS_DECIMALES = Decimal('0.01')
 
 
 def _fila_participacion(nombre, dato, ultima, es_producto):
-    """Una fila del procedimiento, con el porcentaje listo para mostrar."""
+    """Una fila del procedimiento, con las unidades y el porcentaje listos para mostrar."""
     return {
         'nombre': nombre,
-        'unidades': dato['unidades'],
-        'unidades_grupo': dato['unidades_grupo'],
+        'unidades': _sin_decimales(dato['unidades']),
+        'unidades_grupo': _sin_decimales(dato['unidades_grupo']),
+        # Se decide con el número: en la plantilla, el texto '0' no cuenta como vacío.
+        'sin_ventas': not dato['unidades_grupo'],
         'porcentaje': (dato['participacion'] * CIEN).quantize(DOS_DECIMALES, rounding=ROUND_HALF_UP),
         'manual': dato['origen'] == Presupuesto.ModoParticipacion.MANUAL,
         'ultima': ultima,
@@ -1006,6 +1008,11 @@ def historial_lista(request, empresa_pk):
     empresa, presupuesto = _presupuesto_principal(request.user, empresa_pk)
     lineas = lineas_venta(empresa)
     filas = periodos_con_ventas(presupuesto, lineas)
+    for fila in filas:
+        # None es un dato vacío: se queda así para que la plantilla ponga "—".
+        fila['valores'] = [
+            None if valor is None else _sin_decimales(valor) for valor in fila['valores']
+        ]
     contexto = {
         'empresa': empresa,
         'lineas': lineas,
