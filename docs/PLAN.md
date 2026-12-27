@@ -154,7 +154,7 @@ Todos los datos de un cálculo usan el mismo tipo de periodo y todas las líneas
 | 3 | Pendiente e intercepto | b = (n·ΣXY − ΣX·ΣY) / (n·ΣX² − (ΣX)²); a = (ΣY − b·ΣX) / n | `calcular_recta` | HU-08 |
 | 4 | Ecuación | Y = a + b·X. Interpretación: "cada periodo se venden en promedio b unidades más (o menos si b es negativa)". Un valor de referencia (por ejemplo a = 766) se muestra aparte y no reemplaza al calculado; su proyección se ve en una segunda tabla | `calcular_recta` | HU-08, HU-34 |
 | 5 | Confiabilidad | R² = 1 − Σ(Y − Ŷ)² / Σ(Y − Ȳ)². Alta si R² ≥ 0,90; Media de 0,70 a menos de 0,90; Baja si es menor a 0,70, con advertencia. Se clasifica con el valor sin redondear. Si todas las ventas son iguales, b = 0 y R² "no aplica" con aviso | `valores_tendencia` (Ŷ), `calcular_r2`, `clasificar_confiabilidad` | HU-11 |
-| 6 | Proyección | Para X = n+1 … n+h (h de 1 a 12, 3 por defecto): redondeo(a + b·X). 0 es válido. Un valor negativo muestra advertencia, no se reemplaza por 0 y la proyección no se guarda como válida | `proyectar` | HU-09 |
+| 6 | Proyección | Para X = n+1 … n+h (h de 1 a 12, 3 por defecto): redondeo(a + b·X). 0 es válido. Un valor negativo muestra advertencia, no se reemplaza por 0 y la proyección no se guarda como válida. Cada periodo sigue el nombre que usa la empresa (ver "Nombre de los periodos proyectados") | `proyectar`, `etiquetas_siguientes` | HU-09, HU-11 (TI-11.3) |
 | 7 | Participación | Manual (categorías suman 100 % y los productos de cada categoría también) o calculada: unidades totales de la línea ÷ unidades totales del grupo (categorías sobre la empresa; productos sobre su categoría). Se redondea a 4 decimales; la última línea del grupo recibe 1 menos la suma de las demás. En modo calculado, "última línea" es la última con ventas mayores que 0, y las líneas sin ventas quedan en 0. Un grupo sin ventas queda en 0 % sin error | `calcular_participacion`, `validar_participacion_manual` | HU-12 |
 | 8 | Distribución | Primero por categorías y luego por productos. Todas las líneas excepto la última: redondeo(unidades × participación); la última recibe el remanente. En modo calculado, "última línea" es la última con ventas mayores que 0, y las líneas sin ventas reciben 0 unidades; en modo manual es la última con porcentaje mayor que 0, y las líneas con 0 % reciben 0 unidades. Si el remanente es negativo, se rechaza y se piden porcentajes corregidos. Si toda la empresa está sin ventas, se informa que no se puede distribuir | `distribuir` | HU-13 |
 | 9 | Ventas brutas | Unidades de la línea × precio de la línea | `ventas_brutas` | HU-14 |
@@ -162,6 +162,18 @@ Todos los datos de un cálculo usan el mismo tipo de periodo y todas las líneas
 | 11 | Contado y crédito | Contado del periodo = redondeo(ventas netas del periodo × % de contado, 2 decimales); crédito = ventas netas − contado | `contado_credito` | HU-30 |
 | 12 | Disponibilidad | Si las unidades proyectadas del periodo superan la disponibilidad, alerta con la diferencia; no se modifica la proyección | `comparar_disponibilidad` | HU-28 |
 | 13 | Cuadre e indicadores | Suma de líneas = total; brutas − descuentos = netas; contado + crédito = netas. Precio promedio = ventas brutas ÷ unidades; crecimiento de las ventas netas entre el primer y el último periodo; línea líder = mayores ventas brutas; % de descuento = descuentos ÷ ventas brutas | `controles_cuadre`, `indicadores` | HU-15 |
+
+Nombre de los periodos proyectados: continúan la secuencia que escribió la empresa en su historial, sin suponer ningún nombre:
+
+| Últimos dos del historial | Los que siguen |
+|---|---|
+| T5, T6 | T7, T8 |
+| Periodo 4, Periodo 5 | Periodo 6, Periodo 7 |
+| Abril, Mayo | Junio, Julio |
+| Noviembre 2026, Diciembre 2026 | Enero 2027, Febrero 2027 |
+| Dos nombres que no siguen un orden | "Periodo" y su número, por ejemplo Periodo 6 |
+
+Se reconocen los nombres que terminan en número y los meses, completos o con tres letras, con o sin año. Solo se continúa si el último nombre es de verdad el que sigue al penúltimo. El nombre se guarda al proyectar: una proyección anterior conserva los suyos hasta proyectar otra vez.
 
 Recálculo del dinero: al guardar un precio, un descuento, el % de contado o la participación, un solo servicio de `core` vuelve a calcular los pasos 9 a 11 de la proyección vigente; si cambió la participación, también el paso 8. Las unidades totales proyectadas no cambian. Se bloquea solo lo que depende del dato que falta, y se avisa cuál es:
 
@@ -276,6 +288,7 @@ Los valores se recalcularon el 22/12/2026 y coinciden con los de la guía.
 | CP-32 | Parte de cada categoría y producto en la app | Casos 1 y 2, total de los periodos proyectados | Caso 1: 45, 35 y 20 % de las unidades; 44, 41 y 15 % del dinero. Caso 2: Bebidas 60 % y Snacks 40 % de las unidades; 44 y 56 % del dinero; Jugo 40 % y 33 %; Agua 20 % y 11 % | HU-23 |
 | CP-33 | "Ver cómo se calculó" de Gráficos | Casos 1 y 2, octavo periodo | Caso 1: 760 + 80 × 8 = 1 400; Damas, 45 % de 1 400 = 630. Caso 2: 195,4667 + 14,3429 × 8 = 310,21, que se redondea a 310; Bebidas, 186 de 310; Jugo, 66,55 % de 186 = 124 | HU-23 |
 | CP-34 | Ventas registradas después de proyectar, en la app | Caso 1: después de proyectar, se registra el sexto periodo con 1 250 | El sexto periodo sale una sola vez, por vender y con 1 240, y Resumen avisa que falta recalcular; al proyectar otra vez, sale como vendido con 1 250 | HU-22, HU-23 |
+| CP-35 | Nombre de los periodos proyectados | Historiales que terminan en: Abril y Mayo; T5 y T6; Periodo 4 y Periodo 5; Noviembre 2026 y Diciembre 2026; Feria y Rebajas (n = 5) | Junio, Julio y Agosto; T7 y T8; Periodo 6; Enero 2027; Periodo 6 | HU-11 (TI-11.3) |
 
 En el Sprint 1, la HU-08 verifica b, a y las sumatorias de CP-01, CP-02, CP-04 y CP-14; los valores de R² de esos casos los verifica la HU-11.
 
@@ -388,9 +401,9 @@ Los ejemplos usan el Caso 1. Los `id` son de muestra.
   "pendiente_recalculo": false,
   "horizonte": 3,
   "periodos": [
-    {"numero": 6, "etiqueta": "Periodo 6", "unidades": 1240},
-    {"numero": 7, "etiqueta": "Periodo 7", "unidades": 1320},
-    {"numero": 8, "etiqueta": "Periodo 8", "unidades": 1400}
+    {"numero": 6, "etiqueta": "Junio", "unidades": 1240},
+    {"numero": 7, "etiqueta": "Julio", "unidades": 1320},
+    {"numero": 8, "etiqueta": "Agosto", "unidades": 1400}
   ],
   "total_unidades": 3960,
   "tendencia": [
@@ -414,7 +427,7 @@ Los ejemplos usan el Caso 1. Los `id` son de muestra.
   "periodos": [
     {
       "numero": 6,
-      "etiqueta": "Periodo 6",
+      "etiqueta": "Junio",
       "lineas": [
         {"categoria_id": 1, "categoria": "Damas", "producto_id": null, "producto": null, "participacion": "0.4500", "unidades": 558, "ventas_brutas": "21204.00", "descuento": "0.00", "ventas_netas": "21204.00"}
       ],
@@ -441,7 +454,7 @@ Una proyección sin reparto (guardada en el Sprint 1, o con la participación ma
   "lineas_sin_precio": [],
   "mensaje": null,
   "periodos": [
-    {"numero": 6, "etiqueta": "Periodo 6", "unidades": 1240, "ventas_brutas": "47678.00", "descuento": "0.00", "ventas_netas": "47678.00", "contado": "28606.80", "credito": "19071.20"}
+    {"numero": 6, "etiqueta": "Junio", "unidades": 1240, "ventas_brutas": "47678.00", "descuento": "0.00", "ventas_netas": "47678.00", "contado": "28606.80", "credito": "19071.20"}
   ],
   "totales": {"unidades": 3960, "ventas_brutas": "152262.00", "descuento": "2245.80", "ventas_netas": "150016.20", "contado": "90009.72", "credito": "60006.48"},
   "indicadores": {"precio_promedio": "38.45", "crecimiento_ventas_netas": "10.56", "porcentaje_descuento": "1.47", "categoria_lider": "Damas"},
@@ -476,7 +489,7 @@ Tamaños. La app se acomoda al ancho y al alto del celular: nada lleva un ancho 
 
 Textos. Cada parte lleva una pregunta como título y la responde en una frase, para que el gerente entienda sin que nadie le explique. Se dice "Ya vendido" y "Por vender", no "histórico" y "proyectado". Las fórmulas solo van en "Ver cómo se calculó".
 
-Periodos. La app muestra la `etiqueta` que entrega la API y nunca la inventa. En los ejes se abrevia: los meses con sus tres primeras letras y "Periodo 6" con su número. Según `tipo_periodo` dice semana, mes, trimestre o año. Las maquetas muestran junio o T7, pero hoy los proyectados se llaman "Periodo 6": cambiarlo depende de la respuesta del Product Owner a D-A5.
+Periodos. La app muestra la `etiqueta` que entrega la API y nunca la inventa. En los ejes se abrevia: los meses con sus tres primeras letras, y un nombre largo que termina en número, como "Periodo 6", solo con su número. Según `tipo_periodo` dice semana, mes, trimestre o año. Los periodos por vender siguen el nombre que usa la empresa: después de Mayo va Junio y después de T6, T7 (sección 5).
 
 Ventas registradas después de proyectar. `/datos/` entrega el historial de hoy y la proyección puede ser anterior. Para que un periodo no salga dos veces, la app muestra como vendidos solo los que tienen un `numero` menor que el del primer periodo proyectado; los demás aparecen cuando se proyecta otra vez (CP-34). El aviso de que falta recalcular sale en Resumen (HU-21).
 
@@ -766,7 +779,7 @@ Decisiones al construir:
 - Una proyección con negativos no crea ninguna fila; se muestran sus valores y las advertencias. El horizonte elegido sí se guarda.
 - Solo se guarda la fila del total por periodo (participación 1.0000); el reparto es de HU-13.
 - `r2` vacío con NO_APLICA significa "confiabilidad pendiente" hasta HU-11; la pantalla no muestra la confiabilidad.
-- Etiqueta "Periodo X", confirmada por el PO (D-A2).
+- Etiqueta "Periodo X", confirmada por el PO (D-A2). TI-11.3 la cambia para que siga el nombre que usa la empresa (D-A5).
 - El aviso de incertidumbre se muestra siempre con la tabla.
 - Pantalla propia, enlazada desde la recta; el menú no cambia. Después de guardar se redirige, para que recargar no cree otra proyección.
 
@@ -1314,7 +1327,7 @@ Objetivo: el gerente consulta el presupuesto desde su celular y el sistema queda
 
 | Integrante | Responsable de | Puntos | Horas de sus tareas |
 |---|---|---|---|
-| Anthony | HU-11, HU-34, IT-02, HU-24 | 16 | 24 |
+| Anthony | HU-11, HU-34, IT-02, HU-24 | 16 | 25 |
 | Heidy | HU-28, HU-31, HU-10, HU-23 | 14 | 24 |
 | Rosa | HU-20, HU-35, HU-21, HU-22, HU-25 | 17 | 28 |
 
@@ -1356,7 +1369,9 @@ El R² se guarda al proyectar. Una proyección guardada antes de esta historia n
 
 Sin modelos ni migraciones nuevas: `Proyeccion` ya tiene `r2` y `confiabilidad`.
 
-Casos de prueba: CP-01, CP-02, CP-06, CP-14 y CP-31. Paso del modelo de cálculo: 5.
+TI-11.3 corrige la falta F-A7, de HU-09: hoy todas las empresas ven "Periodo 6" en lugar del nombre que usan. La función recibe los nombres del historial, y la web se los pasa al proyectar. Va aquí porque es la historia en curso que toca el cálculo, y antes de HU-28, HU-34 y HU-10, que muestran esos nombres.
+
+Casos de prueba: CP-01, CP-02, CP-06, CP-14, CP-31 y CP-35. Pasos del modelo de cálculo: 5 y 6.
 
 Tareas de ingeniería:
 
@@ -1364,6 +1379,7 @@ Tareas de ingeniería:
 |---|---|---|---|---|---|
 | TI-11.1 | Funciones `valores_tendencia`, `calcular_r2` y `clasificar_confiabilidad` con pruebas | Desarrollo | 2 | Anthony | 28/12 |
 | TI-11.2 | Guardar el R² al proyectar, mostrarlo en la web y entregarlo por la API junto con `tendencia` | Desarrollo | 2 | Anthony | 28/12 |
+| TI-11.3 | Nombres de los periodos proyectados según los de la empresa (F-A7), con pruebas | Corrección | 1 | Anthony | 28/12 |
 
 ### HU-34 Proyección con valores de referencia
 
@@ -1897,3 +1913,4 @@ Trabajo previo que sirve como idea para las historias pendientes. No cuenta como
 | 26/12/2026 | Maquetas de la app aprobadas (sección 8). La app explica con preguntas y gráficos, deja las fórmulas en "Ver cómo se calculó" y solo hace cuentas para mostrar. Los gráficos se ven por categoría y producto, en unidades y en dinero. Un botón "Mis empresas" reemplaza a la flecha, la pestaña del detalle se llama según el tipo de periodo y todo se acomoda al tamaño del celular. Se agregan el CP-32, el CP-33 y el CP-34 | Anthony, maquetas de la app |
 | 26/12/2026 | La API entrega lo que marca la tendencia en cada periodo vendido (`tendencia`), para explicar la confiabilidad. Se calcula en HU-11 y lo usa también HU-10. Se agrega el CP-31 | Anthony, maquetas de la app |
 | 26/12/2026 | Los gráficos de la app usan MPAndroidChart 3.1.0 | Anthony, maquetas de la app |
+| 26/12/2026 | Los periodos proyectados siguen el nombre que usa la empresa: T6 y T7, Mayo y Junio. Si los nombres no siguen un orden, queda "Periodo 6". Precisa la decisión del 22/12 (D-A2). Se agregan TI-11.3 y el CP-35 | Anthony (D-A5); se informa al PO en la Sprint Review 2 |
