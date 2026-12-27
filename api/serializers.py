@@ -87,6 +87,12 @@ class PeriodoProyectadoSerializer(serializers.Serializer):
     unidades = serializers.IntegerField()
 
 
+class PeriodoTendenciaSerializer(PeriodoProyectadoSerializer):
+    """Un periodo vendido: sus unidades y lo que marca la recta, que puede ser negativo."""
+
+    tendencia = serializers.IntegerField()
+
+
 class ProyeccionSerializer(serializers.Serializer):
     empresa_id = serializers.IntegerField()
     fecha_calculo = serializers.DateTimeField()
@@ -104,6 +110,7 @@ class ProyeccionSerializer(serializers.Serializer):
     horizonte = serializers.IntegerField()
     periodos = PeriodoProyectadoSerializer(many=True)
     total_unidades = serializers.IntegerField()
+    tendencia = PeriodoTendenciaSerializer(many=True)
 
 
 # HU-19 (TI-19.2): presupuesto y resumen.

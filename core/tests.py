@@ -5,9 +5,10 @@ from django.contrib.auth.models import AnonymousUser
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, connection, transaction
 from django.db.migrations.executor import MigrationExecutor
-from django.test import TestCase, TransactionTestCase
+from django.test import SimpleTestCase, TestCase, TransactionTestCase
 from django.urls import reverse
 
+from . import servicios
 from .models import (
     Categoria,
     DescuentoLinea,
@@ -689,16 +690,19 @@ class PruebaGuardarProyeccion(TestCase):
         self.presupuesto = Presupuesto.objects.create(empresa=empresa)
 
     def _proyectar(self, serie, h):
-        from calculos.servicios import calcular_recta, proyectar
+        from calculos.servicios import calcular_r2, calcular_recta, proyectar
 
         recta = calcular_recta(serie)
-        return recta, proyectar(recta.a, recta.b, recta.n, h)
+        resultado_r2 = calcular_r2(serie, recta.a, recta.b)
+        return recta, resultado_r2, proyectar(recta.a, recta.b, recta.n, h)
 
     def test_guarda_caso_impar(self):
         from core.servicios import guardar_proyeccion
 
-        recta, valores = self._proyectar([850, 920, 980, 1080, 1170], 3)
-        proyeccion = guardar_proyeccion(self.presupuesto, recta, valores, self.usuario)
+        recta, resultado_r2, valores = self._proyectar([850, 920, 980, 1080, 1170], 3)
+        proyeccion = guardar_proyeccion(
+            self.presupuesto, recta, resultado_r2, valores, self.usuario
+        )
         proyeccion.refresh_from_db()
         self.assertEqual(proyeccion.n, 5)
         self.assertEqual(proyeccion.suma_x, Decimal("15"))
@@ -709,8 +713,8 @@ class PruebaGuardarProyeccion(TestCase):
         self.assertEqual(proyeccion.b, Decimal("80"))
         self.assertEqual(proyeccion.horizonte, 3)
         self.assertTrue(proyeccion.vigente)
-        self.assertIsNone(proyeccion.r2)
-        self.assertEqual(proyeccion.confiabilidad, "NO_APLICA")
+        self.assertEqual(proyeccion.r2, Decimal("0.990712"))
+        self.assertEqual(proyeccion.confiabilidad, "ALTA")
         self.assertEqual(proyeccion.creado_por, self.usuario)
         detalles = list(proyeccion.detalles.order_by("numero_periodo"))
         self.assertEqual([d.numero_periodo for d in detalles], [6, 7, 8])
@@ -724,12 +728,15 @@ class PruebaGuardarProyeccion(TestCase):
     def test_caso_par_redondea_solo_al_guardar(self):
         from core.servicios import guardar_proyeccion
 
-        recta, valores = self._proyectar([210, 230, 228, 255, 270, 281], 3)
+        recta, resultado_r2, valores = self._proyectar([210, 230, 228, 255, 270, 281], 3)
         self.assertNotEqual(recta.a, Decimal("195.46666667"))
-        proyeccion = guardar_proyeccion(self.presupuesto, recta, valores, self.usuario)
+        proyeccion = guardar_proyeccion(
+            self.presupuesto, recta, resultado_r2, valores, self.usuario
+        )
         proyeccion.refresh_from_db()
         self.assertEqual(proyeccion.a, Decimal("195.46666667"))
         self.assertEqual(proyeccion.b, Decimal("14.34285714"))
+        self.assertEqual((proyeccion.r2, proyeccion.confiabilidad), (Decimal("0.958142"), "ALTA"))
         self.assertEqual(
             [d.unidades for d in proyeccion.detalles.order_by("numero_periodo")],
             [296, 310, 325],
@@ -738,9 +745,9 @@ class PruebaGuardarProyeccion(TestCase):
     def test_la_anterior_deja_de_ser_vigente(self):
         from core.servicios import guardar_proyeccion
 
-        recta, valores = self._proyectar([850, 920, 980, 1080, 1170], 3)
-        primera = guardar_proyeccion(self.presupuesto, recta, valores, self.usuario)
-        segunda = guardar_proyeccion(self.presupuesto, recta, valores, self.usuario)
+        datos = self._proyectar([850, 920, 980, 1080, 1170], 3)
+        primera = guardar_proyeccion(self.presupuesto, *datos, self.usuario)
+        segunda = guardar_proyeccion(self.presupuesto, *datos, self.usuario)
         primera.refresh_from_db()
         self.assertFalse(primera.vigente)
         self.assertTrue(segunda.vigente)
@@ -749,9 +756,9 @@ class PruebaGuardarProyeccion(TestCase):
     def test_cp_05_no_se_guarda(self):
         from core.servicios import guardar_proyeccion
 
-        recta, valores = self._proyectar([500, 400, 300, 200, 100], 3)
+        datos = self._proyectar([500, 400, 300, 200, 100], 3)
         with self.assertRaises(ValueError):
-            guardar_proyeccion(self.presupuesto, recta, valores, self.usuario)
+            guardar_proyeccion(self.presupuesto, *datos, self.usuario)
         self.assertEqual(Proyeccion.objects.count(), 0)
         self.assertEqual(DetalleProyeccion.objects.count(), 0)
 
@@ -760,17 +767,94 @@ class PruebaGuardarProyeccion(TestCase):
 
         from core.servicios import guardar_proyeccion
 
-        recta, valores = self._proyectar([850, 920, 980, 1080, 1170], 3)
-        anterior = guardar_proyeccion(self.presupuesto, recta, valores, self.usuario)
+        datos = self._proyectar([850, 920, 980, 1080, 1170], 3)
+        anterior = guardar_proyeccion(self.presupuesto, *datos, self.usuario)
         with mock.patch.object(
             DetalleProyeccion.objects, "bulk_create", side_effect=RuntimeError("falla simulada")
         ):
             with self.assertRaises(RuntimeError):
-                guardar_proyeccion(self.presupuesto, recta, valores, self.usuario)
+                guardar_proyeccion(self.presupuesto, *datos, self.usuario)
         anterior.refresh_from_db()
         self.assertTrue(anterior.vigente)
         self.assertEqual(Proyeccion.objects.count(), 1)
         self.assertEqual(DetalleProyeccion.objects.count(), 3)
+
+    # R² y nivel (HU-11, TI-11.2)
+
+    def test_guarda_el_r2_y_su_nivel(self):
+        """CP-06, CP-14 y ventas que varían con b = 0."""
+        from core.servicios import guardar_proyeccion
+
+        casos = (
+            ([100, 115, 110, 130, 135], Decimal("0.870482"), "MEDIA"),
+            ([200, 230, 210, 250, 240], Decimal("0.581395"), "BAJA"),
+            ([100, 100, 100, 100, 100], None, "NO_APLICA"),
+            ([100, 110, 100, 110, 100], Decimal("0"), "BAJA"),
+        )
+        for serie, r2, nivel in casos:
+            with self.subTest(serie=serie):
+                proyeccion = guardar_proyeccion(
+                    self.presupuesto, *self._proyectar(serie, 3), self.usuario
+                )
+                proyeccion.refresh_from_db()
+                self.assertEqual((proyeccion.r2, proyeccion.confiabilidad), (r2, nivel))
+
+    def test_guarda_el_nivel_tal_como_llega(self):
+        """0,8999996 es Media aunque, con 6 decimales, se guarde como 0,900000."""
+        from dataclasses import replace
+
+        from core.servicios import guardar_proyeccion
+
+        recta, resultado_r2, valores = self._proyectar([100, 115, 110, 130, 135], 3)
+        casi_alta = replace(resultado_r2, r2=Decimal("0.8999996"))
+        proyeccion = guardar_proyeccion(self.presupuesto, recta, casi_alta, valores, self.usuario)
+        proyeccion.refresh_from_db()
+        self.assertEqual((proyeccion.r2, proyeccion.confiabilidad), (Decimal("0.900000"), "MEDIA"))
+
+    def test_los_niveles_de_calculos_son_los_del_modelo(self):
+        from calculos.servicios import clasificar_confiabilidad
+
+        niveles = {clasificar_confiabilidad(r2) for r2 in (1, Decimal("0.8"), 0, None)}
+        self.assertEqual(niveles, set(Proyeccion.Confiabilidad.values))
+
+
+class PruebaConfiabilidadGuardada(SimpleTestCase):
+    """Cómo se lee el R² de una proyección guardada (HU-11, TI-11.2)."""
+
+    def nivel(self, r2, b, guardado):
+        proyeccion = Proyeccion(r2=r2 and Decimal(r2), b=Decimal(b), confiabilidad=guardado)
+        return servicios.confiabilidad_guardada(proyeccion)
+
+    def test_con_r2_es_el_nivel_guardado(self):
+        for r2, guardado in (("0.990712", "ALTA"), ("0.870482", "MEDIA"), ("0.581395", "BAJA")):
+            with self.subTest(guardado=guardado):
+                self.assertEqual(self.nivel(r2, "80", guardado), guardado)
+
+    def test_un_r2_de_cero_es_un_dato(self):
+        """Con ventas muy dispersas se guarda 0,000000, aunque la b no sea 0."""
+        for b in ("0", "0.1"):
+            with self.subTest(b=b):
+                self.assertEqual(self.nivel("0.000000", b, "BAJA"), "BAJA")
+
+    def test_sin_r2_no_aplica_solo_si_b_es_cero(self):
+        self.assertEqual(self.nivel(None, "0", "NO_APLICA"), "NO_APLICA")
+
+    def test_sin_r2_y_con_otra_b_es_anterior_a_la_historia(self):
+        for b in ("80", "-14.34285714"):
+            with self.subTest(b=b):
+                self.assertIsNone(self.nivel(None, b, "NO_APLICA"))
+
+    def test_texto_r2_parte_de_los_6_decimales_que_se_guardan(self):
+        from calculos.servicios import calcular_r2, calcular_recta
+
+        serie = [230, 165, 120, 230, 150]
+        recta = calcular_recta(serie)
+        completo = calcular_r2(serie, recta.a, recta.b).r2
+        # El completo es 0,0928497...: redondeado directo no daría lo que se guarda.
+        self.assertEqual(cuatro_decimales(completo), "0,0928")
+        self.assertEqual(servicios.texto_r2(completo), "0,0929")
+        self.assertEqual(servicios.texto_r2(Decimal("0.092850")), "0,0929")
+        self.assertEqual(servicios.texto_r2(Decimal("0")), "0,0000")
 
 
 # Historial (HU-08, TI-08.3).
@@ -1112,12 +1196,13 @@ class _BaseDistribucion(TestCase):
         )
 
     def proyectar(self, presupuesto, serie, h=3):
-        from calculos.servicios import calcular_recta, proyectar
+        from calculos.servicios import calcular_r2, calcular_recta, proyectar
         from core.servicios import guardar_proyeccion
 
         recta = calcular_recta(serie)
+        resultado_r2 = calcular_r2(serie, recta.a, recta.b)
         valores = proyectar(recta.a, recta.b, recta.n, h)
-        return guardar_proyeccion(presupuesto, recta, valores, None)
+        return guardar_proyeccion(presupuesto, recta, resultado_r2, valores, None)
 
     def reparto(self, proyeccion):
         """Unidades por línea de cada periodo, en orden: [[...], [...]]."""
@@ -1477,6 +1562,71 @@ class PruebaSinVentasDesdeElHistorial(_BaseDistribucion):
         self.assertEqual(self.partes(presupuesto), [Decimal("0.75"), Decimal("0.25"), Decimal("0")])
         proyeccion = self.proyectar(presupuesto, [40] * 5, 1)
         self.assertEqual(self.reparto(proyeccion), [[30, 10, 0, 0]])
+
+
+class PruebaObtenerTendencia(_BaseDistribucion):
+    """Lo vendido y lo que marca la recta en cada periodo (HU-11, TI-11.2; CP-31)."""
+
+    def preparar(self, serie):
+        """Una empresa con una sola línea, ya proyectada."""
+        self.presupuesto = self.crear({"General": []}, {"General": serie})
+        self.proyectar(self.presupuesto, serie)
+
+    def tendencia(self):
+        """La de la proyección leída de la base: con la a y la b de 8 decimales."""
+        return servicios.obtener_tendencia(servicios.proyeccion_vigente(self.presupuesto))
+
+    def filas(self, *campos):
+        return [tuple(fila[campo] for campo in campos) for fila in self.tendencia()]
+
+    def test_caso_1(self):
+        self.preparar(self.CASO_1_SERIE)
+        self.assertEqual(self.tendencia(), [
+            {"numero": 1, "etiqueta": "P1", "unidades": 850, "tendencia": 840},
+            {"numero": 2, "etiqueta": "P2", "unidades": 920, "tendencia": 920},
+            {"numero": 3, "etiqueta": "P3", "unidades": 980, "tendencia": 1000},
+            {"numero": 4, "etiqueta": "P4", "unidades": 1080, "tendencia": 1080},
+            {"numero": 5, "etiqueta": "P5", "unidades": 1170, "tendencia": 1160},
+        ])
+
+    def test_caso_2_suma_todas_las_lineas(self):
+        self.presupuesto = self.caso_2()
+        self.proyectar(self.presupuesto, self.CASO_2_SERIE, 4)
+        self.assertEqual(
+            self.filas("unidades", "tendencia"),
+            [(210, 210), (230, 224), (228, 238), (255, 253), (270, 267), (281, 282)],
+        )
+
+    def test_las_ventas_son_las_de_hoy_y_la_recta_la_guardada(self):
+        self.preparar(self.CASO_1_SERIE)
+        periodo = self.presupuesto.periodos_historicos.get(numero=5)
+        servicios.editar_periodo(periodo, "Quinto", {self.claves["General"]: 1500})
+        self.assertEqual(
+            self.filas("numero", "etiqueta", "unidades", "tendencia")[-1],
+            (5, "Quinto", 1500, 1160),
+        )
+
+    def test_un_periodo_nuevo_no_entra_y_uno_eliminado_no_aparece(self):
+        self.preparar(self.CASO_1_SERIE)
+        servicios.agregar_periodo(self.presupuesto, "P6", {self.claves["General"]: 1300})
+        self.assertEqual(self.filas("numero"), [(1,), (2,), (3,), (4,), (5,)])
+        for _ in range(2):
+            servicios.eliminar_ultimo_periodo(self.presupuesto)
+        self.assertEqual(
+            self.filas("numero", "tendencia"), [(1, 840), (2, 920), (3, 1000), (4, 1080)]
+        )
+
+    def test_un_hueco_no_corre_a_los_demas(self):
+        """Solo puede pasar si se borra un periodo desde el admin."""
+        self.preparar(self.CASO_1_SERIE)
+        self.presupuesto.periodos_historicos.get(numero=2).delete()
+        self.assertEqual(
+            self.filas("numero", "tendencia"), [(1, 840), (3, 1000), (4, 1080), (5, 1160)]
+        )
+
+    def test_puede_ser_negativa(self):
+        self.preparar([0, 0, 0, 0, 100])
+        self.assertEqual(self.filas("tendencia"), [(-20,), (0,), (20,), (40,), (60,)])
 
 
 # HU-01 (TI-01.4): usuarios, roles, empresas asignadas, descuentos y montos.

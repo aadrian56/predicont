@@ -27,8 +27,11 @@ from calculos.servicios import (
     distribuir,
     indicadores,
     proyeccion_valida,
+    redondear_unidades,
+    serie_total,
     validar_historial,
     validar_participacion_manual,
+    valores_tendencia,
     ventas_brutas,
 )
 
@@ -256,7 +259,7 @@ def _redondear(valor, decimales):
     return valor.quantize(decimales, rounding=ROUND_HALF_UP)
 
 
-def guardar_proyeccion(presupuesto, recta, valores, usuario):
+def guardar_proyeccion(presupuesto, recta, resultado_r2, valores, usuario):
     """Guarda una proyección válida como la vigente del presupuesto.
 
     Todo ocurre dentro de transaction.atomic(): si cualquier paso falla, no
@@ -267,9 +270,9 @@ def guardar_proyeccion(presupuesto, recta, valores, usuario):
     sumatorias (a 6): solo para guardarlos, porque las unidades ya se
     calcularon con todos los decimales en proyectar.
 
-    r2 queda vacío y confiabilidad en NO_APLICA. Hasta que se haga HU-11,
-    eso significa "confiabilidad pendiente": la web, la API y la app no
-    deben mostrar "No aplica" en ese caso (acuerdo de HU-09).
+    resultado_r2 es lo que devuelve calcular_r2 (HU-11). El R² se guarda con
+    6 decimales, o vacío si no aplica. El nivel se guarda tal como llega: ya
+    se decidió con el R² sin redondear.
 
     Guarda la fila del total de cada periodo (sin categoría ni producto,
     participación 1.0000) y después las filas por línea (HU-13). Si no se
@@ -291,8 +294,11 @@ def guardar_proyeccion(presupuesto, recta, valores, usuario):
             suma_xy=_redondear(recta.suma_xy, SEIS_DECIMALES),
             a=_redondear(recta.a, OCHO_DECIMALES),
             b=_redondear(recta.b, OCHO_DECIMALES),
-            r2=None,
-            confiabilidad=Proyeccion.Confiabilidad.NO_APLICA,
+            r2=(
+                None if resultado_r2.r2 is None
+                else _redondear(resultado_r2.r2, SEIS_DECIMALES)
+            ),
+            confiabilidad=resultado_r2.confiabilidad,
             horizonte=len(valores),
             vigente=True,
         )
@@ -313,6 +319,48 @@ def guardar_proyeccion(presupuesto, recta, valores, usuario):
         except ParticipacionInvalida:
             pass
     return proyeccion
+
+
+# R² de la proyección guardada (HU-11, TI-11.2).
+
+
+def confiabilidad_guardada(proyeccion):
+    """Nivel de confiabilidad de la proyección, o None si es anterior a HU-11.
+
+    Una proyección anterior y una que no aplica están guardadas igual: r2
+    vacío y NO_APLICA. Las distingue la b: si el R² no aplica, todas las
+    ventas son iguales y la b es 0. Lo usan el resumen y la API.
+    """
+    if proyeccion.r2 is None and proyeccion.b != 0:
+        return None
+    return proyeccion.confiabilidad
+
+
+def obtener_tendencia(proyeccion):
+    """Lo vendido y lo que marca la recta en cada periodo que entró en el cálculo.
+
+    Devuelve una lista de diccionarios con numero, etiqueta, unidades y
+    tendencia (entera; puede ser negativa). La recta es la guardada: a, b y n.
+    Los nombres y las unidades son los del historial de hoy. Cada periodo se
+    busca por su número: uno agregado después de proyectar no entra, y uno
+    eliminado no aparece ni corre a los demás.
+    """
+    recta = dict(
+        enumerate(valores_tendencia(proyeccion.a, proyeccion.b, proyeccion.n), start=1)
+    )
+    historial = obtener_historial(proyeccion.presupuesto)
+    return [
+        {
+            "numero": numero,
+            "etiqueta": etiqueta,
+            "unidades": unidades,
+            "tendencia": redondear_unidades(recta[numero]),
+        }
+        for numero, etiqueta, unidades in zip(
+            historial["numeros"], historial["etiquetas"], serie_total(historial["lineas"])
+        )
+        if numero in recta
+    ]
 
 
 # Distribución por línea y recálculo (HU-13, TI-13.2).
@@ -1184,6 +1232,16 @@ def presupuesto_principal(empresa):
 def cuatro_decimales(valor):
     """Solo presentación: 4 decimales, redondeo aritmético y coma decimal."""
     return str(_redondear(Decimal(valor), CUATRO_DECIMALES)).replace(".", ",")
+
+
+def texto_r2(r2):
+    """R² con 4 decimales, a partir de los 6 que se guardan (HU-11).
+
+    Así la pantalla que lo calcula en el momento muestra lo mismo que la que
+    lee el guardado. Redondear directo puede cambiar el último decimal:
+    0,0928497 se guarda como 0,092850 y se ve como 0,0929, no como 0,0928.
+    """
+    return cuatro_decimales(_redondear(r2, SEIS_DECIMALES))
 
 
 def texto_ecuacion(recta):

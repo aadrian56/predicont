@@ -631,7 +631,8 @@ a:focus-visible {
 
 .grupo-formulario input,
 .grupo-formulario select,
-.grupo-formulario textarea {
+.grupo-formulario textarea,
+.tabla td > input {
     width: 100%;
     padding: 11px 13px;
     border: 1px solid var(--borde);
@@ -645,9 +646,16 @@ a:focus-visible {
 
 .grupo-formulario input:focus,
 .grupo-formulario select:focus,
-.grupo-formulario textarea:focus {
+.grupo-formulario textarea:focus,
+.tabla td > input:focus {
     border-color: var(--grafito);
     box-shadow: 0 0 0 3px rgba(242, 230, 0, 0.35);
+}
+
+/* En una tabla la casilla no ocupa toda la celda. */
+.tabla td > input {
+    min-width: 120px;
+    max-width: 220px;
 }
 
 .ayuda-campo {
@@ -784,6 +792,11 @@ details:not([open]) .barra-modo-cerrar {
     grid-column: 1 / -1;
 }
 
+/* En una tabla no lleva etiqueta: la línea y el periodo ya están en los títulos. */
+.tabla .campo-porcentaje {
+    grid-template-columns: 90px auto;
+}
+
 .suma-porcentajes {
     margin-top: 16px;
     padding-top: 12px;
@@ -810,6 +823,26 @@ details:not([open]) .barra-modo-cerrar {
 }
 
 /* ---------- Tablas ---------- */
+
+/* Separación entre bloques seguidos: un título va lejos de lo de arriba y cerca de lo suyo. */
+:is(.tabla-contenedor, .tarjeta, .aviso) + :is(h2, h3) {
+    margin-top: 28px;
+}
+
+:is(h2, h3, .descripcion-pagina) + :is(.tabla-contenedor, .aviso, .rejilla) {
+    margin-top: 10px;
+}
+
+:is(.tabla-contenedor, .tarjeta, .aviso) + :is(.tabla-contenedor, .aviso, form, p, button) {
+    margin-top: 16px;
+}
+
+/* Los botones seguidos pasan a otra línea sin quedar pegados. */
+:is(p, .encabezado-pagina > div):has(> .boton) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
 
 .tabla-contenedor {
     background: var(--blanco);
@@ -842,6 +875,12 @@ details:not([open]) .barra-modo-cerrar {
 .tabla .celda-numero {
     text-align: right;
     font-variant-numeric: tabular-nums;
+}
+
+/* Un número no se parte en su espacio de miles; los títulos de las columnas sí pueden. */
+.tabla tbody .celda-numero,
+.tabla tfoot .celda-numero {
+    white-space: nowrap;
 }
 
 .tabla .fila-resaltada td {
