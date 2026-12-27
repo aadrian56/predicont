@@ -52,7 +52,7 @@ Tareas comunes del sprint (no tienen ficha; se registran aquí). Responsable del
 
 | Historia | Nombre | Responsable | Puntos | Estado | Ficha | Pull requests | Fecha de cierre |
 |---|---|---|---|---|---|---|---|
-| HU-11 | Indicador R² y confiabilidad | Anthony | 2 | En revisión | [HU-11](historias/HU-11.md) | — | — |
+| HU-11 | Indicador R² y confiabilidad | Anthony | 2 | Hecha | [HU-11](historias/HU-11.md) | #58 (especificación, plan, TI-11.1 a TI-11.3, revisión y cierre) | 27/12/2026 |
 | HU-34 | Proyección con valores de referencia | Anthony | 3 | Pendiente | — | — | — |
 | HU-28 | Registrar la disponibilidad | Heidy | 3 | Pendiente | — | — | — |
 | HU-31 | Aviso de recálculo | Heidy | 3 | Pendiente | — | — | — |
