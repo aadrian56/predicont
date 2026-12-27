@@ -1680,9 +1680,14 @@ class ProyeccionUnidadesTests(TestCase):
         return self.client.post(self.url(empresa), {'horizonte': horizonte}, follow=follow)
 
     def unidades_en_tabla(self, respuesta):
+        """Unidades de cada periodo. Solo lee las que llevan su espacio de miles (F-A10)."""
         html = respuesta.content.decode()
         cuerpo = html.split('<tbody>')[1].split('</tbody>')[0]
-        return [int(valor) for valor in re.findall(r'<td>(?:<strong[^>]*>)?(-?\d+)(?:</strong>)?</td>\s*</tr>', cuerpo)]
+        numero = r'(-?\d{1,3}(?: \d{3})*)'
+        valores = re.findall(
+            rf'<td class="celda-numero">(?:<strong[^>]*>)?{numero}(?:</strong>)?</td>\s*</tr>', cuerpo
+        )
+        return [int(valor.replace(' ', '')) for valor in valores]
 
     # Rutas y acceso
 
@@ -1717,7 +1722,7 @@ class ProyeccionUnidadesTests(TestCase):
         respuesta = self.proyectar(empresa, 3)
         self.assertContains(respuesta, 'Proyección guardada.')
         self.assertEqual(self.unidades_en_tabla(respuesta), [1240, 1320, 1400])
-        self.assertContains(respuesta, '<th>3960</th>')
+        self.assertContains(respuesta, '<th class="celda-numero">3 960</th>')
         self.assertContains(respuesta, '<td>M6</td>')
         proyeccion = presupuesto.proyecciones.get()
         self.assertTrue(proyeccion.vigente)
@@ -1730,7 +1735,7 @@ class ProyeccionUnidadesTests(TestCase):
         empresa, presupuesto = self.caso_2()
         respuesta = self.proyectar(empresa, 4)
         self.assertEqual(self.unidades_en_tabla(respuesta), [296, 310, 325, 339])
-        self.assertContains(respuesta, '<th>1270</th>')
+        self.assertContains(respuesta, '<th class="celda-numero">1 270</th>')
         respuesta = self.proyectar(empresa, 3)
         self.assertEqual(self.unidades_en_tabla(respuesta), [296, 310, 325])
 
@@ -2214,7 +2219,7 @@ class DistribucionPantallaTests(TestCase):
             ['Jugo', '118', '124', '130', '136', '508'],
             ['Agua', '60', '62', '65', '68', '255'],
             ['Snacks', '118', '124', '130', '135', '507'],
-            ['Total', '296', '310', '325', '339', '1270'],
+            ['Total', '296', '310', '325', '339', '1 270'],
         ])
 
     def test_aviso_si_no_hay_reparto(self):
@@ -2223,7 +2228,7 @@ class DistribucionPantallaTests(TestCase):
         self.assertContains(respuesta, 'Proyección guardada.')
         self.assertContains(respuesta, 'No se pudieron repartir las unidades por línea.')
         self.assertContains(respuesta, 'usa la participación manual')
-        self.assertContains(respuesta, '<th>9</th>')
+        self.assertContains(respuesta, '<th class="celda-numero">9</th>')
         self.assertNotContains(respuesta, '<th scope="col">Línea</th>')
         self.assertEqual(self.modo(), 'CALCULADA')
 
@@ -2367,6 +2372,25 @@ class VentasBrutasPantallaTests(TestCase):
             ['Snacks', '247,80', '260,40', '273,00', '283,50', '1 064,70'],
             ['Total', '443,30', '465,00', '487,50', '507,90', '1 903,70'],
         ])
+
+    def test_los_numeros_de_las_tres_tablas_llevan_celda_numero(self):
+        """F-A9 y F-A10: ese estilo no los parte en su espacio de miles y los alinea a la derecha.
+
+        También lo llevan los títulos de esas columnas, pero no los nombres.
+        """
+        self.crear([('Linea', None, [850, 920, 980, 1080, 1170])])
+        self.precios({'Linea': '2.00'})
+        html = self.proyectar(3).content.decode()
+        tablas = [t.split('</table>')[0] for t in html.split('<table class="tabla">')[1:]]
+        titulos = ['T6', 'T7', 'T8', 'Total']
+        self.assertEqual(
+            [re.findall(r'<t[hd][^>]*class="celda-numero">(.*?)</t[hd]>', t) for t in tablas],
+            [
+                ['X', 'Unidades', '6', '1 240', '7', '1 320', '8', '1 400', '3 960'],
+                titulos + ['1 240', '1 320', '1 400', '3 960'] * 2,
+                titulos + ['2 480,00', '2 640,00', '2 800,00', '7 920,00'] * 2,
+            ],
+        )
 
     def test_falta_un_precio(self):
         self.caso_2(precios=False)

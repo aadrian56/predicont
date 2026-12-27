@@ -364,10 +364,11 @@ def _filas_por_linea_y_periodo(periodos, campo):
 
 
 def _filas_distribucion(periodos):
-    """Filas de la tabla de distribucion: una por linea y sus unidades por periodo."""
+    """Filas de la tabla de distribucion: una por linea y sus unidades, ya con formato."""
     filas = _filas_por_linea_y_periodo(periodos, 'unidades')
     for fila in filas:
-        fila['unidades'] = fila.pop('valores')
+        fila['unidades'] = [_sin_decimales(valor) for valor in fila.pop('valores')]
+        fila['total'] = _sin_decimales(fila['total'])
     return filas
 
 
@@ -448,11 +449,11 @@ def proyeccion_unidades(request):
                 # Con negativos no se guarda: se muestran los valores tal cual.
                 contexto.update(
                     filas=[
-                        {'etiqueta': v.etiqueta, 'x': v.numero, 'unidades': v.unidades,
-                         'negativo': v.unidades < 0}
+                        {'etiqueta': v.etiqueta, 'x': v.numero,
+                         'unidades': _sin_decimales(v.unidades), 'negativo': v.unidades < 0}
                         for v in valores
                     ],
-                    total=sum(v.unidades for v in valores),
+                    total=_sin_decimales(sum(v.unidades for v in valores)),
                     advertencias=advertencias_proyeccion(valores),
                 )
     else:
@@ -463,11 +464,11 @@ def proyeccion_unidades(request):
             detalles = [periodo['total'] for periodo in periodos]
             contexto.update(
                 filas=[
-                    {'etiqueta': d.etiqueta, 'x': d.numero_periodo, 'unidades': d.unidades,
-                     'negativo': False}
+                    {'etiqueta': d.etiqueta, 'x': d.numero_periodo,
+                     'unidades': _sin_decimales(d.unidades), 'negativo': False}
                     for d in detalles
                 ],
-                total=sum(d.unidades for d in detalles),
+                total=_sin_decimales(sum(d.unidades for d in detalles)),
                 vigente=vigente,
                 distribucion=_filas_distribucion(periodos),
                 motivo_sin_reparto=motivo_sin_reparto(vigente),

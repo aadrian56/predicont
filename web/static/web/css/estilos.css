@@ -784,6 +784,11 @@ details:not([open]) .barra-modo-cerrar {
     grid-column: 1 / -1;
 }
 
+/* En una tabla no lleva etiqueta: la línea y el periodo ya están en los títulos. */
+.tabla .campo-porcentaje {
+    grid-template-columns: 90px auto;
+}
+
 .suma-porcentajes {
     margin-top: 16px;
     padding-top: 12px;
@@ -842,6 +847,12 @@ details:not([open]) .barra-modo-cerrar {
 .tabla .celda-numero {
     text-align: right;
     font-variant-numeric: tabular-nums;
+}
+
+/* Un número no se parte en su espacio de miles; los títulos de las columnas sí pueden. */
+.tabla tbody .celda-numero,
+.tabla tfoot .celda-numero {
+    white-space: nowrap;
 }
 
 .tabla .fila-resaltada td {
