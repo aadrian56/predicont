@@ -58,7 +58,7 @@ Tareas comunes del sprint (no tienen ficha; se registran aquí). Responsable del
 | HU-31 | Aviso de recálculo | Heidy | 3 | Pendiente | — | — | — |
 | HU-10 | Gráfico de tendencia | Heidy | 3 | Pendiente | — | — | — |
 | HU-20 | Iniciar y cerrar sesión en la app | Rosa | 3 | Pendiente | — | — | — |
-| HU-35 | Crear la contraseña en la app | Rosa | 3 | Pendiente | — | — | — |
+| HU-35 | Crear la contraseña en la app | Rosa | 3 | Planificada | [HU-35](historias/HU-35.md) | — | — |
 | HU-21 | Resumen en la app | Rosa | 5 | Pendiente | — | — | — |
 | IT-02 | Despliegue y APK | Anthony | 8 | Pendiente | — | — | — |
 | HU-22 | Detalle por categoría y producto en la app | Rosa | 3 | Pendiente | — | — | — |
@@ -164,6 +164,7 @@ Errores encontrados en código ya entregado o durante la revisión, para el aná
 
 | Código | Fecha | Encontrada en | Historia de origen | Descripción | Tarea que la corrige | Estado |
 |---|---|---|---|---|---|---|
+| F-R1 | 27/12/2026 | Plan de HU-35, `/api/sesion/` | HU-18 (TI-18.1) | La API recorta los espacios al inicio y al final de la contraseña y la web no. Una contraseña con un espacio en un extremo sirve en la web, pero al iniciar sesión en la app da 401. El campo de contraseña de la librería los recorta por defecto | TI-35.1 (Heidy) | Pendiente |
 
 ## 8. Tiempos de respuesta de la API
 
