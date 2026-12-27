@@ -191,6 +191,200 @@ class PruebaEntradasInvalidas(SimpleTestCase):
             calcular_recta([850.0, 920, 980, 1080, 1170])
 
 
+# Pruebas de la confiabilidad (HU-11, TI-11.1). Paso 5 de la sección 5.
+
+# CP-06: confiabilidad Media y Baja.
+CP_06_MEDIA = [100, 115, 110, 130, 135]
+CP_06_BAJA = [200, 230, 210, 250, 240]
+
+SEIS_DECIMALES = Decimal("0.000001")
+OCHO_DECIMALES = Decimal("0.00000001")
+
+
+def _r2_de(serie):
+    """El ResultadoR2 de una serie, con la a y la b sin redondear de su recta."""
+    recta = calcular_recta(serie)
+    return _servicios().calcular_r2(serie, recta.a, recta.b)
+
+
+class PruebaValoresTendencia(SimpleTestCase):
+    """CP-31: lo que marca la recta en cada periodo vendido."""
+
+    CP_31 = (
+        (CASO_1_SERIE, [840, 920, 1000, 1080, 1160], -20),
+        (CASO_2_SERIE, [210, 224, 238, 253, 267, 282], -10),
+    )
+
+    def enteros(self, a, b, n):
+        s = _servicios()
+        return [s.redondear_unidades(valor) for valor in s.valores_tendencia(a, b, n)]
+
+    def test_cp_31_en_enteros(self):
+        for serie, esperados, _ in self.CP_31:
+            with self.subTest(serie=serie):
+                recta = calcular_recta(serie)
+                self.assertEqual(self.enteros(recta.a, recta.b, recta.n), esperados)
+
+    def test_cp_31_el_que_mas_se_aleja_es_el_tercero(self):
+        for serie, _, diferencia in self.CP_31:
+            with self.subTest(serie=serie):
+                recta = calcular_recta(serie)
+                tendencia = self.enteros(recta.a, recta.b, recta.n)
+                diferencias = [y - valor for y, valor in zip(serie, tendencia)]
+                self.assertEqual(max(diferencias, key=abs), diferencia)
+                self.assertEqual(diferencias.index(diferencia), 2)
+
+    def test_van_sin_redondear(self):
+        recta = calcular_recta(CASO_2_SERIE)
+        valores = _servicios().valores_tendencia(recta.a, recta.b, recta.n)
+        self.assertEqual(valores[0], recta.a + recta.b)
+        self.assertEqual(valores[5], recta.a + recta.b * 6)
+        self.assertNotEqual(valores[0], 210)
+
+    def test_con_la_a_y_la_b_guardadas(self):
+        """La API parte de los 8 decimales guardados (decisión 9): mismos enteros."""
+        for serie, esperados, _ in self.CP_31:
+            with self.subTest(serie=serie):
+                recta = calcular_recta(serie)
+                a, b = (
+                    valor.quantize(OCHO_DECIMALES, rounding=ROUND_HALF_UP)
+                    for valor in (recta.a, recta.b)
+                )
+                self.assertEqual(self.enteros(a, b, recta.n), esperados)
+
+    def test_con_el_horizonte_da_la_recta_completa(self):
+        """Con n + 3 termina en los valores de CP-03: es la recta que dibuja HU-10."""
+        for serie, proyectado in (
+            (CASO_1_SERIE, [1240, 1320, 1400]), (CASO_2_SERIE, [296, 310, 325]),
+        ):
+            with self.subTest(serie=serie):
+                recta = calcular_recta(serie)
+                enteros = self.enteros(recta.a, recta.b, recta.n + 3)
+                self.assertEqual(len(enteros), len(serie) + 3)
+                self.assertEqual(enteros[-3:], proyectado)
+
+
+class PruebaRedondearUnidades(SimpleTestCase):
+    """Paso 6: redondeo aritmético a entero, el mismo de proyectar."""
+
+    def test_redondeo(self):
+        for valor, esperado in (("0.5", 1), ("2.4999", 2), ("2.5", 3), ("-2.5", -3), ("0", 0)):
+            with self.subTest(valor=valor):
+                self.assertEqual(_servicios().redondear_unidades(Decimal(valor)), esperado)
+
+    def test_devuelve_un_entero(self):
+        self.assertIsInstance(_servicios().redondear_unidades(Decimal("1240.2")), int)
+
+
+class PruebaCalcularR2(SimpleTestCase):
+    """Criterios 1, 2 y 3: CP-01, CP-02, CP-06 y CP-14, y el caso b = 0."""
+
+    def comprobar(self, serie, r2, nivel):
+        """r2 con los 6 decimales que se guardan. Devuelve el resultado."""
+        resultado = _r2_de(serie)
+        self.assertEqual(
+            resultado.r2.quantize(SEIS_DECIMALES, rounding=ROUND_HALF_UP), Decimal(r2)
+        )
+        self.assertEqual(resultado.confiabilidad, nivel)
+        return resultado
+
+    def test_cp_01_caso_impar(self):
+        resultado = self.comprobar(CASO_1_SERIE, "0.990712", "ALTA")
+        self.assertEqual(a_cuatro_decimales(resultado.r2), Decimal("0.9907"))
+        self.assertEqual((resultado.suma_residuos, resultado.suma_total), (600, 64600))
+
+    def test_cp_02_caso_par(self):
+        resultado = self.comprobar(CASO_2_SERIE, "0.958142", "ALTA")
+        self.assertEqual(a_cuatro_decimales(resultado.r2), Decimal("0.9581"))
+        self.assertEqual(
+            [a_cuatro_decimales(suma) for suma in (resultado.suma_residuos, resultado.suma_total)],
+            [Decimal("157.2762"), Decimal("3757.3333")],
+        )
+
+    def test_cp_06_media_y_baja(self):
+        media = self.comprobar(CP_06_MEDIA, "0.870482", "MEDIA")
+        self.assertEqual(a_cuatro_decimales(media.r2), Decimal("0.8705"))
+        baja = self.comprobar(CP_06_BAJA, "0.581395", "BAJA")
+        self.assertEqual(a_cuatro_decimales(baja.r2), Decimal("0.5814"))
+
+    def test_cp_14_no_aplica(self):
+        resultado = _r2_de(CP_14_SERIE)
+        self.assertIsNone(resultado.r2)
+        self.assertEqual(resultado.confiabilidad, "NO_APLICA")
+        self.assertEqual((resultado.suma_residuos, resultado.suma_total), (0, 0))
+
+    def test_pendiente_cero_con_ventas_que_varian(self):
+        """b = 0 no es "no aplica": la recta no explica nada, R² = 0 y Baja."""
+        # En la segunda, el promedio (22/7) no es exacto.
+        for serie in ([100, 110, 100, 110, 100], [1, 2, 5, 6, 5, 2, 1]):
+            with self.subTest(serie=serie):
+                self.assertEqual(calcular_recta(serie).b, 0)
+                resultado = _r2_de(serie)
+                self.assertEqual(resultado.r2, 0)
+                # Un cero con signo se vería como "-0,0000".
+                self.assertFalse(resultado.r2.is_signed())
+                self.assertEqual(resultado.confiabilidad, "BAJA")
+
+    def test_ventas_en_linea_recta(self):
+        for serie in ([100, 200, 300, 400, 500], [500, 400, 300, 200, 100]):
+            with self.subTest(serie=serie):
+                resultado = _r2_de(serie)
+                self.assertEqual((resultado.r2, resultado.confiabilidad), (1, "ALTA"))
+
+    def test_r2_va_sin_redondear(self):
+        r2 = _r2_de(CASO_1_SERIE).r2
+        self.assertEqual(r2, 1 - Decimal(600) / Decimal(64600))
+        self.assertNotEqual(r2, r2.quantize(SEIS_DECIMALES, rounding=ROUND_HALF_UP))
+
+
+class PruebaClasificarConfiabilidad(SimpleTestCase):
+    """Criterio 3: Alta desde 0,90; Media desde 0,70; Baja si es menor."""
+
+    def test_limites(self):
+        for r2, nivel in (
+            ("1", "ALTA"), ("0.90", "ALTA"), ("0.8999", "MEDIA"),
+            ("0.70", "MEDIA"), ("0.6999", "BAJA"), ("0", "BAJA"),
+        ):
+            with self.subTest(r2=r2):
+                self.assertEqual(_servicios().clasificar_confiabilidad(Decimal(r2)), nivel)
+
+    def test_clasifica_sin_redondear_a_cuatro_decimales(self):
+        """0,89996 y 0,69996 se ven como 0,9000 y 0,7000, pero no llegan al límite."""
+        for r2, nivel in (("0.89996", "MEDIA"), ("0.69996", "BAJA")):
+            with self.subTest(r2=r2):
+                self.assertEqual(_servicios().clasificar_confiabilidad(Decimal(r2)), nivel)
+
+    def test_sin_r2_no_aplica(self):
+        self.assertEqual(_servicios().clasificar_confiabilidad(None), "NO_APLICA")
+
+    def test_r2_exacto_en_el_limite(self):
+        """Regla de HU-11: un R² de 0,90 es Alta aunque Decimal lo deje en 0,8999…9."""
+        en_noventa = _r2_de([8, 9, 7, 5, 1, 0, 0])
+        self.assertLess(en_noventa.r2, Decimal("0.90"))
+        self.assertEqual(en_noventa.confiabilidad, "ALTA")
+        self.assertEqual(_r2_de([0, 2, 4, 2, 7]).confiabilidad, "MEDIA")
+        # El mismo error de la última cifra, en el límite de Media.
+        casi_setenta = Decimal("0.70") - Decimal("1E-28")
+        self.assertEqual(_servicios().clasificar_confiabilidad(casi_setenta), "MEDIA")
+
+
+class PruebaConfiabilidadEntradas(SimpleTestCase):
+    """Regla 3.3: el cálculo no acepta float."""
+
+    def test_rechaza_float(self):
+        s = _servicios()
+        a, b = Decimal("760"), Decimal("80")
+        for nombre, llamada in (
+            ("valores_tendencia", lambda: s.valores_tendencia(760.0, b, 5)),
+            ("redondear_unidades", lambda: s.redondear_unidades(0.5)),
+            ("calcular_r2, ventas", lambda: s.calcular_r2([850.0, 920, 980, 1080, 1170], a, b)),
+            ("calcular_r2, pendiente", lambda: s.calcular_r2(CASO_1_SERIE, a, 80.0)),
+            ("clasificar_confiabilidad", lambda: s.clasificar_confiabilidad(0.95)),
+        ):
+            with self.subTest(funcion=nombre), self.assertRaises(TypeError):
+                llamada()
+
+
 # Pruebas de la participación (HU-12, TI-12.1). Paso 7 de la sección 5.
 
 

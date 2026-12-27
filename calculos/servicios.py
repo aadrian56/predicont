@@ -122,6 +122,88 @@ def interpretar_recta(b):
     )
 
 
+# Confiabilidad (HU-11, paso 5 de la sección 5 del PLAN).
+
+
+def valores_tendencia(a, b, n):
+    """Lo que marca la recta en cada periodo: Ŷ = a + b·X para X = 1 ... n.
+
+    Devuelve Decimal sin redondear. Con la n del historial sirve para el R² y
+    para la tendencia que entrega la API; con n más el horizonte da la recta
+    completa del gráfico (HU-10).
+    """
+    a = _a_decimal(a)
+    b = _a_decimal(b)
+    return [a + b * x for x in range(1, n + 1)]
+
+
+def redondear_unidades(valor):
+    """Unidades enteras con redondeo aritmético, igual que Excel.
+
+    0,5 sube; con negativos, -2,5 da -3. La usan proyectar y la tendencia.
+    """
+    return int(_a_decimal(valor).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+
+
+# Límites que dio el Product Owner (17/12/2026).
+R2_MINIMO_ALTA = Decimal("0.90")
+R2_MINIMO_MEDIA = Decimal("0.70")
+
+# Decimal trabaja con 28 cifras: un R² de 0,90 exacto puede quedar en
+# 0,8999...9. Compararlo con 15 decimales borra ese error.
+QUINCE_DECIMALES = Decimal("1E-15")
+
+
+@dataclass(frozen=True)
+class ResultadoR2:
+    """Resultado del paso 5. r2 va sin redondear, o en None si no aplica."""
+
+    suma_residuos: Decimal
+    suma_total: Decimal
+    r2: Decimal | None
+    confiabilidad: str
+
+
+def clasificar_confiabilidad(r2):
+    """Nivel del R²: ALTA desde 0,90, MEDIA desde 0,70 y BAJA si es menor.
+
+    Recibe el R² sin redondear, o None si no aplica. Los textos que devuelve
+    son los valores de Proyeccion.Confiabilidad, en core.
+    """
+    if r2 is None:
+        return "NO_APLICA"
+    r2 = _a_decimal(r2).quantize(QUINCE_DECIMALES, rounding=ROUND_HALF_UP)
+    if r2 >= R2_MINIMO_ALTA:
+        return "ALTA"
+    if r2 >= R2_MINIMO_MEDIA:
+        return "MEDIA"
+    return "BAJA"
+
+
+def calcular_r2(y, a, b):
+    """Paso 5: R² = 1 − Σ(Y − Ŷ)² / Σ(Y − Ȳ)² y su nivel de confiabilidad.
+
+    y son las ventas de cada periodo; a y b, las de calcular_recta, sin
+    redondear. Si todas las ventas son iguales, Σ(Y − Ȳ)² es 0 y el R² no
+    aplica. Si varían y b = 0, las dos sumas son iguales y el R² es 0.
+    """
+    valores = [_a_decimal(valor) for valor in y]
+    promedio = sum(valores, Decimal(0)) / len(valores)
+    tendencia = valores_tendencia(a, b, len(valores))
+
+    suma_residuos = sum(
+        ((valor - marcado) ** 2 for valor, marcado in zip(valores, tendencia)), Decimal(0)
+    )
+    suma_total = sum(((valor - promedio) ** 2 for valor in valores), Decimal(0))
+    r2 = None if suma_total == 0 else 1 - suma_residuos / suma_total
+    return ResultadoR2(
+        suma_residuos=suma_residuos,
+        suma_total=suma_total,
+        r2=r2,
+        confiabilidad=clasificar_confiabilidad(r2),
+    )
+
+
 # Participación (HU-12, paso 7 de la sección 5 del PLAN).
 
 UNO = Decimal("1")
@@ -230,7 +312,7 @@ def proyectar(a, b, n, h):
     b = _a_decimal(b)
     valores = []
     for numero in range(n + 1, n + h + 1):
-        unidades = int((a + b * numero).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+        unidades = redondear_unidades(a + b * numero)
         valores.append(ValorProyectado(numero, unidades, _etiqueta_proyectada(numero)))
     return valores
 
