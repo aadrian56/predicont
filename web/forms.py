@@ -361,7 +361,8 @@ class PeriodoHistoricoForm(forms.Form):
             categoria = linea["categoria"]
             producto = linea["producto"]
             nombre_campo = f"unidades_{categoria.id}_{producto.id if producto else 0}"
-            self.fields[nombre_campo] = forms.IntegerField(
+            # Con IntegerField, "1.000" se guardaba como 1, sin avisar (F-H1).
+            self.fields[nombre_campo] = CampoEntero(
                 label=linea["nombre"],
                 min_value=0,
                 max_value=UNIDADES_MAXIMAS,
@@ -369,7 +370,7 @@ class PeriodoHistoricoForm(forms.Form):
                     "required": "Escribe las unidades; si no vendió, escribe 0.",
                     "min_value": "Las unidades no pueden ser negativas.",
                     "max_value": "El número de unidades es demasiado grande.",
-                    "invalid": "Escribe un número entero, por ejemplo 120.",
+                    "invalid": "Escribe un número entero, sin puntos ni comas, por ejemplo 120.",
                 },
             )
             self.lineas_campos[nombre_campo] = linea

@@ -161,7 +161,7 @@ Errores encontrados en código ya entregado o durante la revisión, para el aná
 
 | Código | Fecha | Encontrada en | Historia de origen | Descripción | Tarea que la corrige | Estado |
 |---|---|---|---|---|---|---|
-| F-H1 | 28/12/2026 | Programación de TI-28.2, `/empresas/<id>/historial/nuevo/` | HU-04 (TI-04.2) | En las casillas de unidades del historial, "1.000" se guarda como 1 y "12.000" como 12, sin avisar; "1.300" sí da error. El campo entero de Django quita el ".000" antes de convertir. Un historial mal guardado cambia la recta y toda la proyección. Se puede corregir con `CampoEntero`, de TI-28.2, que rechaza los puntos | Por definir, de tipo "Corrección" | Pendiente |
+| F-H1 | 28/12/2026 | Programación de TI-28.2, `/empresas/<id>/historial/nuevo/` | HU-04 (TI-04.2) | En las casillas de unidades del historial, "1.000" se guarda como 1 y "12.000" como 12, sin avisar; "1.300" sí da error. El campo entero de Django quita el ".000" antes de convertir. Un historial mal guardado cambia la recta y toda la proyección. Se corrigió con `CampoEntero`, de TI-28.2, que rechaza los puntos | TI-00.6, corrección (Heidy) | Corregida |
 | F-H2 | 28/12/2026 | Revisión de HU-28, `web/views.py` y `web/forms.py` | HU-28 (TI-28.2), HU-14 (TI-14.2) y HU-15 (TI-15.2) | Cuatro comentarios del código usan como ejemplo cifras del Caso 1 ("1 300", "1 320", "152 262,00", "38,45 USD" y "10,56 %"), y esos datos solo pueden estar en las pruebas y en `fixtures/`. No cambia ningún cálculo ni lo que se ve | TI-28.2 (Heidy) | Corregida |
 
 ### Faltas encontradas por Rosa
