@@ -33,4 +33,10 @@
         <item>@color/azul</item>
         <item>@color/violeta</item>
     </integer-array>
+
+    <!-- De la maqueta de la app; la web no los usa. -->
+    <color name="borde_campo">#8A887D</color>
+    <color name="texto_ayuda">#55544D</color>
+    <color name="texto_sobre_grafito">#D3D1C6</color>
+    <color name="punto_lamina">#77766C</color>
 </resources>

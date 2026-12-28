@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Medidas que cambian con el alto del celular: hay otras en values-h720dp y values-h880dp.
+     Las de los textos van en sp, para que crezcan si se agranda la letra del teléfono. -->
+<resources>
+    <dimen name="acceso_margen">10dp</dimen>
+    <dimen name="cuadro_arriba">16dp</dimen>
+    <dimen name="cuadro_abajo">12dp</dimen>
+    <dimen name="lamina_titulo">24sp</dimen>
+    <dimen name="lamina_textos">96sp</dimen>
+    <dimen name="lamina_puntos">36dp</dimen>
+    <!-- Lo que ocupan juntos los textos y los puntos. -->
+    <dimen name="laminas_alto_minimo">132sp</dimen>
+
+    <!-- Igual en todos los celulares: más chico, el dibujo no se distingue. -->
+    <dimen name="lamina_dibujo_minimo">40dp</dimen>
+</resources>

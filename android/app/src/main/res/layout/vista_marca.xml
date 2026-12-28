@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- La marca para fondos oscuros, igual que en la web. Se usa con <include>. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
@@ -12,35 +13,35 @@
 
     <!-- En dp, y no en sp, para que la letra no se salga del cuadro si se agranda el texto. -->
     <TextView
-        android:layout_width="32dp"
-        android:layout_height="32dp"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
         android:background="@drawable/fondo_marca"
-        android:fontFamily="@font/bricolage_negrita"
         android:gravity="center"
         android:importantForAccessibility="no"
         android:includeFontPadding="false"
         android:text="@string/marca_letra"
         android:textColor="@color/grafito"
-        android:textSize="17dp"
+        android:textSize="20dp"
+        app:fontFamily="@font/bricolage_negrita"
         tools:ignore="SpUsage" />
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="10dp"
-        android:fontFamily="@font/bricolage_negrita"
         android:importantForAccessibility="no"
         android:letterSpacing="-0.02"
         android:text="@string/marca_nombre"
         android:textColor="@color/blanco"
-        android:textSize="21sp" />
+        android:textSize="23sp"
+        app:fontFamily="@font/bricolage_negrita" />
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:fontFamily="@font/bricolage_negrita"
         android:importantForAccessibility="no"
         android:text="@string/marca_punto"
         android:textColor="@color/amarillo"
-        android:textSize="21sp" />
+        android:textSize="23sp"
+        app:fontFamily="@font/bricolage_negrita" />
 </LinearLayout>

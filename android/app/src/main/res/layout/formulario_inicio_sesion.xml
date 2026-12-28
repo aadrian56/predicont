@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Los campos no guardan su texto (saveEnabled): si no, Android conservaría la contraseña al cerrar
+     la app para liberar memoria. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <TextView
+        style="@style/Widget.Predicont.NombreCampo"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:labelFor="@id/usuario"
+        android:text="@string/inicio_usuario" />
+
+    <com.google.android.material.textfield.TextInputLayout
+        android:id="@+id/campo_usuario"
+        style="@style/Widget.Predicont.Campo"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp">
+
+        <com.google.android.material.textfield.TextInputEditText
+            android:id="@+id/usuario"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:autofillHints="username"
+            android:imeOptions="actionNext"
+            android:inputType="textNoSuggestions"
+            android:maxLines="1"
+            android:minHeight="54dp"
+            android:paddingVertical="12dp"
+            android:saveEnabled="false"
+            android:textSize="17sp" />
+    </com.google.android.material.textfield.TextInputLayout>
+
+    <TextView
+        style="@style/Widget.Predicont.NombreCampo"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="13dp"
+        android:labelFor="@id/clave"
+        android:text="@string/inicio_clave" />
+
+    <com.google.android.material.textfield.TextInputLayout
+        android:id="@+id/campo_clave"
+        style="@style/Widget.Predicont.Campo"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        app:endIconMode="password_toggle">
+
+        <com.google.android.material.textfield.TextInputEditText
+            android:id="@+id/clave"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:autofillHints="password"
+            android:imeOptions="actionDone"
+            android:inputType="textPassword"
+            android:maxLines="1"
+            android:minHeight="54dp"
+            android:paddingVertical="12dp"
+            android:saveEnabled="false"
+            android:textSize="17sp" />
+    </com.google.android.material.textfield.TextInputLayout>
+</LinearLayout>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="empresas_titulo">Mis empresas</string>
+    <string name="empresas_salir">Salir</string>
+    <string name="empresas_salir_descripcion">Cerrar sesión</string>
+    <string name="empresas_vacia">Todavía no tienes empresas asignadas.</string>
+</resources>

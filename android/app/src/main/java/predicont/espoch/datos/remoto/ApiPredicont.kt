@@ -1,9 +1,19 @@
 package predicont.espoch.datos.remoto
 
+import retrofit2.Call
+import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.POST
 
 /** Las direcciones de la API. Cada historia agrega aquí las que usa. */
 interface ApiPredicont {
+
+    @POST("api/sesion/")
+    suspend fun iniciarSesion(@Body credenciales: Credenciales): Tokens
+
+    /** Sin `suspend`, porque la usa [InterceptorSesion], que ya trabaja fuera de la pantalla. */
+    @POST("api/sesion/renovar/")
+    fun renovar(@Body renovacion: Renovacion): Call<Tokens>
 
     @GET("api/empresas/")
     suspend fun empresas(): List<Empresa>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mensajes que puede mostrar cualquier pantalla. -->
+<resources>
+    <string name="error_sin_internet">No hay conexión a internet.</string>
+    <string name="error_sin_respuesta">El servidor no responde. Inténtalo otra vez en unos minutos.</string>
+    <string name="error_servidor">El servidor tuvo un problema. Inténtalo otra vez.</string>
+    <string name="sesion_cerrada">Tu sesión se cerró. Inicia sesión otra vez.</string>
+    <string name="servidor_iniciando">El servidor está iniciando. Puede tardar cerca de un minuto.</string>
+</resources>
