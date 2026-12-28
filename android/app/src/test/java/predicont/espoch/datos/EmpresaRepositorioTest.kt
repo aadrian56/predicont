@@ -2,6 +2,7 @@ package predicont.espoch.datos
 
 import java.time.Duration
 import kotlinx.coroutines.test.runTest
+import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.SocketPolicy
@@ -24,13 +25,14 @@ class EmpresaRepositorioTest {
     @Before
     fun preparar() {
         servidor.start()
-        val cliente = crearClienteHttp().newBuilder().readTimeout(Duration.ofMillis(500)).build()
-        val api = crearApi(servidor.url("/").toString(), cliente)
-        repositorio = EmpresaRepositorio(api, Consultas { hayInternet })
+        repositorio = crearRepositorio(crearClienteHttp())
     }
 
     @After
     fun apagar() = servidor.shutdown()
+
+    private fun crearRepositorio(cliente: OkHttpClient) =
+        EmpresaRepositorio(crearApi(servidor.url("/").toString(), cliente), Consultas { hayInternet })
 
     private fun contesta(codigo: Int, cuerpo: String) {
         servidor.enqueue(MockResponse().setResponseCode(codigo).setBody(cuerpo))
@@ -150,8 +152,10 @@ class EmpresaRepositorioTest {
     @Test
     fun `si el servidor tarda demasiado no hay respuesta`() = runTest {
         servidor.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        // Solo aquí se espera poco: en las demás, una PC ocupada puede tardar más en contestar.
+        val cliente = crearClienteHttp().newBuilder().readTimeout(Duration.ofMillis(500)).build()
 
-        assertEquals(Respuesta.SinRespuesta, repositorio.empresas())
+        assertEquals(Respuesta.SinRespuesta, crearRepositorio(cliente).empresas())
     }
 
     @Test
