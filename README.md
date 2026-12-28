@@ -16,6 +16,7 @@ predicont/
 ├── calculos/    lógica en Python: mínimos cuadrados, participación, distribución, ventas e indicadores
 ├── web/         vistas y plantillas de la página web
 ├── api/         API REST con Django REST Framework
+├── android/     app Android en Kotlin (se abre sola en Android Studio, sección 9)
 ├── fixtures/    script que carga los casos de prueba
 ├── docs/        PLAN.md (especificación), ESTADO.md (avance), historias/ (fichas) y diagrama entidad-relación
 ├── .claude/     skills del flujo de trabajo de Claude Code
@@ -232,3 +233,37 @@ Los modelos los modifica una persona a la vez. Si dos personas crean migraciones
 ```powershell
 pip freeze | Set-Content -Encoding ascii requirements.txt
 ```
+
+## 9. App Android
+
+La app está en la carpeta `android/`. Para ejecutarla necesitas Android Studio 2026.2.2, el servidor local (sección 6) y un teléfono con Android 8.0 o más nuevo, o el emulador.
+
+1. En Android Studio, usa File > Open y elige solo la carpeta `android/`, no todo el repositorio. La primera vez tarda, porque descarga las librerías y lo que falte del SDK.
+2. Si Android Studio sugiere actualizar el Android Gradle Plugin, Gradle, Kotlin o alguna librería, no lo aceptes. Las versiones son las del grupo y están en `android/gradle/libs.versions.toml`.
+3. Conecta el teléfono por USB con la depuración USB activada, o abre el emulador. Usa solo uno a la vez: con los dos, `adb` no sabe a cuál dirigirse.
+4. Con el servidor funcionando, ejecuta este comando para que el teléfono llegue a tu PC. Hay que repetirlo cada vez que se desconecta el teléfono o se cierra el emulador:
+
+```powershell
+adb reverse tcp:8000 tcp:8000
+```
+
+5. Pulsa Run. La app consulta a http://127.0.0.1:8000/, que con el paso anterior es el servidor de tu PC.
+
+Si `adb` no se reconoce, usa su ruta completa. Está en la carpeta `platform-tools` del SDK, y la ruta del SDK aparece en Android Studio, en Settings > Languages & Frameworks > Android SDK.
+
+Para correr las pruebas y compilar desde la terminal:
+
+```powershell
+cd android
+.\gradlew test                         # pruebas en la PC, sin teléfono
+.\gradlew assembleDebug                # APK de desarrollo
+.\gradlew connectedDebugAndroidTest    # prueba en el teléfono: necesita los pasos 3 y 4
+```
+
+El proyecto se compila con Java 21. Gradle lo busca en tu PC y, si no lo encuentra, lo descarga. Si `gradlew` responde que `JAVA_HOME` no está definida o no es válida, indícale una carpeta de Java 21 solo para esa ventana:
+
+```powershell
+$env:JAVA_HOME = "C:\ruta\de\tu\jdk-21"
+```
+
+La dirección del servidor publicado se escribe en `urlApiRender`, en `android/gradle.properties`. Mientras esté vacía, el APK final no se genera.

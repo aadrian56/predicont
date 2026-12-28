@@ -22,6 +22,7 @@ desktop.ini
 
 # Android (Android Studio abre la carpeta android/)
 android/.gradle/
+android/.kotlin/
 android/build/
 android/app/build/
 android/local.properties
@@ -36,3 +37,4 @@ android/.cxx/
 # Claves de firma del APK: nunca se suben (el repositorio es público)
 *.jks
 *.keystore
+android/keystore.properties

@@ -57,7 +57,7 @@ Tareas comunes del sprint (no tienen ficha; se registran aquí). Responsable del
 | HU-28 | Registrar la disponibilidad | Heidy | 3 | Pendiente | — | — | — |
 | HU-31 | Aviso de recálculo | Heidy | 3 | Pendiente | — | — | — |
 | HU-10 | Gráfico de tendencia | Heidy | 3 | Pendiente | — | — | — |
-| HU-20 | Iniciar y cerrar sesión en la app | Rosa | 3 | Planificada (plan de TI-20.1 aprobado el 27/12/2026) | [HU-20](historias/HU-20.md) | — | — |
+| HU-20 | Iniciar y cerrar sesión en la app | Rosa | 3 | En progreso (TI-20.1) | [HU-20](historias/HU-20.md) | — | — |
 | HU-35 | Crear la contraseña en la app | Rosa | 3 | Planificada | [HU-35](historias/HU-35.md) | — | — |
 | HU-21 | Resumen en la app | Rosa | 5 | Pendiente | — | — | — |
 | IT-02 | Despliegue y APK | Anthony | 8 | Pendiente | — | — | — |
