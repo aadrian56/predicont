@@ -436,7 +436,7 @@ class GerenteForm(forms.Form):
 
 
 class CampoEntero(forms.IntegerField):
-    """Casilla de un número entero: acepta "1 300" y rechaza los puntos y las comas.
+    """Casilla de un número entero: acepta "2 500" y rechaza los puntos y las comas.
 
     IntegerField quita el ".000" antes de convertir: guardaría "1.000" como 1,
     sin avisar. El espacio sí vale, porque así escribe los miles la web.

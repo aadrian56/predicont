@@ -376,7 +376,7 @@ def _filas_distribucion(periodos):
 
 
 def _monto(valor):
-    """Solo presentación: 2 decimales, espacio de miles y coma decimal (152 262,00)."""
+    """Solo presentación: 2 decimales, espacio de miles y coma decimal (12 345,60)."""
     entero, decimales = f'{Decimal(valor):,.2f}'.split('.')
     return f"{entero.replace(',', ' ')},{decimales}"
 
@@ -825,7 +825,7 @@ def descuentos(request):
 
 
 def _texto_faltan(unidades):
-    """Solo presentación: "faltan 1 320" o "falta 1"; vacío si alcanza (0) o no hay dato (None)."""
+    """Solo presentación: "faltan 2 500" o "falta 1"; vacío si alcanza (0) o no hay dato (None)."""
     if not unidades:
         return ''
     return f"{'falta' if unidades == 1 else 'faltan'} {_sin_decimales(unidades)}"
@@ -900,7 +900,7 @@ CAMPOS_RESUMEN = ('ventas_brutas', 'descuento', 'ventas_netas', 'contado', 'cred
 
 
 def _con_unidad(valor, unidad):
-    """Solo presentación: "38,45 USD" o "10,56 %"; "—" si el indicador está vacío."""
+    """Solo presentación: "25,40 USD" o "7,50 %"; "—" si el indicador está vacío."""
     return '—' if valor is None else f'{_monto(valor)} {unidad}'
 
 
