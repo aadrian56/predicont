@@ -164,6 +164,9 @@ class ProyeccionEmpresa(GenericAPIView):
 
     tendencia compara lo vendido con lo que marca la recta en cada periodo que
     entró en el cálculo.
+
+    pendiente_recalculo es true si el historial, las categorías o los productos
+    cambiaron después de proyectar: se entrega la última proyección guardada.
     """
 
     permission_classes = [IsAuthenticated, AccesoEmpresa]
@@ -185,8 +188,7 @@ class ProyeccionEmpresa(GenericAPIView):
             "ecuacion": texto_ecuacion(proyeccion),
             "r2": proyeccion.r2,
             "confiabilidad": confiabilidad_guardada(proyeccion),
-            # Va en null hasta HU-31: no se copia el valor guardado.
-            "pendiente_recalculo": None,
+            "pendiente_recalculo": proyeccion.presupuesto.pendiente_recalculo,
             "horizonte": proyeccion.horizonte,
             "periodos": [
                 {
@@ -231,6 +233,9 @@ class PresupuestoEmpresa(GenericAPIView):
 
     Si falta un dato, los montos que dependen de él van en null y mensaje dice
     cuál es. El contado y el crédito solo van en el total de cada periodo.
+
+    pendiente_recalculo es true si el historial, las categorías o los productos
+    cambiaron después de proyectar: se entrega la última proyección guardada.
     """
 
     permission_classes = [IsAuthenticated, AccesoEmpresa]
@@ -242,8 +247,7 @@ class PresupuestoEmpresa(GenericAPIView):
         datos = {
             "empresa_id": empresa_id,
             "fecha_calculo": proyeccion.fecha_calculo,
-            # Va en null hasta HU-31: no se copia el valor guardado.
-            "pendiente_recalculo": None,
+            "pendiente_recalculo": proyeccion.presupuesto.pendiente_recalculo,
             "porcentaje_contado": proyeccion.presupuesto.porcentaje_contado,
             **_lo_que_falta(proyeccion, resumen["totales"]),
             "periodos": resumen["periodos"],
@@ -257,6 +261,9 @@ class ResumenEmpresa(GenericAPIView):
     Lo que no se puede calcular va en null; si es porque falta un dato, mensaje
     dice cuál. Un control es true solo si cuadra en todos los periodos. r2 y
     confiabilidad son los mismos de proyeccion/, y mensaje no habla de ellos.
+
+    pendiente_recalculo es true si el historial, las categorías o los productos
+    cambiaron después de proyectar: se entrega la última proyección guardada.
     """
 
     permission_classes = [IsAuthenticated, AccesoEmpresa]
@@ -271,8 +278,7 @@ class ResumenEmpresa(GenericAPIView):
             "ecuacion": texto_ecuacion(proyeccion),
             "r2": proyeccion.r2,
             "confiabilidad": confiabilidad_guardada(proyeccion),
-            # Va en null hasta HU-31: no se copia el valor guardado.
-            "pendiente_recalculo": None,
+            "pendiente_recalculo": proyeccion.presupuesto.pendiente_recalculo,
             **_lo_que_falta(proyeccion, resumen["totales"]),
             "periodos": [
                 {

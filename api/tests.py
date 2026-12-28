@@ -1,5 +1,5 @@
-"""Pruebas de la API: sesión por token y permiso por empresa (HU-18), consultas (HU-19)
-y contraseña propia en lugar de la temporal (HU-35).
+"""Pruebas de la API: sesión por token y permiso por empresa (HU-18), consultas (HU-19
+y HU-31) y contraseña propia en lugar de la temporal (HU-35).
 
 La protección de HU-18 se prueba con VistaProtegida y VistaDeEmpresa, que solo
 existen en este archivo y se publican cambiando ROOT_URLCONF. Los endpoints de
@@ -44,6 +44,7 @@ from core.servicios import (
     crear_categoria,
     crear_empresa,
     crear_producto,
+    editar_periodo,
     guardar_descuentos,
     guardar_disponibilidad,
     guardar_participacion_manual,
@@ -772,7 +773,7 @@ class ProyeccionEmpresaTests(_BaseConsultaTests):
             "ecuacion": "Y = 760,0000 + 80,0000X",
             "r2": "0.990712",
             "confiabilidad": "ALTA",
-            "pendiente_recalculo": None,
+            "pendiente_recalculo": False,
             "horizonte": 3,
             "periodos": [
                 {"numero": 6, "etiqueta": "Junio", "unidades": 1240},
@@ -843,13 +844,6 @@ class ProyeccionEmpresaTests(_BaseConsultaTests):
         self.proyectar_empresa(self.caso_1, 1)
         datos = self.pedir("api_proyeccion", self.caso_1).json()
         self.assertEqual((datos["horizonte"], datos["total_unidades"]), (1, 1240))
-
-    def test_no_entrega_la_marca_guardada(self):
-        presupuesto = presupuesto_principal(self.caso_1)
-        presupuesto.pendiente_recalculo = True
-        presupuesto.save()
-        datos = self.pedir("api_proyeccion", self.caso_1).json()
-        self.assertIsNone(datos["pendiente_recalculo"])
 
     def test_acceso_y_sin_proyeccion(self):
         self.comprobar_acceso("api_proyeccion")
@@ -957,7 +951,7 @@ class PresupuestoEmpresaTests(_BasePresupuestoTests):
         periodos = datos.pop("periodos")
         self.assertEqual(datos, {
             "empresa_id": self.caso_1.pk,
-            "pendiente_recalculo": None,
+            "pendiente_recalculo": False,
             "porcentaje_contado": "60.00",
             "lineas_sin_precio": [],
             "mensaje": None,
@@ -1061,10 +1055,13 @@ class PresupuestoEmpresaTests(_BasePresupuestoTests):
         self.assertEqual((total["contado"], total["credito"]), ("0.00", "47678.00"))
 
     def test_sin_reparto(self):
-        """Una categoría nueva no cuenta hasta proyectar; después falta su porcentaje."""
+        """Una categoría nueva no cuenta hasta proyectar; después falta su porcentaje.
+
+        Mientras tanto solo cambia la marca pendiente_recalculo (HU-31).
+        """
         completo = self.consultar(self.caso_1)
         crear_categoria(self.caso_1, "Gorras")
-        self.assertEqual(self.consultar(self.caso_1), completo)
+        self.assertEqual(self.consultar(self.caso_1), {**completo, "pendiente_recalculo": True})
         self.proyectar_empresa(self.caso_1, 3)
         datos = self.consultar(self.caso_1)
         self.assertEqual(datos["lineas_sin_precio"], [])
@@ -1136,7 +1133,7 @@ class ResumenEmpresaTests(_BasePresupuestoTests):
             "ecuacion": "Y = 760,0000 + 80,0000X",
             "r2": "0.990712",
             "confiabilidad": "ALTA",
-            "pendiente_recalculo": None,
+            "pendiente_recalculo": False,
             "lineas_sin_precio": [],
             "mensaje": None,
             "periodos": [
@@ -1286,17 +1283,51 @@ class ResumenEmpresaTests(_BasePresupuestoTests):
                 for frase in mensaje.split(". "):
                     self.assertContains(pantalla, frase)
 
-    def test_no_entrega_la_marca_guardada(self):
-        presupuesto = presupuesto_principal(self.caso_1)
-        presupuesto.pendiente_recalculo = True
-        presupuesto.save()
-        for ruta in (self.ruta, "api_presupuesto"):
-            datos = self.pedir(ruta, self.caso_1).json()
-            self.assertIsNone(datos["pendiente_recalculo"], ruta)
-
     def test_acceso_y_sin_proyeccion(self):
         self.comprobar_acceso(self.ruta)
         self.comprobar_sin_proyeccion(self.ruta)
+
+
+# HU-31 (TI-31.1): proyección pendiente de recalcular.
+
+
+class PendienteRecalculoTests(_BaseConsultaTests):
+    """pendiente_recalculo en proyeccion/, presupuesto/ y resumen/ (CP-27)."""
+
+    RUTAS = ("api_proyeccion", "api_presupuesto", "api_resumen")
+
+    def consultar(self):
+        """Lo que responde cada ruta para el Caso 1."""
+        return {ruta: self.pedir(ruta, self.caso_1).json() for ruta in self.RUTAS}
+
+    def marcas(self):
+        return [datos["pendiente_recalculo"] for datos in self.consultar().values()]
+
+    def test_cp_27(self):
+        antes = self.consultar()
+        self.assertEqual(self.marcas(), [False] * 3)
+
+        mayo = presupuesto_principal(self.caso_1).periodos_historicos.get(numero=5)
+        ventas = {"Damas": 540, "Caballeros": 420, "Niños": 240}
+        editar_periodo(
+            mayo, mayo.etiqueta, {self.claves_1[linea]: v for linea, v in ventas.items()}
+        )
+        # Lo demás es el último resultado; tendencia lleva las ventas de hoy (HU-11).
+        esperado = {ruta: {**datos, "pendiente_recalculo": True} for ruta, datos in antes.items()}
+        *otros, ultimo = antes["api_proyeccion"]["tendencia"]
+        esperado["api_proyeccion"]["tendencia"] = [*otros, {**ultimo, "unidades": 1200}]
+        self.assertEqual(self.consultar(), esperado)
+
+        self.proyectar_empresa(self.caso_1, 3)
+        self.assertEqual(self.marcas(), [False] * 3)
+        datos = self.consultar()["api_proyeccion"]
+        self.assertEqual((datos["a"], datos["b"]), ("748.00000000", "86.00000000"))
+        self.assertEqual([p["unidades"] for p in datos["periodos"]], [1264, 1350, 1436])
+        self.assertEqual(datos["total_unidades"], 4050)
+
+    def test_una_categoria_nueva_tambien_la_deja_pendiente(self):
+        crear_categoria(self.caso_1, "Gorras")
+        self.assertEqual(self.marcas(), [True] * 3)
 
 
 # HU-19 (TI-19.3): página de documentación.
@@ -1362,6 +1393,17 @@ class DocumentacionTests(SimpleTestCase):
         descripcion = self.esquema()["info"]["description"]
         self.assertIn("/api/sesion/clave/", descripcion)
         self.assertNotIn("solo de lectura", descripcion)
+
+    def test_pendiente_recalculo_es_true_o_false_y_dice_que_significa(self):
+        """HU-31 (TI-31.1)."""
+        esquema = self.esquema()
+        for nombre in ("Proyeccion", "Presupuesto", "Resumen"):
+            with self.subTest(respuesta=nombre):
+                campo = esquema["components"]["schemas"][nombre]["properties"]["pendiente_recalculo"]
+                self.assertEqual(campo["type"], "boolean")
+                self.assertNotIn("nullable", campo)
+                ruta = f"/api/empresas/{{empresa_id}}/{nombre.lower()}/"
+                self.assertIn("pendiente_recalculo", esquema["paths"][ruta]["get"]["description"])
 
     def test_las_consultas_indican_que_piden_token(self):
         esquema = self.esquema()
