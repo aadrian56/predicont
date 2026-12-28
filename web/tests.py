@@ -1989,11 +1989,30 @@ class PeriodoHistoricoFormTests(TestCase):
         self.assertEqual(form.errors[self.campo_jugo], ['Las unidades no pueden ser negativas.'])
 
     def test_rechaza_unidades_no_enteras(self):
-        for valor in ('12,5', '12.5', 'abc'):
+        # F-H1: "1.000" pasaba como 1 y "12.000" como 12.
+        for valor in ('12,5', '12.5', 'abc', '1.000', '12.000', '1,000'):
             with self.subTest(valor=valor):
                 form = self.formulario(**{self.campo_jugo: valor})
                 self.assertFalse(form.is_valid())
-                self.assertEqual(form.errors[self.campo_jugo], ['Escribe un número entero, por ejemplo 120.'])
+                self.assertEqual(
+                    form.errors[self.campo_jugo],
+                    ['Escribe un número entero, sin puntos ni comas, por ejemplo 120.'],
+                )
+
+    def test_acepta_el_espacio_de_los_miles(self):
+        form = self.formulario(**{self.campo_jugo: '1 000', self.campo_snacks: '12 000'})
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.unidades(), {
+            (self.bebidas.id, self.jugo.id): 1000,
+            (self.bebidas.id, self.agua.id): 42,
+            (self.snacks.id, None): 12000,
+        })
+
+    def test_limite_de_unidades(self):
+        self.assertTrue(self.formulario(**{self.campo_jugo: '2147483647'}).is_valid())
+        form = self.formulario(**{self.campo_jugo: '2147483648'})
+        self.assertFalse(form.is_valid())
+        self.assertEqual(form.errors[self.campo_jugo], ['El número de unidades es demasiado grande.'])
 
     def test_etiqueta_obligatoria_y_de_hasta_60(self):
         form = self.formulario(etiqueta='')
@@ -2142,6 +2161,42 @@ class HistorialPantallaTests(TestCase):
                 self.assertEqual(respuesta.status_code, 200)
                 self.assertContains(respuesta, mensaje)
         self.assertFalse(PeriodoHistorico.objects.exists())
+
+    def test_al_agregar_un_punto_de_miles_da_error_y_no_guarda_nada(self):
+        """F-H1: "1.000" se guardaba como 1 y "12.000" como 12, sin avisar."""
+        for valor in ('1.000', '12.000'):
+            with self.subTest(valor=valor):
+                respuesta = self.client.post(self.url_nuevo, self.datos(producto=valor))
+                self.assertContains(
+                    respuesta, 'Escribe un número entero, sin puntos ni comas, por ejemplo 120.', count=1
+                )
+                # Lo escrito sigue en la casilla, para corregirlo.
+                self.assertContains(respuesta, f'value="{valor}"')
+                self.assertFalse(PeriodoHistorico.objects.exists())
+                self.assertFalse(VentaHistorica.objects.exists())
+
+    def test_al_editar_un_punto_de_miles_da_error_y_no_cambia_nada(self):
+        """F-H1: tampoco se guardan el nombre ni la otra línea, que sí son válidos."""
+        self.registrar(2)
+        for valor in ('1.000', '12.000'):
+            with self.subTest(valor=valor):
+                respuesta = self.client.post(self.url_editar(2), self.datos('Otro nombre', '20', valor))
+                self.assertContains(
+                    respuesta, 'Escribe un número entero, sin puntos ni comas, por ejemplo 120.', count=1
+                )
+                self.assertContains(respuesta, f'value="{valor}"')
+                periodo = self.presupuesto.periodos_historicos.get(numero=2)
+                self.assertEqual(periodo.etiqueta, 'P2')
+                self.assertEqual(sorted(periodo.ventas.values_list('unidades', flat=True)), [2, 4])
+
+    def test_los_miles_con_espacio_se_guardan_al_agregar_y_al_editar(self):
+        # En una casilla de tipo number el navegador no deja escribir el espacio.
+        self.assertNotContains(self.client.get(self.url_nuevo), 'type="number"')
+        self.client.post(self.url_nuevo, self.datos(producto='1 000', categoria='12 000'))
+        periodo = self.presupuesto.periodos_historicos.get(numero=1)
+        self.assertEqual(sorted(periodo.ventas.values_list('unidades', flat=True)), [1000, 12000])
+        self.client.post(self.url_editar(1), self.datos(producto='2 500', categoria='0'))
+        self.assertEqual(sorted(periodo.ventas.values_list('unidades', flat=True)), [0, 2500])
 
     def test_editar_carga_los_valores_y_guarda_el_cambio(self):
         self.registrar(2)
