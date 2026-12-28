@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nombre y marca. Cada pantalla tiene sus textos en su propio archivo, textos_<pantalla>.xml. -->
+<resources>
+    <string name="app_name">Predicont</string>
+    <string name="marca_letra" translatable="false">P</string>
+    <string name="marca_nombre" translatable="false">predicont</string>
+    <string name="marca_punto" translatable="false">.</string>
+</resources>
