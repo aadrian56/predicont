@@ -51,10 +51,15 @@
         </div>
     {% endif %}
 
+{% endif %}
+
+    {# HU-31: el aviso y el último resultado también se ven cuando no se puede proyectar. #}
+    {% include "web/proyeccion/_pendiente_recalculo.html" with en_proyeccion=True %}
+
     {% if filas %}
         <h2>{% if vigente %}Proyección vigente{% else %}Proyección calculada{% endif %}</h2>
         {% if vigente %}
-            <p class="descripcion-pagina">Guardada el {{ vigente.fecha_calculo|date:"d/m/Y" }} a las {{ vigente.fecha_calculo|date:"H:i" }}. Para actualizarla, presiona "Proyectar y guardar".</p>
+            <p class="descripcion-pagina">Guardada el {{ vigente.fecha_calculo|date:"d/m/Y" }} a las {{ vigente.fecha_calculo|date:"H:i" }}.{% if not error %} Para actualizarla, presiona "Proyectar y guardar".{% endif %}</p>
         {% endif %}
         <div class="tabla-contenedor">
             <table class="tabla">
@@ -176,7 +181,5 @@
             {% endif %}
         {% endif %}
     {% endif %}
-
-{% endif %}
 
 {% endblock %}

@@ -4084,3 +4084,238 @@ class DisponibilidadAlertasTests(DatosPresupuesto, TestCase):
                     'M6: faltan 740. M7: faltan 820. M8: faltan 900. Cantidades en unidades.',
                 )
             self.proyectar()
+
+
+class AvisoRecalculoTests(DatosPresupuesto, TestCase):
+    """HU-31 (TI-31.2): el aviso en el historial, "Proyección de unidades" y "Resumen"."""
+
+    TITULO = 'La proyección está pendiente de recalcular.'
+    CAMBIO = 'El historial, las categorías o los productos cambiaron después de guardarla.'
+    RESULTADO = 'El presupuesto muestra el último resultado guardado hasta que'
+    # Donde empieza lo que se ve de la proyección guardada, debajo de los avisos.
+    INICIO = {'proyeccion_unidades': '<h2>Proyección vigente</h2>', 'resumen': 'Ecuación de la recta'}
+
+    # Acciones, con los formularios de la web
+
+    def url_historial(self):
+        return reverse('historial_lista', args=[self.empresa.pk])
+
+    def ver(self, pantalla):
+        url = self.url_historial() if pantalla == 'historial' else self.url_de(pantalla)
+        respuesta = self.client.get(url)
+        self.assertEqual(respuesta.status_code, 200)
+        return respuesta
+
+    def editar(self, numero, unidades, etiqueta):
+        """Edita un periodo; las unidades van en el orden de las líneas."""
+        casillas = {
+            f'unidades_{categoria}_{producto or 0}': valor
+            for (categoria, producto), valor in zip(self.claves.values(), unidades)
+        }
+        respuesta = self.client.post(
+            reverse('historial_periodo_editar', args=[self.empresa.pk, numero]),
+            {'etiqueta': etiqueta, **casillas},
+        )
+        self.assertRedirects(respuesta, self.url_historial())
+
+    def caso_1_pendiente(self):
+        """El Caso 1 ya proyectado, con mayo de 1 170 a 1 200."""
+        self.caso_1()
+        self.editar(5, [540, 420, 240], 'M5')
+
+    # Lectura de las pantallas
+
+    def aviso(self, respuesta):
+        """Lo que dice el aviso después de su título, con su botón; '' si no sale."""
+        html = respuesta.content.decode()
+        self.assertLessEqual(html.count(self.TITULO), 1)
+        texto = html.partition(self.TITULO)[2].partition('</div>')[0]
+        return ' '.join(re.sub(r'<[^>]+>', '', texto).split())
+
+    def comprobar_aviso(self, sale):
+        """Sale, o no, en las tres pantallas."""
+        for pantalla in ('historial', 'proyeccion_unidades', 'resumen'):
+            with self.subTest(pantalla=pantalla):
+                self.assertEqual(bool(self.aviso(self.ver(pantalla))), sale)
+
+    def comprobar_orden(self, respuesta, *textos):
+        """Los textos salen una sola vez y en ese orden."""
+        html = respuesta.content.decode()
+        self.assertEqual([html.count(texto) for texto in textos], [1] * len(textos))
+        self.assertEqual(sorted(textos, key=html.index), list(textos))
+
+    def resultado(self, pantalla):
+        """Todo lo que se ve de la proyección guardada: unidades, montos y ecuación."""
+        _, inicio, resto = self.ver(pantalla).content.decode().partition(self.INICIO[pantalla])
+        self.assertTrue(inicio)
+        return resto
+
+    def unidades(self, respuesta, titulo='<h2>Proyección vigente</h2>'):
+        """Las unidades de cada periodo y su total, en "Proyección de unidades"."""
+        return [fila[-1] for fila in self.tabla(respuesta, titulo)[1:]]
+
+    # Criterios 1 y 2
+
+    def test_cp_27(self):
+        self.caso_1()
+        self.comprobar_aviso(False)
+        antes = {pantalla: self.resultado(pantalla) for pantalla in self.INICIO}
+        fecha = self.presupuesto.proyecciones.get().fecha_calculo
+        self.editar(5, [540, 420, 240], 'M5')
+        self.comprobar_aviso(True)
+        # Se ve el último resultado, sin ningún cambio; abrir las pantallas no recalcula.
+        self.assertEqual(
+            self.unidades(self.ver('proyeccion_unidades')), ['1 240', '1 320', '1 400', '3 960']
+        )
+        for pantalla, resultado in antes.items():
+            with self.subTest(pantalla=pantalla):
+                self.assertEqual(self.resultado(pantalla), resultado)
+        self.assertEqual(self.presupuesto.proyecciones.get().fecha_calculo, fecha)
+        # "Proyectar y guardar" es la confirmación.
+        self.proyectar()
+        self.comprobar_aviso(False)
+        self.assertEqual(
+            self.unidades(self.ver('proyeccion_unidades')), ['1 264', '1 350', '1 436', '4 050']
+        )
+        self.assertContains(self.ver('resumen'), 'Y = 748,0000 + 86,0000X')
+
+    def test_sale_con_cada_cambio(self):
+        self.crear({'Bebidas / Jugo': [10, 20, 30, 40, 50]})
+        ((categoria, producto),) = self.claves.values()
+        cambios = [
+            ('historial_periodo_nuevo', self.empresa.pk,
+             {'etiqueta': 'M6', f'unidades_{categoria}_{producto}': 60}),
+            ('historial_eliminar_ultimo', self.empresa.pk, {}),
+            ('producto_crear', categoria, {f'producto-{categoria}-nombre': 'Agua'}),
+            ('categoria_crear', self.empresa.pk, {'nombre': 'Snacks'}),
+        ]
+        for nombre, pk, datos in cambios:
+            with self.subTest(cambio=nombre):
+                self.proyectar()
+                self.comprobar_aviso(False)
+                respuesta = self.client.post(reverse(nombre, args=[pk]), datos)
+                self.assertEqual(respuesta.status_code, 302)
+                self.comprobar_aviso(True)
+
+    def test_no_sale_si_no_hay_nada_que_recalcular(self):
+        self.crear({'General': [10, 20, 30, 40, 50]})
+        self.editar(5, [55], 'M5')
+        self.comprobar_aviso(False)  # Todavía no hay una proyección.
+        self.proyectar()
+        self.editar(5, [55], 'Mayo')
+        self.comprobar_aviso(False)  # Solo cambió la etiqueta.
+
+    def test_que_dice_y_a_donde_lleva(self):
+        self.caso_1_pendiente()
+        boton = f'href="{self.url_de("proyeccion_unidades")}">Ir a proyectar otra vez</a>'
+        for pantalla in ('historial', 'resumen'):
+            with self.subTest(pantalla=pantalla):
+                respuesta = self.ver(pantalla)
+                self.assertEqual(
+                    self.aviso(respuesta),
+                    f'{self.CAMBIO} {self.RESULTADO} proyectes otra vez. Ir a proyectar otra vez',
+                )
+                self.assertContains(respuesta, boton, count=1)
+        respuesta = self.ver('proyeccion_unidades')
+        self.assertEqual(
+            self.aviso(respuesta), f'{self.CAMBIO} {self.RESULTADO} presiones "Proyectar y guardar".'
+        )
+        self.comprobar_orden(
+            respuesta, 'Proyectar y guardar</button>', self.TITULO, '<h2>Proyección vigente</h2>'
+        )
+
+    def test_guardar_otros_datos_no_lo_quita(self):
+        self.caso_1_pendiente()
+        partes = dict(zip(self.claves.values(), map(Decimal, ('0.50', '0.30', '0.20'))))
+        guardar = {
+            'precio': lambda: self.precios({'Damas': '40', 'Caballeros': '45', 'Niños': '28'}),
+            'descuento': lambda: self.descuentos({('Damas', 6): '10'}),
+            'contado': lambda: self.contado('50'),
+            'participacion': lambda: servicios.guardar_participacion_manual(self.presupuesto, partes),
+            'disponibilidad': lambda: self.disponibilidad({6: 1200}),
+        }
+        for dato, accion in guardar.items():
+            with self.subTest(dato=dato):
+                accion()
+                self.comprobar_aviso(True)
+                self.assertEqual(
+                    self.unidades(self.ver('proyeccion_unidades')), ['1 240', '1 320', '1 400', '3 960']
+                )
+
+    # Criterio 3: el último resultado se conserva
+
+    def test_con_cuatro_periodos_se_ve_el_ultimo_resultado(self):
+        self.caso_1()
+        antes = self.resultado('proyeccion_unidades')
+        self.client.post(reverse('historial_eliminar_ultimo', args=[self.empresa.pk]))
+        self.comprobar_aviso(True)
+        self.comprobar_orden(self.ver('historial'), 'Falta 1 periodo para', self.TITULO, '<table')
+        url = self.url_de('proyeccion_unidades')
+        respuestas = {
+            'al abrir': self.client.get(url),
+            'desde una página abierta antes': self.client.post(url, {'horizonte': 5}),
+        }
+        for momento, respuesta in respuestas.items():
+            with self.subTest(momento=momento):
+                self.comprobar_orden(
+                    respuesta, 'No se puede proyectar.', 'hay 4.', self.TITULO,
+                    '<h2>Proyección vigente</h2>',
+                )
+                self.assertEqual(
+                    self.aviso(respuesta),
+                    f'{self.CAMBIO} {self.RESULTADO} completes el historial y proyectes otra vez. '
+                    'Ir al historial',
+                )
+                self.assertContains(
+                    respuesta, f'href="{self.url_historial()}">Ir al historial</a>', count=1
+                )
+                # Sin el formulario ni la frase que nombra su botón.
+                self.assertNotContains(respuesta, 'name="horizonte"')
+                self.assertNotContains(respuesta, 'Proyectar y guardar')
+                self.assertEqual(self.unidades(respuesta), ['1 240', '1 320', '1 400', '3 960'])
+        frase = ' Para actualizarla, presiona "Proyectar y guardar".'
+        self.assertIn(frase, antes)
+        self.assertEqual(self.resultado('proyeccion_unidades'), antes.replace(frase, ''))
+        self.presupuesto.refresh_from_db()
+        self.assertEqual(self.presupuesto.horizonte, 3)
+
+    def test_con_negativos_sigue_guardada_la_anterior(self):
+        """CP-05, con una proyección ya guardada de un periodo, que da 0."""
+        self.crear({'General': [500, 400, 300, 200, 100]})
+        self.proyectar(1)
+        url = self.url_de('proyeccion_unidades')
+        # Si el historial no cambió, los negativos no sacan el aviso.
+        self.assertEqual(self.aviso(self.client.post(url, {'horizonte': 3})), '')
+        self.editar(5, [90], 'M5')
+        respuesta = self.client.post(url, {'horizonte': 3})
+        self.comprobar_orden(
+            respuesta, 'La proyección tiene valores negativos y no se guardó.', self.TITULO,
+            '<h2>Proyección calculada</h2>',
+        )
+        self.assertEqual(
+            self.aviso(respuesta),
+            f'{self.CAMBIO} Estos valores no se guardaron: sigue guardada la proyección anterior.',
+        )
+        self.assertEqual(
+            self.unidades(respuesta, '<h2>Proyección calculada</h2>'), ['-8', '-110', '-212', '-330']
+        )
+        self.assertEqual(self.unidades(self.ver('proyeccion_unidades')), ['0', '0'])
+        self.comprobar_aviso(True)
+
+    # Junto a otros mensajes
+
+    def test_con_un_horizonte_no_valido(self):
+        self.caso_1_pendiente()
+        respuesta = self.client.post(self.url_de('proyeccion_unidades'), {'horizonte': 0})
+        self.comprobar_orden(respuesta, 'El horizonte debe ser de 1 a 12 periodos.', self.TITULO)
+        self.assertIn('hasta que presiones "Proyectar y guardar".', self.aviso(respuesta))
+        self.assertNotContains(respuesta, '<h2>')
+
+    def test_en_el_resumen_sale_antes_que_los_otros_avisos(self):
+        self.caso_1_pendiente()
+        self.contado(None)
+        self.disponibilidad({8: 1200})
+        self.comprobar_orden(
+            self.ver('resumen'), self.TITULO, 'Falta registrar el porcentaje de contado.',
+            'La disponibilidad no alcanza para lo proyectado.', 'Ecuación de la recta',
+        )
