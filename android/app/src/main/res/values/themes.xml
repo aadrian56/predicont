@@ -42,8 +42,15 @@
 
         <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
 
-        <item name="fontFamily">@font/bricolage_grotesque</item>
-        <item name="android:fontFamily">@font/bricolage_grotesque</item>
+        <!-- La letra de la web va en los estilos de texto y no en el tema. Con fontFamily en el tema,
+             los títulos y los botones salen en grosor normal, porque tiene prioridad sobre sus
+             estilos. El primero de la lista es el de los textos que no piden ninguno. -->
+        <item name="android:textAppearanceSmall">@style/TextAppearance.Predicont.Small</item>
+        <item name="textAppearanceDisplayLarge">@style/TextAppearance.Predicont.DisplayLarge</item>
+        <item name="textAppearanceDisplayMedium">@style/TextAppearance.Predicont.DisplayMedium</item>
+        <item name="textAppearanceDisplaySmall">@style/TextAppearance.Predicont.DisplaySmall</item>
+        <item name="textAppearanceHeadlineLarge">@style/TextAppearance.Predicont.HeadlineLarge</item>
+        <item name="textAppearanceHeadlineMedium">@style/TextAppearance.Predicont.HeadlineMedium</item>
         <item name="textAppearanceHeadlineSmall">@style/TextAppearance.Predicont.HeadlineSmall</item>
         <item name="textAppearanceTitleLarge">@style/TextAppearance.Predicont.TitleLarge</item>
         <item name="textAppearanceTitleMedium">@style/TextAppearance.Predicont.TitleMedium</item>
@@ -56,7 +63,32 @@
         <item name="textAppearanceLabelSmall">@style/TextAppearance.Predicont.LabelSmall</item>
     </style>
 
-    <!-- Los textos de Material traen su propia letra: aquí se cambia por la de la web. -->
+    <!-- Los textos de Material traen su propia letra: aquí se cambia por la de la web. Los de grosor
+         normal usan la letra completa, para que android:textStyle="bold" encuentre su negrita. -->
+    <style name="TextAppearance.Predicont.Small" parent="TextAppearance.AppCompat.Small">
+        <item name="fontFamily">@font/bricolage_grotesque</item>
+        <item name="android:fontFamily">@font/bricolage_grotesque</item>
+    </style>
+    <style name="TextAppearance.Predicont.DisplayLarge" parent="TextAppearance.Material3.DisplayLarge">
+        <item name="fontFamily">@font/bricolage_negrita</item>
+        <item name="android:fontFamily">@font/bricolage_negrita</item>
+    </style>
+    <style name="TextAppearance.Predicont.DisplayMedium" parent="TextAppearance.Material3.DisplayMedium">
+        <item name="fontFamily">@font/bricolage_negrita</item>
+        <item name="android:fontFamily">@font/bricolage_negrita</item>
+    </style>
+    <style name="TextAppearance.Predicont.DisplaySmall" parent="TextAppearance.Material3.DisplaySmall">
+        <item name="fontFamily">@font/bricolage_negrita</item>
+        <item name="android:fontFamily">@font/bricolage_negrita</item>
+    </style>
+    <style name="TextAppearance.Predicont.HeadlineLarge" parent="TextAppearance.Material3.HeadlineLarge">
+        <item name="fontFamily">@font/bricolage_negrita</item>
+        <item name="android:fontFamily">@font/bricolage_negrita</item>
+    </style>
+    <style name="TextAppearance.Predicont.HeadlineMedium" parent="TextAppearance.Material3.HeadlineMedium">
+        <item name="fontFamily">@font/bricolage_negrita</item>
+        <item name="android:fontFamily">@font/bricolage_negrita</item>
+    </style>
     <style name="TextAppearance.Predicont.HeadlineSmall" parent="TextAppearance.Material3.HeadlineSmall">
         <item name="fontFamily">@font/bricolage_negrita</item>
         <item name="android:fontFamily">@font/bricolage_negrita</item>
@@ -74,16 +106,16 @@
         <item name="android:fontFamily">@font/bricolage_seminegrita</item>
     </style>
     <style name="TextAppearance.Predicont.BodyLarge" parent="TextAppearance.Material3.BodyLarge">
-        <item name="fontFamily">@font/bricolage_normal</item>
-        <item name="android:fontFamily">@font/bricolage_normal</item>
+        <item name="fontFamily">@font/bricolage_grotesque</item>
+        <item name="android:fontFamily">@font/bricolage_grotesque</item>
     </style>
     <style name="TextAppearance.Predicont.BodyMedium" parent="TextAppearance.Material3.BodyMedium">
-        <item name="fontFamily">@font/bricolage_normal</item>
-        <item name="android:fontFamily">@font/bricolage_normal</item>
+        <item name="fontFamily">@font/bricolage_grotesque</item>
+        <item name="android:fontFamily">@font/bricolage_grotesque</item>
     </style>
     <style name="TextAppearance.Predicont.BodySmall" parent="TextAppearance.Material3.BodySmall">
-        <item name="fontFamily">@font/bricolage_normal</item>
-        <item name="android:fontFamily">@font/bricolage_normal</item>
+        <item name="fontFamily">@font/bricolage_grotesque</item>
+        <item name="android:fontFamily">@font/bricolage_grotesque</item>
     </style>
     <style name="TextAppearance.Predicont.LabelLarge" parent="TextAppearance.Material3.LabelLarge">
         <item name="fontFamily">@font/bricolage_seminegrita</item>

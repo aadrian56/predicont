@@ -168,6 +168,7 @@ Errores encontrados en código ya entregado o durante la revisión, para el aná
 |---|---|---|---|---|---|---|
 | F-R1 | 27/12/2026 | Plan de HU-35, `/api/sesion/` | HU-18 (TI-18.1) | La API recorta los espacios al inicio y al final de la contraseña y la web no. Una contraseña con un espacio en un extremo sirve en la web, pero al iniciar sesión en la app da 401. El campo de contraseña de la librería los recorta por defecto | TI-35.1 (Heidy) | Pendiente |
 | F-R2 | 28/12/2026 | Revisión de TI-20.1, `./gradlew test` | HU-20 (TI-20.1) | Las pruebas de la app pueden fallar sin que la app tenga un error. En `EmpresaRepositorioTest`, el cliente espera solo 500 ms por respuesta en todas las pruebas, y esa espera corta solo hace falta en la del servidor que tarda. Con la PC muy ocupada, el servidor simulado contesta más tarde y la prueba recibe `SinRespuesta`: con una carga alta a propósito, las 13 pruebas pasaron completas 2 de 8 veces | TI-20.1, corrección (Rosa) | Corregida |
+| F-R3 | 28/12/2026 | TI-20.2, al ver la app en el teléfono | HU-20 (TI-20.1) | La app mostraba en grosor normal los textos que deben ir en negrita o seminegrita: la marca, los títulos y los botones. El tema (`themes.xml`) fijaba una letra con `fontFamily`, y esa tiene prioridad sobre el grosor que pide cada texto. TI-20.2 lo resolvió en sus pantallas. Para que no se repita en las de HU-21 a HU-24, ahora la letra va en los estilos de texto del tema | TI-20.1, corrección (Rosa) | Corregida |
 
 ## 8. Tiempos de respuesta de la API
 
