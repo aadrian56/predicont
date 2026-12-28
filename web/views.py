@@ -75,6 +75,7 @@ from core.servicios import (
 )
 
 from .forms import (
+    CambiarClaveForm,
     CategoriaForm,
     ContadoForm,
     DescuentosForm,
@@ -131,6 +132,7 @@ def inicio(request):
 class CambiarClaveView(PasswordChangeView):
     """Vista de Django para cambiar la propia contraseña; al cambiarla deja de ser temporal."""
 
+    form_class = CambiarClaveForm
     template_name = 'web/cambiar_clave.html'
     success_url = reverse_lazy('inicio')
 

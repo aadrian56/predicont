@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.db import transaction
 from django.db.models import Max, Sum
@@ -1278,6 +1279,40 @@ def agregar_gerente(nombre, clave, empresa):
 def marcar_clave_temporal(usuario, temporal):
     """Activa o apaga la marca de contraseña temporal del perfil del usuario."""
     PerfilUsuario.objects.filter(usuario=usuario).update(debe_cambiar_clave=temporal)
+
+
+MENSAJE_CLAVE_REPETIDA = "La contraseña nueva no puede ser igual a la temporal."
+
+
+def validar_clave_nueva(usuario, actual, nueva):
+    """Reglas de una contraseña nueva, las mismas en la web y en la API (HU-35, TI-35.1).
+
+    Son las de Django y, mientras la contraseña sea temporal, no repetirla,
+    porque la conoce quien creó la cuenta. Si no las cumple, lanza
+    ValidationError con todos los motivos. actual es la contraseña de hoy, que
+    quien llama ya comprobó: por eso basta comparar los dos textos.
+    """
+    motivos = []
+    if nueva == actual and tiene_clave_temporal(usuario):
+        motivos.append(MENSAJE_CLAVE_REPETIDA)
+    try:
+        validate_password(nueva, usuario)
+    except ValidationError as error:
+        motivos.extend(error.messages)
+    if motivos:
+        raise ValidationError(motivos)
+
+
+def cambiar_clave_temporal(usuario, actual, nueva):
+    """Valida la contraseña nueva y la guarda en lugar de la temporal (HU-35, TI-35.1).
+
+    La contraseña y la marca cambian juntas: si algo falla, no cambia ninguna.
+    """
+    validar_clave_nueva(usuario, actual, nueva)
+    with transaction.atomic():
+        usuario.set_password(nueva)
+        usuario.save(update_fields=["password"])
+        marcar_clave_temporal(usuario, False)
 
 
 # Lo que la web y la API comparten para mostrar la proyección (HU-19, TI-19.1).

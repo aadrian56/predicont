@@ -3288,6 +3288,37 @@ class GerentesYClaveTemporalTests(TestCase):
         self.assertFalse(self.client.login(username='pedro', password=self.TEMPORAL))
         self.assertTrue(self.client.login(username='pedro', password=self.NUEVA))
 
+    def cambiar_clave(self, actual, nueva):
+        return self.client.post(reverse('cambiar_clave'), {
+            'old_password': actual, 'new_password1': nueva, 'new_password2': nueva,
+        })
+
+    def test_no_se_puede_repetir_la_contrasena_temporal(self):
+        """HU-35 (TI-35.1): la conoce quien creó la cuenta."""
+        self.agregar(self.contador_a, self.empresa_a)
+        antes = self.gerente()
+        self.client.force_login(antes)
+        respuesta = self.cambiar_clave(self.TEMPORAL, self.TEMPORAL)
+        self.assertContains(respuesta, 'La contraseña nueva no puede ser igual a la temporal.', count=1)
+        despues = self.gerente()
+        self.assertEqual(despues.password, antes.password)
+        self.assertTrue(despues.perfil.debe_cambiar_clave)
+
+    def test_las_demas_reglas_de_la_contrasena_siguen_igual(self):
+        self.agregar(self.contador_a, self.empresa_a)
+        self.client.force_login(self.gerente())
+        corta = self.cambiar_clave(self.TEMPORAL, '12345')
+        for motivo in ('La contraseña es demasiado corta. Debe contener por lo menos 8 caracteres.',
+                       'Esta contraseña es demasiado común.', 'Esta contraseña es completamente numérica.'):
+            with self.subTest(motivo=motivo):
+                self.assertContains(corta, f'<small class="error-campo">{motivo}</small>', count=1, html=True)
+        self.assertContains(self.cambiar_clave('otra-clave', self.NUEVA), 'Su contraseña antigua es incorrecta.')
+        self.assertTrue(self.gerente().perfil.debe_cambiar_clave)
+
+    def test_una_contrasena_propia_si_se_puede_repetir(self):
+        self.client.force_login(self.contador_a)
+        self.assertRedirects(self.cambiar_clave(CLAVE, CLAVE), reverse('inicio'))
+
     def test_cp25_gerente_con_empresas_de_dos_contadores(self):
         self.agregar(self.contador_a, self.empresa_a, 'Pedro')
         respuesta = self.agregar(self.contador_b, self.empresa_b, 'pedro', clave='')

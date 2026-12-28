@@ -9,6 +9,7 @@ from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from api.permisos import AccesoEmpresa
 from api.serializers import (
+    CrearClaveSerializer,
     DatosEmpresaSerializer,
     EmpresaListaSerializer,
     IniciarSesionSerializer,
@@ -44,6 +45,17 @@ class IniciarSesion(TokenObtainPairView):
 
 class RenovarSesion(TokenRefreshView):
     """POST /api/sesion/renovar/: recibe refresh y devuelve access y refresh nuevos (HU-18)."""
+
+
+class CrearClave(TokenObtainPairView):
+    """POST /api/sesion/clave/: cambia la contraseña temporal por la del usuario (HU-35).
+
+    Recibe username, password (la temporal) y nueva, y devuelve access y refresh.
+    Si algo falla no cambia nada: 400 con los motivos en nueva, 401 si el usuario o la
+    temporal son incorrectos y 403 si la contraseña ya no es temporal.
+    """
+
+    serializer_class = CrearClaveSerializer
 
 
 # HU-19 (TI-19.1): empresas, datos y proyección. Solo consulta: AccesoEmpresa ya
