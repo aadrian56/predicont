@@ -1471,6 +1471,34 @@ Tareas de ingeniería:
 | TI-28.1 | Modelo, migración y función `comparar_disponibilidad` con pruebas | Desarrollo | 2 | Heidy | 28/12 |
 | TI-28.2 | Pantalla "Disponibilidad" con sus alertas, y alerta en el resumen | Desarrollo | 3 | Heidy | 29/12 |
 
+#### Implementado
+
+Hecha el 28/12/2026. Pull requests #60 (TI-28.1) y #62 (TI-28.2, revisión y cierre). Ficha: [HU-28](historias/HU-28.md).
+
+TI-28.1 (Heidy): `comparar_disponibilidad` en `calculos/servicios.py`; modelo `Disponibilidad`, también en el admin, y campo `faltante_disponibilidad` de `DetalleProyeccion` en `core/models.py`, con la migración `core/migrations/0006_disponibilidad.py`; `obtener_disponibilidad` y `guardar_disponibilidad` en `core/servicios.py`; pruebas con CP-13 en `calculos/tests.py` y `core/tests.py`, y en `api/tests.py`, que la API no cambia.
+
+TI-28.2 (Heidy): pantalla "Disponibilidad" (`/disponibilidad/`) con su opción en el menú; `CampoEntero` y `DisponibilidadForm` en `web/forms.py`; alerta en `web/templates/web/resumen/_disponibilidad.html`, que usan esa pantalla y "Resumen"; disponibilidad de los Casos 1 y 2 en `fixtures/cargar_casos_prueba.py`; pruebas con CP-13 en `web/tests.py`.
+
+Lo que usan las historias siguientes:
+
+| Elemento | Qué hace |
+|---|---|
+| `comparar_disponibilidad(unidades, disponibilidad)` (`calculos/servicios.py`) | Unidades que faltan en un periodo: `None` si no hay dato, 0 si alcanza y la diferencia si no alcanza. Una disponibilidad de 0 sí es un dato |
+| `faltante_disponibilidad` (`DetalleProyeccion`) | Ese resultado, guardado solo en la fila del total de cada periodo. En las filas por línea queda vacío |
+| `obtener_disponibilidad(presupuesto)` (`core/servicios.py`) | Devuelve `{numero_periodo: unidades}` con todo lo registrado, también lo de periodos fuera de la proyección vigente |
+| `guardar_disponibilidad(presupuesto, disponibilidad)` (`core/servicios.py`) | Recibe `{numero_periodo: unidades o None}` y actualiza lo que falta. `None` borra el dato; los periodos que no recibe no cambian. Si un valor no es válido, lanza `ValidationError` y no guarda ninguno |
+| `guardar_proyeccion` (`core/servicios.py`) | Desde esta historia también guarda lo que falta, antes de repartir. HU-31 debe conservarlo |
+| `CampoEntero` (`web/forms.py`) | Casilla de un número entero que acepta espacios en los miles y rechaza puntos y comas. Sirve para corregir F-H1, del historial de ventas |
+
+Decisiones al construir:
+- La comparación va aparte de `recalcular_presupuesto`, porque solo usa el total del periodo. Se guarda aunque falte un precio o no se pueda repartir. Guardar precios, descuentos, contado o participación no la cambia.
+- Las pantallas leen lo guardado y no comparan otra vez. Cada periodo dice "Faltan" y cuántas, "Alcanza", o "—" si no hay dato.
+- La alerta es un solo archivo para las dos pantallas y solo sale si falta en algún periodo. Va aparte de `aviso_resumen`, que también usa la API.
+- Si una casilla no es válida, no se guarda ninguna.
+- La casilla rechaza puntos y comas porque el campo entero de Django guardaría "1.000" como 1, sin avisar.
+- Las proyecciones anteriores a esta historia quedan con `faltante_disponibilidad` vacío, sin alerta, hasta que se registra la disponibilidad.
+- Una sola migración, la `0006`. No cambia los datos que ya existen, y cada integrante debe correr `python manage.py migrate` en su base.
+
 ### HU-31 Aviso de recálculo
 
 Responsable: Heidy. Puntos: 3. Depende de: HU-04 y HU-09. Épica: E3.
@@ -1785,10 +1813,10 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Guía de instalación local | Documentación | `README.md` | IT-01 (TI-01.1) | 13/12/2026 |
 | Modelos del Sprint 1: `Empresa`, `Categoria`, `Producto`, `Presupuesto`, `PeriodoHistorico`, `VentaHistorica`, `PrecioLinea`, `ParticipacionManual`, `Proyeccion` y `DetalleProyeccion` (solo unidades y participación), con restricciones y validadores | Modelo | `core/models.py` | IT-01 (TI-01.2) | 20/12/2026 |
 | Migración inicial de `core` | Migración | `core/migrations/0001_initial.py` | IT-01 (TI-01.2) | 20/12/2026 |
-| Modelos del Sprint 1 en el admin de Django, y `DescuentoLinea` desde HU-01 | Admin | `core/admin.py` | IT-01 (TI-01.2), HU-01 (TI-01.4) | 20/12/2026; modificado el 24/12/2026 |
+| Modelos del Sprint 1 en el admin de Django, `DescuentoLinea` desde HU-01 y `Disponibilidad` desde HU-28 | Admin | `core/admin.py` | IT-01 (TI-01.2), HU-01 (TI-01.4), HU-28 (TI-28.1) | 20/12/2026; modificado el 28/12/2026 |
 | Diagrama entidad-relación | Documentación | `docs/diagrama_er_predicont.jpg` | IT-01 (TI-01.2) | 20/12/2026 |
 | Plantilla base (bloques `titulo` y `contenido`) | Plantilla | `web/templates/web/base.html` | IT-01 (TI-01.3) | 21/12/2026 |
-| Menú de la web ("Empresas" habilitada por HU-02, "Categorías y productos" por HU-03, "Historial de ventas" por HU-04, "Precios" por HU-05, "Proyección" por HU-08 y "Participación" agregada por HU-12; "Contado y crédito" por HU-30; "Descuentos" por HU-29; "Resumen" por HU-15; desde HU-13, "Proyección" también se marca como activa en `proyeccion_unidades`; desde HU-01, las opciones de empresas solo para CONTADOR y SUPERADMIN, el rol debajo del nombre y la sección "Cuenta" con "Gerentes" y "Cambiar contraseña") | Plantilla | `web/templates/web/_menu.html` | IT-01 (TI-01.3), HU-02 (TI-02.1), HU-03 (TI-03.2), HU-04 (TI-04.1), HU-05 (TI-05.1), HU-08 (TI-08.3), HU-12 (TI-12.2), HU-13 (TI-13.2, F-A1), HU-30 (TI-30.1), HU-29 (TI-29.2), HU-01 (TI-01.5 y TI-01.6), HU-15 (TI-15.2) | 21/12/2026; modificado el 25/12/2026 |
+| Menú de la web ("Empresas" habilitada por HU-02, "Categorías y productos" por HU-03, "Historial de ventas" por HU-04, "Precios" por HU-05, "Proyección" por HU-08 y "Participación" agregada por HU-12; "Contado y crédito" por HU-30; "Descuentos" por HU-29; "Resumen" por HU-15; "Disponibilidad" por HU-28; desde HU-13, "Proyección" también se marca como activa en `proyeccion_unidades`; desde HU-01, las opciones de empresas solo para CONTADOR y SUPERADMIN, el rol debajo del nombre y la sección "Cuenta" con "Gerentes" y "Cambiar contraseña") | Plantilla | `web/templates/web/_menu.html` | IT-01 (TI-01.3), HU-02 (TI-02.1), HU-03 (TI-03.2), HU-04 (TI-04.1), HU-05 (TI-05.1), HU-08 (TI-08.3), HU-12 (TI-12.2), HU-13 (TI-13.2, F-A1), HU-30 (TI-30.1), HU-29 (TI-29.2), HU-01 (TI-01.5 y TI-01.6), HU-15 (TI-15.2), HU-28 (TI-28.2) | 21/12/2026; modificado el 28/12/2026 |
 | Estilos y script del menú; suma en vivo y avisos del formulario de participación, agregados por HU-13; desde HU-30, los avisos valen también para formularios de porcentajes sin suma | Estático | `web/static/web/css/estilos.css`, `web/static/web/js/principal.js` | IT-01 (TI-01.3), HU-13 (TI-13.2, F-A3), HU-30 (TI-30.1) | 21/12/2026; modificado el 24/12/2026 |
 | Inicio de sesión, cierre de sesión e inicio (URL `login`, `logout`, `inicio`); desde HU-01 el inicio lleva a "Cambiar contraseña" si es temporal y muestra un aviso al gerente | Vista y plantilla | `web/urls.py`, `web/views.py`, `web/templates/web/login.html`, `web/templates/web/inicio.html` | IT-01 (TI-01.3), HU-01 (TI-01.5 y TI-01.6) | 21/12/2026; modificado el 24/12/2026 |
 | Configuración de sesión (`LOGIN_URL`, `LOGIN_REDIRECT_URL`, `LOGOUT_REDIRECT_URL`) y rutas de la web | Configuración | `config/settings.py`, `config/urls.py` | IT-01 (TI-01.3) | 21/12/2026 |
@@ -1822,7 +1850,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Horizonte de la proyección y aviso de incertidumbre (`HORIZONTE_MINIMO`, `HORIZONTE_MAXIMO`, `HORIZONTE_POR_DEFECTO`, `HorizonteInvalido`, `AVISO_INCERTIDUMBRE`) | Cálculo | `calculos/servicios.py` | HU-09 (TI-09.1) | 21/12/2026 |
 | Proyección de unidades de 1 a 12 periodos con `ROUND_HALF_UP` (`ValorProyectado`, `proyectar`); desde HU-11, redondea con `redondear_unidades` y recibe los nombres del historial (`etiquetas`) | Cálculo | `calculos/servicios.py` | HU-09 (TI-09.1), HU-11 (TI-11.1 y TI-11.3) | 21/12/2026; modificado el 26/12/2026 |
 | Validez y advertencias de una proyección con negativos (`proyeccion_valida`, `advertencias_proyeccion`) | Cálculo | `calculos/servicios.py` | HU-09 (TI-09.1) | 21/12/2026 |
-| Guardado de la proyección vigente con la fila del total por periodo y, desde HU-13, las filas por línea (`guardar_proyeccion`); desde HU-11, recibe `resultado_r2` y guarda el R² y su nivel | Servicio | `core/servicios.py` | HU-09 (TI-09.1), HU-13 (TI-13.2), HU-11 (TI-11.2) | 21/12/2026; modificado el 26/12/2026 |
+| Guardado de la proyección vigente con la fila del total por periodo y, desde HU-13, las filas por línea (`guardar_proyeccion`); desde HU-11, recibe `resultado_r2` y guarda el R² y su nivel; desde HU-28, guarda lo que falta según la disponibilidad | Servicio | `core/servicios.py` | HU-09 (TI-09.1), HU-13 (TI-13.2), HU-11 (TI-11.2), HU-28 (TI-28.1) | 21/12/2026; modificado el 28/12/2026 |
 | Formulario del horizonte (`HorizonteForm`, `MENSAJE_HORIZONTE`) | Formulario | `web/forms.py` | HU-09 (TI-09.2) | 21/12/2026 |
 | Pantalla de proyección de unidades (URL `proyeccion_unidades`), con la sección "Distribución por línea" agregada por HU-13 y la sección "Ventas brutas" agregada por HU-14; desde HU-11, calcula el R² que se guarda, y los periodos siguen los nombres del historial | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/proyeccion/unidades.html` | HU-09 (TI-09.2), HU-13 (TI-13.2), HU-14 (TI-14.2), HU-11 (TI-11.2 y TI-11.3) | 21/12/2026; modificado el 26/12/2026 |
 | Participación calculada de un grupo (`ParticipacionInvalida`, `calcular_participacion`); desde HU-33, un grupo sin ventas queda en 0 y el remanente va a la última línea con ventas | Cálculo | `calculos/servicios.py` | HU-12 (TI-12.1), HU-33 (TI-33.2) | 21/12/2026; modificado el 26/12/2026 |
@@ -1870,7 +1898,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Permiso por empresa (`AccesoEmpresa`): 404 si no existe, 403 si no está asignada | Permiso | `api/permisos.py` | HU-18 (TI-18.2) | 24/12/2026 |
 | Controles de cuadre e indicadores del presupuesto (`MONTOS_PERIODO`, `controles_cuadre`, `indicadores`) | Cálculo | `calculos/servicios.py` | HU-15 (TI-15.1) | 25/12/2026 |
 | Resumen de una proyección guardada, para la web y la API (`resumen_presupuesto`) | Servicio | `core/servicios.py` | HU-15 (TI-15.2) | 25/12/2026 |
-| Pantalla del resumen del presupuesto (URL `resumen`), con su aviso de lo que falta y sus valores con unidad (`_con_unidad`); desde HU-19, el aviso y la ecuación salen de `aviso_resumen` y `texto_ecuacion` (`core`); desde HU-11, lleva la sección del R² | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/resumen/resumen.html` | HU-15 (TI-15.2), HU-19 (TI-19.1 y TI-19.2), HU-11 (TI-11.2) | 25/12/2026; modificado el 26/12/2026 |
+| Pantalla del resumen del presupuesto (URL `resumen`), con su aviso de lo que falta y sus valores con unidad (`_con_unidad`); desde HU-19, el aviso y la ecuación salen de `aviso_resumen` y `texto_ecuacion` (`core`); desde HU-11, lleva la sección del R²; desde HU-28, la alerta de disponibilidad | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/resumen/resumen.html` | HU-15 (TI-15.2), HU-19 (TI-19.1 y TI-19.2), HU-11 (TI-11.2), HU-28 (TI-28.2) | 25/12/2026; modificado el 28/12/2026 |
 | "Presupuesto principal" de una empresa, para la web y la API (`PRESUPUESTO_PRINCIPAL`, `presupuesto_principal`) | Servicio | `core/servicios.py` | HU-19 (TI-19.1) | 25/12/2026 |
 | Texto de la ecuación y valores con 4 decimales, para la web y la API (`texto_ecuacion`, `cuatro_decimales`) | Servicio | `core/servicios.py` | HU-19 (TI-19.1) | 25/12/2026 |
 | Primer dato que falta en el resumen, para la web y la API (`aviso_resumen`) | Servicio | `core/servicios.py` | HU-15 (TI-15.2), HU-19 (TI-19.2) | 25/12/2026 |
@@ -1891,6 +1919,16 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Lo vendido y lo que marca la recta en cada periodo, para la API (`obtener_tendencia`) | Servicio | `core/servicios.py` | HU-11 (TI-11.2) | 26/12/2026 |
 | R² con 4 decimales, a partir de los 6 que se guardan (`texto_r2`) | Servicio | `core/servicios.py` | HU-11 (TI-11.2) | 26/12/2026 |
 | Sección del R² y la confiabilidad, con sus avisos, para "Proyección" y "Resumen" (`_datos_confiabilidad`, `_suma_de_cuadrados`) | Vista y plantilla | `web/views.py`, `web/templates/web/proyeccion/_confiabilidad.html` | HU-11 (TI-11.2) | 26/12/2026 |
+| Unidades que faltan en un periodo según la disponibilidad (`comparar_disponibilidad`) | Cálculo | `calculos/servicios.py` | HU-28 (TI-28.1) | 28/12/2026 |
+| Modelo `Disponibilidad` y campo `faltante_disponibilidad` de `DetalleProyeccion` | Modelo | `core/models.py` | HU-28 (TI-28.1) | 28/12/2026 |
+| Migración de la disponibilidad | Migración | `core/migrations/0006_disponibilidad.py` | HU-28 (TI-28.1) | 28/12/2026 |
+| Leer y guardar la disponibilidad por periodo (`obtener_disponibilidad`, `guardar_disponibilidad`) | Servicio | `core/servicios.py` | HU-28 (TI-28.1) | 28/12/2026 |
+| Lo que falta en cada periodo, guardado al proyectar y al registrar la disponibilidad (`_actualizar_faltante`) | Servicio | `core/servicios.py` | HU-28 (TI-28.1) | 28/12/2026 |
+| Casilla de un número entero que acepta espacios en los miles y rechaza puntos y comas (`CampoEntero`) | Formulario | `web/forms.py` | HU-28 (TI-28.2) | 28/12/2026 |
+| Formulario de disponibilidad por periodo (`DisponibilidadForm`) | Formulario | `web/forms.py` | HU-28 (TI-28.2) | 28/12/2026 |
+| Pantalla de disponibilidad (URL `disponibilidad`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/disponibilidad/disponibilidad.html` | HU-28 (TI-28.2) | 28/12/2026 |
+| Alerta de los periodos en los que falta disponibilidad, para "Disponibilidad" y "Resumen" (`_faltantes`, `_texto_faltan`) | Vista y plantilla | `web/views.py`, `web/templates/web/resumen/_disponibilidad.html` | HU-28 (TI-28.2) | 28/12/2026 |
+| Disponibilidad de los Casos 1 y 2 en el script de casos de prueba | Datos de prueba | `fixtures/cargar_casos_prueba.py` | HU-28 (TI-28.2) | 28/12/2026 |
 
 ## 12. Material de referencia
 
