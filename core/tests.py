@@ -13,6 +13,7 @@ from .models import (
     Categoria,
     DescuentoLinea,
     DetalleProyeccion,
+    Disponibilidad,
     Empresa,
     ParticipacionManual,
     PerfilUsuario,
@@ -41,9 +42,12 @@ from .servicios import (
     cuatro_decimales,
     empresa_tiene_datos,
     empresas_visibles,
+    guardar_descuentos,
+    guardar_disponibilidad,
     guardar_porcentaje_contado,
     guardar_precios,
     lineas_sin_precio,
+    obtener_disponibilidad,
     obtener_precios,
     presupuesto_principal,
     quitar_empresa,
@@ -2753,3 +2757,160 @@ class PruebaAvisoResumen(_BaseDistribucion):
         self.assertEqual(self.aviso(), ("sin_precio", "Niños"))
         self.quitar_reparto()
         self.assertEqual(self.aviso()[0], "sin_reparto")
+
+
+# Disponibilidad (HU-28, TI-28.1).
+
+
+class PruebaDisponibilidadModelo(TestCase):
+    def setUp(self):
+        self.presupuesto = crear_empresa(
+            "Empresa de prueba", "unidades", TipoPeriodo.MENSUAL
+        ).presupuestos.get()
+
+    def fila(self, numero=6, unidades=100):
+        return Disponibilidad(
+            presupuesto=self.presupuesto, numero_periodo=numero, unidades=unidades
+        )
+
+    def test_una_por_presupuesto_y_periodo(self):
+        self.fila().save()
+        self.fila(numero=7).save()
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            self.fila(unidades=5).save()
+
+    def test_limites(self):
+        self.fila(numero=1, unidades=0).full_clean()
+        for fila in (self.fila(numero=0), self.fila(unidades=-1)):
+            with self.subTest(fila=str(fila)), self.assertRaises(ValidationError):
+                fila.full_clean()
+
+
+class PruebaDisponibilidadGuardada(_BaseDistribucion):
+    """CP-13 y criterios 1 y 3, con proyecciones guardadas."""
+
+    def faltan(self, presupuesto):
+        """faltante_disponibilidad de cada fila del total de la proyección vigente."""
+        vigente = presupuesto.proyecciones.get(vigente=True)
+        return list(
+            vigente.detalles.filter(categoria__isnull=True)
+            .order_by("numero_periodo")
+            .values_list("faltante_disponibilidad", flat=True)
+        )
+
+    def caso_1_con_montos(self):
+        presupuesto = self.caso_1()
+        precios = {"Damas": "38.00", "Caballeros": "45.00", "Niños": "28.00"}
+        guardar_precios(presupuesto, {self.claves[n]: Decimal(v) for n, v in precios.items()})
+        guardar_descuentos(presupuesto, {(*self.claves["Damas"], 7): Decimal("5")})
+        guardar_porcentaje_contado(presupuesto, Decimal("60"))
+        return presupuesto
+
+    def test_cp_13_caso_1(self):
+        presupuesto = self.caso_1()
+        proyeccion = self.proyectar(presupuesto, self.CASO_1_SERIE)
+        self.assertEqual(self.faltan(presupuesto), [None, None, None])
+        guardar_disponibilidad(presupuesto, {6: 1300, 7: 1300, 8: 1300})
+        self.assertEqual(self.faltan(presupuesto), [0, 20, 100])
+        por_linea = proyeccion.detalles.filter(categoria__isnull=False)
+        self.assertEqual(por_linea.count(), 9)
+        self.assertFalse(por_linea.filter(faltante_disponibilidad__isnull=False).exists())
+
+    def test_cp_13_caso_2(self):
+        presupuesto = self.caso_2()
+        self.proyectar(presupuesto, self.CASO_2_SERIE, 4)
+        guardar_disponibilidad(presupuesto, dict.fromkeys(range(7, 11), 320))
+        self.assertEqual(self.faltan(presupuesto), [0, 0, 5, 19])
+
+    def test_vacio_quita_el_dato_y_un_cero_se_compara(self):
+        presupuesto = self.caso_1()
+        self.proyectar(presupuesto, self.CASO_1_SERIE)
+        guardar_disponibilidad(presupuesto, {6: 1300, 7: 0, 8: None})
+        self.assertEqual(obtener_disponibilidad(presupuesto), {6: 1300, 7: 0})
+        self.assertEqual(self.faltan(presupuesto), [0, 1320, None])
+        guardar_disponibilidad(presupuesto, {7: None})
+        self.assertEqual(obtener_disponibilidad(presupuesto), {6: 1300})
+        self.assertEqual(self.faltan(presupuesto), [0, None, None])
+
+    def test_cambiar_un_periodo_conserva_los_demas(self):
+        presupuesto = self.caso_1()
+        self.proyectar(presupuesto, self.CASO_1_SERIE)
+        guardar_disponibilidad(presupuesto, {6: 1300, 8: 1300})
+        guardar_disponibilidad(presupuesto, {8: 1200})
+        self.assertEqual(obtener_disponibilidad(presupuesto), {6: 1300, 8: 1200})
+        self.assertEqual(self.faltan(presupuesto), [0, None, 200])
+
+    def test_si_un_dato_es_invalido_no_guarda_ninguno(self):
+        presupuesto = self.caso_1()
+        self.proyectar(presupuesto, self.CASO_1_SERIE)
+        guardar_disponibilidad(presupuesto, {6: 1000})
+        malos = [{7: -1}, {0: 5}, {-1: 5}, {0: None}, {7: 1.5}, {7: "5"}, {7: True}, {"7": 5}, {7: 2147483648}]
+        for malo in malos:
+            with self.subTest(malo=malo):
+                with self.assertRaises(ValidationError):
+                    guardar_disponibilidad(presupuesto, {6: 1, **malo})
+                self.assertEqual(obtener_disponibilidad(presupuesto), {6: 1000})
+                self.assertEqual(self.faltan(presupuesto), [240, None, None])
+
+    def test_sin_proyeccion_se_guarda_y_se_compara_al_proyectar(self):
+        presupuesto = self.caso_1()
+        guardar_disponibilidad(presupuesto, {6: 1300, 7: 1300, 8: 1300})
+        self.proyectar(presupuesto, self.CASO_1_SERIE)
+        self.assertEqual(self.faltan(presupuesto), [0, 20, 100])
+
+    def test_no_cambia_unidades_ni_montos(self):
+        presupuesto = self.caso_1_con_montos()
+        proyeccion = self.proyectar(presupuesto, self.CASO_1_SERIE)
+
+        def filas():
+            return [
+                {campo: valor for campo, valor in fila.items() if campo != "faltante_disponibilidad"}
+                for fila in proyeccion.detalles.order_by("id").values()
+            ]
+
+        antes = filas()
+        self.assertTrue(all(fila["ventas_netas"] is not None for fila in antes))
+        guardar_disponibilidad(presupuesto, {6: 500, 7: 500, 8: 500})
+        self.assertEqual(self.faltan(presupuesto), [740, 820, 900])
+        self.assertEqual(filas(), antes)
+        self.assertEqual(presupuesto.proyecciones.get(vigente=True), proyeccion)
+
+    def test_guardar_un_precio_no_cambia_lo_que_falta(self):
+        presupuesto = self.caso_1_con_montos()
+        self.proyectar(presupuesto, self.CASO_1_SERIE)
+        guardar_disponibilidad(presupuesto, {8: 1300})
+        guardar_precios(presupuesto, {self.claves["Damas"]: Decimal("40.00")})
+        self.assertEqual(self.faltan(presupuesto), [None, None, 100])
+
+    def test_los_periodos_fuera_de_la_proyeccion_se_conservan(self):
+        presupuesto = self.caso_1()
+        anterior = self.proyectar(presupuesto, self.CASO_1_SERIE)
+        guardar_disponibilidad(presupuesto, {6: 1200, 8: 1300})
+        self.proyectar(presupuesto, self.CASO_1_SERIE, 1)
+        self.assertEqual(self.faltan(presupuesto), [40])
+        self.assertEqual(obtener_disponibilidad(presupuesto), {6: 1200, 8: 1300})
+        # La proyección que ya no es la vigente no cambia.
+        guardar_disponibilidad(presupuesto, {6: 0})
+        self.assertEqual(
+            anterior.detalles.get(numero_periodo=6, categoria=None).faltante_disponibilidad, 40
+        )
+        self.proyectar(presupuesto, self.CASO_1_SERIE)
+        self.assertEqual(self.faltan(presupuesto), [1240, None, 100])
+
+    def test_se_compara_aunque_no_se_pueda_repartir(self):
+        presupuesto = self.cinco_iguales()
+        self.manual(presupuesto, self.VEINTE_CADA_UNA)
+        guardar_disponibilidad(presupuesto, {6: 2})
+        proyeccion = self.proyectar(presupuesto, [3] * 5)
+        self.assertEqual(self.reparto(proyeccion), [[], [], []])
+        self.assertEqual(self.faltan(presupuesto), [1, None, None])
+        guardar_disponibilidad(presupuesto, {7: 3, 8: 0})
+        self.assertEqual(self.faltan(presupuesto), [1, 0, 3])
+
+    def test_no_mezcla_dos_empresas(self):
+        presupuesto = self.caso_1()
+        self.proyectar(presupuesto, self.CASO_1_SERIE)
+        otro = crear_empresa("Otra empresa", "cajas", TipoPeriodo.MENSUAL).presupuestos.get()
+        guardar_disponibilidad(otro, {6: 1})
+        self.assertEqual(obtener_disponibilidad(presupuesto), {})
+        self.assertEqual(self.faltan(presupuesto), [None, None, None])

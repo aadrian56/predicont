@@ -697,3 +697,21 @@ def indicadores(periodos, ventas_por_categoria):
         "porcentaje_descuento": _dividir(_total(periodos, "descuento"), brutas, 100),
         "categoria_lider": lider,
     }
+
+
+# Disponibilidad (HU-28, paso 12 de la sección 5 del PLAN).
+
+
+def comparar_disponibilidad(unidades, disponibilidad):
+    """Unidades que faltan en un periodo para cumplir lo proyectado.
+
+    Las dos son enteros >= 0 del total de la empresa. Si alcanza devuelve 0;
+    si no hay dato (None) no se compara y devuelve None. Un 0 sí es un dato:
+    faltan todas. Las unidades proyectadas no cambian.
+    """
+    for valor in (unidades, 0 if disponibilidad is None else disponibilidad):
+        if isinstance(valor, bool) or not isinstance(valor, int) or valor < 0:
+            raise ValueError("Las unidades deben ser un número entero mayor o igual a 0.")
+    if disponibilidad is None:
+        return None
+    return max(unidades - disponibilidad, 0)

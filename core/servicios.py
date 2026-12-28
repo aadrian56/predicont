@@ -22,6 +22,7 @@ from calculos.servicios import (
     PrecioFaltante,
     aplicar_descuentos,
     calcular_participacion,
+    comparar_disponibilidad,
     contado_credito,
     controles_cuadre,
     distribuir,
@@ -39,6 +40,7 @@ from .models import (
     Categoria,
     DescuentoLinea,
     DetalleProyeccion,
+    Disponibilidad,
     Empresa,
     ParticipacionManual,
     PeriodoHistorico,
@@ -277,7 +279,8 @@ def guardar_proyeccion(presupuesto, recta, resultado_r2, valores, usuario):
     Guarda la fila del total de cada periodo (sin categoría ni producto,
     participación 1.0000) y después las filas por línea (HU-13). Si no se
     puede repartir, la proyección queda solo con los totales (D-A4);
-    motivo_sin_reparto dice por qué.
+    motivo_sin_reparto dice por qué. También guarda cuánto falta en cada
+    periodo si hay disponibilidad registrada (HU-28).
     """
     with transaction.atomic():
         if not valores or not proyeccion_valida(valores):
@@ -314,6 +317,8 @@ def guardar_proyeccion(presupuesto, recta, resultado_r2, valores, usuario):
             )
             for valor in valores
         )
+        # Antes de repartir: si el reparto falla, lo que falta ya quedó guardado (HU-28).
+        _actualizar_faltante(presupuesto, proyeccion)
         try:
             recalcular_presupuesto(presupuesto, repartir=True)
         except ParticipacionInvalida:
@@ -972,6 +977,62 @@ def guardar_porcentaje_contado(presupuesto, porcentaje):
         presupuesto.porcentaje_contado = porcentaje
         presupuesto.save(update_fields=["porcentaje_contado", "actualizado_en"])
         recalcular_presupuesto(presupuesto)
+
+
+# Disponibilidad (HU-28, TI-28.1).
+
+
+def obtener_disponibilidad(presupuesto):
+    """Disponibilidad registrada: numero_periodo -> unidades. Un periodo sin dato no aparece."""
+    return dict(presupuesto.disponibilidades.values_list("numero_periodo", "unidades"))
+
+
+def guardar_disponibilidad(presupuesto, disponibilidad):
+    """Guarda cuántas unidades puede ofrecer la empresa y actualiza lo que falta.
+
+    disponibilidad va de numero_periodo a unidades (entero >= 0) o a None. None
+    borra el dato; un 0 se guarda. Los periodos que no vienen no cambian. Si
+    alguno no es válido, lanza ValidationError y no guarda ninguno. Funciona
+    aunque no haya proyección vigente. No cambia las unidades proyectadas ni
+    los montos.
+    """
+    for numero, unidades in disponibilidad.items():
+        fila = Disponibilidad(numero_periodo=numero, unidades=0 if unidades is None else unidades)
+        try:
+            # type() y no isinstance: True cuenta como entero en Python.
+            if type(fila.numero_periodo) is not int or type(fila.unidades) is not int:
+                raise ValidationError("No es un entero.")
+            fila.clean_fields(exclude=["presupuesto"])
+        except ValidationError as error:
+            raise ValidationError(
+                "La disponibilidad de cada periodo debe ser un número entero mayor o igual a 0."
+            ) from error
+
+    with transaction.atomic():
+        for numero, unidades in disponibilidad.items():
+            if unidades is None:
+                presupuesto.disponibilidades.filter(numero_periodo=numero).delete()
+            else:
+                presupuesto.disponibilidades.update_or_create(
+                    numero_periodo=numero, defaults={"unidades": unidades}
+                )
+        vigente = proyeccion_vigente(presupuesto)
+        if vigente is not None:
+            _actualizar_faltante(presupuesto, vigente)
+
+
+def _actualizar_faltante(presupuesto, proyeccion):
+    """Compara el total de cada periodo con la disponibilidad y guarda lo que falta (paso 12).
+
+    Va aparte de recalcular_presupuesto: no depende del reparto ni de los precios.
+    """
+    registrada = obtener_disponibilidad(presupuesto)
+    totales = list(_filas_totales(proyeccion))
+    for total in totales:
+        total.faltante_disponibilidad = comparar_disponibilidad(
+            total.unidades, registrada.get(total.numero_periodo)
+        )
+    DetalleProyeccion.objects.bulk_update(totales, ["faltante_disponibilidad"])
 
 
 # Historial de ventas (HU-04, TI-04.2).

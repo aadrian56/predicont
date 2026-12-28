@@ -1653,3 +1653,41 @@ class PruebaResumenEntradas(SimpleTestCase):
         resultado = _servicios().indicadores([_periodo([2], "0.25", "0.00", "0.25")], [])
         self.assertEqual(str(resultado["precio_promedio"]), "0.13")
         self.assertEqual(str(resultado["porcentaje_descuento"]), "0.00")
+
+
+# Disponibilidad (HU-28, TI-28.1). Paso 12 de la sección 5.
+
+
+class PruebaCompararDisponibilidad(SimpleTestCase):
+    """CP-13 y criterio 2: cuántas unidades faltan en un periodo."""
+
+    def faltan(self, unidades, disponibilidad):
+        s = _servicios()
+        return [s.comparar_disponibilidad(valor, disponibilidad) for valor in unidades]
+
+    def test_cp_13_caso_1(self):
+        self.assertEqual(self.faltan(CASO_1_PROYECTADO, 1300), [0, 20, 100])
+
+    def test_cp_13_caso_2(self):
+        self.assertEqual(self.faltan(CASOS_2_Y_3_PROYECTADO, 320), [0, 0, 5, 19])
+
+    def test_criterio_2(self):
+        self.assertEqual(self.faltan([1400], 1200), [200])
+
+    def test_limites(self):
+        casos = [(1400, 1400, 0), (1400, 1399, 1), (1400, 0, 1400), (0, 0, 0), (0, 5, 0)]
+        for unidades, disponibilidad, esperado in casos:
+            with self.subTest(unidades=unidades, disponibilidad=disponibilidad):
+                self.assertEqual(self.faltan([unidades], disponibilidad), [esperado])
+
+    def test_sin_dato_no_se_compara(self):
+        self.assertEqual(self.faltan([1400, 0], None), [None, None])
+
+    def test_rechaza_lo_que_no_es_un_entero_mayor_o_igual_a_0(self):
+        s = _servicios()
+        for malo in (-1, 1.5, "1400", True, Decimal("1400")):
+            with self.subTest(malo=malo):
+                with self.assertRaises(ValueError):
+                    s.comparar_disponibilidad(malo, 1200)
+                with self.assertRaises(ValueError):
+                    s.comparar_disponibilidad(1400, malo)
