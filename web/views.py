@@ -46,6 +46,7 @@ from core.servicios import (
     eliminar_ultimo_periodo,
     empresas_visibles,
     guardar_descuentos,
+    guardar_disponibilidad,
     guardar_participacion_manual,
     guardar_porcentaje_contado,
     guardar_precios,
@@ -55,6 +56,7 @@ from core.servicios import (
     marcar_clave_temporal,
     motivo_sin_reparto,
     obtener_descuentos,
+    obtener_disponibilidad,
     obtener_distribucion,
     obtener_historial,
     obtener_participacion,
@@ -76,6 +78,7 @@ from .forms import (
     CategoriaForm,
     ContadoForm,
     DescuentosForm,
+    DisponibilidadForm,
     EmpresaForm,
     GerenteForm,
     HorizonteForm,
@@ -373,7 +376,7 @@ def _filas_distribucion(periodos):
 
 
 def _monto(valor):
-    """Solo presentación: 2 decimales, espacio de miles y coma decimal (152 262,00)."""
+    """Solo presentación: 2 decimales, espacio de miles y coma decimal (12 345,60)."""
     entero, decimales = f'{Decimal(valor):,.2f}'.split('.')
     return f"{entero.replace(',', ' ')},{decimales}"
 
@@ -818,13 +821,86 @@ def descuentos(request):
     return render(request, 'web/descuentos/descuentos.html', contexto)
 
 
+# HU-28 (TI-28.2): disponibilidad por periodo proyectado.
+
+
+def _texto_faltan(unidades):
+    """Solo presentación: "faltan 2 500" o "falta 1"; vacío si alcanza (0) o no hay dato (None)."""
+    if not unidades:
+        return ''
+    return f"{'falta' if unidades == 1 else 'faltan'} {_sin_decimales(unidades)}"
+
+
+def _faltantes(periodos):
+    """Los periodos en los que falta, para la alerta de "Disponibilidad" y de "Resumen"."""
+    return [
+        {
+            'etiqueta': periodo['etiqueta'],
+            'falta': _texto_faltan(periodo['total'].faltante_disponibilidad),
+        }
+        for periodo in periodos
+        if periodo['total'].faltante_disponibilidad
+    ]
+
+
+@acceso_contador
+def disponibilidad(request):
+    """Unidades que puede ofrecer la empresa en cada periodo proyectado.
+
+    Sin ?empresa= muestra la lista de empresas. Los periodos son los de la
+    proyección vigente: sin ella no hay formulario. Lo que falta ya está en
+    faltante_disponibilidad, que actualiza guardar_disponibilidad: aquí solo
+    se lee.
+    """
+    id_empresa = request.GET.get('empresa')
+    if not id_empresa:
+        empresas = empresas_visibles(request.user).order_by('nombre')
+        return render(
+            request, 'web/disponibilidad/disponibilidad.html', {'empresa': None, 'empresas': empresas}
+        )
+    if not id_empresa.isdecimal():
+        raise Http404('Empresa no encontrada.')
+    empresa, presupuesto = _presupuesto_principal(request.user, id_empresa)
+
+    vigente = proyeccion_vigente(presupuesto)
+    contexto = {'empresa': empresa, 'vigente': vigente}
+    if vigente is None:
+        return render(request, 'web/disponibilidad/disponibilidad.html', contexto)
+
+    periodos = obtener_distribucion(vigente)
+    if request.method == 'POST':
+        form = DisponibilidadForm(periodos, {}, request.POST)
+        if form.is_valid():
+            guardar_disponibilidad(presupuesto, form.disponibilidad())
+            messages.success(request, 'Disponibilidad guardada.')
+            return redirect(f"{reverse('disponibilidad')}?empresa={empresa.pk}")
+    else:
+        form = DisponibilidadForm(periodos, obtener_disponibilidad(presupuesto))
+
+    contexto.update(
+        form=form,
+        filas=[
+            {
+                'etiqueta': periodo['etiqueta'],
+                'proyectadas': _sin_decimales(periodo['total'].unidades),
+                'casilla': form.casilla(periodo['numero']),
+                'falta': _texto_faltan(periodo['total'].faltante_disponibilidad),
+                'sin_dato': periodo['total'].faltante_disponibilidad is None,
+            }
+            for periodo in periodos
+        ],
+        faltantes=_faltantes(periodos),
+    )
+    return render(request, 'web/disponibilidad/disponibilidad.html', contexto)
+
+
 # HU-15 (TI-15.2): resumen del presupuesto.
 
 CAMPOS_RESUMEN = ('ventas_brutas', 'descuento', 'ventas_netas', 'contado', 'credito')
 
 
 def _con_unidad(valor, unidad):
-    """Solo presentación: "38,45 USD" o "10,56 %"; "—" si el indicador está vacío."""
+    """Solo presentación: "25,40 USD" o "7,50 %"; "—" si el indicador está vacío."""
     return '—' if valor is None else f'{_monto(valor)} {unidad}'
 
 
@@ -857,6 +933,7 @@ def resumen(request):
     contexto.update(
         aviso=aviso,
         detalle_aviso=detalle,
+        faltantes=_faltantes(datos['periodos']),
         ecuacion=texto_ecuacion(vigente),
         confiabilidad=_datos_confiabilidad(vigente.r2, confiabilidad_guardada(vigente)),
         filas=[

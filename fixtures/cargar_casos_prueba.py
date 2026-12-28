@@ -35,6 +35,10 @@ agosto (X = 8); Caso 2, Snacks 10 % en X = 8; Caso 3 sin descuentos. Como el
 script no modifica una empresa que ya existe, en una base ya cargada se
 registran desde la pantalla de descuentos.
 
+La disponibilidad (HU-28, CP-13) tambien va por numero de periodo proyectado:
+Caso 1, 1 300 en X = 6, 7 y 8; Caso 2, 320 en X = 7 a 10. En una base ya cargada
+se registra desde la pantalla de disponibilidad.
+
 Las empresas de CP-15, CP-16 y CP-17 (HU-33) tienen lineas o grupos sin ventas.
 Como el script tampoco modifica un usuario que ya existe, en una base ya cargada
 las ve un superadministrador, o se asignan a contador_prueba desde el admin.
@@ -56,13 +60,14 @@ from core.servicios import (
     crear_empresa,
     crear_producto,
     guardar_descuentos,
+    guardar_disponibilidad,
     guardar_participacion_manual,
     guardar_precios,
 )
 
 
 def _cargar_empresa(nombre, unidad, tipo_periodo, lineas, historial, precios=None,
-                    participacion=None, ajustes=None, descuentos=None):
+                    participacion=None, ajustes=None, descuentos=None, disponibilidad=None):
     """Crea una empresa completa a partir de datos simples.
 
     lineas: lista de (categoria, [productos]); una categoria sin productos es una linea.
@@ -72,6 +77,7 @@ def _cargar_empresa(nombre, unidad, tipo_periodo, lineas, historial, precios=Non
     participacion: {nombre_linea o nombre_categoria: "fraccion"} (modo MANUAL).
     ajustes: campos del presupuesto (horizonte, porcentaje_contado, a_referencia...).
     descuentos: {(nombre_linea, numero_periodo): "porcentaje"} (HU-29).
+    disponibilidad: {numero_periodo: unidades} (HU-28).
     """
     if Empresa.objects.filter(nombre__iexact=nombre).exists():
         print(f"Ya existe, no se modifica: {nombre}")
@@ -110,6 +116,9 @@ def _cargar_empresa(nombre, unidad, tipo_periodo, lineas, historial, precios=Non
                     for (linea, numero), valor in descuentos.items()
                 },
             )
+
+        if disponibilidad:
+            guardar_disponibilidad(presupuesto, disponibilidad)
 
         if participacion:
             guardar_participacion_manual(
@@ -159,6 +168,7 @@ _cargar_empresa(
     precios={"Damas": "38.00", "Caballeros": "45.00", "Niños": "28.00"},
     participacion={"Damas": "0.45", "Caballeros": "0.35", "Niños": "0.20"},
     descuentos={("Damas", 7): "5", ("Caballeros", 8): "4", ("Niños", 8): "3"},
+    disponibilidad={6: 1300, 7: 1300, 8: 1300},
     ajustes={
         "horizonte": 3,
         "porcentaje_contado": Decimal("60.00"),
@@ -183,6 +193,7 @@ _cargar_empresa(
     precios={"Bebidas / Jugo": "1.25", "Bebidas / Agua": "0.80", "Snacks": "2.10"},
     ajustes={"horizonte": 4, "porcentaje_contado": Decimal("70.00")},
     descuentos={("Snacks", 8): "10"},
+    disponibilidad={7: 320, 8: 320, 9: 320, 10: 320},
 )
 
 # Caso 3: empresa ficticia de la guia (cuatro lineas sin productos, trimestral). CP-18.
