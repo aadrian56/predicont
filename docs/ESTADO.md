@@ -57,7 +57,7 @@ Tareas comunes del sprint (no tienen ficha; se registran aquí). Responsable del
 | HU-28 | Registrar la disponibilidad | Heidy | 3 | En revisión | [HU-28](historias/HU-28.md) | — | — |
 | HU-31 | Aviso de recálculo | Heidy | 3 | Pendiente | — | — | — |
 | HU-10 | Gráfico de tendencia | Heidy | 3 | Pendiente | — | — | — |
-| HU-20 | Iniciar y cerrar sesión en la app | Rosa | 3 | Pendiente | — | — | — |
+| HU-20 | Iniciar y cerrar sesión en la app | Rosa | 3 | En progreso (TI-20.1 terminada el 28/12/2026) | [HU-20](historias/HU-20.md) | — | — |
 | HU-35 | Crear la contraseña en la app | Rosa | 3 | Planificada | [HU-35](historias/HU-35.md) | — | — |
 | HU-21 | Resumen en la app | Rosa | 5 | Pendiente | — | — | — |
 | IT-02 | Despliegue y APK | Anthony | 8 | Pendiente | — | — | — |
@@ -131,6 +131,8 @@ Cada persona escribe solo en su subsección. Código: D-A, D-H o D-R (inicial de
 | D-R1 | 21/12/2026 | HU-04 | El criterio 1 permite eliminar periodos y el criterio 2 exige periodos consecutivos y sin huecos. Si se elimina un periodo que no es el último (por ejemplo, X = 3 de 6), ¿qué debe pasar: solo se permite eliminar el último periodo, o se elimina y los siguientes se renumeran (X = 4 pasa a ser 3)? Bloquea solo la parte de eliminar de TI-04.1 | Product Owner | Respuesta provisional del equipo, 21/12/2026, pendiente de ratificar con el PO en la Sprint Review: solo se permite eliminar el último periodo; así los periodos siguen siendo consecutivos desde 1 sin renumerar. Para corregir un periodo del medio se edita. PO, 22/12/2026: ratificada | Respondida |
 | D-R2 | 21/12/2026 | HU-04 | "Se exigen al menos 5 periodos consecutivos": ¿se puede guardar un historial incompleto (por ejemplo, 3 periodos mientras se cargan los datos) y solo se bloquea el cálculo, como ya hace HU-08 con CP-04, o no se guarda nada hasta tener 5 periodos? Bloquea la regla de TI-04.2 sobre cuándo se exige el mínimo | Product Owner | Respuesta provisional del equipo, 21/12/2026, pendiente de ratificar con el PO en la Sprint Review: sí se puede guardar un historial con menos de 5 periodos; solo se bloquea el cálculo, como ya hace HU-08 (CP-04). La pantalla del historial muestra un aviso con cuántos periodos faltan para poder calcular. PO, 22/12/2026: ratificada | Respondida |
 | D-R3 | 21/12/2026 | HU-04 | Rosa pide que TI-04.2 (Validar 5 periodos consecutivos y unidades no negativas) pase a Anthony. En la sección 10 del PLAN la tarea es de Rosa, y el reparto de tareas solo lo cambia Anthony en el PLAN. ¿Se reasigna? Si se reasigna, la ficha de HU-04 se sube a `develop` en un pull request corto de documentos antes de programar, porque la historia tendría tareas de dos personas. No bloquea el plan general: los acuerdos no cambian según quién haga cada tarea | Anthony (reparto de tareas, PLAN) | Anthony, 21/12/2026: TI-04.2 sigue siendo de Rosa; no se reasigna y el PLAN no cambia | Respondida |
+| D-R4 | 27/12/2026 | HU-20 (TI-20.1) | ¿Se acepta `ec.edu.espoch.predicont` como identificador de la app? El PLAN no lo define. No se puede cambiar después de repartir el APK, que firma Anthony en TI-02.5, porque el teléfono la tomaría por otra app. Bloquea crear el proyecto de TI-20.1 | Anthony (duda técnica) | Anthony, 27/12/2026 (lo comunicó Rosa): el identificador es `predicont.espoch`. Se usa igual en `applicationId` y en `namespace` | Respondida |
+| D-R5 | 27/12/2026 | HU-20 (TI-20.1) | ¿Qué versión de Android Studio tiene cada uno? Se ve en Help > About. Los tres abren el mismo proyecto, y con las herramientas del plan de HU-20 hace falta la 2025.1.3 o una más nueva. Rosa tiene la 2026.2.2. Bloquea crear el proyecto de TI-20.1 | Anthony y Heidy (duda técnica) | Anthony y Heidy, 27/12/2026 (lo comunicó Rosa): los tres tienen Android Studio 2026.2.2 (Rabbit 2, Patch 2) | Respondida |
 
 ## 7. Registro de faltas
 
@@ -167,6 +169,7 @@ Errores encontrados en código ya entregado o durante la revisión, para el aná
 | Código | Fecha | Encontrada en | Historia de origen | Descripción | Tarea que la corrige | Estado |
 |---|---|---|---|---|---|---|
 | F-R1 | 27/12/2026 | Plan de HU-35, `/api/sesion/` | HU-18 (TI-18.1) | La API recorta los espacios al inicio y al final de la contraseña y la web no. Una contraseña con un espacio en un extremo sirve en la web, pero al iniciar sesión en la app da 401. El campo de contraseña de la librería los recorta por defecto | TI-35.1 (Heidy) | Pendiente |
+| F-R2 | 28/12/2026 | Revisión de TI-20.1, `./gradlew test` | HU-20 (TI-20.1) | Las pruebas de la app pueden fallar sin que la app tenga un error. En `EmpresaRepositorioTest`, el cliente espera solo 500 ms por respuesta en todas las pruebas, y esa espera corta solo hace falta en la del servidor que tarda. Con la PC muy ocupada, el servidor simulado contesta más tarde y la prueba recibe `SinRespuesta`: con una carga alta a propósito, las 13 pruebas pasaron completas 2 de 8 veces | TI-20.1, corrección (Rosa) | Corregida |
 
 ## 8. Tiempos de respuesta de la API
 

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Todas las pantallas de la app y cómo se pasa de una a otra. -->
+<navigation xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/navegacion"
+    app:startDestination="@id/inicio_sesion">
+
+    <fragment
+        android:id="@+id/inicio_sesion"
+        android:name="predicont.espoch.pantallas.sesion.InicioSesionFragment"
+        tools:layout="@layout/fragment_inicio_sesion" />
+</navigation>

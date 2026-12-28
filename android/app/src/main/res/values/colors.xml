@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Los de la web, con los mismos nombres (web/static/web/css/estilos.css). -->
+    <color name="grafito">#1F201E</color>
+    <color name="grafito_suave">#2A2B28</color>
+    <color name="amarillo">#F2E600</color>
+    <color name="amarillo_oscuro">#E0D500</color>
+    <color name="amarillo_claro">#FDFBE0</color>
+    <color name="amarillo_borde">#EFE9A6</color>
+    <color name="oliva">#7A7400</color>
+    <color name="crema">#F6F5F0</color>
+    <color name="blanco">#FFFFFF</color>
+    <color name="gris_claro">#F1F0EA</color>
+    <color name="borde">#E6E4DC</color>
+    <color name="texto">#1F201E</color>
+    <color name="texto_suave">#6B6A63</color>
+    <color name="texto_tenue">#9A988F</color>
+    <color name="exito">#24724A</color>
+    <color name="exito_fondo">#EAF6EE</color>
+    <color name="exito_borde">#CFE9D8</color>
+    <color name="error">#B4380A</color>
+    <color name="error_fondo">#FDF0E8</color>
+    <color name="error_borde">#F6D3BF</color>
+
+    <!-- Los de las categorías, según su orden. Desde la sexta van juntas, como "Otras". -->
+    <color name="azul">#4A90D9</color>
+    <color name="violeta">#5B3FA0</color>
+    <color name="categoria_otras">#BDBBB0</color>
+    <integer-array name="colores_categorias">
+        <item>@color/grafito</item>
+        <item>@color/oliva</item>
+        <item>@color/amarillo</item>
+        <item>@color/azul</item>
+        <item>@color/violeta</item>
+    </integer-array>
+</resources>
