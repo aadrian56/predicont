@@ -44,6 +44,7 @@ from core.servicios import (
     crear_empresa,
     crear_producto,
     guardar_descuentos,
+    guardar_disponibilidad,
     guardar_participacion_manual,
     guardar_porcentaje_contado,
     guardar_precios,
@@ -794,6 +795,13 @@ class _BasePresupuestoTests(_BaseConsultaTests):
         self.proyectar_empresa(self.caso_1, 3)
         yield "Falta el porcentaje manual de «Gorras»."
 
+    def comprobar_sin_disponibilidad(self):
+        """HU-28: la disponibilidad se ve solo en la web; la respuesta no cambia."""
+        antes = self.consultar(self.caso_1)
+        guardar_disponibilidad(presupuesto_principal(self.caso_1), {6: 1300, 7: 1300, 8: 1300})
+        self.assertEqual(self.consultar(self.caso_1), antes)
+        self.assertNotIn("disponibilidad", str(antes))
+
 
 class PresupuestoEmpresaTests(_BasePresupuestoTests):
     """GET /api/empresas/<id>/presupuesto/ (criterios 1 y 2; CP-09, CP-11, CP-12 y CP-20)."""
@@ -801,6 +809,9 @@ class PresupuestoEmpresaTests(_BasePresupuestoTests):
     ruta = "api_presupuesto"
     LINEAS_1 = [[558, 434, 248], [594, 462, 264], [630, 490, 280]]
     SIN_MONTOS_1 = [[1240, *[None] * 5], [1320, *[None] * 5], [1400, *[None] * 5]]
+
+    def test_la_disponibilidad_no_sale(self):
+        self.comprobar_sin_disponibilidad()
 
     def comprobar_periodos(self, datos, unidades, totales):
         """unidades: las de cada línea, por periodo. totales: unidades y montos del periodo."""
@@ -986,6 +997,9 @@ class ResumenEmpresaTests(_BasePresupuestoTests):
     """GET /api/empresas/<id>/resumen/ (criterios 1 y 2; CP-11, CP-12 y CP-20)."""
 
     ruta = "api_resumen"
+
+    def test_la_disponibilidad_no_sale(self):
+        self.comprobar_sin_disponibilidad()
 
     def test_caso_1(self):
         self.assertEqual(reverse("api_resumen", args=[1]), "/api/empresas/1/resumen/")

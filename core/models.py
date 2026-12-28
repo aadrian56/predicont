@@ -411,6 +411,8 @@ class DetalleProyeccion(models.Model):
     ventas_netas = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
     contado = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
     credito = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    # HU-28 (TI-28.1): solo en la fila del total. Vacío si no hay disponibilidad registrada, 0 si alcanza.
+    faltante_disponibilidad = models.PositiveIntegerField(null=True, blank=True)
 
     class Meta:
         ordering = ["numero_periodo", "id"]
@@ -474,6 +476,35 @@ class DescuentoLinea(models.Model):
     def __str__(self):
         destino = self.producto.nombre if self.producto else self.categoria.nombre
         return f"{destino} | X={self.numero_periodo}: {self.porcentaje} %"
+
+
+class Disponibilidad(models.Model):
+    """Unidades que puede ofrecer la empresa en un periodo proyectado (HU-28).
+
+    Sin fila no hay dato y el periodo no se compara; un 0 sí es un dato.
+    """
+
+    presupuesto = models.ForeignKey(
+        Presupuesto,
+        on_delete=models.CASCADE,
+        related_name="disponibilidades",
+    )
+    numero_periodo = models.PositiveIntegerField(validators=[MinValueValidator(1)])
+    unidades = models.PositiveIntegerField()
+
+    class Meta:
+        ordering = ["numero_periodo"]
+        verbose_name = "Disponibilidad"
+        verbose_name_plural = "Disponibilidades"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["presupuesto", "numero_periodo"],
+                name="uniq_disponibilidad_presupuesto_periodo",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.presupuesto.nombre} | X={self.numero_periodo}: {self.unidades}"
 
 
 class PerfilUsuario(models.Model):

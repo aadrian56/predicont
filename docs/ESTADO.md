@@ -54,7 +54,7 @@ Tareas comunes del sprint (no tienen ficha; se registran aquí). Responsable del
 |---|---|---|---|---|---|---|---|
 | HU-11 | Indicador R² y confiabilidad | Anthony | 2 | Hecha | [HU-11](historias/HU-11.md) | #58 (especificación, plan, TI-11.1 a TI-11.3, revisión y cierre) | 27/12/2026 |
 | HU-34 | Proyección con valores de referencia | Anthony | 3 | Pendiente | — | — | — |
-| HU-28 | Registrar la disponibilidad | Heidy | 3 | Pendiente | — | — | — |
+| HU-28 | Registrar la disponibilidad | Heidy | 3 | En progreso | [HU-28](historias/HU-28.md) | — | — |
 | HU-31 | Aviso de recálculo | Heidy | 3 | Pendiente | — | — | — |
 | HU-10 | Gráfico de tendencia | Heidy | 3 | Pendiente | — | — | — |
 | HU-20 | Iniciar y cerrar sesión en la app | Rosa | 3 | Pendiente | — | — | — |
