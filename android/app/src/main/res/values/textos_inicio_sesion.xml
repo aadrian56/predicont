@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="inicio_usuario">Usuario</string>
+    <string name="inicio_clave">Contraseña</string>
+    <string name="inicio_boton">Iniciar sesión</string>
+    <string name="inicio_ayuda">La sesión queda abierta hasta que la cierres.</string>
+
+    <string name="inicio_falta_usuario">Escribe tu usuario.</string>
+    <string name="inicio_falta_clave">Escribe tu contraseña.</string>
+    <string name="inicio_credenciales">Usuario o contraseña incorrectos.</string>
+
+    <string name="lamina_vender_titulo">Mira cuánto vas a vender</string>
+    <string name="lamina_vender_texto">Compara lo que ya vendiste con lo que viene.</string>
+    <string name="lamina_dinero_titulo">Descubre qué deja más dinero</string>
+    <string name="lamina_dinero_texto">Por categoría y por producto.</string>
+    <string name="lamina_meses_titulo">Revisa mes a mes</string>
+    <string name="lamina_meses_texto">Toca un mes y mira qué se vende en él.</string>
+    <string name="lamina_confianza_titulo">Sabe qué tan segura es</string>
+    <string name="lamina_confianza_texto">Cada proyección te dice si es baja, media o alta.</string>
+</resources>

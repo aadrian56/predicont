@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Piezas que se repiten en los formularios de la app. El grosor de la letra se elige con fontFamily. En
+     los diseños sirven android:fontFamily y app:fontFamily; para cambiar una de estas piezas hace falta
+     app:fontFamily, porque su estilo ya pide una letra. -->
+<resources>
+    <style name="Widget.Predicont.BotonPrincipal" parent="Widget.Material3.Button">
+        <item name="android:layout_height">54dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:textColor">@color/grafito</item>
+        <item name="fontFamily">@font/bricolage_negrita</item>
+        <item name="backgroundTint">@color/boton_principal</item>
+        <item name="cornerRadius">10dp</item>
+    </style>
+
+    <!-- El nombre del campo va arriba, en su propio texto, como en la maqueta. -->
+    <style name="Widget.Predicont.Campo" parent="Widget.Material3.TextInputLayout.OutlinedBox">
+        <item name="hintEnabled">false</item>
+        <item name="boxBackgroundColor">@color/blanco</item>
+        <item name="boxStrokeColor">@color/borde_campo_estados</item>
+        <item name="boxStrokeWidth">1dp</item>
+        <item name="boxStrokeWidthFocused">2dp</item>
+        <item name="boxCornerRadiusTopStart">10dp</item>
+        <item name="boxCornerRadiusTopEnd">10dp</item>
+        <item name="boxCornerRadiusBottomStart">10dp</item>
+        <item name="boxCornerRadiusBottomEnd">10dp</item>
+        <item name="endIconTint">@color/grafito</item>
+    </style>
+
+    <style name="Widget.Predicont.NombreCampo" parent="Widget.MaterialComponents.TextView">
+        <item name="android:textSize">15sp</item>
+        <item name="android:textColor">@color/texto</item>
+        <item name="fontFamily">@font/bricolage_seminegrita</item>
+    </style>
+</resources>
