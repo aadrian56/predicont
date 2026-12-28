@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/nombre"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="12dp"
+    android:background="@drawable/fondo_empresa"
+    android:padding="18dp"
+    android:textColor="@color/texto"
+    android:textSize="18sp"
+    app:fontFamily="@font/bricolage_seminegrita"
+    tools:text="Nombre de la empresa" />

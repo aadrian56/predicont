@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="acceso_margen">20dp</dimen>
+    <dimen name="cuadro_arriba">24dp</dimen>
+    <dimen name="cuadro_abajo">20dp</dimen>
+    <dimen name="lamina_titulo">28sp</dimen>
+    <dimen name="lamina_textos">120sp</dimen>
+    <dimen name="lamina_puntos">44dp</dimen>
+    <dimen name="laminas_alto_minimo">164sp</dimen>
+</resources>

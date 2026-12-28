@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Al pasar los datos a otro teléfono no se copia nada de la app: ahí se inicia sesión de nuevo.
+     La copia en la nube ya la evita allowBackup. -->
+<data-extraction-rules>
+    <device-transfer>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+    </device-transfer>
+</data-extraction-rules>
