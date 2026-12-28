@@ -1528,6 +1528,36 @@ Tareas de ingeniería:
 | TI-31.1 | Marcar y quitar `pendiente_recalculo`, y entregarlo por la API, con pruebas | Desarrollo | 2 | Heidy | 30/12 |
 | TI-31.2 | Aviso en el historial, la proyección y el resumen | Desarrollo | 2 | Heidy | 30/12 |
 
+#### Implementado
+
+Hecha el 28/12/2026. Pull requests #66 (TI-31.1) y #67 (TI-31.2, revisión y cierre). Ficha: [HU-31](historias/HU-31.md).
+
+TI-31.1 (Heidy): `_marcar_pendiente` en `core/servicios.py`, que usan los servicios que agregan, editan o eliminan periodos y los que crean categorías o productos; `guardar_proyeccion` quita la marca; `pendiente_recalculo` como `true` o `false` en `api/views.py` y `api/serializers.py`; pruebas con CP-27 en `core/tests.py` y `api/tests.py`.
+
+TI-31.2 (Heidy): aviso en `web/templates/web/proyeccion/_pendiente_recalculo.html`, que usan el historial, "Proyección de unidades" y "Resumen"; `_datos_vigente` en `web/views.py`, para ver el último resultado también con menos de 5 periodos; pruebas con CP-27 en `web/tests.py`.
+
+Lo que usan las historias siguientes:
+
+| Elemento | Qué hace |
+|---|---|
+| `Presupuesto.pendiente_recalculo` (`core/models.py`) | `True` si el historial, las categorías o los productos cambiaron después de guardar la proyección vigente. Las vistas y la API solo lo leen; no comparan el historial |
+| `_marcar_pendiente(presupuestos)` (`core/servicios.py`) | Recibe una consulta y marca los presupuestos que tienen proyección vigente. Todo servicio nuevo que cambie el historial o las líneas, como el de HU-07, debe llamarla en la misma transacción |
+| `guardar_proyeccion` (`core/servicios.py`) | Es el único lugar que quita la marca. Si hay negativos no guarda nada, y la marca queda como estaba |
+| `pendiente_recalculo` (API) | `true` o `false` en `/proyeccion/`, `/presupuesto/` y `/resumen/`; ya nunca `null`. También es `true` al agregar una categoría o un producto, y HU-21 debe tenerlo en cuenta |
+| `_pendiente_recalculo.html` (`web/templates/web/proyeccion/`) | El aviso. Cada pantalla lo agrega con una línea `include`, y su vista le pasa `pendiente_recalculo` y `empresa`. Con `en_proyeccion=True` no lleva el botón para ir a proyectar |
+| `_datos_vigente(presupuesto)` (`web/views.py`) | Lo que "Proyección de unidades" muestra de la proyección vigente, o `{}` si no hay. Ahora se ve también con menos de 5 periodos; HU-34 y HU-10 deben tenerlo en cuenta |
+
+Decisiones al construir:
+- El cambio y la marca van en la misma transacción: se guardan los dos o ninguno.
+- Editar un periodo marca solo si cambia alguna unidad, con el dato vacío como 0. Cambiar la etiqueta o guardar sin cambios no marca.
+- Una categoría o un producto nuevos marcan todos los presupuestos de la empresa con proyección vigente, porque las líneas son de la empresa.
+- Guardar precios, descuentos, contado, participación o disponibilidad no pone ni quita la marca.
+- Con menos de 5 periodos, "Proyección de unidades" muestra por qué no se puede proyectar, el aviso y el último resultado, sin el formulario.
+- Con negativos se ven los valores que no se guardaron, y el aviso dice que sigue guardada la proyección anterior.
+- El aviso va aparte de `aviso_resumen`, que dice qué dato falta. Los dos pueden salir a la vez.
+- Los cambios hechos en el admin no avisan. Las proyecciones guardadas antes de esta historia empiezan sin marca, hasta el siguiente cambio.
+- Límites conocidos: si otra persona cambia el historial de la misma empresa justo mientras se guarda una proyección, la marca se puede perder. Si se borra en el admin la proyección vigente con el aviso puesto, el aviso sigue en el historial y en "Proyección de unidades" hasta proyectar otra vez.
+
 ### HU-10 Gráfico de tendencia
 
 Responsable: Heidy. Puntos: 3. Depende de: HU-09 y HU-11. Épica: E3.
@@ -1826,16 +1856,16 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Pantallas de empresas: lista, registrar y editar (URL `empresa_lista`, `empresa_crear`, `empresa_editar`), con la lista de unidades sugeridas en el formulario desde HU-33 | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/empresas/lista.html`, `web/templates/web/empresas/formulario.html` | HU-02 (TI-02.1), HU-33 (TI-33.1) | 21/12/2026; modificado el 25/12/2026 |
 | Nombre de empresa único sin distinguir mayúsculas (`uniq_empresa_nombre_sin_mayusculas`) | Modelo y migración | `core/models.py`, `core/migrations/0002_empresa_nombre_sin_mayusculas.py` | HU-02 (TI-02.2) | 21/12/2026 |
 | Nombres de categoría y de producto únicos sin distinguir mayúsculas (`uniq_categoria_empresa_nombre_sin_mayusculas`, `uniq_producto_categoria_nombre_sin_mayusculas`) | Modelo y migración | `core/models.py`, `core/migrations/0003_categoria_producto_nombre_sin_mayusculas.py` | HU-03 (TI-03.1) | 21/12/2026 |
-| Crear categoría y producto al final de su grupo (`crear_categoria`, `crear_producto`) | Servicio | `core/servicios.py` | HU-03 (TI-03.1) | 21/12/2026 |
+| Crear categoría y producto al final de su grupo (`crear_categoria`, `crear_producto`); desde HU-31, dejan la proyección pendiente de recalcular | Servicio | `core/servicios.py` | HU-03 (TI-03.1), HU-31 (TI-31.1) | 21/12/2026; modificado el 28/12/2026 |
 | Saber si una categoría tiene datos como línea, para no agregarle su primer producto (`categoria_tiene_datos_como_linea`, `MENSAJE_PRIMER_PRODUCTO`) | Servicio | `core/servicios.py` | HU-03 (TI-03.1) | 21/12/2026 |
 | Formularios de categoría y de producto (`CategoriaForm`, `ProductoForm`), con nombre sin repetir sin distinguir mayúsculas y regla del primer producto | Formulario | `web/forms.py` | HU-03 (TI-03.1) | 21/12/2026 |
 | Pantallas de categorías: elegir empresa y lista de categorías con sus productos, con agregar categoría y producto (URL `categoria_empresas`, `categoria_lista`, `categoria_crear`, `producto_crear`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/categorias/empresas.html`, `web/templates/web/categorias/lista.html` | HU-03 (TI-03.2) | 21/12/2026 |
 | Formulario de un periodo del historial (`PeriodoHistoricoForm`, `UNIDADES_MAXIMAS`), con etiqueta y unidades por línea obligatorias, enteras y ≥ 0 | Formulario | `web/forms.py` | HU-04 (TI-04.2) | 21/12/2026 |
 | Aviso del historial: periodos que faltan para llegar a 5 o huecos (`aviso_historial`) | Servicio | `core/servicios.py` | HU-04 (TI-04.2) | 21/12/2026 |
 | Líneas de venta de una empresa (`lineas_venta`) | Servicio | `core/servicios.py` | HU-04 (TI-04.1) | 21/12/2026 |
-| Agregar, editar y eliminar el último periodo del historial (`agregar_periodo`, `editar_periodo`, `eliminar_ultimo_periodo`) | Servicio | `core/servicios.py` | HU-04 (TI-04.1) | 21/12/2026 |
+| Agregar, editar y eliminar el último periodo del historial (`agregar_periodo`, `editar_periodo`, `eliminar_ultimo_periodo`); desde HU-31, dejan la proyección pendiente de recalcular (editar, solo si cambia alguna unidad) | Servicio | `core/servicios.py` | HU-04 (TI-04.1), HU-31 (TI-31.1) | 21/12/2026; modificado el 28/12/2026 |
 | Unidades de un periodo y tabla del historial con "—" en líneas sin dato (`unidades_de_periodo`, `periodos_con_ventas`) | Servicio | `core/servicios.py` | HU-04 (TI-04.1) | 21/12/2026 |
-| Pantallas del historial de ventas: elegir empresa, tabla, agregar, editar y eliminar el último periodo (URL `historial_empresas`, `historial_lista`, `historial_periodo_nuevo`, `historial_periodo_editar`, `historial_eliminar_ultimo`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/historial/empresas.html`, `web/templates/web/historial/lista.html`, `web/templates/web/historial/periodo.html` | HU-04 (TI-04.1) | 21/12/2026 |
+| Pantallas del historial de ventas: elegir empresa, tabla, agregar, editar y eliminar el último periodo (URL `historial_empresas`, `historial_lista`, `historial_periodo_nuevo`, `historial_periodo_editar`, `historial_eliminar_ultimo`); desde HU-31, la tabla lleva el aviso de recálculo | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/historial/empresas.html`, `web/templates/web/historial/lista.html`, `web/templates/web/historial/periodo.html` | HU-04 (TI-04.1), HU-31 (TI-31.2) | 21/12/2026; modificado el 28/12/2026 |
 | Precio mayor que 0 en la base de datos (`precio_linea_mayor_que_cero`) | Modelo y migración | `core/models.py`, `core/migrations/0004_precio_mayor_que_cero.py` | HU-05 (TI-05.1) | 21/12/2026 |
 | Precios de las líneas (`obtener_precios`, `guardar_precios`); desde HU-14, `guardar_precios` llama a `recalcular_presupuesto` | Servicio | `core/servicios.py` | HU-05 (TI-05.1), HU-14 (TI-14.2) | 21/12/2026; modificado el 24/12/2026 |
 | Líneas sin precio, para bloquear el cálculo en dinero (`lineas_sin_precio`) | Servicio | `core/servicios.py` | HU-05 (TI-05.1) | 21/12/2026 |
@@ -1850,9 +1880,9 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Horizonte de la proyección y aviso de incertidumbre (`HORIZONTE_MINIMO`, `HORIZONTE_MAXIMO`, `HORIZONTE_POR_DEFECTO`, `HorizonteInvalido`, `AVISO_INCERTIDUMBRE`) | Cálculo | `calculos/servicios.py` | HU-09 (TI-09.1) | 21/12/2026 |
 | Proyección de unidades de 1 a 12 periodos con `ROUND_HALF_UP` (`ValorProyectado`, `proyectar`); desde HU-11, redondea con `redondear_unidades` y recibe los nombres del historial (`etiquetas`) | Cálculo | `calculos/servicios.py` | HU-09 (TI-09.1), HU-11 (TI-11.1 y TI-11.3) | 21/12/2026; modificado el 26/12/2026 |
 | Validez y advertencias de una proyección con negativos (`proyeccion_valida`, `advertencias_proyeccion`) | Cálculo | `calculos/servicios.py` | HU-09 (TI-09.1) | 21/12/2026 |
-| Guardado de la proyección vigente con la fila del total por periodo y, desde HU-13, las filas por línea (`guardar_proyeccion`); desde HU-11, recibe `resultado_r2` y guarda el R² y su nivel; desde HU-28, guarda lo que falta según la disponibilidad | Servicio | `core/servicios.py` | HU-09 (TI-09.1), HU-13 (TI-13.2), HU-11 (TI-11.2), HU-28 (TI-28.1) | 21/12/2026; modificado el 28/12/2026 |
+| Guardado de la proyección vigente con la fila del total por periodo y, desde HU-13, las filas por línea (`guardar_proyeccion`); desde HU-11, recibe `resultado_r2` y guarda el R² y su nivel; desde HU-28, guarda lo que falta según la disponibilidad; desde HU-31, quita la marca de pendiente de recalcular | Servicio | `core/servicios.py` | HU-09 (TI-09.1), HU-13 (TI-13.2), HU-11 (TI-11.2), HU-28 (TI-28.1), HU-31 (TI-31.1) | 21/12/2026; modificado el 28/12/2026 |
 | Formulario del horizonte (`HorizonteForm`, `MENSAJE_HORIZONTE`) | Formulario | `web/forms.py` | HU-09 (TI-09.2) | 21/12/2026 |
-| Pantalla de proyección de unidades (URL `proyeccion_unidades`), con la sección "Distribución por línea" agregada por HU-13 y la sección "Ventas brutas" agregada por HU-14; desde HU-11, calcula el R² que se guarda, y los periodos siguen los nombres del historial | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/proyeccion/unidades.html` | HU-09 (TI-09.2), HU-13 (TI-13.2), HU-14 (TI-14.2), HU-11 (TI-11.2 y TI-11.3) | 21/12/2026; modificado el 26/12/2026 |
+| Pantalla de proyección de unidades (URL `proyeccion_unidades`), con la sección "Distribución por línea" agregada por HU-13 y la sección "Ventas brutas" agregada por HU-14; desde HU-11, calcula el R² que se guarda, y los periodos siguen los nombres del historial; desde HU-31, lleva el aviso de recálculo y muestra la proyección vigente también con menos de 5 periodos | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/proyeccion/unidades.html` | HU-09 (TI-09.2), HU-13 (TI-13.2), HU-14 (TI-14.2), HU-11 (TI-11.2 y TI-11.3), HU-31 (TI-31.2) | 21/12/2026; modificado el 28/12/2026 |
 | Participación calculada de un grupo (`ParticipacionInvalida`, `calcular_participacion`); desde HU-33, un grupo sin ventas queda en 0 y el remanente va a la última línea con ventas | Cálculo | `calculos/servicios.py` | HU-12 (TI-12.1), HU-33 (TI-33.2) | 21/12/2026; modificado el 26/12/2026 |
 | Validación de la participación manual (`validar_participacion_manual`) | Cálculo | `calculos/servicios.py` | HU-12 (TI-12.1) | 21/12/2026 |
 | Participación de un presupuesto, calculada o manual (`obtener_participacion`) | Servicio | `core/servicios.py` | HU-12 (TI-12.1) | 21/12/2026 |
@@ -1898,15 +1928,15 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Permiso por empresa (`AccesoEmpresa`): 404 si no existe, 403 si no está asignada | Permiso | `api/permisos.py` | HU-18 (TI-18.2) | 24/12/2026 |
 | Controles de cuadre e indicadores del presupuesto (`MONTOS_PERIODO`, `controles_cuadre`, `indicadores`) | Cálculo | `calculos/servicios.py` | HU-15 (TI-15.1) | 25/12/2026 |
 | Resumen de una proyección guardada, para la web y la API (`resumen_presupuesto`) | Servicio | `core/servicios.py` | HU-15 (TI-15.2) | 25/12/2026 |
-| Pantalla del resumen del presupuesto (URL `resumen`), con su aviso de lo que falta y sus valores con unidad (`_con_unidad`); desde HU-19, el aviso y la ecuación salen de `aviso_resumen` y `texto_ecuacion` (`core`); desde HU-11, lleva la sección del R²; desde HU-28, la alerta de disponibilidad | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/resumen/resumen.html` | HU-15 (TI-15.2), HU-19 (TI-19.1 y TI-19.2), HU-11 (TI-11.2), HU-28 (TI-28.2) | 25/12/2026; modificado el 28/12/2026 |
+| Pantalla del resumen del presupuesto (URL `resumen`), con su aviso de lo que falta y sus valores con unidad (`_con_unidad`); desde HU-19, el aviso y la ecuación salen de `aviso_resumen` y `texto_ecuacion` (`core`); desde HU-11, lleva la sección del R²; desde HU-28, la alerta de disponibilidad; desde HU-31, el aviso de recálculo | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/resumen/resumen.html` | HU-15 (TI-15.2), HU-19 (TI-19.1 y TI-19.2), HU-11 (TI-11.2), HU-28 (TI-28.2), HU-31 (TI-31.2) | 25/12/2026; modificado el 28/12/2026 |
 | "Presupuesto principal" de una empresa, para la web y la API (`PRESUPUESTO_PRINCIPAL`, `presupuesto_principal`) | Servicio | `core/servicios.py` | HU-19 (TI-19.1) | 25/12/2026 |
 | Texto de la ecuación y valores con 4 decimales, para la web y la API (`texto_ecuacion`, `cuatro_decimales`) | Servicio | `core/servicios.py` | HU-19 (TI-19.1) | 25/12/2026 |
 | Primer dato que falta en el resumen, para la web y la API (`aviso_resumen`) | Servicio | `core/servicios.py` | HU-15 (TI-15.2), HU-19 (TI-19.2) | 25/12/2026 |
 | Empresas del usuario, con `tiene_proyeccion` (`GET /api/empresas/`, `ListaEmpresas`) | Endpoint | `api/views.py`, `api/serializers.py`, `api/urls.py` | HU-19 (TI-19.1) | 25/12/2026 |
 | Categorías, productos, precios e historial de una empresa (`GET /api/empresas/<id>/datos/`, `DatosEmpresa`) | Endpoint | `api/views.py`, `api/serializers.py`, `api/urls.py` | HU-19 (TI-19.1) | 25/12/2026 |
-| Sumatorias, coeficientes, ecuación y unidades de la proyección vigente (`GET /api/empresas/<id>/proyeccion/`, `ProyeccionEmpresa`), con 404 si no hay (`proyeccion_o_404`); desde HU-11, también `r2`, `confiabilidad` y `tendencia` (`PeriodoTendenciaSerializer`) | Endpoint | `api/views.py`, `api/serializers.py`, `api/urls.py` | HU-19 (TI-19.1), HU-11 (TI-11.2) | 25/12/2026; modificado el 26/12/2026 |
-| Unidades y montos por línea y periodo (`GET /api/empresas/<id>/presupuesto/`, `PresupuestoEmpresa`), con el mensaje de lo que falta (`_lo_que_falta`, `MENSAJES_AVISO`) | Endpoint | `api/views.py`, `api/serializers.py`, `api/urls.py` | HU-19 (TI-19.2) | 25/12/2026 |
-| Totales, indicadores y controles de cuadre (`GET /api/empresas/<id>/resumen/`, `ResumenEmpresa`), con el mismo mensaje de lo que falta; desde HU-11, también `r2` y `confiabilidad` | Endpoint | `api/views.py`, `api/serializers.py`, `api/urls.py` | HU-19 (TI-19.2), HU-11 (TI-11.2) | 25/12/2026; modificado el 26/12/2026 |
+| Sumatorias, coeficientes, ecuación y unidades de la proyección vigente (`GET /api/empresas/<id>/proyeccion/`, `ProyeccionEmpresa`), con 404 si no hay (`proyeccion_o_404`); desde HU-11, también `r2`, `confiabilidad` y `tendencia` (`PeriodoTendenciaSerializer`); desde HU-31, `pendiente_recalculo` ya no va en `null` | Endpoint | `api/views.py`, `api/serializers.py`, `api/urls.py` | HU-19 (TI-19.1), HU-11 (TI-11.2), HU-31 (TI-31.1) | 25/12/2026; modificado el 28/12/2026 |
+| Unidades y montos por línea y periodo (`GET /api/empresas/<id>/presupuesto/`, `PresupuestoEmpresa`), con el mensaje de lo que falta (`_lo_que_falta`, `MENSAJES_AVISO`); desde HU-31, `pendiente_recalculo` ya no va en `null` | Endpoint | `api/views.py`, `api/serializers.py`, `api/urls.py` | HU-19 (TI-19.2), HU-31 (TI-31.1) | 25/12/2026; modificado el 28/12/2026 |
+| Totales, indicadores y controles de cuadre (`GET /api/empresas/<id>/resumen/`, `ResumenEmpresa`), con el mismo mensaje de lo que falta; desde HU-11, también `r2` y `confiabilidad`; desde HU-31, `pendiente_recalculo` ya no va en `null` | Endpoint | `api/views.py`, `api/serializers.py`, `api/urls.py` | HU-19 (TI-19.2), HU-11 (TI-11.2), HU-31 (TI-31.1) | 25/12/2026; modificado el 28/12/2026 |
 | Página de documentación de la API (`/api/docs/`, URL `api_docs` y `api_esquema`, `SPECTACULAR_SETTINGS`) | Documentación | `config/settings.py`, `api/urls.py` | HU-19 (TI-19.3) | 25/12/2026 |
 | Respuesta de `/api/sesion/` en la página de documentación (`IniciarSesionDocumentacion`) | Documentación | `api/serializers.py` | HU-19 (TI-19.3, F-A4) | 25/12/2026 |
 | Última línea con ventas de un grupo, la que recibe el remanente (`ultima_con_ventas`) | Cálculo | `calculos/servicios.py` | HU-33 (TI-33.2) | 26/12/2026 |
@@ -1929,6 +1959,9 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Pantalla de disponibilidad (URL `disponibilidad`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/disponibilidad/disponibilidad.html` | HU-28 (TI-28.2) | 28/12/2026 |
 | Alerta de los periodos en los que falta disponibilidad, para "Disponibilidad" y "Resumen" (`_faltantes`, `_texto_faltan`) | Vista y plantilla | `web/views.py`, `web/templates/web/resumen/_disponibilidad.html` | HU-28 (TI-28.2) | 28/12/2026 |
 | Disponibilidad de los Casos 1 y 2 en el script de casos de prueba | Datos de prueba | `fixtures/cargar_casos_prueba.py` | HU-28 (TI-28.2) | 28/12/2026 |
+| Marca de proyección pendiente de recalcular (`_marcar_pendiente`, que escribe `Presupuesto.pendiente_recalculo`) | Servicio | `core/servicios.py` | HU-31 (TI-31.1) | 28/12/2026 |
+| Aviso de recálculo, para el historial, "Proyección de unidades" y "Resumen" | Plantilla | `web/templates/web/proyeccion/_pendiente_recalculo.html` | HU-31 (TI-31.2) | 28/12/2026 |
+| Datos de la proyección vigente para "Proyección de unidades" (`_datos_vigente`) | Vista | `web/views.py` | HU-31 (TI-31.2) | 28/12/2026 |
 
 ## 12. Material de referencia
 
