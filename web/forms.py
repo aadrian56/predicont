@@ -430,3 +430,59 @@ class GerenteForm(forms.Form):
             except ValidationError as error:
                 self.add_error("clave1", error)
         return datos
+
+
+# HU-28 (TI-28.2): disponibilidad por periodo proyectado.
+
+
+class CampoEntero(forms.IntegerField):
+    """Casilla de un número entero: acepta "2 500" y rechaza los puntos y las comas.
+
+    IntegerField quita el ".000" antes de convertir: guardaría "1.000" como 1,
+    sin avisar. El espacio sí vale, porque así escribe los miles la web.
+    """
+
+    widget = forms.TextInput(attrs={"inputmode": "numeric"})
+
+    def to_python(self, value):
+        texto = "" if value is None else "".join(str(value).split())
+        if "." in texto:
+            raise ValidationError(self.error_messages["invalid"], code="invalid")
+        return super().to_python(texto)
+
+
+class DisponibilidadForm(forms.Form):
+    """Cuántas unidades puede ofrecer la empresa: una casilla por periodo proyectado.
+
+    periodos es lo que devuelve obtener_distribucion (numero y etiqueta);
+    iniciales, lo que devuelve obtener_disponibilidad. Una casilla vacía quita
+    el dato; un 0 sí cuenta. No guarda: la vista llama a guardar_disponibilidad
+    con disponibilidad().
+    """
+
+    def __init__(self, periodos, iniciales, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._campos = {}
+        for periodo in periodos:
+            numero = periodo["numero"]
+            self._campos[numero] = f"disponibilidad_{numero}"
+            self.fields[self._campos[numero]] = CampoEntero(
+                label=periodo["etiqueta"],
+                required=False,
+                initial=iniciales.get(numero),
+                min_value=0,
+                max_value=UNIDADES_MAXIMAS,
+                error_messages={
+                    "min_value": "La disponibilidad no puede ser negativa.",
+                    "max_value": "El número es demasiado grande.",
+                    "invalid": "Escribe un número entero, sin puntos ni comas, por ejemplo 120.",
+                },
+            )
+
+    def casilla(self, numero):
+        """Para la plantilla: la casilla de un periodo."""
+        return self[self._campos[numero]]
+
+    def disponibilidad(self):
+        """Lista para guardar_disponibilidad: numero de periodo -> unidades, o None si está vacía."""
+        return {numero: self.cleaned_data[campo] for numero, campo in self._campos.items()}
