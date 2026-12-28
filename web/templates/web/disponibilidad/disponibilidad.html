@@ -1,0 +1,124 @@
+{% extends "web/base.html" %}
+
+{% block titulo %}Disponibilidad{% if empresa %} de {{ empresa.nombre }}{% endif %} | Predicont{% endblock %}
+
+{% block ruta %}Disponibilidad{% endblock %}
+
+{% block contenido %}
+
+{% if not empresa %}
+
+<div class="encabezado-pagina">
+    <div>
+        <span class="antetitulo">Presupuesto de ventas</span>
+        <h1 class="titulo-pagina">Disponibilidad</h1>
+        <p class="descripcion-pagina">Elige la empresa cuya disponibilidad quieres registrar.</p>
+    </div>
+</div>
+
+{% if empresas %}
+    <div class="tabla-contenedor">
+        <table class="tabla">
+            <thead>
+                <tr>
+                    <th scope="col">Empresa</th>
+                    <th scope="col">Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in empresas %}
+                    <tr>
+                        <td>{{ item.nombre }}</td>
+                        <td><a href="{% url 'disponibilidad' %}?empresa={{ item.pk }}" class="boton boton-secundario boton-pequeno">Ver disponibilidad</a></td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% else %}
+    <div class="aviso aviso-info">
+        <span class="aviso-icono" aria-hidden="true">i</span>
+        <div>
+            <strong>Todavía no hay empresas registradas.</strong>
+            <a href="{% url 'empresa_crear' %}">Registra la primera empresa</a> para indicar su disponibilidad.
+        </div>
+    </div>
+{% endif %}
+
+{% else %}
+
+<div class="encabezado-pagina">
+    <div>
+        <span class="antetitulo">Presupuesto de ventas</span>
+        <h1 class="titulo-pagina">Disponibilidad de {{ empresa.nombre }}</h1>
+        <p class="descripcion-pagina">Cuánto puede ofrecer la empresa en cada periodo. Se compara con el total proyectado y no lo cambia.</p>
+    </div>
+    <a href="{% url 'disponibilidad' %}" class="boton boton-secundario">Cambiar de empresa</a>
+</div>
+
+{% if not vigente %}
+
+<div class="aviso aviso-info" role="status">
+    <span class="aviso-icono" aria-hidden="true">i</span>
+    <div>
+        <strong>Primero proyecta las unidades: la disponibilidad se registra por cada periodo proyectado.</strong>
+        <a class="boton boton-secundario boton-pequeno" href="{% url 'proyeccion_unidades' %}?empresa={{ empresa.pk }}">Ir a proyectar</a>
+    </div>
+</div>
+
+{% else %}
+
+{% include "web/resumen/_disponibilidad.html" %}
+
+<form method="post">
+    {% csrf_token %}
+    <div class="tarjeta">
+        <h2 class="titulo-seccion">Disponibilidad por periodo ({{ empresa.unidad_medida }})</h2>
+        <p class="descripcion-pagina">Una casilla vacía no se compara. Un 0 sí: significa que no hay nada disponible.</p>
+        {% if form.errors %}
+            <div class="aviso aviso-error" role="alert">
+                <span class="aviso-icono" aria-hidden="true">!</span>
+                <div><strong>No se guardó nada.</strong> Corrige lo que se indica en la tabla y guarda otra vez.</div>
+            </div>
+        {% endif %}
+        <div class="tabla-contenedor">
+            <table class="tabla">
+                <thead>
+                    <tr>
+                        <th scope="col">Periodo</th>
+                        <th scope="col" class="celda-numero">Proyectadas</th>
+                        <th scope="col">Disponibles</th>
+                        <th scope="col">Resultado</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for fila in filas %}
+                        <tr>
+                            <td><label for="{{ fila.casilla.id_for_label }}">{{ fila.etiqueta }}</label></td>
+                            <td class="celda-numero">{{ fila.proyectadas }}</td>
+                            <td>
+                                {{ fila.casilla }}
+                                {% if fila.casilla.errors %}<small class="error-campo" id="{{ fila.casilla.id_for_label }}_error">{{ fila.casilla.errors.0 }}</small>{% endif %}
+                            </td>
+                            <td>
+                                {% if fila.falta %}<span class="insignia insignia-amarilla">{{ fila.falta|capfirst }}</span>
+                                {% elif fila.sin_dato %}—
+                                {% else %}<span class="insignia">Alcanza</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div class="acciones-participacion">
+            <button type="submit" class="boton">Guardar disponibilidad</button>
+        </div>
+    </div>
+</form>
+
+{% endif %}
+
+{% endif %}
+
+{% endblock %}

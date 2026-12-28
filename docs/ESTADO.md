@@ -159,6 +159,7 @@ Errores encontrados en código ya entregado o durante la revisión, para el aná
 
 | Código | Fecha | Encontrada en | Historia de origen | Descripción | Tarea que la corrige | Estado |
 |---|---|---|---|---|---|---|
+| F-H1 | 28/12/2026 | Programación de TI-28.2, `/empresas/<id>/historial/nuevo/` | HU-04 (TI-04.2) | En las casillas de unidades del historial, "1.000" se guarda como 1 y "12.000" como 12, sin avisar; "1.300" sí da error. El campo entero de Django quita el ".000" antes de convertir. Un historial mal guardado cambia la recta y toda la proyección. Se puede corregir con `CampoEntero`, de TI-28.2, que rechaza los puntos | Por definir, de tipo "Corrección" | Pendiente |
 
 ### Faltas encontradas por Rosa
 
