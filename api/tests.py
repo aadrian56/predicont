@@ -1,4 +1,5 @@
-"""Pruebas de la API: sesión por token y permiso por empresa (HU-18), y consultas (HU-19).
+"""Pruebas de la API: sesión por token y permiso por empresa (HU-18), consultas (HU-19)
+y contraseña propia en lugar de la temporal (HU-35).
 
 La protección de HU-18 se prueba con VistaProtegida y VistaDeEmpresa, que solo
 existen en este archivo y se publican cambiando ROOT_URLCONF. Los endpoints de
@@ -49,9 +50,11 @@ from core.servicios import (
     guardar_porcentaje_contado,
     guardar_precios,
     guardar_proyeccion,
+    marcar_clave_temporal,
     obtener_historial,
     presupuesto_principal,
     texto_r2,
+    tiene_clave_temporal,
 )
 
 CLAVE = "Clave-de-prueba-2026"
@@ -121,6 +124,13 @@ class _BaseApiTests(TestCase):
     def renovar(self, refresh):
         return self.client.post(reverse("sesion_renovar"), {"refresh": refresh})
 
+    def crear_clave(self, username="gerente", password=CLAVE, nueva="Mi-propia-clave-2026"):
+        """Cambia la temporal (password) por la nueva. Un dato en None no se envía."""
+        datos = {"username": username, "password": password, "nueva": nueva}
+        return self.client.post(
+            reverse("sesion_clave"), {campo: valor for campo, valor in datos.items() if valor is not None}
+        )
+
     def consultar(self, access=None):
         cabeceras = {"Authorization": f"Bearer {access}"} if access else {}
         return self.client.get("/api/prueba/", headers=cabeceras)
@@ -132,6 +142,7 @@ class InicioSesionTests(_BaseApiTests):
     def test_rutas_de_la_seccion_7(self):
         self.assertEqual(reverse("sesion"), "/api/sesion/")
         self.assertEqual(reverse("sesion_renovar"), "/api/sesion/renovar/")
+        self.assertEqual(reverse("sesion_clave"), "/api/sesion/clave/")
 
     def test_credenciales_validas_devuelven_los_dos_tokens(self):
         respuesta = self.iniciar()
@@ -161,6 +172,17 @@ class InicioSesionTests(_BaseApiTests):
         self.assertEqual(respuesta.status_code, 401)
         self.assertIn("detail", respuesta.json())
         self.assertNotIn("access", respuesta.json())
+
+    def test_los_espacios_de_la_contrasena_cuentan_como_en_la_web(self):
+        """F-R1: la API los recortaba y daba 401 con la contraseña correcta."""
+        for clave in (f" {CLAVE}", f"{CLAVE} "):
+            with self.subTest(clave=clave):
+                self.usuario.set_password(clave)
+                self.usuario.save()
+                web = self.client.post(reverse("login"), {"username": "gerente", "password": clave})
+                self.assertEqual(web.status_code, 302)
+                self.assertEqual(self.iniciar(password=clave).status_code, 200)
+                self.assertEqual(self.iniciar(password=CLAVE).status_code, 401)
 
     def test_usuario_desactivado_no_puede_entrar(self):
         crear_usuario("inactivo", is_active=False)
@@ -309,7 +331,7 @@ class AccesoEmpresaTests(_BaseApiTests):
 class ClaveTemporalTests(_BaseApiTests):
     """CP-26, parte de la app: con contraseña temporal no se entregan tokens."""
 
-    AVISO = "Cambia tu contraseña en la web antes de usar la app."
+    AVISO = "Tu contraseña es temporal: crea la tuya para entrar."
     CLAVE_NUEVA = "Otra-clave-propia-2026"
 
     def marcar_temporal(self):
@@ -346,6 +368,110 @@ class ClaveTemporalTests(_BaseApiTests):
         self.assertEqual(con_nueva.status_code, 200)
         self.assertEqual(set(con_nueva.json()), {"access", "refresh"})
         self.assertEqual(self.iniciar("gerente_nuevo").status_code, 401)
+
+    def test_gerente_nuevo_crea_la_clave_en_la_app_y_entra(self):
+        agregar_gerente("gerente_nuevo", CLAVE, Empresa.objects.create(nombre="Empresa del gerente nuevo"))
+        primero = self.iniciar("gerente_nuevo")
+        self.assertEqual(primero.status_code, 403)
+        self.assertEqual(primero.json(), {"detail": self.AVISO})
+
+        creada = self.crear_clave("gerente_nuevo", nueva=self.CLAVE_NUEVA)
+        self.assertEqual(creada.status_code, 200)
+        self.assertEqual(set(creada.json()), {"access", "refresh"})
+        self.assertEqual(self.iniciar("gerente_nuevo", self.CLAVE_NUEVA).status_code, 200)
+        self.assertEqual(self.iniciar("gerente_nuevo").status_code, 401)
+
+
+class CrearClaveTests(_BaseApiTests):
+    """HU-35 (TI-35.1): el usuario cambia la contraseña temporal por la suya y recibe los tokens."""
+
+    NUEVA = "Mi-propia-clave-2026"
+
+    def setUp(self):
+        marcar_clave_temporal(self.usuario, True)
+
+    def comprobar_rechazo(self, respuesta, codigo):
+        """Con un error no hay tokens y la contraseña temporal sigue activa."""
+        self.assertEqual(respuesta.status_code, codigo)
+        self.assertFalse({"access", "refresh"} & set(respuesta.json()))
+        guardado = get_user_model().objects.get(pk=self.usuario.pk)
+        self.assertEqual(guardado.password, self.usuario.password)
+        self.assertTrue(tiene_clave_temporal(guardado))
+
+    def test_cp_30(self):
+        asignar_empresa(self.usuario, Empresa.objects.create(nombre="Empresa del gerente"))
+        for nueva, motivo in (
+            ("abc12", "La contraseña es demasiado corta. Debe contener por lo menos 8 caracteres."),
+            (CLAVE, "La contraseña nueva no puede ser igual a la temporal."),
+        ):
+            with self.subTest(nueva=nueva):
+                respuesta = self.crear_clave(nueva=nueva)
+                self.comprobar_rechazo(respuesta, 400)
+                self.assertEqual(respuesta.json(), {"nueva": [motivo]})
+
+        valida = self.crear_clave(nueva=self.NUEVA)
+        self.assertEqual(valida.status_code, 200)
+        tokens = valida.json()
+        self.assertEqual(set(tokens), {"access", "refresh"})
+        # Los dos sirven: con uno se abre "Mis empresas" y con el otro se renueva la sesión.
+        empresas = self.client.get(
+            reverse("api_empresas"), headers={"Authorization": f"Bearer {tokens['access']}"}
+        )
+        self.assertEqual([empresa["nombre"] for empresa in empresas.json()], ["Empresa del gerente"])
+        self.assertEqual(self.renovar(tokens["refresh"]).status_code, 200)
+
+        # La temporal ya no sirve, ni para entrar ni para cambiarla otra vez.
+        self.assertEqual(self.iniciar().status_code, 401)
+        self.assertEqual(self.crear_clave().status_code, 401)
+        self.assertEqual(self.iniciar(password=self.NUEVA).status_code, 200)
+
+    def test_dice_todos_los_motivos_a_la_vez(self):
+        respuesta = self.crear_clave(nueva="12345")
+        self.comprobar_rechazo(respuesta, 400)
+        self.assertEqual(respuesta.json(), {"nueva": [
+            "La contraseña es demasiado corta. Debe contener por lo menos 8 caracteres.",
+            "Esta contraseña es demasiado común.",
+            "Esta contraseña es completamente numérica.",
+        ]})
+
+    def test_si_falta_un_dato_responde_400_en_ese_campo(self):
+        for falta in ("username", "password", "nueva"):
+            for vacio in (None, ""):
+                with self.subTest(falta=falta, vacio=vacio):
+                    respuesta = self.crear_clave(**{falta: vacio})
+                    self.comprobar_rechazo(respuesta, 400)
+                    self.assertEqual(set(respuesta.json()), {falta})
+
+    def test_sin_la_temporal_correcta_responde_401_y_no_revisa_la_nueva(self):
+        """Criterio 4."""
+        for datos in ({"password": "otra-clave"}, {"username": "nadie"}):
+            with self.subTest(datos=datos):
+                respuesta = self.crear_clave(nueva="abc", **datos)
+                self.comprobar_rechazo(respuesta, 401)
+                self.assertEqual(set(respuesta.json()), {"detail"})
+        get_user_model().objects.filter(pk=self.usuario.pk).update(is_active=False)
+        self.comprobar_rechazo(self.crear_clave(), 401)
+
+    def test_si_ya_no_es_temporal_responde_403_y_no_la_cambia(self):
+        marcar_clave_temporal(self.usuario, False)
+        for nueva in (self.NUEVA, "abc"):
+            with self.subTest(nueva=nueva):
+                respuesta = self.crear_clave(nueva=nueva)
+                self.assertEqual(respuesta.status_code, 403)
+                self.assertEqual(
+                    respuesta.json(), {"detail": "Tu contraseña ya no es temporal: inicia sesión con ella."}
+                )
+        self.assertEqual(self.iniciar().status_code, 200)
+
+    def test_los_espacios_cuentan_en_la_temporal_y_en_la_nueva(self):
+        """F-R1: igual que al iniciar sesión."""
+        temporal, nueva = f" {CLAVE} ", f" {self.NUEVA} "
+        self.usuario.set_password(temporal)
+        self.usuario.save()
+        self.assertEqual(self.crear_clave(password=CLAVE, nueva=nueva).status_code, 401)
+        self.assertEqual(self.crear_clave(password=temporal, nueva=nueva).status_code, 200)
+        self.assertEqual(self.iniciar(password=self.NUEVA).status_code, 401)
+        self.assertEqual(self.iniciar(password=nueva).status_code, 200)
 
 
 # HU-19 (TI-19.1): empresas, datos y proyección.
@@ -1179,7 +1305,7 @@ class ResumenEmpresaTests(_BasePresupuestoTests):
 class DocumentacionTests(SimpleTestCase):
     """Criterio 3: los endpoints están documentados en una página navegable."""
 
-    SESION = ["/api/sesion/", "/api/sesion/renovar/"]
+    SESION = ["/api/sesion/", "/api/sesion/renovar/", "/api/sesion/clave/"]
     CONSULTA = [
         "/api/empresas/",
         "/api/empresas/{empresa_id}/datos/",
@@ -1200,7 +1326,7 @@ class DocumentacionTests(SimpleTestCase):
         self.assertContains(respuesta, "API de Predicont")
         self.assertContains(respuesta, "/api/docs/esquema/")
 
-    def test_documenta_los_siete_endpoints_con_su_metodo_y_descripcion(self):
+    def test_documenta_los_ocho_endpoints_con_su_metodo_y_descripcion(self):
         rutas = self.esquema()["paths"]
         esperado = {ruta: ["post"] for ruta in self.SESION}
         esperado.update({ruta: ["get"] for ruta in self.CONSULTA})
@@ -1211,7 +1337,7 @@ class DocumentacionTests(SimpleTestCase):
                     self.assertTrue(operacion["description"])
                     self.assertIn("application/json", operacion["responses"]["200"]["content"])
 
-    def test_los_dos_de_sesion_documentan_los_tokens_que_entregan(self):
+    def test_los_tres_de_sesion_documentan_los_tokens_que_entregan(self):
         esquema = self.esquema()
         for ruta in self.SESION:
             with self.subTest(ruta=ruta):
@@ -1221,6 +1347,21 @@ class DocumentacionTests(SimpleTestCase):
                 # Los writeOnly solo se envían: la página no los muestra en la respuesta.
                 entrega = {nombre for nombre, campo in campos.items() if not campo.get("writeOnly")}
                 self.assertEqual(entrega, {"access", "refresh"})
+
+    def test_cambiar_la_contrasena_temporal_muestra_lo_que_recibe_y_no_pide_token(self):
+        """HU-35 (TI-35.1)."""
+        esquema = self.esquema()
+        operacion = esquema["paths"]["/api/sesion/clave/"]["post"]
+        componente = operacion["requestBody"]["content"]["application/json"]["schema"]["$ref"].split("/")[-1]
+        campos = esquema["components"]["schemas"][componente]["properties"]
+        recibe = {nombre for nombre, campo in campos.items() if not campo.get("readOnly")}
+        self.assertEqual(recibe, {"username", "password", "nueva"})
+        self.assertNotIn("security", operacion)
+
+    def test_la_descripcion_general_nombra_lo_unico_que_se_puede_cambiar(self):
+        descripcion = self.esquema()["info"]["description"]
+        self.assertIn("/api/sesion/clave/", descripcion)
+        self.assertNotIn("solo de lectura", descripcion)
 
     def test_las_consultas_indican_que_piden_token(self):
         esquema = self.esquema()

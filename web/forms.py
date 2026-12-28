@@ -2,6 +2,7 @@ from decimal import Decimal
 
 from django import forms
 from django.contrib.auth import get_user_model
+from django.contrib.auth.forms import PasswordChangeForm
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 
@@ -13,6 +14,7 @@ from core.servicios import (
     buscar_usuario,
     categoria_tiene_datos_como_linea,
     empresa_tiene_datos,
+    validar_clave_nueva,
 )
 
 MENSAJE_NOMBRE_REPETIDO = "Ya existe una empresa con ese nombre."
@@ -379,6 +381,22 @@ class PeriodoHistoricoForm(forms.Form):
     def unidades(self):
         """Unidades listas para los servicios: (categoria_id, producto_id o None) -> int."""
         return {clave: self.cleaned_data[campo] for campo, clave in self._claves.items()}
+
+
+# HU-35 (TI-35.1): cambiar la contraseña, con las mismas reglas que la API.
+
+
+class CambiarClaveForm(PasswordChangeForm):
+    """El formulario de Django, pero las reglas de la nueva son las de validar_clave_nueva."""
+
+    def validate_password_for_user(self, user, password_field_name="password2"):
+        nueva = self.cleaned_data.get(password_field_name)
+        if nueva:
+            try:
+                # Si la actual es incorrecta, Django ya puso su error y aquí llega None.
+                validar_clave_nueva(user, self.cleaned_data.get("old_password"), nueva)
+            except ValidationError as error:
+                self.add_error(password_field_name, error)
 
 
 # HU-01 (TI-01.6): el contador agrega un gerente a una empresa suya.

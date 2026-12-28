@@ -1,4 +1,5 @@
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
@@ -35,6 +36,7 @@ from .servicios import (
     asignar_empresa,
     aviso_resumen,
     buscar_usuario,
+    cambiar_clave_temporal,
     categoria_tiene_datos_como_linea,
     crear_categoria,
     crear_empresa,
@@ -47,6 +49,7 @@ from .servicios import (
     guardar_porcentaje_contado,
     guardar_precios,
     lineas_sin_precio,
+    marcar_clave_temporal,
     obtener_disponibilidad,
     obtener_precios,
     presupuesto_principal,
@@ -55,6 +58,7 @@ from .servicios import (
     rol_usuario,
     texto_ecuacion,
     tiene_clave_temporal,
+    validar_clave_nueva,
 )
 
 
@@ -2914,3 +2918,70 @@ class PruebaDisponibilidadGuardada(_BaseDistribucion):
         guardar_disponibilidad(otro, {6: 1})
         self.assertEqual(obtener_disponibilidad(presupuesto), {})
         self.assertEqual(self.faltan(presupuesto), [None, None, None])
+
+
+# HU-35 (TI-35.1): el usuario cambia su contraseña temporal por la suya.
+
+
+class PruebaClaveNueva(TestCase):
+    TEMPORAL = "Temporal-segura-2026"
+    PROPIA = "Mi-propia-clave-2026"
+
+    def setUp(self):
+        empresa = Empresa.objects.create(nombre="Empresa Uno", tipo_periodo=TipoPeriodo.MENSUAL)
+        self.gerente, _ = agregar_gerente("pedro", self.TEMPORAL, empresa)
+
+    def guardado(self):
+        """El gerente como está en la base."""
+        return get_user_model().objects.get(pk=self.gerente.pk)
+
+    def comprobar_que_no_cambio_nada(self):
+        self.assertEqual(self.guardado().password, self.gerente.password)
+        self.assertTrue(tiene_clave_temporal(self.guardado()))
+
+    def test_cada_regla_dice_su_motivo(self):
+        corta = "La contraseña es demasiado corta. Debe contener por lo menos 8 caracteres."
+        comun = "Esta contraseña es demasiado común."
+        numeros = "Esta contraseña es completamente numérica."
+        for nueva, motivos in (
+            (self.TEMPORAL, ["La contraseña nueva no puede ser igual a la temporal."]),
+            ("abc12", [corta]),
+            ("password1", [comun]),
+            ("8462059173", [numeros]),
+            ("pedro-99", ["La contraseña es demasiado similar a la de nombre de usuario."]),
+            ("12345", [corta, comun, numeros]),
+        ):
+            with self.subTest(nueva=nueva):
+                with self.assertRaises(ValidationError) as contexto:
+                    validar_clave_nueva(self.gerente, self.TEMPORAL, nueva)
+                self.assertEqual(contexto.exception.messages, motivos)
+
+    def test_validar_no_guarda_nada(self):
+        validar_clave_nueva(self.gerente, self.TEMPORAL, self.PROPIA)
+        self.comprobar_que_no_cambio_nada()
+
+    def test_una_propia_si_se_puede_repetir(self):
+        marcar_clave_temporal(self.gerente, False)
+        validar_clave_nueva(self.guardado(), self.TEMPORAL, self.TEMPORAL)
+
+    def test_cambia_la_contrasena_y_la_marca(self):
+        cambiar_clave_temporal(self.gerente, self.TEMPORAL, self.PROPIA)
+        guardado = self.guardado()
+        self.assertTrue(guardado.check_password(self.PROPIA))
+        self.assertFalse(guardado.check_password(self.TEMPORAL))
+        self.assertFalse(tiene_clave_temporal(guardado))
+
+    def test_si_no_cumple_las_reglas_no_cambia_nada(self):
+        for nueva in ("abc12", self.TEMPORAL):
+            with self.subTest(nueva=nueva):
+                with self.assertRaises(ValidationError):
+                    cambiar_clave_temporal(self.gerente, self.TEMPORAL, nueva)
+                self.comprobar_que_no_cambio_nada()
+
+    def test_si_falla_la_marca_tampoco_cambia_la_contrasena(self):
+        antes = self.guardado().password
+        with patch("core.servicios.marcar_clave_temporal", side_effect=RuntimeError):
+            with self.assertRaises(RuntimeError):
+                cambiar_clave_temporal(self.gerente, self.TEMPORAL, self.PROPIA)
+        self.assertEqual(self.guardado().password, antes)
+        self.assertTrue(tiene_clave_temporal(self.guardado()))
