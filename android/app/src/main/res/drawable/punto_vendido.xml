@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Un periodo ya vendido en la tendencia: en el gráfico y en su leyenda. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="18dp"
+    android:height="18dp"
+    android:viewportWidth="18"
+    android:viewportHeight="18">
+    <path
+        android:fillColor="@color/grafito"
+        android:pathData="M4,9 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0 z"
+        android:strokeColor="@color/blanco"
+        android:strokeWidth="2" />
+</vector>
