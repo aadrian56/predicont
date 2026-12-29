@@ -37,6 +37,11 @@ class GraficosViewModel : ViewModel() {
     private val _seleccion = MutableLiveData(Seleccion())
     val seleccion: LiveData<Seleccion> = _seleccion
 
+    private val _enDinero = MutableLiveData(false)
+
+    /** Si el círculo va en dinero. Si no, en unidades. No cambia al elegir otra cosa. */
+    val enDinero: LiveData<Boolean> = _enDinero
+
     /** Con `null` vuelve a "Todo". El periodo sigue elegido. */
     fun elegirCategoria(id: Long?) = cambiar { copy(categoriaId = id, productoId = null) }
 
@@ -44,6 +49,10 @@ class GraficosViewModel : ViewModel() {
     fun elegirProducto(id: Long?) = cambiar { copy(productoId = id) }
 
     fun elegirPeriodo(numero: Int) = cambiar { copy(periodo = numero) }
+
+    fun verEnDinero(si: Boolean) {
+        _enDinero.value = si
+    }
 
     private fun cambiar(cambio: Seleccion.() -> Seleccion) {
         _seleccion.value = checkNotNull(_seleccion.value).cambio()

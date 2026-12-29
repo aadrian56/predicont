@@ -14,6 +14,21 @@
     <string name="graficos_ya_vendido">Ya vendido</string>
     <string name="graficos_por_vender">Por vender</string>
 
+    <!-- El círculo. Con "Todo", la pregunta es cuál va primero, y la frase empieza con su nombre. Con algo elegido, la
+         pregunta lleva el suyo. Las frases llevan el número, la unidad o la moneda, y el primer periodo y el último o,
+         si es uno solo, ese. -->
+    <string name="graficos_mas_unidades">¿Qué se venderá más?</string>
+    <string name="graficos_mas_dinero">¿Qué dejará más dinero?</string>
+    <string name="graficos_cuanto_aporta">¿Cuánto aporta %1$s?</string>
+    <string name="graficos_primera">%1$s: %2$s de cada 100 %3$s, de %4$s a %5$s.</string>
+    <string name="graficos_primera_uno">%1$s: %2$s de cada 100 %3$s, en %4$s.</string>
+    <string name="graficos_aporta">%1$s de cada 100 %2$s, de %3$s a %4$s.</string>
+    <string name="graficos_aporta_uno">%1$s de cada 100 %2$s, en %3$s.</string>
+    <string name="graficos_dinero">Dinero</string>
+    <string name="graficos_otras">Otras</string>
+    <string name="graficos_ventas_brutas">Ventas brutas, antes de los descuentos.</string>
+    <string name="graficos_nada_que_repartir">No hay ventas que repartir.</string>
+
     <!-- Una categoría o un producto que se agregó después de proyectar. -->
     <string name="graficos_sin_proyectar">Todavía no está en la proyección. Saldrá cuando se proyecte otra vez en la web.</string>
 

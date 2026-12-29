@@ -64,6 +64,22 @@ class GraficosViewModelTest {
     }
 
     @Test
+    fun `el circulo empieza en unidades y se queda en dinero al elegir otra cosa`() {
+        assertEquals(false, viewModel.enDinero.value)
+
+        viewModel.verEnDinero(true)
+        viewModel.elegirCategoria(4)
+        viewModel.elegirProducto(1)
+        viewModel.elegirPeriodo(8)
+        viewModel.elegirCategoria(null)
+        assertEquals(true, viewModel.enDinero.value)
+
+        viewModel.verEnDinero(false)
+        assertEquals(false, viewModel.enDinero.value)
+        assertEquals("lo elegido no cambia", Seleccion(null, null, 8), elegido)
+    }
+
+    @Test
     fun `lo que todavia existe sigue elegido`() {
         val caso = Casos.caso2
         val (bebidas, jugo) = caso.buscar("Jugo")
