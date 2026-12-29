@@ -62,7 +62,7 @@ Tareas comunes del sprint (no tienen ficha; se registran aquí). Responsable del
 | HU-21 | Resumen en la app | Rosa | 5 | En progreso (TI-21.1 terminada el 28/12/2026) | [HU-21](historias/HU-21.md) | — | — |
 | IT-02 | Despliegue y APK | Anthony | 8 | Pendiente | — | — | — |
 | HU-22 | Detalle por categoría y producto en la app | Rosa | 3 | Pendiente | — | — | — |
-| HU-23 | Gráficos en la app | Heidy | 5 | Pendiente | — | — | — |
+| HU-23 | Gráficos en la app | Heidy | 5 | En progreso (TI-23.1 terminada el 29/12/2026) | [HU-23](historias/HU-23.md) | — | — |
 | HU-24 | Confiabilidad y cálculo en la app | Anthony | 3 | Pendiente | — | — | — |
 | HU-25 | Manejo de errores y falta de conexión | Rosa | 3 | Pendiente | — | — | — |
 

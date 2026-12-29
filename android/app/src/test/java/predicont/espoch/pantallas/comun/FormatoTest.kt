@@ -64,6 +64,26 @@ class FormatoTest {
     }
 
     @Test
+    fun `en una cuenta no se escriben los ceros que sobran`() {
+        comprobar("760", hastaDecimales(decimal("760.00000000"), 4))
+        comprobar("195,4667", hastaDecimales(decimal("195.46666667"), 4))
+        comprobar("1 400", hastaDecimales(decimal("1400.00000000"), 2))
+        comprobar("310,21", hastaDecimales(decimal("310.20952403"), 2))
+        comprobar("12,5", hastaDecimales(decimal("12.5000"), 2))
+        comprobar("0,13", hastaDecimales(decimal("0.125"), 2))
+    }
+
+    /** La web y la API escriben "−", que es más ancho que el guion. */
+    @Test
+    fun `en una cuenta el signo menos es el de la ecuacion`() {
+        comprobar("−100", hastaDecimales(decimal("-100.00000000"), 4))
+        comprobar("−1 234,5", hastaDecimales(decimal("-1234.5"), 2))
+        // Lo que se redondea a 0 no lleva signo.
+        comprobar("0", hastaDecimales(decimal("-0.00001"), 4))
+        comprobar("0", hastaDecimales(decimal("0E-8"), 4))
+    }
+
+    @Test
     fun `un dato que falta es una raya y nunca un cero`() {
         val escritos = listOf(
             monto(null), conMoneda(null, "USD"), unidades(null, "pares"), porcentaje(null), porcentajeCorto(null),
@@ -75,9 +95,10 @@ class FormatoTest {
 
     @Test
     fun `un numero no se puede partir entre dos lineas`() {
-        for (escrito in listOf(monto(decimal("150016.20")), entero(1240), porcentaje(decimal("10.56")))) {
-            assertFalse(escrito, ' ' in escrito)
-        }
+        val escritos = listOf(
+            monto(decimal("150016.20")), entero(1240), porcentaje(decimal("10.56")), hastaDecimales(decimal("1400"), 2),
+        )
+        for (escrito in escritos) assertFalse(escrito, ' ' in escrito)
         // La unidad y la moneda sí pueden bajar a otra línea.
         assertEquals(listOf("1\u00A0240", "pares"), unidades(1240, "pares").split(' '))
         assertEquals(listOf("150\u00A0016,20", "USD"), conMoneda(decimal("150016.20"), "USD").split(' '))
