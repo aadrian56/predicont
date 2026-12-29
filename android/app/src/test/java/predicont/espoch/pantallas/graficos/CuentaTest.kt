@@ -1,18 +1,14 @@
 package predicont.espoch.pantallas.graficos
 
-import java.io.File
-import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.w3c.dom.Element
 import predicont.espoch.Caso
 import predicont.espoch.Casos
-import predicont.espoch.R
+import predicont.espoch.Textos
 import predicont.espoch.datos.remoto.Categoria
 import predicont.espoch.datos.remoto.PeriodoPresupuesto
-import predicont.espoch.pantallas.comun.Texto
 
 /** "Ver cómo se calculó" (CP-33). Compara lo mismo que se lee en la pantalla, línea por línea. */
 class CuentaTest {
@@ -20,23 +16,9 @@ class CuentaTest {
     private val calzado = Casos.empresas[0]
     private val alimentos = Casos.empresas[1]
 
-    /** Los textos de la app. Se leen del archivo porque el orden de los números de una cuenta está ahí. */
-    private val textos: Map<Int, String> by lazy {
-        val archivo = DocumentBuilderFactory.newInstance().newDocumentBuilder()
-            .parse(File("src/main/res/values/textos_graficos.xml"))
-        val nodos = archivo.getElementsByTagName("string")
-        (0 until nodos.length).map { nodos.item(it) as Element }
-            .associate { R.string::class.java.getField(it.getAttribute("name")).getInt(null) to it.textContent }
-    }
-
-    private fun leer(texto: Texto): String = when (texto) {
-        is Texto.Propio -> textos.getValue(texto.id).format(*texto.datos.toTypedArray())
-        is Texto.DeLaApi -> texto.valor
-    }.replace('\u00A0', ' ')
-
     private fun leer(cuenta: Cuenta?): List<String> {
         val pasos = listOfNotNull(cuenta?.parte, cuenta?.periodo).flatMap { listOf(it.titulo, it.valor, it.nota) }
-        return (pasos + cuenta?.vendido).filterNotNull().map(::leer)
+        return (pasos + cuenta?.vendido).filterNotNull().map(Textos::leer)
     }
 
     private fun elegir(caso: Caso, nombre: String, periodo: Int?): Seleccion {
