@@ -1612,6 +1612,43 @@ Tareas de ingeniería:
 | TI-20.1 | Proyecto Android base: MVVM, Retrofit, librería de gráficos, colores y dirección de la API | Desarrollo | 3 | Rosa | 28/12 |
 | TI-20.2 | Iniciar, mantener y cerrar la sesión, con las láminas del inicio y pruebas | Desarrollo | 5 | Rosa | 28/12 al 30/12 |
 
+#### Implementado
+
+Hecha el 28/12/2026. Pull requests #61 (especificación, plan y TI-20.1), #64 (corrección de F-R3 y TI-20.2) y #68 (pruebas de aceptación, revisión y cierre). Ficha: [HU-20](historias/HU-20.md).
+
+TI-20.1 (Rosa): proyecto `android/`, con el identificador `predicont.espoch`; la base que usan todas las pantallas (`Contenedor`, `ApiPredicont`, `Consultas`, `Respuesta`, `EmpresaRepositorio` y `PrincipalActivity`); los colores de la web y de las categorías, la letra y el tema; MPAndroidChart instalada; y la sección 9 del README, con cómo abrir, ejecutar y probar la app.
+
+TI-20.2 (Rosa): inicio de sesión con las láminas (`InicioSesionFragment`, `AccesoViewModel`, `LaminasView`); "Mis empresas" con los nombres y el botón "Salir" (`EmpresasFragment`); sesión guardada con los tokens cifrados (`SesionRepositorio`, `SesionCifrada`); renovación automática (`InterceptorSesion`); franja de servidor lento (`AvisoServidor`); y mensajes de error (`Mensajes.kt`). Pruebas con CP-24 en `InterceptorSesionTest` y con CP-26 en `SesionRepositorioTest`.
+
+Lo que usan las historias siguientes. Las rutas parten de `android/app/src/main/java/predicont/espoch/`; las que empiezan con `res/`, de `android/app/src/main/`:
+
+| Elemento | Qué hace |
+|---|---|
+| `Contenedor` (`Contenedor.kt`) | Crea una sola vez los clientes de la API y los repositorios. Cada historia agrega aquí su repositorio, y la fábrica de su ViewModel lo toma de ahí |
+| `ApiPredicont` (`datos/remoto/ApiPredicont.kt`) | Todas las direcciones de la API en una sola interfaz. Cada historia agrega las suyas |
+| `Consultas` y `Respuesta` (`datos/remoto/Consultas.kt`, `datos/Respuesta.kt`) | Todo repositorio consulta con `consultas.consultar`, como `EmpresaRepositorio`. Devuelve `Exito`, `Rechazada` (código, motivo y motivos por campo), `SinInternet` o `SinRespuesta`; nunca una excepción |
+| `SesionRepositorio` (`datos/SesionRepositorio.kt`) | El único lugar que abre y cierra la sesión: `iniciar`, `guardar` y `cerrar`. Al cambiar, `PrincipalActivity` elige sola la pantalla, así que HU-35 solo llama a `guardar(tokens)`. Todos los cierres pasan por la función privada `cerrar(porLaApi)`: ahí HU-25 agrega el borrado de sus datos |
+| `InterceptorSesion` y `AvisoServidor` (`datos/remoto/`) | El token, su renovación y la franja de servidor lento funcionan para todas las consultas. Ninguna pantalla trata tokens ni respuestas 401 |
+| `mensaje(respuesta)` (`pantallas/comun/Mensajes.kt`) | El texto de cada error, igual en toda la app |
+| `LaminasView` (`pantallas/comun/`) y `fragment_acceso.xml` (`res/layout/`) | Las láminas y el diseño que comparten las pantallas de acceso. HU-35 pone dentro su formulario |
+| `AccesoViewModel` (`pantallas/sesion/`) | Conserva en memoria el usuario y la contraseña recién escritos, para que HU-35 no los pida otra vez |
+| "Mis empresas" (`pantallas/empresas/`) | Muestra los nombres y consulta cada vez que la pantalla vuelve a verse. HU-21 cambia los nombres por las tarjetas |
+| `colores_categorias` (`res/values/colors.xml`), `estilos.xml` y `dimens.xml` | Los colores de los gráficos (HU-23), y los estilos y medidas que comparten las pantallas |
+
+Decisiones al construir:
+- La sesión se cierra sola únicamente si la API responde 401 al renovar o al repetir la consulta. Sin internet, sin respuesta o con un error del servidor sigue abierta, para que HU-25 pueda mostrar los datos guardados.
+- Si varias consultas reciben 401 a la vez, el token se renueva una sola vez. Si se toca "Salir" mientras se renueva, los tokens nuevos se descartan.
+- Los tokens se cifran con una clave de Android Keystore, el almacén seguro del teléfono, y nunca se guardan sin cifrar. Los datos de la app no se copian a la nube ni a otro teléfono.
+- Al abrir o cerrar la sesión no queda ninguna pantalla detrás: después de "Salir", el atrás del celular no regresa a "Mis empresas".
+- Al desarrollar, la app consulta a `http://127.0.0.1:8000/` con `adb reverse tcp:8000 tcp:8000`, y solo esa versión permite HTTP. IT-02 escribe la dirección de Render en `urlApiRender` (`android/gradle.properties`); mientras esté vacía, el APK final no se genera.
+- Las versiones de las herramientas y las librerías son fijas (`android/gradle/libs.versions.toml`), y se compila con Java 21. No se aceptan las actualizaciones que sugiere Android Studio: a otra persona podría dejar de abrirle el proyecto.
+- El identificador `predicont.espoch` (D-R4) no se puede cambiar después de repartir el APK.
+- Cada historia crea su paquete dentro de `pantallas/` y su archivo `res/values/textos_<pantalla>.xml`, para que tres personas no toquen los mismos archivos.
+- El grosor de la letra se elige en cada texto o en su estilo, nunca en el tema (F-R3).
+- Sin empresas asignadas, la lista dice "Todavía no tienes empresas asignadas.".
+- Límites conocidos: si se borra a un usuario en el admin, la API responde 500 al renovar (F-R4, de HU-18) y la app no cierra la sesión sola. Falta ver la app en Android 8.0 y con el servidor de Render.
+- Sin cambios en Django: no hay modelos, migraciones ni endpoints nuevos.
+
 ### HU-35 Crear la contraseña en la app
 
 Responsable: Rosa. Puntos: 3. Depende de: HU-18 y HU-20. Épica: E6.
@@ -1840,7 +1877,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Proyecto Django con las apps `config`, `core`, `calculos`, `web` y `api` | Estructura | `config/`, `manage.py` | IT-01 (TI-01.1) | 13/12/2026 |
 | Conexión a PostgreSQL por variables de entorno | Configuración | `config/settings.py`, `.env.example` | IT-01 (TI-01.1) | 13/12/2026 |
 | Dependencias del proyecto, incluidas `djangorestframework-simplejwt` y `drf-spectacular` | Configuración | `requirements.txt` | IT-01 (TI-01.1), HU-18 (TI-18.1) | 24/12/2026 |
-| Guía de instalación local | Documentación | `README.md` | IT-01 (TI-01.1) | 13/12/2026 |
+| Guía de instalación local y, desde HU-20, cómo abrir, ejecutar y probar la app (sección 9) | Documentación | `README.md` | IT-01 (TI-01.1), HU-20 (TI-20.1) | 13/12/2026; modificado el 28/12/2026 |
 | Modelos del Sprint 1: `Empresa`, `Categoria`, `Producto`, `Presupuesto`, `PeriodoHistorico`, `VentaHistorica`, `PrecioLinea`, `ParticipacionManual`, `Proyeccion` y `DetalleProyeccion` (solo unidades y participación), con restricciones y validadores | Modelo | `core/models.py` | IT-01 (TI-01.2) | 20/12/2026 |
 | Migración inicial de `core` | Migración | `core/migrations/0001_initial.py` | IT-01 (TI-01.2) | 20/12/2026 |
 | Modelos del Sprint 1 en el admin de Django, `DescuentoLinea` desde HU-01 y `Disponibilidad` desde HU-28 | Admin | `core/admin.py` | IT-01 (TI-01.2), HU-01 (TI-01.4), HU-28 (TI-28.1) | 20/12/2026; modificado el 28/12/2026 |
@@ -1962,6 +1999,21 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Marca de proyección pendiente de recalcular (`_marcar_pendiente`, que escribe `Presupuesto.pendiente_recalculo`) | Servicio | `core/servicios.py` | HU-31 (TI-31.1) | 28/12/2026 |
 | Aviso de recálculo, para el historial, "Proyección de unidades" y "Resumen" | Plantilla | `web/templates/web/proyeccion/_pendiente_recalculo.html` | HU-31 (TI-31.2) | 28/12/2026 |
 | Datos de la proyección vigente para "Proyección de unidades" (`_datos_vigente`) | Vista | `web/views.py` | HU-31 (TI-31.2) | 28/12/2026 |
+| Proyecto Android, con el identificador `predicont.espoch`, versiones fijas, Java 21 y Android 8.0 (API 26) como mínimo | Estructura (app) | `android/`, `android/gradle/libs.versions.toml`, `android/app/build.gradle.kts` | HU-20 (TI-20.1) | 28/12/2026 |
+| Dirección de la API (`BuildConfig.URL_API`): la de la PC al desarrollar y la de Render en el APK final (`urlApiRender`, vacía hasta IT-02) | Configuración (app) | `android/app/build.gradle.kts`, `android/gradle.properties`, `android/app/src/debug/` | HU-20 (TI-20.1) | 28/12/2026 |
+| Clientes de la API y repositorios, creados una sola vez (`PredicontApp`, `Contenedor`) | Estructura (app) | `android/app/src/main/java/predicont/espoch/PredicontApp.kt`, `android/app/src/main/java/predicont/espoch/Contenedor.kt` | HU-20 (TI-20.1, TI-20.2) | 28/12/2026 |
+| Consultas a la API (`ApiPredicont`, `Consultas`, `crearClienteHttp`) y su resultado (`Respuesta`) | Datos (app) | `android/app/src/main/java/predicont/espoch/datos/remoto/`, `android/app/src/main/java/predicont/espoch/datos/Respuesta.kt` | HU-20 (TI-20.1, TI-20.2) | 28/12/2026 |
+| Empresas de quien inició sesión (`EmpresaRepositorio`, `Empresa`) | Datos (app) | `android/app/src/main/java/predicont/espoch/datos/EmpresaRepositorio.kt`, `android/app/src/main/java/predicont/espoch/datos/remoto/Empresa.kt` | HU-20 (TI-20.1) | 28/12/2026 |
+| Iniciar, mantener y cerrar la sesión (`SesionRepositorio`), con los tokens cifrados (`AlmacenSesion`, `SesionCifrada`) y fuera de las copias de Android | Datos (app) | `android/app/src/main/java/predicont/espoch/datos/SesionRepositorio.kt`, `android/app/src/main/java/predicont/espoch/datos/local/`, `android/app/src/main/res/xml/reglas_copia.xml` | HU-20 (TI-20.2) | 28/12/2026 |
+| Token en cada consulta y su renovación automática (`InterceptorSesion`) | Datos (app) | `android/app/src/main/java/predicont/espoch/datos/remoto/InterceptorSesion.kt` | HU-20 (TI-20.2) | 28/12/2026 |
+| Franja de servidor lento a los 5 segundos (`AvisoServidor`) | Datos (app) | `android/app/src/main/java/predicont/espoch/datos/remoto/AvisoServidor.kt`, `android/app/src/main/java/predicont/espoch/pantallas/PrincipalActivity.kt` | HU-20 (TI-20.2) | 28/12/2026 |
+| Única actividad, que elige la pantalla según la sesión (`PrincipalActivity`), y navegación | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/PrincipalActivity.kt`, `android/app/src/main/res/navigation/navegacion.xml` | HU-20 (TI-20.1, TI-20.2) | 28/12/2026 |
+| Inicio de sesión (`InicioSesionFragment`, `AccesoViewModel`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/sesion/`, `android/app/src/main/res/layout/formulario_inicio_sesion.xml` | HU-20 (TI-20.2) | 28/12/2026 |
+| Láminas que pasan solas (`LaminasView`, `Lamina`) y diseño común de las pantallas de acceso | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/comun/`, `android/app/src/main/res/layout/fragment_acceso.xml` | HU-20 (TI-20.2) | 28/12/2026 |
+| "Mis empresas", con los nombres y el botón "Salir" (`EmpresasFragment`, `EmpresasViewModel`, `EmpresasAdapter`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/empresas/`, `android/app/src/main/res/layout/fragment_empresas.xml` | HU-20 (TI-20.2) | 28/12/2026 |
+| Texto de cada error, igual en toda la app (`mensaje`) | Función (app) | `android/app/src/main/java/predicont/espoch/pantallas/comun/Mensajes.kt`, `android/app/src/main/res/values/textos_comunes.xml` | HU-20 (TI-20.2) | 28/12/2026 |
+| Tema, letra, colores de la web y de las categorías (`colores_categorias`), estilos y medidas | Diseño (app) | `android/app/src/main/res/values/`, `android/app/src/main/res/font/` | HU-20 (TI-20.1, TI-20.2) | 28/12/2026 |
+| Librería de los gráficos, MPAndroidChart 3.1.0, instalada para HU-23 | Configuración (app) | `android/gradle/libs.versions.toml`, `android/app/build.gradle.kts` | HU-20 (TI-20.1) | 28/12/2026 |
 
 ## 12. Material de referencia
 
