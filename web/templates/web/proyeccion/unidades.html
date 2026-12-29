@@ -94,6 +94,7 @@
         </div>
 
         {% if vigente %}
+            {% include "web/proyeccion/_grafico.html" %}
             <h2>Distribución por línea</h2>
             {% if motivo_sin_reparto %}
                 <div class="aviso aviso-advertencia" role="status">

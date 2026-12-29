@@ -4,6 +4,7 @@ import re
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
+from xml.etree import ElementTree
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -183,6 +184,20 @@ class PlantillaBaseYMenuTests(TestCase):
         self.assertContains(self.respuesta, 'Ana Prueba')
         self.assertContains(self.respuesta, 'action="/logout/"')
         self.assertContains(self.respuesta, 'Cerrar sesión')
+
+    def test_ninguna_pagina_pide_nada_a_internet(self):
+        """F-H3: con red pero sin internet, la letra de Google dejaba la página en blanco."""
+        self.client.logout()
+        for html in (self.html, self.client.get(reverse('login')).content.decode()):
+            self.assertNotRegex(html, r'(?:src|href|action)="(?:https?:)?//')
+        carpeta = Path(__file__).resolve().parent / 'static/web/css'
+        estilos = (carpeta / 'estilos.css').read_text(encoding='utf-8')
+        self.assertNotRegex(estilos, r'@import|https?://')
+        letras = re.findall(r'url\("([^"]+)"\)', estilos)
+        self.assertEqual(len(letras), 2)
+        for letra in letras:
+            self.assertEqual((carpeta / letra).read_bytes()[:4], b'wOF2')
+            self.assertTrue((carpeta / letra).with_name('OFL.txt').is_file())  # Su licencia.
 
     def test_usa_la_hoja_de_estilos_y_el_script_generales(self):
         self.assertContains(self.respuesta, 'web/css/estilos.css')
@@ -513,7 +528,7 @@ class SinDatosDelExcelTests(SimpleTestCase):
             archivo
             for carpeta in ('templates', 'static')
             for archivo in (carpeta_web / carpeta).rglob('*')
-            if archivo.is_file()
+            if archivo.is_file() and archivo.suffix != '.woff2'  # La letra no es texto.
         ]
         self.assertTrue(archivos)
         for archivo in archivos:
@@ -2502,7 +2517,7 @@ class VentasBrutasPantallaTests(TestCase):
             ['Total', '443,30', '465,00', '487,50', '507,90', '1 903,70'],
         ])
 
-    def test_los_numeros_de_las_tres_tablas_llevan_celda_numero(self):
+    def test_los_numeros_de_las_tablas_llevan_celda_numero(self):
         """F-A9 y F-A10: ese estilo no los parte en su espacio de miles y los alinea a la derecha.
 
         También lo llevan los títulos de esas columnas, pero no los nombres.
@@ -2516,6 +2531,10 @@ class VentasBrutasPantallaTests(TestCase):
             [re.findall(r'<t[hd][^>]*class="celda-numero">(.*?)</t[hd]>', t) for t in tablas],
             [
                 ['X', 'Unidades', '6', '1 240', '7', '1 320', '8', '1 400', '3 960'],
+                ['X', 'Ventas reales', 'Recta', 'Proyección', '1', '850', '840', '—',
+                 '2', '920', '920', '—', '3', '980', '1 000', '—', '4', '1 080', '1 080', '—',
+                 '5', '1 170', '1 160', '—', '6', '—', '1 240', '1 240',
+                 '7', '—', '1 320', '1 320', '8', '—', '1 400', '1 400'],
                 titulos + ['1 240', '1 320', '1 400', '3 960'] * 2,
                 titulos + ['2 480,00', '2 640,00', '2 800,00', '7 920,00'] * 2,
             ],
@@ -4148,7 +4167,8 @@ class AvisoRecalculoTests(DatosPresupuesto, TestCase):
         """Todo lo que se ve de la proyección guardada: unidades, montos y ecuación."""
         _, inicio, resto = self.ver(pantalla).content.decode().partition(self.INICIO[pantalla])
         self.assertTrue(inicio)
-        return resto
+        # Sin el gráfico: sus ventas reales son las de hoy, y lo comprueba GraficoTendenciaTests.
+        return re.sub(r'<h2>Gráfico de tendencia</h2>.*?(?=<h2>)', '', resto, flags=re.S)
 
     def unidades(self, respuesta, titulo='<h2>Proyección vigente</h2>'):
         """Las unidades de cada periodo y su total, en "Proyección de unidades"."""
@@ -4318,4 +4338,255 @@ class AvisoRecalculoTests(DatosPresupuesto, TestCase):
         self.comprobar_orden(
             self.ver('resumen'), self.TITULO, 'Falta registrar el porcentaje de contado.',
             'La disponibilidad no alcanza para lo proyectado.', 'Ecuación de la recta',
+        )
+
+
+class GraficoTendenciaTests(DatosPresupuesto, TestCase):
+    """HU-10 (TI-10.2): ventas reales, recta y proyección, en "Proyección de unidades"."""
+
+    MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo']
+
+    # Acciones
+
+    def nombrar(self, nombres):
+        """Cambia los nombres de los primeros periodos del historial."""
+        for numero, nombre in enumerate(nombres, start=1):
+            self.presupuesto.periodos_historicos.filter(numero=numero).update(etiqueta=nombre)
+
+    def una_linea(self, ventas, horizonte=3, nombres=()):
+        """Una empresa con una sola línea, ya proyectada."""
+        self.crear({'General': ventas})
+        self.nombrar(nombres)
+        self.proyectar(horizonte)
+
+    def ver(self):
+        respuesta = self.client.get(self.url_de('proyeccion_unidades'))
+        self.assertEqual(respuesta.status_code, 200)
+        return respuesta
+
+    # Lectura del dibujo
+
+    def dibujo(self, respuesta=None):
+        """El SVG de la página. Leerlo como XML comprueba que está bien escrito."""
+        html = (respuesta or self.ver()).content.decode()
+        inicio = html.index('<svg class="tendencia-dibujo"')
+        return ElementTree.fromstring(html[inicio:html.index('</svg>', inicio) + len('</svg>')])
+
+    def con_clase(self, dibujo, etiqueta, clase):
+        return [e for e in dibujo.iter(etiqueta) if e.get('class') == clase]
+
+    def puntos(self, dibujo, clase):
+        """{lo que dice al acercar el cursor: (x, y)} de los puntos con esa clase."""
+        encontrados = {}
+        for grupo in dibujo.iter('g'):
+            if any(figura.get('class') == clase for figura in grupo):
+                x, y = re.match(r'translate\((\S+) (\S+)\)', grupo.get('transform')).groups()
+                encontrados[grupo.find('title').text] = (float(x), float(y))
+        return encontrados
+
+    def recta(self, dibujo):
+        (linea,) = self.con_clase(dibujo, 'line', 'tendencia-recta')
+        return [float(linea.get(extremo)) for extremo in ('x1', 'y1', 'x2', 'y2')]
+
+    def altura(self, dibujo, x):
+        """La y de la recta en esa x. Más arriba en la pantalla es una y menor."""
+        x1, y1, x2, y2 = self.recta(dibujo)
+        return y1 + (y2 - y1) * (x - x1) / (x2 - x1)
+
+    def eje(self, dibujo, ancla):
+        """Los textos de un eje: los valores van con "end", y los nombres con "middle"."""
+        return [e for e in self.con_clase(dibujo, 'text', None) if e.get('text-anchor') == ancla]
+
+    def textos(self, dibujo, ancla):
+        return [e.text for e in self.eje(dibujo, ancla)]
+
+    # Criterios de aceptación
+
+    def caso_1_con_meses(self):
+        self.caso_1()
+        self.empresa.unidad_medida = 'pares'
+        self.empresa.save()
+        self.nombrar(self.MESES)
+        self.proyectar()
+
+    def test_caso_1(self):
+        self.caso_1_con_meses()
+        respuesta = self.ver()
+        dibujo = self.dibujo(respuesta)
+        self.assertEqual(
+            list(self.puntos(dibujo, 'tendencia-real')),
+            ['Enero: 850', 'Febrero: 920', 'Marzo: 980', 'Abril: 1 080', 'Mayo: 1 170'],
+        )
+        self.assertEqual(
+            list(self.puntos(dibujo, 'tendencia-proyectado')),
+            ['Junio: 1 240', 'Julio: 1 320', 'Agosto: 1 400'],
+        )
+        self.assertContains(respuesta, 'Recta: Y = 760,0000 + 80,0000X.')
+        # Los ejes: el periodo y la unidad de medida.
+        self.assertEqual(self.textos(dibujo, 'middle'), self.MESES + ['Junio', 'Julio', 'Agosto'])
+        self.assertEqual(self.textos(dibujo, 'end'), ['800', '1 000', '1 200', '1 400'])
+        titulos = [e.text for e in self.con_clase(dibujo, 'text', 'tendencia-titulo')]
+        self.assertEqual(titulos, ['Ventas en pares', 'Periodo'])
+        numeros = [e.text for e in self.con_clase(dibujo, 'text', 'tendencia-valor')]
+        self.assertEqual(numeros, ['1 240', '1 320', '1 400'])
+
+    def test_cada_cosa_va_en_su_lugar(self):
+        self.caso_1_con_meses()
+        dibujo = self.dibujo()
+        reales = self.puntos(dibujo, 'tendencia-real')
+        proyectados = self.puntos(dibujo, 'tendencia-proyectado')
+        lugares = [*reales.values(), *proyectados.values()]
+        # Un periodo al lado del otro, a la misma distancia y sobre su nombre.
+        pasos = [b[0] - a[0] for a, b in zip(lugares, lugares[1:])]
+        self.assertAlmostEqual(min(pasos), max(pasos), delta=0.25)
+        self.assertGreater(min(pasos), 0)
+        self.assertEqual([x for x, _ in lugares], [float(e.get('x')) for e in self.eje(dibujo, 'middle')])
+        # La recta va del primero al último y pasa por los proyectados.
+        x1, _, x2, _ = self.recta(dibujo)
+        self.assertEqual((x1, x2), (lugares[0][0], lugares[-1][0]))
+        for x, y in proyectados.values():
+            self.assertAlmostEqual(y, self.altura(dibujo, x), delta=0.2)
+        # Enero vendió más de lo que marca la recta, y marzo menos.
+        enero, marzo = reales['Enero: 850'], reales['Marzo: 980']
+        self.assertLess(enero[1], self.altura(dibujo, enero[0]) - 1)
+        self.assertGreater(marzo[1], self.altura(dibujo, marzo[0]) + 1)
+        # Agosto, con 1 400, está a la altura de esa marca del eje.
+        marca = self.eje(dibujo, 'end')[-1]
+        self.assertEqual((marca.text, float(marca.get('y'))), ('1 400', proyectados['Agosto: 1 400'][1]))
+        # El fondo amarillo empieza entre mayo y junio.
+        (futuro,) = self.con_clase(dibujo, 'rect', 'tendencia-futuro')
+        self.assertLess(reales['Mayo: 1 170'][0], float(futuro.get('x')))
+        self.assertGreater(proyectados['Junio: 1 240'][0], float(futuro.get('x')))
+
+    def test_caso_2_y_su_tabla_de_valores(self):
+        self.caso_2()
+        respuesta = self.ver()
+        dibujo = self.dibujo(respuesta)
+        self.assertEqual(len(self.puntos(dibujo, 'tendencia-real')), 6)
+        self.assertEqual(len(self.puntos(dibujo, 'tendencia-proyectado')), 4)
+        self.assertContains(respuesta, 'Ventas en unidades')
+        self.assertEqual(self.tabla(respuesta, 'Ver los valores'), [
+            ['Periodo', 'X', 'Ventas reales', 'Recta', 'Proyección'],
+            ['M1', '1', '210', '210', '—'],
+            ['M2', '2', '230', '224', '—'],
+            ['M3', '3', '228', '238', '—'],
+            ['M4', '4', '255', '253', '—'],
+            ['M5', '5', '270', '267', '—'],
+            ['M6', '6', '281', '282', '—'],
+            ['M7', '7', '—', '296', '296'],
+            ['M8', '8', '—', '310', '310'],
+            ['M9', '9', '—', '325', '325'],
+            ['M10', '10', '—', '339', '339'],
+        ])
+
+    def test_en_un_periodo_proyectado_la_recta_dice_lo_proyectado(self):
+        """Redondear otra vez la recta guardada, con 8 decimales, daría 2 y no 3."""
+        self.una_linea([1, 1, 1, 1, 2, 2, 2])
+        self.assertEqual(self.tabla(self.ver(), 'Ver los valores')[9], ['M9', '9', '—', '3', '3'])
+
+    # Dónde y cuándo sale
+
+    def test_va_entre_la_proyeccion_y_la_distribucion(self):
+        self.caso_1()
+        titulos = re.findall(r'<h2>(.*?)</h2>', self.ver().content.decode())
+        self.assertEqual(
+            titulos[:3], ['Proyección vigente', 'Gráfico de tendencia', 'Distribución por línea']
+        )
+
+    def test_cuando_no_sale(self):
+        self.crear({'General': [500, 400, 300, 200, 100]})
+        self.assertNotContains(self.ver(), 'Gráfico de tendencia')  # Todavía no hay una proyección.
+        self.proyectar(1)
+        self.assertContains(self.ver(), 'Gráfico de tendencia', count=1)
+        for horizonte in (3, 13):  # Con negativos (CP-05) y fuera de rango.
+            with self.subTest(horizonte=horizonte):
+                respuesta = self.client.post(
+                    self.url_de('proyeccion_unidades'), {'horizonte': horizonte}
+                )
+                self.assertNotContains(respuesta, 'Gráfico de tendencia')
+
+    def test_si_cambia_el_historial_solo_se_mueve_la_venta_real(self):
+        """CP-27 y CP-34: la recta y la proyección siguen siendo las guardadas."""
+        self.una_linea([850, 920, 980, 1080, 1170])
+        antes = self.dibujo()
+        (clave,) = self.claves.values()
+        periodo = self.presupuesto.periodos_historicos.get(numero=5)
+        servicios.editar_periodo(periodo, 'M5', {clave: 1200})
+        servicios.agregar_periodo(self.presupuesto, 'M6', {clave: 1250})
+        ahora = self.dibujo()
+        self.assertEqual(self.recta(ahora), self.recta(antes))
+        proyectados = [self.puntos(d, 'tendencia-proyectado') for d in (antes, ahora)]
+        self.assertEqual(proyectados[0], proyectados[1])
+        reales = [self.puntos(d, 'tendencia-real') for d in (antes, ahora)]
+        self.assertEqual(
+            list(reales[1]), ['M1: 850', 'M2: 920', 'M3: 980', 'M4: 1 080', 'M5: 1 200']
+        )
+        self.assertLess(reales[1]['M5: 1 200'][1], reales[0]['M5: 1 170'][1])
+
+    def test_un_periodo_eliminado_queda_sin_punto(self):
+        """Con 4 periodos no se puede proyectar, pero el gráfico se sigue viendo (HU-31)."""
+        self.una_linea([850, 920, 980, 1080, 1170], nombres=self.MESES)
+        recta = self.recta(self.dibujo())
+        servicios.eliminar_ultimo_periodo(self.presupuesto)
+        respuesta = self.ver()
+        dibujo = self.dibujo(respuesta)
+        self.assertContains(respuesta, 'No se puede proyectar.')
+        self.assertEqual(len(self.puntos(dibujo, 'tendencia-real')), 4)
+        self.assertEqual(self.textos(dibujo, 'middle')[3:6], ['Abril', '—', 'Junio'])
+        self.assertEqual(self.recta(dibujo), recta)
+        self.assertEqual(self.tabla(respuesta, 'Ver los valores')[5], ['—', '5', '—', '1 160', '—'])
+
+    # Escala y nombres
+
+    def test_ventas_iguales_y_ventas_en_cero(self):
+        """CP-14 y CP-17: la recta es horizontal, el eje empieza en 0 y un 0 no queda como "—"."""
+        for venta, marcas in ((100, ['0', '50', '100', '150', '200']), (0, ['0', '1'])):
+            with self.subTest(venta=venta):
+                self.una_linea([venta] * 5)
+                respuesta = self.ver()
+                dibujo = self.dibujo(respuesta)
+                self.assertEqual(self.textos(dibujo, 'end'), marcas)
+                _, y1, _, y2 = self.recta(dibujo)
+                self.assertEqual(y1, y2)
+                valores = self.tabla(respuesta, 'Ver los valores')
+                self.assertEqual(valores[1], ['M1', '1', str(venta), str(venta), '—'])
+                self.assertEqual(valores[6], ['M6', '6', '—', str(venta), str(venta)])
+                self.empresa.delete()
+
+    def test_si_la_recta_baja_de_cero_se_resalta_el_cero(self):
+        self.una_linea([0, 0, 0, 0, 100])
+        dibujo = self.dibujo()
+        self.assertEqual(self.textos(dibujo, 'end'), ['-50', '0', '50', '100', '150'])
+        (eje,) = self.con_clase(dibujo, 'line', 'tendencia-eje')
+        alturas = [y for _, y in self.puntos(dibujo, 'tendencia-real').values()]
+        self.assertEqual(alturas[:4], [float(eje.get('y1'))] * 4)
+
+    def test_con_muchos_periodos_nada_se_pisa_ni_se_sale(self):
+        for cantidad, tamano in ((36, 'scale(1)'), (70, 'scale(0.6)')):
+            with self.subTest(cantidad=cantidad):
+                ventas = [500 + 12 * numero for numero in range(cantidad)]
+                self.una_linea(ventas, 12, [f'Mes {numero} de 2026' for numero in range(1, cantidad + 1)])
+                dibujo = self.dibujo()
+                self.assertEqual(len(self.puntos(dibujo, 'tendencia-real')), cantidad)
+                self.assertTrue(all(g.get('transform').endswith(tamano) for g in dibujo.iter('g')))
+                nombres = [(float(e.get('x')), 6.5 * len(e.text)) for e in self.eje(dibujo, 'middle')]
+                self.assertGreater(len(nombres), 3)
+                for (x, ancho), (siguiente, _) in zip(nombres, nombres[1:]):
+                    self.assertGreater(siguiente - x, ancho)
+                # El último nombre siempre sale, y completo. Solo el último proyectado lleva su número.
+                x, ancho = nombres[-1]
+                self.assertEqual(x, self.recta(dibujo)[2])
+                self.assertLess(x + ancho / 2, float(dibujo.get('viewBox').split()[2]))
+                self.assertEqual(len(self.con_clase(dibujo, 'text', 'tendencia-valor')), 1)
+                self.empresa.delete()
+
+    def test_un_nombre_largo_se_corta_solo_en_el_eje(self):
+        largo = 'Ventas de <enero> & febrero'
+        self.una_linea([10, 20, 30, 40, 50], 1, [largo])
+        respuesta = self.ver()
+        dibujo = self.dibujo(respuesta)
+        self.assertEqual(self.textos(dibujo, 'middle')[0], 'Ventas de <ener…')
+        self.assertIn(f'{largo}: 10', self.puntos(dibujo, 'tendencia-real'))
+        self.assertEqual(
+            self.tabla(respuesta, 'Ver los valores')[1][0], 'Ventas de &lt;enero&gt; &amp; febrero'
         )
