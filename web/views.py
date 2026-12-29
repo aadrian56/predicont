@@ -35,6 +35,7 @@ from calculos.servicios import (
 from core.models import Categoria, Presupuesto, Proyeccion, Rol, UsuarioEmpresa
 from core.servicios import (
     PRESUPUESTO_PRINCIPAL,
+    CifrasDemasiadoGrandes,
     agregar_gerente,
     agregar_periodo,
     aviso_historial,
@@ -606,19 +607,25 @@ def proyeccion_unidades(request):
             else:
                 if proyeccion_valida(valores):
                     resultado_r2 = calcular_r2(y, recta.a, recta.b)
-                    guardar_proyeccion(presupuesto, recta, resultado_r2, valores, request.user)
-                    messages.success(request, 'Proyección guardada.')
-                    return redirect(url)
-                # Con negativos no se guarda: se muestran los valores tal cual.
-                contexto.update(
-                    filas=[
-                        {'etiqueta': v.etiqueta, 'x': v.numero,
-                         'unidades': _sin_decimales(v.unidades), 'negativo': v.unidades < 0}
-                        for v in valores
-                    ],
-                    total=_sin_decimales(sum(v.unidades for v in valores)),
-                    advertencias=advertencias_proyeccion(valores),
-                )
+                    try:
+                        guardar_proyeccion(presupuesto, recta, resultado_r2, valores, request.user)
+                    except CifrasDemasiadoGrandes:
+                        # No se guardo nada: se sigue viendo la proyeccion anterior, si hay (F-H4).
+                        contexto.update(_datos_vigente(presupuesto), cifras_grandes=True)
+                    else:
+                        messages.success(request, 'Proyección guardada.')
+                        return redirect(url)
+                else:
+                    # Con negativos no se guarda: se muestran los valores tal cual.
+                    contexto.update(
+                        filas=[
+                            {'etiqueta': v.etiqueta, 'x': v.numero,
+                             'unidades': _sin_decimales(v.unidades), 'negativo': v.unidades < 0}
+                            for v in valores
+                        ],
+                        total=_sin_decimales(sum(v.unidades for v in valores)),
+                        advertencias=advertencias_proyeccion(valores),
+                    )
     else:
         form = HorizonteForm(initial={'horizonte': presupuesto.horizonte})
         contexto.update(_datos_vigente(presupuesto))

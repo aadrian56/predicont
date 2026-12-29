@@ -1804,6 +1804,58 @@ class ProyeccionUnidadesTests(TestCase):
         self.assertContains(respuesta, 'Mientras más lejana es la proyección')
         self.assertFalse(presupuesto.proyecciones.exists())
 
+    # Cifras que no entran en la base (F-H4)
+
+    LIMITE = 2147483647
+    NO_SE_GUARDO = 'La proyección no se guardó: hay cifras demasiado grandes.'
+    SIGUE_LA_ANTERIOR = 'Sigue guardada la proyección anterior.'
+
+    def test_unidades_en_el_limite_se_guardan(self):
+        empresa, _ = self.crear('Empresa enorme', [('Linea', None, [self.LIMITE] * 5)])
+        respuesta = self.proyectar(empresa, 1)
+        self.assertContains(respuesta, 'Proyección guardada.')
+        self.assertEqual(self.unidades_en_tabla(respuesta), [self.LIMITE])
+
+    def test_cifras_demasiado_grandes_dan_un_mensaje(self):
+        casos = {
+            'unidades': ([self.LIMITE - resta for resta in (5, 4, 3, 2, 1)], None, 2),
+            'sumatorias': ([self.LIMITE] * 36, None, 1),
+            'montos': ([self.LIMITE] * 5, Decimal('1000'), 1),
+        }
+        for caso, (serie, precio, horizonte) in casos.items():
+            with self.subTest(caso=caso):
+                empresa, presupuesto = self.crear(f'Empresa {caso}', [('Linea', None, serie)])
+                if precio:
+                    clave = (empresa.categorias.get().pk, None)
+                    servicios.guardar_precios(presupuesto, {clave: precio})
+                respuesta = self.proyectar(empresa, horizonte, follow=False)
+                self.assertContains(respuesta, self.NO_SE_GUARDO, count=1)
+                self.assertContains(
+                    respuesta, f'href="{reverse("historial_lista", args=[empresa.pk])}"'
+                )
+                self.assertContains(
+                    respuesta, f'href="{reverse("precio_lista", args=[empresa.pk])}"'
+                )
+                self.assertNotContains(respuesta, self.SIGUE_LA_ANTERIOR)
+                self.assertNotContains(respuesta, 'Proyección guardada.')
+                self.assertFalse(presupuesto.proyecciones.exists())
+
+    def test_con_cifras_demasiado_grandes_sigue_la_anterior(self):
+        empresa, presupuesto = self.caso_1()
+        self.proyectar(empresa, 3)
+        anterior = presupuesto.proyecciones.get()
+        VentaHistorica.objects.filter(periodo__presupuesto=presupuesto, periodo__numero=5).update(
+            unidades=self.LIMITE
+        )
+        respuesta = self.proyectar(empresa, 3, follow=False)
+        self.assertContains(respuesta, self.NO_SE_GUARDO, count=1)
+        self.assertContains(respuesta, self.SIGUE_LA_ANTERIOR, count=1)
+        self.assertContains(respuesta, 'Proyección vigente')
+        self.assertEqual(self.unidades_en_tabla(respuesta), [1240, 1320, 1400])
+        self.assertEqual(presupuesto.proyecciones.get(), anterior)
+        # Al volver a abrir la pantalla ya no sale el mensaje.
+        self.assertNotContains(self.client.get(self.url(empresa)), self.NO_SE_GUARDO)
+
     # Proyeccion vigente
 
     def test_get_muestra_la_vigente_y_la_anterior_deja_de_serlo(self):
