@@ -84,4 +84,23 @@
     <style name="ThemeOverlay.Predicont.Menu" parent="ThemeOverlay.Material3.BottomNavigationView">
         <item name="colorOnSurfaceVariant">@color/texto_ayuda</item>
     </style>
+
+    <!-- El botón de una categoría o de un producto, en "Gráficos". Se ve de 44dp de alto, como en la maqueta, pero
+         se puede tocar en 48dp. -->
+    <style name="Widget.Predicont.BotonGrafico" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:minWidth">48dp</item>
+        <item name="android:maxWidth">240dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:insetTop">2dp</item>
+        <item name="android:insetBottom">2dp</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textColor">@color/boton_grafico_texto</item>
+        <item name="fontFamily">@font/bricolage_seminegrita</item>
+        <item name="backgroundTint">@color/boton_grafico_fondo</item>
+        <item name="strokeColor">@color/boton_grafico_borde</item>
+    </style>
 </resources>
