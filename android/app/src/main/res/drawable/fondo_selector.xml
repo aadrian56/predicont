@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Detrás de los dos lados del selector de unidades o dinero. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="@color/selector_fondo" />
+    <corners android:radius="14dp" />
+</shape>

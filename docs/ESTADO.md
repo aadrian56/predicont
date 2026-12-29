@@ -62,7 +62,7 @@ Tareas comunes del sprint (no tienen ficha; se registran aquí). Responsable del
 | HU-21 | Resumen en la app | Rosa | 5 | Hecha | [HU-21](historias/HU-21.md) | #72 (especificación, plan, TI-21.1 y corrección de F-R5), #73 (corrección de F-R6, TI-21.2, pruebas de aceptación, revisión y cierre) | 29/12/2026 |
 | IT-02 | Despliegue y APK | Anthony | 8 | Pendiente | — | — | — |
 | HU-22 | Detalle por categoría y producto en la app | Rosa | 3 | Pendiente | — | — | — |
-| HU-23 | Gráficos en la app | Heidy | 5 | En progreso (TI-23.1 terminada el 29/12/2026) | [HU-23](historias/HU-23.md) | — | — |
+| HU-23 | Gráficos en la app | Heidy | 5 | En progreso (TI-23.1 y TI-23.2 terminadas el 29/12/2026) | [HU-23](historias/HU-23.md) | — | — |
 | HU-24 | Confiabilidad y cálculo en la app | Anthony | 3 | Pendiente | — | — | — |
 | HU-25 | Manejo de errores y falta de conexión | Rosa | 3 | Pendiente | — | — | — |
 
@@ -166,6 +166,7 @@ Errores encontrados en código ya entregado o durante la revisión, para el aná
 | F-H3 | 28/12/2026 | Especificación de HU-10, `base.html` | IT-01 (TI-01.3) | Todas las páginas de la web piden la letra a Google, y el navegador no dibuja nada hasta que llega o falla. Con red pero sin internet, la página queda en blanco unos 24 segundos (medido con Edge); sin ninguna red sale al instante, con otra letra. El navegador guarda esa letra 24 horas, así que solo pasa si no abrió la web en ese tiempo. Se corrigió guardando la letra en el proyecto | TI-10.2 (Heidy) | Corregida |
 | F-H4 | 28/12/2026 | Plan de TI-10.2, "Proyección de unidades" | HU-09 (TI-09.1) | Si una proyección supera 2 147 483 647 unidades, "Proyectar y guardar" da error 500 en lugar de un mensaje, porque la base no guarda un número mayor. Basta una cifra mal escrita en el historial, que acepta hasta ese número en cada línea. La proyección anterior sigue vigente. También pasaba con las sumatorias y los montos. Se corrigió en `guardar_proyeccion`: no guarda nada y la pantalla avisa que hay cifras demasiado grandes | TI-00.6, corrección (Heidy) | Corregida |
 | F-H5 | 28/12/2026 | Corrección de F-H4, `/empresas/<id>/precios/` y `/participacion/` | HU-14 (TI-14.2) | Con una proyección de cifras enormes ya guardada, poner un precio alto da error 500 al guardar los precios, porque el monto recalculado no entra en la base (hasta 999 999 999 999,99). También pasa al guardar la participación manual con un porcentaje alto en una línea de precio alto, y al cambiar entre la participación calculada y la manual. Se corrigió como F-H4: no se guarda nada y la pantalla avisa que hay cifras demasiado grandes | TI-00.6, corrección (Heidy) | Corregida |
+| F-H6 | 29/12/2026 | Revisión de HU-23, pruebas de la app | HU-23 (TI-23.1) | Faltaba la prueba automática de la segunda parte de CP-34: al proyectar otra vez, el sexto periodo sale como vendido, con 1 250. Las que había solo comprobaban que antes saliera por vender, con 1 240. La app ya lo hacía bien | TI-23.1, corrección (Heidy) | Corregida |
 
 ### Faltas encontradas por Rosa
 

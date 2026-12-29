@@ -20,16 +20,15 @@
             android:id="@+id/fila_categorias"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:clipToPadding="false"
-            android:paddingStart="20dp"
-            android:paddingEnd="12dp"
             android:scrollbars="none">
 
             <LinearLayout
                 android:id="@+id/categorias"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal" />
+                android:orientation="horizontal"
+                android:paddingStart="20dp"
+                android:paddingEnd="12dp" />
         </HorizontalScrollView>
 
         <!-- Solo si la categoría elegida tiene productos. -->
@@ -38,16 +37,15 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:clipToPadding="false"
-            android:paddingStart="20dp"
-            android:paddingEnd="12dp"
             android:scrollbars="none">
 
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="horizontal"
+                android:paddingStart="20dp"
+                android:paddingEnd="12dp">
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -187,8 +185,15 @@
                 </androidx.constraintlayout.widget.ConstraintLayout>
             </LinearLayout>
 
-            <!-- Aquí va el círculo (TI-23.2). Si no hay reparto, este aviso ocupa su lugar y, con una categoría o
-                 un producto, también el de la tendencia. -->
+            <include
+                android:id="@+id/circulo"
+                layout="@layout/vista_circulo"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp" />
+
+            <!-- Si no hay reparto, ocupa el lugar del círculo y, con una categoría o un producto, también el de la
+                 tendencia. -->
             <TextView
                 android:id="@+id/sin_reparto"
                 style="@style/Widget.Predicont.Aviso"

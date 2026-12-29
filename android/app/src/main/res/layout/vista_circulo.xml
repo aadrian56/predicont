@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Qué parte es cada categoría de lo que está por vender, en unidades o en dinero. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <TextView
+        android:id="@+id/circulo_pregunta"
+        style="@style/Widget.Predicont.Pregunta"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        tools:text="@string/graficos_mas_unidades" />
+
+    <TextView
+        android:id="@+id/circulo_frase"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:textColor="@color/texto"
+        android:textSize="16sp"
+        tools:text="@string/graficos_primera" />
+
+    <LinearLayout
+        style="@style/Widget.Predicont.Recuadro"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="9dp"
+        android:orientation="vertical"
+        android:padding="10dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/fondo_selector"
+            android:orientation="horizontal"
+            android:paddingHorizontal="2dp">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/ver_unidades"
+                style="@style/Widget.Predicont.BotonSelector"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                tools:text="Unidades" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/ver_dinero"
+                style="@style/Widget.Predicont.BotonSelector"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/graficos_dinero" />
+        </LinearLayout>
+
+        <!-- Si no se puede dibujar, va en lugar de todo lo que sigue. -->
+        <TextView
+            android:id="@+id/circulo_aviso"
+            style="@style/Widget.Predicont.Aviso"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:visibility="gone"
+            tools:text="@string/graficos_nada_que_repartir" />
+
+        <predicont.espoch.pantallas.graficos.CirculoConLista
+            android:id="@+id/circulo_con_lista"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:divider="@drawable/separacion"
+            android:showDividers="middle">
+
+            <FrameLayout
+                android:layout_width="160dp"
+                android:layout_height="160dp"
+                android:layout_gravity="center_horizontal">
+
+                <!-- No se lee en voz alta: la lista dice lo mismo, y también sirve para elegir. -->
+                <predicont.espoch.pantallas.graficos.CirculoView
+                    android:id="@+id/circulo_dibujo"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:importantForAccessibility="no" />
+
+                <!-- Van en el hueco, que no crece: por eso la letra se achica hasta que entran. -->
+                <LinearLayout
+                    android:layout_width="78dp"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/circulo_numero"
+                        android:layout_width="match_parent"
+                        android:layout_height="30dp"
+                        android:autoSizeMaxTextSize="24sp"
+                        android:autoSizeMinTextSize="6dp"
+                        android:autoSizeTextType="uniform"
+                        android:gravity="center"
+                        android:includeFontPadding="false"
+                        android:letterSpacing="-0.02"
+                        android:maxLines="1"
+                        android:textColor="@color/texto"
+                        app:fontFamily="@font/bricolage_negrita"
+                        tools:text="0" />
+
+                    <TextView
+                        android:id="@+id/circulo_debajo"
+                        android:layout_width="match_parent"
+                        android:layout_height="19dp"
+                        android:autoSizeMaxTextSize="14sp"
+                        android:autoSizeMinTextSize="11dp"
+                        android:autoSizeTextType="uniform"
+                        android:ellipsize="end"
+                        android:gravity="center"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:textColor="@color/texto_ayuda"
+                        tools:text="unidades" />
+                </LinearLayout>
+            </FrameLayout>
+
+            <LinearLayout
+                android:id="@+id/circulo_lista"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_vertical"
+                android:orientation="vertical" />
+        </predicont.espoch.pantallas.graficos.CirculoConLista>
+
+        <!-- Va al final para que el círculo no se mueva al pasar de unidades a dinero. -->
+        <TextView
+            android:id="@+id/ventas_brutas"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="8dp"
+            android:layout_marginTop="8dp"
+            android:text="@string/graficos_ventas_brutas"
+            android:textColor="@color/texto_ayuda"
+            android:textSize="14sp"
+            android:visibility="gone" />
+    </LinearLayout>
+</LinearLayout>
