@@ -13,4 +13,8 @@
 
     <!-- Igual en todos los celulares: más chico, el dibujo no se distingue. -->
     <dimen name="lamina_dibujo_minimo">40dp</dimen>
+
+    <!-- Los textos de las barras de la pestaña del detalle. Se usan en el diseño y para medir las columnas. -->
+    <dimen name="detalle_titulo_grupo">14sp</dimen>
+    <dimen name="detalle_total_barra">13sp</dimen>
 </resources>

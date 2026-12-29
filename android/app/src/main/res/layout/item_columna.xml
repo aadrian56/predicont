@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La barra de un periodo. Se toca toda la columna, y el lector de pantalla la lee como un solo botón. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="48dp"
+    android:layout_height="wrap_content"
+    android:foreground="?attr/selectableItemBackground"
+    android:gravity="center_horizontal"
+    android:orientation="vertical"
+    android:paddingBottom="6dp">
+
+    <!-- Si no entra, se achica: un número no se corta. -->
+    <TextView
+        android:id="@+id/total"
+        android:layout_width="match_parent"
+        android:layout_height="20sp"
+        android:layout_marginHorizontal="1dp"
+        android:layout_marginBottom="3dp"
+        android:autoSizeMaxTextSize="@dimen/detalle_total_barra"
+        android:autoSizeMinTextSize="8dp"
+        android:autoSizeTextType="uniform"
+        android:gravity="center"
+        android:importantForAccessibility="no"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:textColor="@color/texto"
+        app:fontFamily="@font/bricolage_seminegrita"
+        tools:text="1 300" />
+
+    <predicont.espoch.pantallas.detalle.BarraApiladaView
+        android:id="@+id/barra"
+        android:layout_width="30dp"
+        android:layout_height="142dp"
+        android:importantForAccessibility="no" />
+
+    <TextView
+        android:id="@+id/periodo"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="1dp"
+        android:layout_marginTop="7dp"
+        android:background="@drawable/fondo_periodo_barra"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:importantForAccessibility="no"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:minWidth="38dp"
+        android:paddingHorizontal="5dp"
+        android:paddingVertical="5dp"
+        android:textColor="@color/periodo_barra_texto"
+        android:textSize="14sp"
+        app:fontFamily="@font/bricolage_seminegrita"
+        tools:text="Mar" />
+</LinearLayout>

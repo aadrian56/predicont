@@ -61,7 +61,7 @@ Tareas comunes del sprint (no tienen ficha; se registran aquí). Responsable del
 | HU-35 | Crear la contraseña en la app | Rosa | 3 | Planificada | [HU-35](historias/HU-35.md) | — | — |
 | HU-21 | Resumen en la app | Rosa | 5 | Hecha | [HU-21](historias/HU-21.md) | #72 (especificación, plan, TI-21.1 y corrección de F-R5), #73 (corrección de F-R6, TI-21.2, pruebas de aceptación, revisión y cierre) | 29/12/2026 |
 | IT-02 | Despliegue y APK | Anthony | 8 | Pendiente | — | — | — |
-| HU-22 | Detalle por categoría y producto en la app | Rosa | 3 | Pendiente | — | — | — |
+| HU-22 | Detalle por categoría y producto en la app | Rosa | 3 | En progreso (TI-22.1 terminada el 29/12/2026) | [HU-22](historias/HU-22.md) | — | — |
 | HU-23 | Gráficos en la app | Heidy | 5 | En progreso (TI-23.1 terminada el 29/12/2026) | [HU-23](historias/HU-23.md) | — | — |
 | HU-24 | Confiabilidad y cálculo en la app | Anthony | 3 | Pendiente | — | — | — |
 | HU-25 | Manejo de errores y falta de conexión | Rosa | 3 | Pendiente | — | — | — |

@@ -1,7 +1,6 @@
 package predicont.espoch.pantallas.comun
 
 import android.widget.TextView
-import androidx.core.widget.TextViewCompat
 import java.math.BigDecimal
 import kotlin.math.sign
 import predicont.espoch.R
@@ -48,6 +47,14 @@ fun PeriodoPresupuesto.ventasBrutasDe(categoriaId: Long?, productoId: Long?): Bi
     return lineas.sumOf { it.ventasBrutas ?: return null }
 }
 
+/** Como [ventasBrutasDe], pero de los descuentos. */
+fun PeriodoPresupuesto.descuentoDe(categoriaId: Long?, productoId: Long?): BigDecimal? {
+    if (categoriaId == null) return total.descuento
+    val lineas = lineasDe(categoriaId, productoId)
+    if (lineas.isEmpty()) return null
+    return lineas.sumOf { it.descuento ?: return null }
+}
+
 /** Las líneas de una categoría: una por producto, o una sola si no tiene productos. */
 private fun PeriodoVendido.lineasDe(categoriaId: Long, productoId: Long?): List<LineaVendida> =
     lineas.filter { it.categoriaId == categoriaId && (productoId == null || it.productoId == productoId) }
@@ -79,13 +86,6 @@ fun diferencia(porVender: Long?, vendido: Long?, etiqueta: String): Diferencia? 
  * flecha hacia abajo. Si no hay, oculta la vista.
  */
 fun TextView.mostrar(diferencia: Diferencia?) {
-    val (flecha, color) = when (diferencia?.cantidad?.sign) {
-        1 -> R.drawable.ic_sube to R.color.exito
-        -1 -> R.drawable.ic_baja to R.color.error
-        else -> 0 to R.color.texto_ayuda
-    }
-    mostrar(diferencia?.texto)
-    setTextColor(context.getColor(color))
-    setCompoundDrawablesRelativeWithIntrinsicBounds(flecha, 0, 0, 0)
-    TextViewCompat.setCompoundDrawableTintList(this, context.getColorStateList(color))
+    val linea = diferencia?.let { TextoConFlecha(it.texto, sube = if (it.cantidad == 0L) null else it.cantidad > 0) }
+    mostrar(linea, EstiloFlecha.TARJETA)
 }

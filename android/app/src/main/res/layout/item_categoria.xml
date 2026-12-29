@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Una categoría en el detalle de un periodo, con sus productos dentro. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingVertical="11dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/parte"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="12dp"
+            android:background="@drawable/fondo_parte"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:minWidth="54dp"
+            android:minHeight="46dp"
+            android:paddingHorizontal="6dp"
+            android:textSize="18sp"
+            app:fontFamily="@font/bricolage_negrita"
+            tools:text="25 %" />
+
+        <predicont.espoch.pantallas.detalle.DosPartesLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            app:alFinal="true"
+            app:entreLineas="4dp"
+            app:separacion="8dp">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <predicont.espoch.pantallas.detalle.DosPartesLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    app:entreLineas="2dp"
+                    app:separacion="6dp">
+
+                    <TextView
+                        android:id="@+id/nombre"
+                        style="@style/Widget.Predicont.Dato"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        tools:text="Una categoría" />
+
+                    <TextView
+                        android:id="@+id/mas_dinero"
+                        style="@style/Widget.Predicont.Etiqueta"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/detalle_mas_dinero" />
+                </predicont.espoch.pantallas.detalle.DosPartesLayout>
+
+                <TextView
+                    android:id="@+id/diferencia"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:drawablePadding="3dp"
+                    android:includeFontPadding="false"
+                    android:textSize="14sp"
+                    app:fontFamily="@font/bricolage_seminegrita"
+                    tools:text="@string/diferencia_mas" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="end"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/unidades"
+                    style="@style/Widget.Predicont.Dato"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="17sp"
+                    tools:text="325 cajas" />
+
+                <TextView
+                    android:id="@+id/ventas_brutas"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:includeFontPadding="false"
+                    android:textColor="@color/texto"
+                    android:textSize="15sp"
+                    tools:text="2 300,00 USD" />
+            </LinearLayout>
+        </predicont.espoch.pantallas.detalle.DosPartesLayout>
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/descuento"
+        style="@style/Widget.Predicont.NombreDato"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="5dp"
+        android:gravity="end"
+        tools:text="@string/detalle_descuento" />
+
+    <LinearLayout
+        android:id="@+id/recuadro_productos"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="9dp"
+        android:background="@drawable/fondo_productos"
+        android:orientation="vertical"
+        android:paddingHorizontal="12dp"
+        android:paddingTop="11dp"
+        android:paddingBottom="5dp">
+
+        <LinearLayout
+            android:id="@+id/barra_productos"
+            android:layout_width="match_parent"
+            android:layout_height="12dp"
+            android:background="@drawable/fondo_cobro"
+            android:divider="@drawable/separacion_productos"
+            android:importantForAccessibility="no"
+            android:orientation="horizontal"
+            android:showDividers="middle" />
+
+        <LinearLayout
+            android:id="@+id/productos"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="vertical" />
+    </LinearLayout>
+</LinearLayout>
