@@ -388,6 +388,42 @@ def obtener_tendencia(proyeccion):
     ]
 
 
+# Datos del gráfico de tendencia (HU-10, TI-10.1).
+
+
+def obtener_grafico(proyeccion):
+    """Una fila por periodo, del primero vendido al último proyectado.
+
+    Devuelve una lista de diccionarios con numero, etiqueta, real, recta y
+    proyectado. La recta es la guardada: está en todas las filas, en Decimal y
+    sin redondear. real sale del historial de hoy y es None en los proyectados;
+    proyectado es lo guardado y es None en los vendidos. Un periodo eliminado
+    después de proyectar conserva su lugar, solo con la recta.
+    """
+    vendidos = {fila["numero"]: fila for fila in obtener_tendencia(proyeccion)}
+    proyectados = {fila.numero_periodo: fila for fila in _filas_totales(proyeccion)}
+    recta = valores_tendencia(
+        proyeccion.a, proyeccion.b, proyeccion.n + proyeccion.horizonte
+    )
+    filas = []
+    for numero, valor in enumerate(recta, start=1):
+        fila = {
+            "numero": numero,
+            "etiqueta": None,
+            "real": None,
+            "recta": valor,
+            "proyectado": None,
+        }
+        if numero in vendidos:
+            fila["etiqueta"] = vendidos[numero]["etiqueta"]
+            fila["real"] = vendidos[numero]["unidades"]
+        elif numero in proyectados:
+            fila["etiqueta"] = proyectados[numero].etiqueta
+            fila["proyectado"] = proyectados[numero].unidades
+        filas.append(fila)
+    return filas
+
+
 # Distribución por línea y recálculo (HU-13, TI-13.2).
 
 

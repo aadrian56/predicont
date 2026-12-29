@@ -7,6 +7,24 @@
    y no crean otra hoja de estilos general.
 ========================================================== */
 
+/* La letra va en el proyecto, para que la web se vea igual sin internet (F-H3).
+   Dos archivos: el latín básico y el extendido, que trae Ŷ y Ȳ. Licencia: fuentes/OFL.txt. */
+@font-face {
+    font-family: "Bricolage Grotesque";
+    src: url("../fuentes/bricolage-grotesque-latin-ext.woff2") format("woff2");
+    font-weight: 400 700;
+    font-display: swap;
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+    font-family: "Bricolage Grotesque";
+    src: url("../fuentes/bricolage-grotesque-latin.woff2") format("woff2");
+    font-weight: 400 700;
+    font-display: swap;
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 :root {
     --grafito: #1f201e;
     --grafito-suave: #2a2b28;
@@ -890,6 +908,117 @@ details:not([open]) .barra-modo-cerrar {
 
 .tabla .fila-total td {
     font-weight: 700;
+}
+
+/* ---------- Gráfico de tendencia (HU-10) ---------- */
+
+.tendencia {
+    margin-top: 10px;
+}
+
+.tendencia-leyenda {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 20px;
+    margin-bottom: 12px;
+    list-style: none;
+    color: var(--texto-suave);
+    font-size: 12.5px;
+}
+
+.tendencia-leyenda li {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+/* En una pantalla angosta se desliza de lado, como las tablas. */
+.tendencia-marco {
+    overflow-x: auto;
+}
+
+.tendencia-dibujo {
+    display: block;
+    width: 100%;
+    min-width: 760px;
+    height: auto;
+}
+
+.tendencia-dibujo text {
+    fill: var(--texto-suave);
+    font-size: 12px;
+}
+
+.tendencia-dibujo .tendencia-titulo,
+.tendencia-dibujo .tendencia-valor {
+    fill: var(--texto);
+    font-weight: 600;
+}
+
+/* El borde claro separa el número de la recta y de las líneas que pasan por detrás. */
+.tendencia-dibujo .tendencia-valor {
+    stroke: var(--amarillo-claro);
+    stroke-width: 4px;
+    stroke-linejoin: round;
+    paint-order: stroke;
+}
+
+.tendencia-futuro {
+    fill: var(--amarillo-claro);
+}
+
+.tendencia-guia {
+    stroke: var(--borde);
+}
+
+.tendencia-eje {
+    stroke: var(--texto-tenue);
+}
+
+.tendencia-recta {
+    stroke: var(--oliva);
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+
+/* Círculo oscuro y rombo amarillo con borde: se distinguen también en blanco y negro. */
+.tendencia-real {
+    fill: var(--grafito);
+    stroke: var(--blanco);
+    stroke-width: 2;
+    paint-order: stroke;
+}
+
+.tendencia-proyectado {
+    fill: var(--amarillo);
+    stroke: var(--grafito);
+    stroke-width: 1.5;
+}
+
+/* Rodea cada punto sin verse: basta acercar el cursor para leer su valor. */
+.tendencia-alcance {
+    fill: transparent;
+}
+
+.tendencia-valores {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--borde);
+}
+
+.tendencia-valores summary {
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.tendencia-valores summary:focus-visible {
+    outline: 2px solid var(--grafito);
+    outline-offset: 2px;
+}
+
+.tendencia-valores .tabla {
+    margin-top: 10px;
 }
 
 /* ==========================================================

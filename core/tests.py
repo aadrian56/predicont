@@ -1645,6 +1645,107 @@ class PruebaObtenerTendencia(_BaseDistribucion):
         self.assertEqual(self.filas("tendencia"), [(-20,), (0,), (20,), (40,), (60,)])
 
 
+class PruebaObtenerGrafico(_BaseDistribucion):
+    """Lo que dibuja el gráfico de tendencia, periodo por periodo (HU-10, TI-10.1)."""
+
+    def preparar(self, serie):
+        """Una empresa con una sola línea, ya proyectada a 3 periodos."""
+        self.presupuesto = self.crear({"General": []}, {"General": serie})
+        self.proyectar(self.presupuesto, serie)
+
+    def grafico(self):
+        """El de la proyección leída de la base: con la a y la b de 8 decimales."""
+        return servicios.obtener_grafico(servicios.proyeccion_vigente(self.presupuesto))
+
+    def columna(self, campo):
+        return [fila[campo] for fila in self.grafico()]
+
+    def test_caso_1(self):
+        """CP-03 y CP-31: lo vendido, la recta completa y lo proyectado."""
+        self.preparar(self.CASO_1_SERIE)
+        campos = ("numero", "etiqueta", "real", "recta", "proyectado")
+        esperado = [
+            (1, "P1", 850, 840, None),
+            (2, "P2", 920, 920, None),
+            (3, "P3", 980, 1000, None),
+            (4, "P4", 1080, 1080, None),
+            (5, "P5", 1170, 1160, None),
+            (6, "Periodo 6", None, 1240, 1240),
+            (7, "Periodo 7", None, 1320, 1320),
+            (8, "Periodo 8", None, 1400, 1400),
+        ]
+        self.assertEqual(self.grafico(), [dict(zip(campos, fila)) for fila in esperado])
+
+    def test_caso_2_suma_todas_las_lineas_y_no_redondea_la_recta(self):
+        """CP-03 y CP-31: redondeada, la recta va de 210 a 339."""
+        self.presupuesto = self.caso_2()
+        self.proyectar(self.presupuesto, self.CASO_2_SERIE, 4)
+        self.assertEqual(self.columna("real"), [210, 230, 228, 255, 270, 281] + [None] * 4)
+        self.assertEqual(self.columna("proyectado"), [None] * 6 + [296, 310, 325, 339])
+        recta = [
+            "209.80952381", "224.15238095", "238.49523809", "252.83809523", "267.18095237",
+            "281.52380951", "295.86666665", "310.20952379", "324.55238093", "338.89523807",
+        ]
+        self.assertEqual(self.columna("recta"), [Decimal(valor) for valor in recta])
+
+    def test_ventas_iguales(self):
+        """CP-14: la recta es horizontal."""
+        self.preparar([100] * 5)
+        self.assertEqual(self.columna("real"), [100] * 5 + [None] * 3)
+        self.assertEqual(self.columna("recta"), [100] * 8)
+        self.assertEqual(self.columna("proyectado"), [None] * 5 + [100] * 3)
+
+    def test_la_recta_puede_bajar_de_cero(self):
+        """Y una venta de 0 es un dato: no queda vacía."""
+        self.preparar([0, 0, 0, 0, 100])
+        self.assertEqual(self.columna("real"), [0, 0, 0, 0, 100] + [None] * 3)
+        self.assertEqual(self.columna("recta"), [-20, 0, 20, 40, 60, 80, 100, 120])
+
+    def test_las_ventas_son_las_de_hoy_y_la_recta_la_guardada(self):
+        self.preparar(self.CASO_1_SERIE)
+        esperado = self.grafico()
+        periodo = self.presupuesto.periodos_historicos.get(numero=5)
+        servicios.editar_periodo(periodo, "Quinto", {self.claves["General"]: 1500})
+        esperado[4].update(etiqueta="Quinto", real=1500)
+        self.assertEqual(self.grafico(), esperado)
+
+    def test_un_periodo_nuevo_sale_solo_como_proyectado(self):
+        """CP-34: hasta proyectar otra vez; entonces sale como vendido."""
+        self.preparar(self.CASO_1_SERIE)
+        esperado = self.grafico()
+        servicios.agregar_periodo(self.presupuesto, "P6", {self.claves["General"]: 1250})
+        self.assertEqual(self.grafico(), esperado)
+        self.proyectar(self.presupuesto, self.CASO_1_SERIE + [1250])
+        self.assertEqual(self.columna("numero"), [1, 2, 3, 4, 5, 6, 7, 8, 9])
+        sexto = self.grafico()[5]
+        self.assertEqual(
+            (sexto["etiqueta"], sexto["real"], sexto["proyectado"]), ("P6", 1250, None)
+        )
+
+    def test_un_periodo_eliminado_conserva_su_lugar(self):
+        """Queda solo con la recta, sin nombre ni venta."""
+        self.preparar(self.CASO_1_SERIE)
+        esperado = self.grafico()
+        servicios.eliminar_ultimo_periodo(self.presupuesto)
+        esperado[4].update(etiqueta=None, real=None)
+        self.assertEqual(self.grafico(), esperado)
+
+    def test_lo_proyectado_es_lo_guardado(self):
+        """Como en la tabla: redondear otra vez la recta, con 8 decimales, daría 2 y no 3."""
+        self.preparar([1, 1, 1, 1, 2, 2, 2])
+        noveno = self.grafico()[8]
+        self.assertEqual((noveno["recta"], noveno["proyectado"]), (Decimal("2.49999996"), 3))
+
+    def test_una_fila_por_periodo_con_cualquier_horizonte(self):
+        self.preparar(self.CASO_1_SERIE)
+        for h in (1, 12):
+            with self.subTest(horizonte=h):
+                self.proyectar(self.presupuesto, self.CASO_1_SERIE, h)
+                self.assertEqual(self.columna("numero"), list(range(1, 5 + h + 1)))
+                proyectado = [1160 + 80 * paso for paso in range(1, h + 1)]
+                self.assertEqual(self.columna("proyectado"), [None] * 5 + proyectado)
+
+
 # HU-01 (TI-01.4): usuarios, roles, empresas asignadas, descuentos y montos.
 
 
