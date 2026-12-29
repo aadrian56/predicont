@@ -1,0 +1,198 @@
+{
+  "empresa_id": 2,
+  "fecha_calculo": "2026-12-28T21:45:35.965511-05:00",
+  "pendiente_recalculo": false,
+  "porcentaje_contado": "70.00",
+  "lineas_sin_precio": [],
+  "mensaje": null,
+  "periodos": [
+    {
+      "numero": 7,
+      "etiqueta": "T7",
+      "lineas": [
+        {
+          "categoria_id": 4,
+          "categoria": "Bebidas",
+          "producto_id": 1,
+          "producto": "Jugo",
+          "participacion": "0.6655",
+          "unidades": 118,
+          "ventas_brutas": "147.50",
+          "descuento": "0.00",
+          "ventas_netas": "147.50"
+        },
+        {
+          "categoria_id": 4,
+          "categoria": "Bebidas",
+          "producto_id": 2,
+          "producto": "Agua",
+          "participacion": "0.3345",
+          "unidades": 60,
+          "ventas_brutas": "48.00",
+          "descuento": "0.00",
+          "ventas_netas": "48.00"
+        },
+        {
+          "categoria_id": 5,
+          "categoria": "Snacks",
+          "producto_id": null,
+          "producto": null,
+          "participacion": "0.3996",
+          "unidades": 118,
+          "ventas_brutas": "247.80",
+          "descuento": "0.00",
+          "ventas_netas": "247.80"
+        }
+      ],
+      "total": {
+        "unidades": 296,
+        "ventas_brutas": "443.30",
+        "descuento": "0.00",
+        "ventas_netas": "443.30",
+        "contado": "310.31",
+        "credito": "132.99"
+      }
+    },
+    {
+      "numero": 8,
+      "etiqueta": "T8",
+      "lineas": [
+        {
+          "categoria_id": 4,
+          "categoria": "Bebidas",
+          "producto_id": 1,
+          "producto": "Jugo",
+          "participacion": "0.6655",
+          "unidades": 124,
+          "ventas_brutas": "155.00",
+          "descuento": "0.00",
+          "ventas_netas": "155.00"
+        },
+        {
+          "categoria_id": 4,
+          "categoria": "Bebidas",
+          "producto_id": 2,
+          "producto": "Agua",
+          "participacion": "0.3345",
+          "unidades": 62,
+          "ventas_brutas": "49.60",
+          "descuento": "0.00",
+          "ventas_netas": "49.60"
+        },
+        {
+          "categoria_id": 5,
+          "categoria": "Snacks",
+          "producto_id": null,
+          "producto": null,
+          "participacion": "0.3996",
+          "unidades": 124,
+          "ventas_brutas": "260.40",
+          "descuento": "26.04",
+          "ventas_netas": "234.36"
+        }
+      ],
+      "total": {
+        "unidades": 310,
+        "ventas_brutas": "465.00",
+        "descuento": "26.04",
+        "ventas_netas": "438.96",
+        "contado": "307.27",
+        "credito": "131.69"
+      }
+    },
+    {
+      "numero": 9,
+      "etiqueta": "T9",
+      "lineas": [
+        {
+          "categoria_id": 4,
+          "categoria": "Bebidas",
+          "producto_id": 1,
+          "producto": "Jugo",
+          "participacion": "0.6655",
+          "unidades": 130,
+          "ventas_brutas": "162.50",
+          "descuento": "0.00",
+          "ventas_netas": "162.50"
+        },
+        {
+          "categoria_id": 4,
+          "categoria": "Bebidas",
+          "producto_id": 2,
+          "producto": "Agua",
+          "participacion": "0.3345",
+          "unidades": 65,
+          "ventas_brutas": "52.00",
+          "descuento": "0.00",
+          "ventas_netas": "52.00"
+        },
+        {
+          "categoria_id": 5,
+          "categoria": "Snacks",
+          "producto_id": null,
+          "producto": null,
+          "participacion": "0.3996",
+          "unidades": 130,
+          "ventas_brutas": "273.00",
+          "descuento": "0.00",
+          "ventas_netas": "273.00"
+        }
+      ],
+      "total": {
+        "unidades": 325,
+        "ventas_brutas": "487.50",
+        "descuento": "0.00",
+        "ventas_netas": "487.50",
+        "contado": "341.25",
+        "credito": "146.25"
+      }
+    },
+    {
+      "numero": 10,
+      "etiqueta": "T10",
+      "lineas": [
+        {
+          "categoria_id": 4,
+          "categoria": "Bebidas",
+          "producto_id": 1,
+          "producto": "Jugo",
+          "participacion": "0.6655",
+          "unidades": 136,
+          "ventas_brutas": "170.00",
+          "descuento": "0.00",
+          "ventas_netas": "170.00"
+        },
+        {
+          "categoria_id": 4,
+          "categoria": "Bebidas",
+          "producto_id": 2,
+          "producto": "Agua",
+          "participacion": "0.3345",
+          "unidades": 68,
+          "ventas_brutas": "54.40",
+          "descuento": "0.00",
+          "ventas_netas": "54.40"
+        },
+        {
+          "categoria_id": 5,
+          "categoria": "Snacks",
+          "producto_id": null,
+          "producto": null,
+          "participacion": "0.3996",
+          "unidades": 135,
+          "ventas_brutas": "283.50",
+          "descuento": "0.00",
+          "ventas_netas": "283.50"
+        }
+      ],
+      "total": {
+        "unidades": 339,
+        "ventas_brutas": "507.90",
+        "descuento": "0.00",
+        "ventas_netas": "507.90",
+        "contado": "355.53",
+        "credito": "152.37"
+      }
+    }
+  ]
+}

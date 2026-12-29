@@ -39,4 +39,6 @@
     <color name="texto_ayuda">#55544D</color>
     <color name="texto_sobre_grafito">#D3D1C6</color>
     <color name="punto_lamina">#77766C</color>
+    <color name="sin_proyeccion_fondo">#DEDCD1</color>
+    <color name="sin_proyeccion_borde">#A9A79C</color>
 </resources>

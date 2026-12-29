@@ -1,14 +1,153 @@
 <?xml version="1.0" encoding="utf-8"?>
-<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- La tarjeta de una empresa. EmpresasAdapter decide qué partes se ven. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
-    android:id="@+id/nombre"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginTop="12dp"
+    android:layout_marginBottom="12dp"
     android:background="@drawable/fondo_empresa"
-    android:padding="18dp"
-    android:textColor="@color/texto"
-    android:textSize="18sp"
-    app:fontFamily="@font/bricolage_seminegrita"
-    tools:text="Nombre de la empresa" />
+    android:orientation="vertical"
+    android:paddingHorizontal="16dp"
+    android:paddingTop="15dp"
+    android:paddingBottom="14dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <!-- No se lee en voz alta: el nombre está al lado. -->
+        <TextView
+            android:id="@+id/iniciales"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/fondo_iniciales"
+            android:gravity="center"
+            android:importantForAccessibility="no"
+            android:maxLines="1"
+            android:textSize="19dp"
+            app:fontFamily="@font/bricolage_negrita"
+            tools:backgroundTint="@color/amarillo"
+            tools:ignore="SpUsage"
+            tools:text="NE"
+            tools:textColor="@color/grafito" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="12dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/nombre"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:letterSpacing="-0.02"
+                android:textColor="@color/texto"
+                android:textSize="19sp"
+                app:fontFamily="@font/bricolage_negrita"
+                tools:text="Nombre de la empresa" />
+
+            <TextView
+                android:id="@+id/tipo"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="@color/texto_ayuda"
+                android:textSize="14sp"
+                tools:text="Mensual · unidades" />
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/abrir"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_abrir" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/sin_proyeccion"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="9dp"
+        android:text="@string/empresas_sin_proyeccion"
+        android:textColor="@color/texto"
+        android:textSize="15sp"
+        android:visibility="gone" />
+
+    <View
+        android:id="@+id/linea"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginVertical="12dp"
+        android:background="@color/borde" />
+
+    <!-- Los textos y las barras, uno al lado del otro. Si no entran, EmpresasAdapter pone las barras debajo. -->
+    <LinearLayout
+        android:id="@+id/montos"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:divider="@drawable/separacion"
+        android:orientation="horizontal"
+        android:showDividers="middle">
+
+        <LinearLayout
+            android:id="@+id/textos"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/frase"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="@color/texto_ayuda"
+                android:textSize="14sp"
+                tools:text="@string/se_espera_vender_varios" />
+
+            <!-- Un número no se parte en dos líneas: si no entra, se achica la letra. -->
+            <TextView
+                android:id="@+id/total"
+                android:layout_width="match_parent"
+                android:layout_height="32sp"
+                android:autoSizeMaxTextSize="25sp"
+                android:autoSizeMinTextSize="12sp"
+                android:autoSizeTextType="uniform"
+                android:gravity="center_vertical"
+                android:includeFontPadding="false"
+                android:letterSpacing="-0.028"
+                android:maxLines="1"
+                android:textColor="@color/texto"
+                app:fontFamily="@font/bricolage_negrita"
+                tools:text="0,00 USD" />
+
+            <TextView
+                android:id="@+id/crecimiento"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:drawablePadding="3dp"
+                android:gravity="center_vertical"
+                android:textSize="15sp"
+                app:fontFamily="@font/bricolage_seminegrita"
+                tools:text="@string/empresas_igual" />
+        </LinearLayout>
+
+        <!-- No se leen en voz alta: el total y el crecimiento ya dicen lo mismo. -->
+        <predicont.espoch.pantallas.comun.BarrasView
+            android:id="@+id/barras"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
+            android:importantForAccessibility="no"
+            android:textSize="13sp"
+            app:barraAlto="52dp"
+            app:barraAncho="24dp"
+            app:barraRadio="5dp" />
+    </LinearLayout>
+</LinearLayout>

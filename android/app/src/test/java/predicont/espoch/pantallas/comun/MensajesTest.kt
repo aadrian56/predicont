@@ -30,8 +30,8 @@ class MensajesTest {
     }
 
     @Test
-    fun `un 403 y un 429 muestran el motivo de la API`() {
-        for (codigo in listOf(403, 429)) {
+    fun `un 403, un 404 y un 429 muestran el motivo de la API`() {
+        for (codigo in listOf(403, 404, 429)) {
             val respuesta = Respuesta.Rechazada(codigo, "Motivo de la API.")
 
             assertEquals(Texto.DeLaApi("Motivo de la API."), mensaje(respuesta, alIniciarSesion = true))
@@ -40,7 +40,7 @@ class MensajesTest {
 
     @Test
     fun `una falla del servidor o algo que no se entiende tienen un mensaje general`() {
-        for (codigo in listOf(500, 503, 200, 400, 403)) {
+        for (codigo in listOf(500, 503, 200, 400, 403, 404)) {
             comprobar(R.string.error_servidor, Respuesta.Rechazada(codigo))
         }
     }

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La tarjeta de una empresa que todavía no tiene proyección: sin relleno y con el borde punteado. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <stroke
+        android:width="1.5dp"
+        android:color="@color/sin_proyeccion_borde"
+        android:dashWidth="5dp"
+        android:dashGap="3dp" />
+    <corners android:radius="18dp" />
+</shape>

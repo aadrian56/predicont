@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/grafito"
+        android:gravity="center_vertical"
+        android:minHeight="72dp"
+        android:orientation="horizontal"
+        android:paddingStart="20dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="8dp">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="12dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/nombre"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:letterSpacing="-0.015"
+                android:maxLines="2"
+                android:textColor="@color/blanco"
+                android:textSize="20sp"
+                app:fontFamily="@font/bricolage_seminegrita"
+                tools:text="Nombre de la empresa" />
+
+            <TextView
+                android:id="@+id/tipo"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/texto_sobre_grafito"
+                android:textSize="14sp"
+                tools:text="Mensual · unidades" />
+        </LinearLayout>
+
+        <!-- Se ve de 44dp de alto, como en la maqueta, pero se puede tocar en 48dp. -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/ir_a_mis_empresas"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:insetTop="2dp"
+            android:insetBottom="2dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="14dp"
+            android:text="@string/empresas_titulo"
+            android:textColor="@color/blanco"
+            android:textSize="15sp"
+            app:fontFamily="@font/bricolage_seminegrita"
+            app:icon="@drawable/ic_mis_empresas"
+            app:iconPadding="7dp"
+            app:iconSize="18dp"
+            app:iconTint="@color/blanco"
+            app:rippleColor="@color/grafito_suave"
+            app:strokeColor="@color/borde_campo" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/mensaje"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="20dp"
+        android:layout_marginTop="12dp"
+        android:accessibilityLiveRegion="polite"
+        android:background="@drawable/fondo_mensaje"
+        android:paddingHorizontal="14dp"
+        android:paddingVertical="10dp"
+        android:textColor="@color/error"
+        android:textSize="15sp"
+        android:visibility="gone"
+        tools:text="@string/error_sin_respuesta"
+        tools:visibility="visible" />
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <androidx.fragment.app.FragmentContainerView
+            android:id="@+id/contenedor_pestanas"
+            android:name="androidx.navigation.fragment.NavHostFragment"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            app:defaultNavHost="true"
+            app:navGraph="@navigation/pestanas" />
+
+        <!-- Encima de la pestaña, para que nada se mueva cuando aparece. -->
+        <com.google.android.material.progressindicator.LinearProgressIndicator
+            android:id="@+id/progreso"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:indeterminate="true"
+            android:visibility="gone"
+            app:indicatorColor="@color/grafito"
+            app:trackColor="@color/borde"
+            app:trackCornerRadius="0dp" />
+    </FrameLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/borde" />
+
+    <com.google.android.material.bottomnavigation.BottomNavigationView
+        android:id="@+id/menu"
+        style="@style/Widget.Predicont.Menu"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingHorizontal="4dp"
+        app:menu="@menu/pestanas" />
+</LinearLayout>

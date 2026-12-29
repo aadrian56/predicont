@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Piezas que se repiten en los formularios de la app. El grosor de la letra se elige con fontFamily. En
+<!-- Piezas que se repiten en la app. El grosor de la letra se elige con fontFamily. En
      los diseños sirven android:fontFamily y app:fontFamily; para cambiar una de estas piezas hace falta
      app:fontFamily, porque su estilo ya pide una letra. -->
 <resources>
@@ -32,5 +32,56 @@
         <item name="android:textSize">15sp</item>
         <item name="android:textColor">@color/texto</item>
         <item name="fontFamily">@font/bricolage_seminegrita</item>
+    </style>
+
+    <!-- Las cuatro partes que se repiten en las pestañas de una empresa: la pregunta, su explicación, el
+         recuadro que la contesta y el aviso. El margen lo pone cada diseño. -->
+    <style name="Widget.Predicont.Pregunta" parent="Widget.MaterialComponents.TextView">
+        <item name="android:textSize">21sp</item>
+        <item name="android:textColor">@color/texto</item>
+        <item name="android:letterSpacing">-0.02</item>
+        <item name="fontFamily">@font/bricolage_negrita</item>
+    </style>
+
+    <style name="Widget.Predicont.Explicacion" parent="Widget.MaterialComponents.TextView">
+        <item name="android:textSize">15sp</item>
+        <item name="android:textColor">@color/texto_ayuda</item>
+    </style>
+
+    <style name="Widget.Predicont.Recuadro" parent="">
+        <item name="android:background">@drawable/fondo_recuadro</item>
+        <item name="android:paddingHorizontal">16dp</item>
+        <item name="android:paddingVertical">15dp</item>
+    </style>
+
+    <style name="Widget.Predicont.Aviso" parent="Widget.MaterialComponents.TextView">
+        <item name="android:background">@drawable/fondo_aviso</item>
+        <item name="android:paddingHorizontal">14dp</item>
+        <item name="android:paddingVertical">10dp</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textColor">@color/texto</item>
+    </style>
+
+    <!-- El menú de abajo de una empresa abierta. Los dos grosores ya vienen en su letra: Material no debe
+         engrosar otra vez la pestaña elegida. -->
+    <style name="Widget.Predicont.Menu" parent="Widget.Material3.BottomNavigationView">
+        <item name="elevation">0dp</item>
+        <item name="itemIconSize">22dp</item>
+        <item name="itemTextAppearanceInactive">@style/TextAppearance.Predicont.Menu</item>
+        <item name="itemTextAppearanceActive">@style/TextAppearance.Predicont.Menu.Elegida</item>
+        <item name="itemTextAppearanceActiveBoldEnabled">false</item>
+        <item name="labelVisibilityMode">labeled</item>
+        <item name="materialThemeOverlay">@style/ThemeOverlay.Predicont.Menu</item>
+    </style>
+    <style name="TextAppearance.Predicont.Menu" parent="TextAppearance.Predicont.LabelMedium">
+        <item name="android:textSize">13sp</item>
+        <item name="android:letterSpacing">0</item>
+    </style>
+    <style name="TextAppearance.Predicont.Menu.Elegida">
+        <item name="fontFamily">@font/bricolage_negrita</item>
+        <item name="android:fontFamily">@font/bricolage_negrita</item>
+    </style>
+    <style name="ThemeOverlay.Predicont.Menu" parent="ThemeOverlay.Material3.BottomNavigationView">
+        <item name="colorOnSurfaceVariant">@color/texto_ayuda</item>
     </style>
 </resources>

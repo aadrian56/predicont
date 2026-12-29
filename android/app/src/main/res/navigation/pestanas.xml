@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Las cuatro pestañas de una empresa abierta. Sus id son los mismos que en menu/pestanas.xml: así el
+     menú sabe cuál abrir. -->
+<navigation xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/pestanas"
+    app:startDestination="@id/resumen">
+
+    <fragment
+        android:id="@+id/resumen"
+        android:name="predicont.espoch.pantallas.resumen.ResumenFragment"
+        tools:layout="@layout/fragment_resumen" />
+
+    <fragment
+        android:id="@+id/graficos"
+        android:name="predicont.espoch.pantallas.graficos.GraficosFragment"
+        tools:layout="@layout/fragment_graficos" />
+
+    <fragment
+        android:id="@+id/detalle"
+        android:name="predicont.espoch.pantallas.detalle.DetalleFragment"
+        tools:layout="@layout/fragment_detalle" />
+
+    <fragment
+        android:id="@+id/confiabilidad"
+        android:name="predicont.espoch.pantallas.confiabilidad.ConfiabilidadFragment"
+        tools:layout="@layout/fragment_confiabilidad" />
+</navigation>

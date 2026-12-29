@@ -1,9 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Mensajes que puede mostrar cualquier pantalla. -->
+<!-- Textos que puede mostrar cualquier pantalla. -->
 <resources>
     <string name="error_sin_internet">No hay conexión a internet.</string>
     <string name="error_sin_respuesta">El servidor no responde. Inténtalo otra vez en unos minutos.</string>
     <string name="error_servidor">El servidor tuvo un problema. Inténtalo otra vez.</string>
     <string name="sesion_cerrada">Tu sesión se cerró. Inicia sesión otra vez.</string>
     <string name="servidor_iniciando">El servidor está iniciando. Puede tardar cerca de un minuto.</string>
+
+    <!-- Van seguidos del total, con los periodos por vender: "De enero a marzo". -->
+    <string name="se_espera_vender_varios">De %1$s a %2$s se espera vender</string>
+    <string name="se_espera_vender_uno">En %1$s se espera vender</string>
+
+    <!-- Según el tipo de periodo de la empresa. El último es para uno que esta versión no conozca. -->
+    <string name="periodo_semanal">Semanal</string>
+    <string name="periodo_mensual">Mensual</string>
+    <string name="periodo_trimestral">Trimestral</string>
+    <string name="periodo_anual">Anual</string>
+    <string name="pestana_semana">Por semana</string>
+    <string name="pestana_mes">Por mes</string>
+    <string name="pestana_trimestre">Por trimestre</string>
+    <string name="pestana_anio">Por año</string>
+    <string name="pestana_periodo">Por periodo</string>
 </resources>

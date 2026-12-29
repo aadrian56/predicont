@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- El menú de abajo. El nombre de "detalle" depende del tipo de periodo: lo pone EmpresaFragment. -->
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/resumen"
+        android:icon="@drawable/ic_resumen"
+        android:title="@string/pestana_resumen" />
+    <item
+        android:id="@+id/graficos"
+        android:icon="@drawable/ic_graficos"
+        android:title="@string/pestana_graficos" />
+    <item
+        android:id="@+id/detalle"
+        android:icon="@drawable/ic_detalle"
+        android:title="@string/pestana_periodo" />
+    <item
+        android:id="@+id/confiabilidad"
+        android:icon="@drawable/ic_confiabilidad"
+        android:title="@string/pestana_confiabilidad" />
+</menu>

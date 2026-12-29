@@ -16,4 +16,14 @@
         android:id="@+id/mis_empresas"
         android:name="predicont.espoch.pantallas.empresas.EmpresasFragment"
         tools:layout="@layout/fragment_empresas" />
+
+    <!-- Una empresa abierta. La recibe completa, como JSON. -->
+    <fragment
+        android:id="@+id/empresa"
+        android:name="predicont.espoch.pantallas.empresas.EmpresaFragment"
+        tools:layout="@layout/fragment_empresa">
+        <argument
+            android:name="empresa"
+            app:argType="string" />
+    </fragment>
 </navigation>

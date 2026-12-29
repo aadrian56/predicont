@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Las barras: el ancho es el máximo de cada una, y el alto, el de la mayor. -->
+    <declare-styleable name="BarrasView">
+        <attr name="barraAncho" format="dimension" />
+        <attr name="barraAlto" format="dimension" />
+        <attr name="barraRadio" format="dimension" />
+        <attr name="android:textSize" />
+    </declare-styleable>
+</resources>
