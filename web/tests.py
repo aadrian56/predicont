@@ -4642,3 +4642,110 @@ class GraficoTendenciaTests(DatosPresupuesto, TestCase):
         self.assertEqual(
             self.tabla(respuesta, 'Ver los valores')[1][0], 'Ventas de &lt;enero&gt; &amp; febrero'
         )
+
+
+class CifrasGrandesPreciosYParticipacionTests(DatosPresupuesto, TestCase):
+    """F-H5: si un monto no entra en la base, no se guarda nada y sale un mensaje."""
+
+    MENSAJE = (
+        'hay cifras demasiado grandes. '
+        'Revisa si hay un número mal escrito en el historial o en los precios.'
+    )
+
+    def setUp(self):
+        super().setUp()
+        self.crear({'Comun': [900000] * 5, 'Cara': [100000] * 5})
+        self.precios({'Comun': '1', 'Cara': '2'})
+
+    def manual(self, comun, cara):
+        servicios.guardar_participacion_manual(
+            self.presupuesto,
+            dict(zip(self.claves.values(), (Decimal(comun), Decimal(cara)))),
+        )
+
+    def usar(self, modo):
+        servicios.cambiar_modo_participacion(self.presupuesto, modo)
+
+    def guardado(self):
+        """Todo lo que podria cambiar: modo, precios, porcentajes y filas de la proyeccion."""
+        self.presupuesto.refresh_from_db()
+        proyeccion = self.presupuesto.proyecciones.get()
+        return (
+            self.presupuesto.modo_participacion,
+            list(self.presupuesto.precios.order_by('id').values()),
+            list(self.presupuesto.participaciones_manuales.order_by('id').values()),
+            list(proyeccion.detalles.order_by('id').values()),
+        )
+
+    def campos(self, prefijo, comun, cara):
+        return {
+            f'{prefijo}_{categoria}_{producto or 0}': valor
+            for (categoria, producto), valor in zip(self.claves.values(), (comun, cara))
+        }
+
+    def comprobar(self, url, datos, inicio):
+        antes = self.guardado()
+        respuesta = self.client.post(url, datos, follow=True)
+        self.assertContains(respuesta, f'{inicio} {self.MENSAJE}', count=1)
+        self.assertEqual(self.guardado(), antes)
+        return respuesta
+
+    def test_precios(self):
+        self.proyectar()
+        respuesta = self.comprobar(
+            reverse('precio_lista', args=[self.empresa.pk]),
+            self.campos('precio', '3', '20000000'),
+            'Los precios no se guardaron:',
+        )
+        self.assertNotContains(respuesta, 'Precios guardados.')
+        # Lo escrito sigue en la casilla, para poder corregirlo.
+        self.assertContains(respuesta, 'value="20000000"')
+
+    def test_guardar_participacion_manual(self):
+        for antes in ('sin porcentajes', 'con porcentajes'):
+            with self.subTest(antes=antes):
+                if antes == 'sin porcentajes':
+                    self.precios({'Comun': '1', 'Cara': '5000000'})
+                    self.proyectar()
+                else:
+                    self.manual('0.95', '0.05')
+                self.comprobar(
+                    self.url_de('participacion'),
+                    {'accion': 'guardar_manual', **self.campos('porcentaje', '50', '50')},
+                    'La participación no se guardó:',
+                )
+
+    def test_cambiar_a_calculada(self):
+        self.manual('0.99', '0.01')
+        self.precios({'Comun': '1', 'Cara': '20000000'})
+        self.proyectar()
+        respuesta = self.comprobar(
+            self.url_de('participacion'), {'accion': 'usar_calculada'},
+            'No se cambió la participación:',
+        )
+        self.assertContains(respuesta, 'Usar la participación calculada')
+
+    def test_cambiar_a_manual(self):
+        self.manual('0.50', '0.50')
+        self.usar(Presupuesto.ModoParticipacion.CALCULADA)
+        self.precios({'Comun': '1', 'Cara': '5000000'})
+        self.proyectar()
+        respuesta = self.comprobar(
+            self.url_de('participacion'), {'accion': 'usar_manual'},
+            'No se cambió la participación:',
+        )
+        self.assertContains(respuesta, 'Volver a los porcentajes que ya guardé')
+
+    def test_los_servicios_avisan_y_conservan_el_modo(self):
+        self.precios({'Comun': '1', 'Cara': '5000000'})
+        self.proyectar()
+        self.presupuesto.refresh_from_db()
+        for accion in (
+            lambda: self.manual('0.50', '0.50'),
+            lambda: self.precios({'Cara': '20000000'}),
+        ):
+            with self.assertRaises(servicios.CifrasDemasiadoGrandes):
+                accion()
+            self.assertEqual(
+                self.presupuesto.modo_participacion, Presupuesto.ModoParticipacion.CALCULADA
+            )

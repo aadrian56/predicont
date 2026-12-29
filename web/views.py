@@ -636,6 +636,12 @@ def proyeccion_unidades(request):
 
 # HU-05: precios
 
+# Final del mensaje cuando un monto no entra en la base (F-H5). Lo usan precios y participacion.
+CIFRAS_GRANDES = (
+    'hay cifras demasiado grandes. '
+    'Revisa si hay un número mal escrito en el historial o en los precios.'
+)
+
 
 @acceso_contador
 def precio_empresas(request):
@@ -654,6 +660,8 @@ def precio_lista(request, empresa_pk):
                 guardar_precios(presupuesto, form.precios())
             except ValidationError as error:
                 form.add_error(None, error)
+            except CifrasDemasiadoGrandes:
+                form.add_error(None, f'Los precios no se guardaron: {CIFRAS_GRANDES}')
             else:
                 messages.success(request, 'Precios guardados.')
                 return redirect('precio_lista', empresa_pk=empresa.pk)
@@ -745,6 +753,8 @@ def participacion(request):
                 cambiar_modo_participacion(presupuesto, Presupuesto.ModoParticipacion.CALCULADA)
             except ParticipacionInvalida as error:
                 messages.error(request, f'No se cambió la participación. {error}')
+            except CifrasDemasiadoGrandes:
+                messages.error(request, f'No se cambió la participación: {CIFRAS_GRANDES}')
             else:
                 messages.success(
                     request, _mensaje_modo(presupuesto, 'Ahora usas la participación calculada.')
@@ -755,6 +765,8 @@ def participacion(request):
                 cambiar_modo_participacion(presupuesto, Presupuesto.ModoParticipacion.MANUAL)
             except ParticipacionInvalida as error:
                 messages.error(request, f'No se cambió la participación. {error}')
+            except CifrasDemasiadoGrandes:
+                messages.error(request, f'No se cambió la participación: {CIFRAS_GRANDES}')
             else:
                 messages.success(
                     request,
@@ -770,6 +782,8 @@ def participacion(request):
                     guardar_participacion_manual(presupuesto, form.fracciones())
                 except ParticipacionInvalida as error:
                     form.add_error(None, str(error))
+                except CifrasDemasiadoGrandes:
+                    form.add_error(None, f'La participación no se guardó: {CIFRAS_GRANDES}')
                 else:
                     messages.success(
                         request,
