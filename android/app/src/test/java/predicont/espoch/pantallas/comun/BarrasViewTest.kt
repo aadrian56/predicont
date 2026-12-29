@@ -33,4 +33,28 @@ class BarrasViewTest {
         assertEquals(listOf(0f, 0f), alturasDe("0.00", "0"))
         assertEquals(emptyList<Float>(), alturasDe())
     }
+
+    @Test
+    fun `se usa la primera forma del texto que entra`() {
+        val anchos = listOf(300, 260, 220, 180)
+
+        assertEquals(0, elegirForma(anchos, 300))
+        assertEquals(1, elegirForma(anchos, 299))
+        assertEquals(2, elegirForma(anchos, 220))
+        assertEquals(3, elegirForma(anchos, 180))
+        // Abreviar el periodo a veces no lo hace más angosto: ahí queda la más completa de las que entran.
+        assertEquals(2, elegirForma(listOf(300, 300, 200, 200), 250))
+    }
+
+    @Test
+    fun `si ninguna forma entra se usa la mas angosta`() {
+        assertEquals(3, elegirForma(listOf(300, 260, 220, 180), 179))
+        assertEquals(1, elegirForma(listOf(300, 200, 250, 200), 100))
+        assertEquals(0, elegirForma(listOf(300), 100))
+    }
+
+    @Test
+    fun `sin barras no hay forma que elegir y no falla`() {
+        assertEquals(0, elegirForma(emptyList(), 300))
+    }
 }

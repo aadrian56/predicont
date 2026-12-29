@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- El espacio entre las dos partes de esa barra. Si se ve una sola, no aparece. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <size android:width="3dp" />
+</shape>

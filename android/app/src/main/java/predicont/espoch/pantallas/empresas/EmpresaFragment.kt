@@ -2,6 +2,7 @@ package predicont.espoch.pantallas.empresas
 
 import android.content.Context
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.View
 import androidx.core.os.bundleOf
 import androidx.core.view.isVisible
@@ -9,6 +10,7 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.navigation.fragment.NavHostFragment
 import androidx.navigation.fragment.findNavController
+import androidx.navigation.ui.onNavDestinationSelected
 import androidx.navigation.ui.setupWithNavController
 import predicont.espoch.R
 import predicont.espoch.databinding.FragmentEmpresaBinding
@@ -26,6 +28,8 @@ class EmpresaFragment : Fragment(R.layout.fragment_empresa) {
 
     private val viewModel: EmpresaViewModel by viewModels { EmpresaViewModel.Fabrica }
 
+    private var visibleDesde = 0L
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         val vista = FragmentEmpresaBinding.bind(view)
@@ -38,7 +42,9 @@ class EmpresaFragment : Fragment(R.layout.fragment_empresa) {
         // Las pestañas tienen su propia navegación. Por eso el atrás del celular vuelve primero a
         // "Resumen" y, desde ahí, a "Mis empresas".
         vista.menu.menu.findItem(R.id.detalle).setTitle(nombrePestana(empresa.tipoPeriodo))
-        vista.menu.setupWithNavController(vista.contenedorPestanas.getFragment<NavHostFragment>().navController)
+        val pestanas = vista.contenedorPestanas.getFragment<NavHostFragment>().navController
+        vista.menu.setupWithNavController(pestanas)
+        vista.menu.setOnItemSelectedListener { !esDobleToque() && it.onNavDestinationSelected(pestanas) }
 
         viewModel.estado.observe(viewLifecycleOwner) { estado ->
             vista.progreso.isVisible = estado.cargando
@@ -49,10 +55,20 @@ class EmpresaFragment : Fragment(R.layout.fragment_empresa) {
     /** Consulta al abrir la empresa y al volver a la app, pero no al cambiar de pestaña. */
     override fun onStart() {
         super.onStart()
+        visibleDesde = SystemClock.uptimeMillis()
         viewModel.cargar()
     }
 
+    /**
+     * El menú queda donde estaban las últimas tarjetas de "Mis empresas". Con un doble toque en una de
+     * ellas, el segundo caería en el menú y abriría otra pestaña.
+     */
+    private fun esDobleToque() = SystemClock.uptimeMillis() - visibleDesde < DOBLE_TOQUE
+
     companion object {
+        /** En milisegundos, igual que en "Mis empresas". */
+        private const val DOBLE_TOQUE = 500
+
         /** Va la empresa completa: así la cabecera se ve sin esperar a la API. */
         fun argumentos(empresa: Empresa): Bundle =
             bundleOf(EmpresaViewModel.EMPRESA to formatoJson.encodeToString(empresa))

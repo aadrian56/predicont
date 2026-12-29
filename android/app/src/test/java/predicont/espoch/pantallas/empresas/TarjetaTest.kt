@@ -8,6 +8,7 @@ import predicont.espoch.Casos
 import predicont.espoch.R
 import predicont.espoch.datos.remoto.Resumen
 import predicont.espoch.pantallas.comun.Texto
+import predicont.espoch.pantallas.comun.TextoConFlecha
 import predicont.espoch.pantallas.comun.conMoneda
 import predicont.espoch.pantallas.comun.seEsperaVender
 
@@ -16,7 +17,7 @@ class TarjetaTest {
 
     private fun frase(resumen: Resumen) = seEsperaVender(resumen.periodos.map { it.etiqueta })
 
-    private fun crece(cuanto: String) = UltimaLinea(Texto.Propio(R.string.empresas_crece, listOf(cuanto)), sube = true)
+    private fun crece(cuanto: String) = TextoConFlecha(Texto.Propio(R.string.empresas_crece, listOf(cuanto)), sube = true)
 
     private fun conCrecimiento(valor: String?): Resumen {
         val resumen = Casos.caso1.resumen
@@ -43,19 +44,19 @@ class TarjetaTest {
 
     @Test
     fun `si baja se escribe sin el signo menos`() {
-        val esperada = UltimaLinea(Texto.Propio(R.string.empresas_baja, listOf("5,20\u00A0%")), sube = false)
+        val esperada = TextoConFlecha(Texto.Propio(R.string.empresas_baja, listOf("5,20\u00A0%")), sube = false)
 
         assertEquals(esperada, ultimaLinea(conCrecimiento("-5.20")))
     }
 
     @Test
     fun `si no cambia dice Igual`() {
-        assertEquals(UltimaLinea(Texto.Propio(R.string.empresas_igual)), ultimaLinea(conCrecimiento("0.00")))
+        assertEquals(TextoConFlecha(Texto.Propio(R.string.empresas_igual)), ultimaLinea(conCrecimiento("0.00")))
     }
 
     @Test
     fun `sin crecimiento va un guion y nunca un 0`() {
-        val esperada = UltimaLinea(Texto.Propio(R.string.empresas_crecimiento, listOf("—")))
+        val esperada = TextoConFlecha(Texto.Propio(R.string.empresas_crecimiento, listOf("—")))
 
         assertEquals(esperada, ultimaLinea(conCrecimiento(null)))
     }
@@ -71,7 +72,7 @@ class TarjetaTest {
     @Test
     fun `sin montos dice lo que falta aunque haya un solo periodo`() {
         val resumen = Casos.caso1SinPrecio.resumen
-        val esperada = UltimaLinea(Texto.DeLaApi("Falta el precio de Niños."))
+        val esperada = TextoConFlecha(Texto.DeLaApi("Falta el precio de Niños."))
 
         assertEquals("—", conMoneda(resumen.totales.ventasNetas, "USD"))
         assertEquals(esperada, ultimaLinea(resumen))

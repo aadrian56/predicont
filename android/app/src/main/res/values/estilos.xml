@@ -38,13 +38,16 @@
          recuadro que la contesta y el aviso. El margen lo pone cada diseño. -->
     <style name="Widget.Predicont.Pregunta" parent="Widget.MaterialComponents.TextView">
         <item name="android:textSize">21sp</item>
+        <item name="android:includeFontPadding">false</item>
         <item name="android:textColor">@color/texto</item>
         <item name="android:letterSpacing">-0.02</item>
+        <item name="android:breakStrategy">balanced</item>
         <item name="fontFamily">@font/bricolage_negrita</item>
     </style>
 
     <style name="Widget.Predicont.Explicacion" parent="Widget.MaterialComponents.TextView">
         <item name="android:textSize">15sp</item>
+        <item name="android:includeFontPadding">false</item>
         <item name="android:textColor">@color/texto_ayuda</item>
     </style>
 
@@ -60,6 +63,29 @@
         <item name="android:paddingVertical">10dp</item>
         <item name="android:textSize">15sp</item>
         <item name="android:textColor">@color/texto</item>
+    </style>
+
+    <!-- Un dato y, arriba, su nombre: los del final de "Resumen". -->
+    <style name="Widget.Predicont.NombreDato" parent="Widget.MaterialComponents.TextView">
+        <item name="android:textSize">14sp</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:textColor">@color/texto_ayuda</item>
+    </style>
+    <style name="Widget.Predicont.Dato" parent="Widget.MaterialComponents.TextView">
+        <item name="android:textSize">18sp</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:textColor">@color/texto</item>
+        <item name="android:letterSpacing">-0.011</item>
+        <item name="fontFamily">@font/bricolage_seminegrita</item>
+    </style>
+
+    <!-- Un número no se parte en dos líneas: si no entra, se achica la letra. Para eso necesita un alto fijo.
+         La letra más chica va en dp: así entra aunque la del teléfono sea muy grande. -->
+    <style name="Widget.Predicont.Dato.Monto">
+        <item name="android:maxLines">1</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMaxTextSize">18sp</item>
+        <item name="android:autoSizeMinTextSize">10dp</item>
     </style>
 
     <!-- El menú de abajo de una empresa abierta. Los dos grosores ya vienen en su letra: Material no debe

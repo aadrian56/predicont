@@ -41,4 +41,10 @@
     <color name="punto_lamina">#77766C</color>
     <color name="sin_proyeccion_fondo">#DEDCD1</color>
     <color name="sin_proyeccion_borde">#A9A79C</color>
+    <color name="credito">#D8D5C8</color>
+    <!-- Grafito al 45 %. -->
+    <color name="borde_barra">#731F201E</color>
+    <!-- Los de exito y error, más claros para que se lean sobre el fondo oscuro. -->
+    <color name="sube_sobre_grafito">#6FCF97</color>
+    <color name="baja_sobre_grafito">#FF9A73</color>
 </resources>
