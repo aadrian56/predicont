@@ -56,7 +56,7 @@ Tareas comunes del sprint (no tienen ficha; se registran aquí). Responsable del
 | HU-34 | Proyección con valores de referencia | Anthony | 3 | Pendiente | — | — | — |
 | HU-28 | Registrar la disponibilidad | Heidy | 3 | Hecha | [HU-28](historias/HU-28.md) | #60 (TI-28.1), #62 (TI-28.2, revisión y cierre) | 28/12/2026 |
 | HU-31 | Aviso de recálculo | Heidy | 3 | Hecha | [HU-31](historias/HU-31.md) | #66 (TI-31.1), #67 (TI-31.2, revisión y cierre) | 28/12/2026 |
-| HU-10 | Gráfico de tendencia | Heidy | 3 | Pendiente | — | — | — |
+| HU-10 | Gráfico de tendencia | Heidy | 3 | En progreso | [HU-10](historias/HU-10.md) | — | — |
 | HU-20 | Iniciar y cerrar sesión en la app | Rosa | 3 | En progreso (TI-20.1 y TI-20.2 terminadas el 28/12/2026; faltan PA-20.1 a PA-20.4 y la revisión) | [HU-20](historias/HU-20.md) | — | — |
 | HU-35 | Crear la contraseña en la app | Rosa | 3 | Planificada | [HU-35](historias/HU-35.md) | — | — |
 | HU-21 | Resumen en la app | Rosa | 5 | Pendiente | — | — | — |
@@ -163,6 +163,7 @@ Errores encontrados en código ya entregado o durante la revisión, para el aná
 |---|---|---|---|---|---|---|
 | F-H1 | 28/12/2026 | Programación de TI-28.2, `/empresas/<id>/historial/nuevo/` | HU-04 (TI-04.2) | En las casillas de unidades del historial, "1.000" se guarda como 1 y "12.000" como 12, sin avisar; "1.300" sí da error. El campo entero de Django quita el ".000" antes de convertir. Un historial mal guardado cambia la recta y toda la proyección. Se corrigió con `CampoEntero`, de TI-28.2, que rechaza los puntos | TI-00.6, corrección (Heidy) | Corregida |
 | F-H2 | 28/12/2026 | Revisión de HU-28, `web/views.py` y `web/forms.py` | HU-28 (TI-28.2), HU-14 (TI-14.2) y HU-15 (TI-15.2) | Cuatro comentarios del código usan como ejemplo cifras del Caso 1 ("1 300", "1 320", "152 262,00", "38,45 USD" y "10,56 %"), y esos datos solo pueden estar en las pruebas y en `fixtures/`. No cambia ningún cálculo ni lo que se ve | TI-28.2 (Heidy) | Corregida |
+| F-H3 | 28/12/2026 | Especificación de HU-10, `base.html` | IT-01 (TI-01.3) | Todas las páginas de la web piden la letra a Google, y el navegador no dibuja nada hasta que llega o falla. Con red pero sin internet, la página queda en blanco unos 24 segundos (medido con Edge); sin ninguna red sale al instante, con otra letra. El navegador guarda esa letra 24 horas, así que solo pasa si no abrió la web en ese tiempo | TI-10.2 (Heidy) | Pendiente |
 
 ### Faltas encontradas por Rosa
 
