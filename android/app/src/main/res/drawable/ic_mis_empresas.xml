@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ícono del botón Mis empresas, pasado de la maqueta. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="18dp"
+    android:height="18dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M5.5,4 h3.5 a1.5,1.5,0,0,1,1.5,1.5 v3.5 a1.5,1.5,0,0,1,-1.5,1.5 h-3.5 a1.5,1.5,0,0,1,-1.5,-1.5 v-3.5 a1.5,1.5,0,0,1,1.5,-1.5 z M15,4 h3.5 a1.5,1.5,0,0,1,1.5,1.5 v3.5 a1.5,1.5,0,0,1,-1.5,1.5 h-3.5 a1.5,1.5,0,0,1,-1.5,-1.5 v-3.5 a1.5,1.5,0,0,1,1.5,-1.5 z M5.5,13.5 h3.5 a1.5,1.5,0,0,1,1.5,1.5 v3.5 a1.5,1.5,0,0,1,-1.5,1.5 h-3.5 a1.5,1.5,0,0,1,-1.5,-1.5 v-3.5 a1.5,1.5,0,0,1,1.5,-1.5 z M15,13.5 h3.5 a1.5,1.5,0,0,1,1.5,1.5 v3.5 a1.5,1.5,0,0,1,-1.5,1.5 h-3.5 a1.5,1.5,0,0,1,-1.5,-1.5 v-3.5 a1.5,1.5,0,0,1,1.5,-1.5 z"
+        android:strokeColor="@color/grafito"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

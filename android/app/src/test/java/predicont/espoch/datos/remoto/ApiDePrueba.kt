@@ -10,12 +10,24 @@ class ApiDePrueba : ApiPredicont {
 
     var alIniciar: suspend (Credenciales) -> Tokens = { throw rechazo(401) }
     var alPedirEmpresas: suspend () -> List<Empresa> = { emptyList() }
+    var alPedirResumen: suspend (Long) -> Resumen = { throw rechazo(404) }
+    var alPedirPresupuesto: suspend (Long) -> Presupuesto = { throw rechazo(404) }
+    var alPedirDatos: suspend (Long) -> DatosEmpresa = { throw rechazo(404) }
+    var alPedirProyeccion: suspend (Long) -> Proyeccion = { throw rechazo(404) }
 
     override suspend fun iniciarSesion(credenciales: Credenciales) = alIniciar(credenciales)
 
     override fun renovar(renovacion: Renovacion): Call<Tokens> = throw UnsupportedOperationException()
 
     override suspend fun empresas() = alPedirEmpresas()
+
+    override suspend fun resumen(id: Long) = alPedirResumen(id)
+
+    override suspend fun presupuesto(id: Long) = alPedirPresupuesto(id)
+
+    override suspend fun datos(id: Long) = alPedirDatos(id)
+
+    override suspend fun proyeccion(id: Long) = alPedirProyeccion(id)
 }
 
 /** Lo que recibe la app cuando la API contesta con un error. */

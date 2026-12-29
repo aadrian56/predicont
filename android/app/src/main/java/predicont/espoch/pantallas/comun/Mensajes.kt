@@ -11,13 +11,15 @@ import predicont.espoch.datos.Respuesta
 /** Un texto para mostrar: uno de la app o el que envió la API. */
 sealed interface Texto {
 
-    data class Propio(@param:StringRes val id: Int) : Texto
+    /** [datos] completa los espacios del texto, como los periodos en "De %1$s a %2$s". */
+    data class Propio(@param:StringRes val id: Int, val datos: List<String> = emptyList()) : Texto
 
     data class DeLaApi(val valor: String) : Texto
 }
 
 fun Context.leer(texto: Texto): String = when (texto) {
-    is Texto.Propio -> getString(texto.id)
+    is Texto.Propio ->
+        if (texto.datos.isEmpty()) getString(texto.id) else getString(texto.id, *texto.datos.toTypedArray())
     is Texto.DeLaApi -> texto.valor
 }
 
@@ -34,7 +36,7 @@ fun TextInputLayout.mostrarError(texto: Texto?) {
 }
 
 /** Los rechazos que la API explica con un motivo escrito para la persona. */
-private val CON_MOTIVO = setOf(403, 429)
+private val CON_MOTIVO = setOf(403, 404, 429)
 
 /**
  * El mensaje de cada error, igual en toda la app. Un 401 significa dos cosas: con
