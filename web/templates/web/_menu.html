@@ -4,6 +4,7 @@ Las opciones cuyas pantallas todavía no existen se muestran sin enlace.
 Cuando una historia crea su pantalla, cambia el <span class="menu-opcion deshabilitada">
 de su opción por un <a class="menu-opcion" href="{% url '<nombre>' %}"> y agrega la
 condición de "activa" con request.resolver_match.url_name.
+Desde F-A15, cada opción lleva un ícono de línea de _icono.html antes de su texto.
 {% endcomment %}
 {% with actual=request.resolver_match.url_name %}
 <aside class="menu-lateral" id="menu-lateral">
@@ -13,9 +14,8 @@ condición de "activa" con request.resolver_match.url_name.
     </a>
 
     <nav class="menu" aria-label="Menú principal">
-        <p class="menu-titulo">Menú principal</p>
         <a href="{% url 'inicio' %}" class="menu-opcion{% if actual == 'inicio' %} activa{% endif %}"{% if actual == 'inicio' %} aria-current="page"{% endif %}>
-            <span class="menu-icono" aria-hidden="true">⌂</span>Inicio
+            {% include "web/_icono.html" with nombre="inicio" %}Inicio
         </a>
 
         {# HU-01 (TI-01.5): las pantallas de empresas son solo del contador y del superadministrador; un superusuario sin perfil cuenta como superadministrador (core.servicios.rol_usuario). #}
@@ -27,7 +27,7 @@ condición de "activa" con request.resolver_match.url_name.
         {% else %}
         <a href="{% url 'empresa_lista' %}" class="menu-opcion">
         {% endif %}
-            <span class="menu-icono" aria-hidden="true">E</span>Empresas
+            {% include "web/_icono.html" with nombre="empresas" %}Empresas
         </a>
         {# HU-03 (TI-03.2) #}
         {% if actual == 'categoria_empresas' or actual == 'categoria_lista' or actual == 'categoria_crear' or actual == 'producto_crear' %}
@@ -35,7 +35,7 @@ condición de "activa" con request.resolver_match.url_name.
         {% else %}
         <a href="{% url 'categoria_empresas' %}" class="menu-opcion">
         {% endif %}
-            <span class="menu-icono" aria-hidden="true">C</span>Categorías y productos
+            {% include "web/_icono.html" with nombre="categorias" %}Categorías y productos
         </a>
         {# HU-04 (TI-04.1) #}
         {% if actual == 'historial_empresas' or actual == 'historial_lista' or actual == 'historial_periodo_nuevo' or actual == 'historial_periodo_editar' or actual == 'historial_eliminar_ultimo' %}
@@ -43,7 +43,7 @@ condición de "activa" con request.resolver_match.url_name.
         {% else %}
         <a href="{% url 'historial_empresas' %}" class="menu-opcion">
         {% endif %}
-            <span class="menu-icono" aria-hidden="true">H</span>Historial de ventas
+            {% include "web/_icono.html" with nombre="historial" %}Historial de ventas
         </a>
         {# HU-05 #}
         {% if actual == 'precio_empresas' or actual == 'precio_lista' %}
@@ -51,13 +51,13 @@ condición de "activa" con request.resolver_match.url_name.
         {% else %}
         <a href="{% url 'precio_empresas' %}" class="menu-opcion">
         {% endif %}
-            <span class="menu-icono" aria-hidden="true">$</span>Precios
+            {% include "web/_icono.html" with nombre="precios" %}Precios
         </a>
 
         <p class="menu-titulo">Presupuesto de ventas</p>
         {# HU-08 (TI-08.3); HU-09 enlaza su pantalla desde la de la recta; HU-12 tiene su propia opción (Participación) #}
         <a href="{% url 'proyeccion' %}" class="menu-opcion{% if actual == 'proyeccion' or actual == 'proyeccion_unidades' %} activa{% endif %}"{% if actual == 'proyeccion' or actual == 'proyeccion_unidades' %} aria-current="page"{% endif %}>
-            <span class="menu-icono" aria-hidden="true">↗</span>Proyección
+            {% include "web/_icono.html" with nombre="proyeccion" %}Proyección
         </a>
         {# HU-12 #}
         {% if actual == 'participacion' %}
@@ -65,7 +65,7 @@ condición de "activa" con request.resolver_match.url_name.
         {% else %}
         <a href="{% url 'participacion' %}" class="menu-opcion">
         {% endif %}
-            <span class="menu-icono" aria-hidden="true">%</span>Participación
+            {% include "web/_icono.html" with nombre="participacion" %}Participación
         </a>
         {# HU-29 #}
         {% if actual == 'descuentos' %}
@@ -73,7 +73,7 @@ condición de "activa" con request.resolver_match.url_name.
         {% else %}
         <a href="{% url 'descuentos' %}" class="menu-opcion">
         {% endif %}
-            <span class="menu-icono" aria-hidden="true">−</span>Descuentos
+            {% include "web/_icono.html" with nombre="descuentos" %}Descuentos
         </a>
         {# HU-30 #}
         {% if actual == 'contado_credito' %}
@@ -81,7 +81,7 @@ condición de "activa" con request.resolver_match.url_name.
         {% else %}
         <a href="{% url 'contado_credito' %}" class="menu-opcion">
         {% endif %}
-            <span class="menu-icono" aria-hidden="true">◐</span>Contado y crédito
+            {% include "web/_icono.html" with nombre="contado" %}Contado y crédito
         </a>
         {# HU-28 #}
         {% if actual == 'disponibilidad' %}
@@ -89,7 +89,7 @@ condición de "activa" con request.resolver_match.url_name.
         {% else %}
         <a href="{% url 'disponibilidad' %}" class="menu-opcion">
         {% endif %}
-            <span class="menu-icono" aria-hidden="true">≥</span>Disponibilidad
+            {% include "web/_icono.html" with nombre="disponibilidad" %}Disponibilidad
         </a>
         {# HU-15 #}
         {% if actual == 'resumen' %}
@@ -97,7 +97,7 @@ condición de "activa" con request.resolver_match.url_name.
         {% else %}
         <a href="{% url 'resumen' %}" class="menu-opcion">
         {% endif %}
-            <span class="menu-icono" aria-hidden="true">Σ</span>Resumen
+            {% include "web/_icono.html" with nombre="resumen" %}Resumen
         </a>
         {% endif %}
 
@@ -105,11 +105,11 @@ condición de "activa" con request.resolver_match.url_name.
         <p class="menu-titulo">Cuenta</p>
         {% if user.perfil.rol == 'CONTADOR' %}
         <a href="{% url 'gerente_lista' %}" class="menu-opcion{% if actual == 'gerente_lista' or actual == 'gerente_crear' %} activa{% endif %}"{% if actual == 'gerente_lista' or actual == 'gerente_crear' %} aria-current="page"{% endif %}>
-            <span class="menu-icono" aria-hidden="true">G</span>Gerentes
+            {% include "web/_icono.html" with nombre="gerentes" %}Gerentes
         </a>
         {% endif %}
         <a href="{% url 'cambiar_clave' %}" class="menu-opcion{% if actual == 'cambiar_clave' %} activa{% endif %}"{% if actual == 'cambiar_clave' %} aria-current="page"{% endif %}>
-            <span class="menu-icono" aria-hidden="true">*</span>Cambiar contraseña
+            {% include "web/_icono.html" with nombre="clave" %}Cambiar contraseña
         </a>
     </nav>
 

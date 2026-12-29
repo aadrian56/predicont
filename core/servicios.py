@@ -11,7 +11,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.db import DataError, transaction
-from django.db.models import Max, Sum
+from django.db.models import Exists, Max, OuterRef, Sum, prefetch_related_objects
 
 from calculos.servicios import (
     CUATRO_DECIMALES,
@@ -407,10 +407,14 @@ def obtener_tendencia(proyeccion):
     busca por su número: uno agregado después de proyectar no entra, y uno
     eliminado no aparece ni corre a los demás.
     """
+    return _armar_tendencia(proyeccion, obtener_historial(proyeccion.presupuesto))
+
+
+def _armar_tendencia(proyeccion, historial):
+    """Las filas de obtener_tendencia, con el historial ya leído. No consulta la base."""
     recta = dict(
         enumerate(valores_tendencia(proyeccion.a, proyeccion.b, proyeccion.n), start=1)
     )
-    historial = obtener_historial(proyeccion.presupuesto)
     return [
         {
             "numero": numero,
@@ -437,8 +441,14 @@ def obtener_grafico(proyeccion):
     proyectado es lo guardado y es None en los vendidos. Un periodo eliminado
     después de proyectar conserva su lugar, solo con la recta.
     """
-    vendidos = {fila["numero"]: fila for fila in obtener_tendencia(proyeccion)}
-    proyectados = {fila.numero_periodo: fila for fila in _filas_totales(proyeccion)}
+    historial = obtener_historial(proyeccion.presupuesto)
+    return _armar_grafico(proyeccion, historial, _filas_totales(proyeccion))
+
+
+def _armar_grafico(proyeccion, historial, totales):
+    """Las filas de obtener_grafico, con el historial y los totales de la proyección ya leídos."""
+    vendidos = {fila["numero"]: fila for fila in _armar_tendencia(proyeccion, historial)}
+    proyectados = {fila.numero_periodo: fila for fila in totales}
     recta = valores_tendencia(
         proyeccion.a, proyeccion.b, proyeccion.n + proyeccion.horizonte
     )
@@ -837,9 +847,18 @@ def obtener_historial(presupuesto):
             "periodo_id", "categoria_id", "producto_id", "unidades"
         )
     }
+    categorias = presupuesto.empresa.categorias.prefetch_related("productos")
+    return _armar_historial(periodos, unidades, categorias)
 
+
+def _armar_historial(periodos, unidades, categorias):
+    """El diccionario de obtener_historial, con los datos ya leídos.
+
+    unidades va por (periodo_id, categoria_id, producto_id) y puede traer también
+    las de otras empresas: cada periodo solo toma las suyas.
+    """
     claves = []
-    for categoria in presupuesto.empresa.categorias.prefetch_related("productos"):
+    for categoria in categorias:
         productos = list(categoria.productos.all())
         if productos:
             claves.extend((categoria.id, producto.id) for producto in productos)
@@ -1439,6 +1458,138 @@ PRESUPUESTO_PRINCIPAL = Presupuesto._meta.get_field("nombre").default
 def presupuesto_principal(empresa):
     """El "Presupuesto principal" de la empresa, o None si no lo tiene."""
     return empresa.presupuestos.filter(nombre=PRESUPUESTO_PRINCIPAL).first()
+
+
+# Inicio y tarjetas de "Empresas" (F-A15, TI-00.6).
+
+
+def numeros_panel(usuario):
+    """Los números de Inicio para el contador y el superadministrador.
+
+    Devuelve un diccionario con empresas, con_proyeccion, sin_proyeccion,
+    gerentes y contadores. Las empresas son las de empresas_visibles. El
+    superadministrador cuenta los usuarios activos de cada rol; el contador, los
+    gerentes de su lista, sin repetir, y contadores queda en None.
+    """
+    visibles = empresas_visibles(usuario)
+    vigentes = Proyeccion.objects.filter(
+        presupuesto__empresa=OuterRef("pk"),
+        presupuesto__nombre=PRESUPUESTO_PRINCIPAL,
+        vigente=True,
+    )
+    empresas = visibles.count()
+    con_proyeccion = visibles.filter(Exists(vigentes)).count()
+    contadores = None
+    if rol_usuario(usuario) == Rol.SUPERADMIN:
+        activos = PerfilUsuario.objects.filter(usuario__is_active=True)
+        contadores = activos.filter(rol=Rol.CONTADOR).count()
+        gerentes = activos.filter(rol=Rol.GERENTE).count()
+    else:
+        gerentes = (
+            UsuarioEmpresa.objects.filter(
+                empresa__in=visibles, usuario__perfil__rol=Rol.GERENTE
+            )
+            .values("usuario")
+            .distinct()
+            .count()
+        )
+    return {
+        "empresas": empresas,
+        "con_proyeccion": con_proyeccion,
+        "sin_proyeccion": empresas - con_proyeccion,
+        "gerentes": gerentes,
+        "contadores": contadores,
+    }
+
+
+def _agrupar(filas, campo):
+    """{valor del campo: [filas]}, en el orden en que llegan."""
+    grupos = {}
+    for fila in filas:
+        grupos.setdefault(getattr(fila, campo), []).append(fila)
+    return grupos
+
+
+def tarjetas_empresas(empresas):
+    """Lo que muestra la tarjeta de cada empresa, en el orden recibido.
+
+    Recibe empresas ya filtradas con empresas_visibles. Devuelve una lista de
+    diccionarios con empresa, con_proyeccion, barras y ultimo (las unidades del
+    último periodo vendido, o None sin historial). Cada barra lleva unidades y
+    proyectado; unidades es None en un periodo eliminado después de proyectar.
+    Sin historial no hay barras.
+
+    Lee los datos de todas las empresas juntos: hace las mismas consultas con 3
+    que con 200. Las filas se arman igual que en obtener_historial y obtener_grafico.
+    """
+    empresas = list(empresas)
+    prefetch_related_objects(empresas, "categorias__productos")
+    presupuestos = {
+        presupuesto.empresa_id: presupuesto
+        for presupuesto in Presupuesto.objects.filter(
+            empresa__in=empresas, nombre=PRESUPUESTO_PRINCIPAL
+        )
+    }
+    ids = [presupuesto.pk for presupuesto in presupuestos.values()]
+    # La última de cada presupuesto es la que da proyeccion_vigente.
+    vigentes = {
+        proyeccion.presupuesto_id: proyeccion
+        for proyeccion in Proyeccion.objects.filter(
+            presupuesto__in=ids, vigente=True
+        ).order_by("fecha_calculo", "id")
+    }
+    totales = _agrupar(
+        DetalleProyeccion.objects.filter(
+            proyeccion__in=[proyeccion.pk for proyeccion in vigentes.values()],
+            categoria__isnull=True,
+        ).order_by("numero_periodo"),
+        "proyeccion_id",
+    )
+    periodos = _agrupar(
+        PeriodoHistorico.objects.filter(presupuesto__in=ids).order_by("numero"),
+        "presupuesto_id",
+    )
+    unidades = {
+        (periodo, categoria, producto): cantidad
+        for periodo, categoria, producto, cantidad in VentaHistorica.objects.filter(
+            periodo__presupuesto__in=ids
+        )
+        .order_by()
+        .values_list("periodo_id", "categoria_id", "producto_id", "unidades")
+    }
+
+    tarjetas = []
+    for empresa in empresas:
+        presupuesto = presupuestos.get(empresa.pk)
+        id_presupuesto = presupuesto.pk if presupuesto else None
+        vigente = vigentes.get(id_presupuesto)
+        historial = _armar_historial(
+            periodos.get(id_presupuesto, []), unidades, empresa.categorias.all()
+        )
+        numeros = historial["numeros"]
+        # Sin categorías no hay líneas que sumar: cada periodo vale 0.
+        vendido = serie_total(historial["lineas"]) or [0] * len(numeros)
+        if not numeros:
+            barras = []
+        elif vigente is None:
+            barras = [{"unidades": valor, "proyectado": False} for valor in vendido]
+        else:
+            barras = [
+                {
+                    "unidades": fila["real"] if fila["proyectado"] is None else fila["proyectado"],
+                    "proyectado": fila["proyectado"] is not None,
+                }
+                for fila in _armar_grafico(vigente, historial, totales.get(vigente.pk, []))
+            ]
+        tarjetas.append(
+            {
+                "empresa": empresa,
+                "con_proyeccion": vigente is not None,
+                "barras": barras,
+                "ultimo": vendido[-1] if vendido else None,
+            }
+        )
+    return tarjetas
 
 
 def cuatro_decimales(valor):

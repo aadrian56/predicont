@@ -7,6 +7,7 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, connection, transaction
 from django.db.migrations.executor import MigrationExecutor
 from django.test import SimpleTestCase, TestCase, TransactionTestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from calculos.servicios import serie_total
@@ -56,6 +57,7 @@ from .servicios import (
     guardar_precios,
     lineas_sin_precio,
     marcar_clave_temporal,
+    numeros_panel,
     obtener_disponibilidad,
     obtener_historial,
     obtener_precios,
@@ -63,6 +65,7 @@ from .servicios import (
     quitar_empresa,
     resumen_presupuesto,
     rol_usuario,
+    tarjetas_empresas,
     texto_ecuacion,
     tiene_clave_temporal,
     unidades_de_periodo,
@@ -3357,3 +3360,184 @@ class PruebaPendienteRecalculo(_BaseDistribucion):
                     self.proyectar_historial()
                 self.assertTrue(self.pendiente())
                 self.assertEqual(self.ultimo_resultado(), antes)
+
+
+# F-A15 (TI-00.6): números de Inicio y tarjetas de las empresas.
+
+
+class PruebaNumerosPanel(TestCase):
+    def setUp(self):
+        self.ana = _usuario("ana", Rol.CONTADOR)
+        self.luis = _usuario("luis", Rol.CONTADOR)
+        self.admin = _usuario("admin", Rol.SUPERADMIN)
+        self.empresas = {}
+        for nombre, contador in (("Uno", self.ana), ("Dos", self.ana), ("Tres", self.luis)):
+            self.empresas[nombre] = crear_empresa(nombre, "cajas", TipoPeriodo.MENSUAL, contador)
+
+    def proyeccion(self, nombre, vigente=True, presupuesto=None):
+        return Proyeccion.objects.create(
+            presupuesto=presupuesto or self.empresas[nombre].presupuestos.get(),
+            n=5, suma_x=15, suma_y=5, suma_x2=55, suma_xy=15, a=1, b=0, horizonte=3, vigente=vigente,
+        )
+
+    def gerente(self, nombre, empresas, activo=True):
+        usuario = _usuario(nombre, Rol.GERENTE, is_active=activo)
+        for empresa in empresas:
+            asignar_empresa(usuario, self.empresas[empresa])
+
+    def comprobar(self, usuario, *esperado):
+        campos = ("empresas", "con_proyeccion", "sin_proyeccion", "gerentes", "contadores")
+        self.assertEqual(numeros_panel(usuario), dict(zip(campos, esperado)))
+
+    def test_sin_datos(self):
+        self.comprobar(_usuario("nuevo", Rol.CONTADOR), 0, 0, 0, 0, None)
+
+    def test_el_contador_solo_cuenta_lo_suyo(self):
+        self.proyeccion("Uno")
+        self.proyeccion("Tres")
+        self.gerente("comun", ["Uno", "Dos", "Tres"])  # Con dos empresas de Ana, cuenta una vez.
+        self.gerente("de_luis", ["Tres"])
+        self.comprobar(self.ana, 2, 1, 1, 1, None)
+        self.comprobar(self.luis, 1, 1, 0, 2, None)
+
+    def test_el_superadministrador_cuenta_todas_y_solo_usuarios_activos(self):
+        self.proyeccion("Uno")
+        self.gerente("activo", ["Uno"])
+        self.gerente("sin_empresas", [])
+        self.gerente("desactivado", ["Uno"], activo=False)
+        _usuario("contador_desactivado", Rol.CONTADOR, is_active=False)
+        self.comprobar(self.admin, 3, 1, 2, 2, 2)
+
+    def test_solo_cuenta_la_proyeccion_vigente_del_presupuesto_principal(self):
+        self.proyeccion("Uno", vigente=False)
+        otro = Presupuesto.objects.create(empresa=self.empresas["Dos"], nombre="Otro escenario")
+        self.proyeccion("Dos", presupuesto=otro)
+        self.comprobar(self.ana, 2, 0, 2, 0, None)
+        self.assertEqual(
+            [tarjeta["con_proyeccion"] for tarjeta in tarjetas_empresas(empresas_visibles(self.ana))],
+            [False, False],
+        )
+
+
+class PruebaTarjetasEmpresas(_BaseDistribucion):
+    def empresa(self, nombre, *datos):
+        """Como crear, con otro nombre: así puede haber varias a la vez."""
+        presupuesto = self.crear(*datos)
+        presupuesto.empresa.nombre = nombre
+        presupuesto.empresa.save()
+        return presupuesto
+
+    def tarjeta(self, presupuesto):
+        """La de esa empresa, leída junto con todas las demás."""
+        tarjetas = tarjetas_empresas(Empresa.objects.order_by("nombre"))
+        self.assertEqual(
+            [tarjeta["empresa"].nombre for tarjeta in tarjetas],
+            list(Empresa.objects.order_by("nombre").values_list("nombre", flat=True)),
+        )
+        return next(t for t in tarjetas if t["empresa"].pk == presupuesto.empresa_id)
+
+    def barras(self, presupuesto):
+        return [(b["unidades"], b["proyectado"]) for b in self.tarjeta(presupuesto)["barras"]]
+
+    def test_sin_empresas(self):
+        self.assertEqual(tarjetas_empresas(Empresa.objects.none()), [])
+
+    def test_sin_historial(self):
+        """Tampoco falla una empresa creada en el admin, sin presupuesto principal."""
+        sin_historial = self.empresa("Sin historial", {"General": []})
+        Empresa.objects.create(nombre="Sin presupuesto", tipo_periodo=TipoPeriodo.MENSUAL)
+        self.tarjeta(sin_historial)
+        for tarjeta in tarjetas_empresas(Empresa.objects.all()):
+            with self.subTest(empresa=tarjeta["empresa"].nombre):
+                self.assertEqual(
+                    (tarjeta["con_proyeccion"], tarjeta["barras"], tarjeta["ultimo"]), (False, [], None)
+                )
+
+    def test_con_historial_y_sin_proyeccion_suma_como_obtener_historial(self):
+        con_productos = self.empresa(
+            "Con productos",
+            {"Una": ["A", "B"], "Otra": []},
+            {"Una / A": [1, 2], "Una / B": [10, 20], "Otra": [100, 200]},
+        )
+        # Una venta de la categoría, que tiene productos, no se cuenta (obtener_historial).
+        VentaHistorica.objects.create(
+            periodo=con_productos.periodos_historicos.get(numero=2),
+            categoria_id=self.claves["Una"][0], unidades=5000,
+        )
+        self.empresa("Vecina", {"General": []}, {"General": [7, 8, 9]})
+        self.assertEqual(self.barras(con_productos), [(111, False), (222, False)])
+        self.assertEqual(self.tarjeta(con_productos)["ultimo"], 222)
+        self.assertEqual(
+            [unidades for unidades, _ in self.barras(con_productos)],
+            serie_total(obtener_historial(con_productos)["lineas"]),
+        )
+
+    def test_ventas_en_cero(self):
+        presupuesto = self.empresa("En cero", {"General": []}, {"General": [0] * 5})
+        self.assertEqual(self.barras(presupuesto), [(0, False)] * 5)
+        self.assertEqual(self.tarjeta(presupuesto)["ultimo"], 0)
+
+    def test_periodos_sin_categorias_valen_cero(self):
+        presupuesto = self.empresa("Sin categorias", {})
+        PeriodoHistorico.objects.create(presupuesto=presupuesto, numero=1, etiqueta="P1")
+        self.assertEqual(self.barras(presupuesto), [(0, False)])
+        self.assertEqual(self.tarjeta(presupuesto)["ultimo"], 0)
+
+    def test_con_proyeccion_las_barras_son_las_de_obtener_grafico(self):
+        """También si el historial cambió después de proyectar."""
+        serie = [10, 20, 30, 40, 50]
+        presupuesto = self.empresa("Proyectada", {"General": []}, {"General": serie})
+        general = self.claves["General"]
+        self.proyectar(presupuesto, serie, 12)
+        vecina = self.empresa("Vecina", {"General": []}, {"General": [5] * 6})
+        self.proyectar(vecina, [5] * 6, 2)
+
+        def comprobar(que, vendidos, ultimo):
+            with self.subTest(que):
+                proyectados = [(10 * numero, True) for numero in range(6, 18)]
+                self.assertEqual(self.barras(presupuesto), vendidos + proyectados)
+                grafico = servicios.obtener_grafico(servicios.proyeccion_vigente(presupuesto))
+                self.assertEqual(
+                    self.barras(presupuesto),
+                    [(f["real"], False) if f["proyectado"] is None else (f["proyectado"], True)
+                     for f in grafico],
+                )
+                self.assertEqual(self.tarjeta(presupuesto)["ultimo"], ultimo)
+                self.assertTrue(self.tarjeta(presupuesto)["con_proyeccion"])
+
+        vendidos = [(unidades, False) for unidades in serie]
+        comprobar("recién proyectada", vendidos, 50)
+        agregar_periodo(presupuesto, "P6", {general: 99})
+        comprobar("con un periodo nuevo, que sigue como proyectado", vendidos, 99)
+        eliminar_ultimo_periodo(presupuesto)
+        eliminar_ultimo_periodo(presupuesto)
+        comprobar("sin el quinto, que conserva su lugar", vendidos[:4] + [(None, False)], 40)
+        presupuesto.periodos_historicos.all().delete()
+        tarjeta = self.tarjeta(presupuesto)
+        self.assertEqual(
+            (tarjeta["con_proyeccion"], tarjeta["barras"], tarjeta["ultimo"]), (True, [], None)
+        )
+
+    def test_usa_la_ultima_proyeccion(self):
+        serie = [10, 20, 30, 40, 50]
+        presupuesto = self.empresa("Proyectada", {"General": []}, {"General": serie})
+        for horizonte in (3, 1):
+            self.proyectar(presupuesto, serie, horizonte)
+        self.assertEqual(self.barras(presupuesto)[5:], [(60, True)])
+
+    def test_las_consultas_no_dependen_de_cuantas_empresas_hay(self):
+        def consultas():
+            with CaptureQueriesContext(connection) as capturadas:
+                tarjetas = tarjetas_empresas(Empresa.objects.all())
+            return len(tarjetas), len(capturadas)
+
+        def agregar(desde, hasta):
+            for numero in range(desde, hasta):
+                serie = [numero + 1] * 5
+                presupuesto = self.empresa(f"E{numero}", {"General": ["A"]}, {"General / A": serie})
+                self.proyectar(presupuesto, serie)
+
+        agregar(0, 2)
+        self.assertEqual(consultas(), (2, 8))
+        agregar(2, 10)
+        self.assertEqual(consultas(), (10, 8))

@@ -8,7 +8,9 @@ from xml.etree import ElementTree
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.db import connection
 from django.test import SimpleTestCase, TestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from core import servicios
@@ -33,7 +35,7 @@ from core.servicios import (
     crear_empresa,
     crear_producto,
 )
-from web import forms
+from web import forms, views
 from web.forms import CategoriaForm, ParticipacionForm, PreciosForm, ProductoForm
 
 CLAVE = 'clave-de-prueba-2026'
@@ -205,15 +207,25 @@ class PlantillaBaseYMenuTests(TestCase):
 
 
 class InicioPantallaTests(TestCase):
-    """F-A5 (TI-00.4): Inicio muestra las etapas del presupuesto solo a quien puede abrir sus pantallas."""
+    """F-A5 (TI-00.4) y F-A15 (TI-00.6): el panel de Inicio es solo de quien puede abrir sus pantallas."""
 
-    # Título de la etapa, texto de su botón, URL a la que lleva y plantilla que abre.
-    ETAPAS = [
-        ('Datos de la empresa', 'Ver empresas', 'empresa_lista', 'web/empresas/lista.html'),
-        ('Proyección y participación', 'Ver proyección', 'proyeccion', 'web/proyeccion/recta.html'),
-        ('Descuentos, contado y crédito', 'Ver descuentos', 'descuentos', 'web/descuentos/descuentos.html'),
-        ('Resumen', 'Ver resumen', 'resumen', 'web/resumen/resumen.html'),
+    USUARIOS = 'admin:auth_user_changelist'
+    # Texto y URL de cada número y de cada acceso rápido, en orden; en los accesos, la plantilla que abre.
+    NUMEROS_CONTADOR = [
+        ('Empresas', 'empresa_lista'), ('Gerentes', 'gerente_lista'),
+        ('Con proyección', 'empresa_lista'), ('Sin proyección', 'empresa_lista'),
     ]
+    NUMEROS_SUPERADMIN = [
+        ('Empresas', 'empresa_lista'), ('Contadores', USUARIOS), ('Gerentes', USUARIOS),
+        ('Con proyección', 'empresa_lista'), ('Sin proyección', 'empresa_lista'),
+    ]
+    ACCESOS = [
+        ('Registrar empresa', 'empresa_crear', 'web/empresas/formulario.html'),
+        ('Proyectar ventas', 'proyeccion', 'web/proyeccion/recta.html'),
+        ('Ver un resumen', 'resumen', 'web/resumen/resumen.html'),
+    ]
+    ACCESO_CONTADOR = ('Agregar gerente', 'gerente_crear', 'web/gerentes/nuevo.html')
+    ACCESO_SUPERADMIN = ('Administrar usuarios', USUARIOS, 'admin/change_list.html')
 
     @classmethod
     def setUpTestData(cls):
@@ -230,44 +242,62 @@ class InicioPantallaTests(TestCase):
         self.assertEqual(respuesta.status_code, 200)
         return respuesta
 
-    def etapas(self, respuesta):
-        """(número, dirección del botón, texto del botón, título) de cada tarjeta.
-
-        Se busca dentro de las tarjetas y no en toda la página: el menú tiene los
-        mismos enlaces, así que la prueba pasaría aunque faltara un botón.
-        """
+    def numeros(self, respuesta):
+        """(dirección, número, texto) de cada tarjeta del panel, no de toda la página:
+        el menú tiene los mismos enlaces, así que la prueba pasaría aunque faltara uno."""
         return re.findall(
-            r'<article class="tarjeta">\s*<div class="tarjeta-cabecera">\s*'
-            r'<span class="numero-paso">(\d)</span>\s*'
-            r'<a class="boton[^"]*" href="([^"]+)">([^<]+)</a>\s*</div>\s*'
-            r'<h3>([^<]+)</h3>',
-            respuesta.content.decode(),
+            r'<a class="panel-numero[^"]*" href="([^"]+)">\s*<svg class="icono".*?</svg>\s*'
+            r'<strong>(\d+)</strong>\s*<span>([^<]+)</span>',
+            respuesta.content.decode(), re.S,
         )
 
-    def comprobar_sin_etapas(self, respuesta):
-        for texto in ('Etapas del presupuesto', 'Cómo funciona', 'numero-paso'):
+    def accesos(self, respuesta):
+        """(dirección, texto) de cada acceso rápido."""
+        return re.findall(
+            r'<a class="atajo" href="([^"]+)">\s*<span class="atajo-icono"><svg class="icono".*?</svg>\s*</span>\s*'
+            r'<span><strong>([^<]+)</strong>[^<]+</span>',
+            respuesta.content.decode(), re.S,
+        )
+
+    def comprobar_sin_panel(self, respuesta):
+        for texto in ('Panel de control', 'panel-numero', 'Accesos rápidos', 'ltimas empresas'):
             self.assertNotContains(respuesta, texto)
 
-    def test_contador_y_superadministrador_ven_las_etapas_con_su_boton(self):
-        esperadas = [
-            (str(numero), reverse(url), boton, titulo)
-            for numero, (titulo, boton, url, _) in enumerate(self.ETAPAS, 1)
-        ]
-        for usuario in (self.contador, self.superadmin, self.superusuario):
+    def test_contador_y_superadministrador_ven_su_panel(self):
+        # Hay dos contadores y un superadministrador con perfil; el otro es un superusuario sin perfil.
+        crear_usuario(Rol.CONTADOR, 'otro_contador')
+        casos = (
+            (self.contador, self.NUMEROS_CONTADOR, self.ACCESO_CONTADOR, ['0'] * 4, 'tus empresas hoy'),
+            (self.superadmin, self.NUMEROS_SUPERADMIN, self.ACCESO_SUPERADMIN,
+             ['0', '2', '1', '0', '0'], 'todas las empresas hoy'),
+            (self.superusuario, self.NUMEROS_SUPERADMIN, self.ACCESO_SUPERADMIN,
+             ['0', '2', '1', '0', '0'], 'todas las empresas hoy'),
+        )
+        for usuario, numeros, acceso, cantidades, saludo in casos:
             with self.subTest(usuario=usuario.username):
                 respuesta = self.abrir(usuario)
-                self.assertEqual(self.etapas(respuesta), esperadas)
-                self.assertContains(respuesta, 'Cómo funciona')
+                self.assertEqual(self.numeros(respuesta), [
+                    (reverse(url), cantidad, texto) for (texto, url), cantidad in zip(numeros, cantidades)
+                ])
+                self.assertEqual(self.accesos(respuesta), [
+                    (reverse(url), texto) for texto, url, _ in self.ACCESOS + [acceso]
+                ])
+                self.assertContains(respuesta, 'Panel de control')
+                self.assertContains(respuesta, saludo)
+                self.assertNotContains(respuesta, 'Cómo funciona')
                 self.assertNotContains(respuesta, 'Consulta desde la app')
 
-    def test_cada_boton_abre_su_pantalla(self):
-        etapas = self.etapas(self.abrir(self.contador))
-        self.assertEqual(len(etapas), len(self.ETAPAS))
-        for (_, direccion, _, _), (titulo, _, _, plantilla) in zip(etapas, self.ETAPAS):
-            with self.subTest(etapa=titulo):
-                respuesta = self.client.get(direccion)
-                self.assertEqual(respuesta.status_code, 200)
-                self.assertTemplateUsed(respuesta, plantilla)
+    def test_cada_acceso_abre_su_pantalla(self):
+        for usuario, acceso in (
+            (self.contador, self.ACCESO_CONTADOR), (self.superusuario, self.ACCESO_SUPERADMIN)
+        ):
+            accesos = self.accesos(self.abrir(usuario))
+            self.assertEqual(len(accesos), 4)
+            for (direccion, texto), (_, _, plantilla) in zip(accesos, self.ACCESOS + [acceso]):
+                with self.subTest(usuario=usuario.username, acceso=texto):
+                    respuesta = self.client.get(direccion)
+                    self.assertEqual(respuesta.status_code, 200)
+                    self.assertTemplateUsed(respuesta, plantilla)
 
     def test_no_quedan_textos_de_la_plantilla_inicial(self):
         textos = ('Próximamente', 'Plantilla base', 'Por ahora no hay datos', 'que seguirá el sistema', 'período')
@@ -281,13 +311,13 @@ class InicioPantallaTests(TestCase):
         respuesta = self.abrir(self.gerente)
         self.assertContains(respuesta, 'Hola, Ana')
         self.assertContains(respuesta, 'Consulta desde la app')
-        self.comprobar_sin_etapas(respuesta)
+        self.comprobar_sin_panel(respuesta)
 
     def test_usuario_sin_rol_solo_ve_el_saludo(self):
         respuesta = self.abrir(self.sin_rol)
         self.assertContains(respuesta, 'Hola, sin_rol')
         self.assertNotContains(respuesta, 'Consulta desde la app')
-        self.comprobar_sin_etapas(respuesta)
+        self.comprobar_sin_panel(respuesta)
 
 
 class SeccionConfiabilidad:
@@ -769,6 +799,15 @@ class UnidadMedidaSugeridaTests(TestCase):
                 self.assertIn('list="unidades-sugeridas"', self.casilla(respuesta))
                 self.assertIn('autocomplete="off"', self.casilla(respuesta))
                 self.assertEqual(self.sugeridas(respuesta), list(forms.UNIDADES_SUGERIDAS))
+
+    def test_el_script_no_copia_las_unidades(self):
+        """F-A15: principal.js arma la lista con las opciones del datalist."""
+        script = Path(__file__).resolve().parent / 'static/web/js/principal.js'
+        texto = script.read_text(encoding='utf-8')
+        self.assertIn('input[list]', texto)
+        for unidad in forms.UNIDADES_SUGERIDAS:
+            with self.subTest(unidad=unidad):
+                self.assertNotRegex(texto, rf'[\'"`]{unidad}[\'"`]')
 
     def test_la_lista_no_repite_y_cabe_en_el_campo(self):
         unidades = forms.UNIDADES_SUGERIDAS
@@ -4749,3 +4788,257 @@ class CifrasGrandesPreciosYParticipacionTests(DatosPresupuesto, TestCase):
             self.assertEqual(
                 self.presupuesto.modo_participacion, Presupuesto.ModoParticipacion.CALCULADA
             )
+
+
+class TarjetasEmpresasTests(DatosPresupuesto, TestCase):
+    """F-A15 (TI-00.6): las tarjetas de Inicio y "Empresas", el menú y el formulario de empresa."""
+
+    SERIE = [10, 20, 30, 40, 50]
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.contador = crear_usuario(Rol.CONTADOR, 'contador')
+        cls.otro = crear_usuario(Rol.CONTADOR, 'otro')
+        cls.superadmin = crear_usuario(Rol.SUPERADMIN, 'superadmin')
+        cls.usuario = cls.contador
+
+    def empresa_con(self, nombre, lineas=None, unidad='cajas', contador=None):
+        """Una empresa del contador; queda en self.empresa y se puede proyectar."""
+        self.crear(lineas or {'General': []})
+        self.empresa.nombre, self.empresa.unidad_medida = nombre, unidad
+        self.empresa.save()
+        servicios.asignar_empresa(contador or self.contador, self.empresa)
+        return self.empresa
+
+    def tarjetas(self, respuesta):
+        """{nombre: HTML de su tarjeta}, en el orden de la pantalla."""
+        articulos = re.findall(r'<article class="tarjeta-empresa">.*?</article>', respuesta.content.decode(), re.S)
+        return {re.search(r'<h3>(.*?)</h3>', articulo).group(1): articulo for articulo in articulos}
+
+    def ver(self, nombre='empresa_lista', usuario=None):
+        self.client.force_login(usuario or self.contador)
+        respuesta = self.client.get(reverse(nombre))
+        self.assertEqual(respuesta.status_code, 200)
+        return respuesta
+
+    def barras(self, tarjeta):
+        """Cuántas barras hay de cada color: cada una empieza con una M en el trazo."""
+        return tuple(
+            sum(trazo.count('M') for trazo in re.findall(rf'class="barra-{color}" d="([^"]*)"', tarjeta))
+            for color in ('vendido', 'proyectado')
+        )
+
+    # Tarjetas
+
+    def test_datos_y_enlaces_de_una_tarjeta(self):
+        pk = self.empresa_con('Taller Norte', unidad='docenas').pk
+        # Las 03:15 del 25 en UTC son las 22:15 del 24 en Ecuador.
+        Empresa.objects.update(creado_en=datetime(2026, 12, 25, 3, 15, tzinfo=timezone.utc))
+        for pantalla in ('empresa_lista', 'inicio'):
+            with self.subTest(pantalla=pantalla):
+                tarjeta = self.tarjetas(self.ver(pantalla))['Taller Norte']
+                self.assertIn('<p>Docenas · Mensual · USD<br>Registrada el 24/12/2026</p>', tarjeta)
+                enlaces = re.findall(r'<a [^>]*?href="([^"]+)" aria-label="([^"]+)">([^<]+)</a>', tarjeta)
+                self.assertEqual(enlaces, [
+                    (f'/empresas/{pk}/editar/', 'Editar Taller Norte', 'Editar'),
+                    (f'/empresas/{pk}/historial/', 'Historial de Taller Norte', 'Historial'),
+                    (f'/proyeccion/unidades/?empresa={pk}', 'Proyección de Taller Norte', 'Proyección'),
+                    (f'/resumen/?empresa={pk}', 'Resumen de Taller Norte', 'Resumen'),
+                ])
+                for direccion, _, texto in enlaces:
+                    with self.subTest(enlace=texto):
+                        self.assertContains(self.client.get(direccion), 'Taller Norte')
+
+    def test_segun_su_historial_y_su_proyeccion(self):
+        self.empresa_con('Sin historial')
+        self.empresa_con('Vendida', {'General': [1000, 2000, 5000]})
+        self.empresa_con('En cero', {'General': [0] * 5})
+        self.empresa_con('Proyectada', {'General': self.SERIE})
+        self.proyectar(12)
+        tarjetas = self.tarjetas(self.ver())
+        esperado = {
+            'En cero': ('Sin proyección', (5, 0), '0'),
+            'Proyectada': ('Con proyección', (5, 12), '50'),
+            'Sin historial': ('Sin proyección', (0, 0), None),
+            'Vendida': ('Sin proyección', (3, 0), '5 000'),
+        }
+        self.assertEqual(list(tarjetas), list(esperado))
+        for nombre, (estado, barras, ultimo) in esperado.items():
+            with self.subTest(empresa=nombre):
+                tarjeta = tarjetas[nombre]
+                self.assertRegex(tarjeta, rf'<span class="insignia [^"]+">{estado}</span>')
+                self.assertEqual(self.barras(tarjeta), barras)
+                if ultimo is None:
+                    self.assertIn('Todavía no tiene historial de ventas.', tarjeta)
+                    self.assertNotIn('<svg', tarjeta)
+                    self.assertNotIn('Último periodo', tarjeta)
+                else:
+                    self.assertIn(
+                        f'Último periodo: <strong><span class="cifra">{ultimo}</span> cajas</strong>', tarjeta
+                    )
+                    self.assertNotIn('Todavía no tiene', tarjeta)
+
+    def test_historial_borrado_despues_de_proyectar(self):
+        self.empresa_con('Proyectada', {'General': self.SERIE})
+        self.proyectar()
+        PeriodoHistorico.objects.all().delete()
+        tarjeta = self.tarjetas(self.ver())['Proyectada']
+        self.assertIn('Con proyección', tarjeta)
+        self.assertIn('Todavía no tiene historial de ventas.', tarjeta)
+        self.assertNotIn('<svg', tarjeta)
+
+    def test_las_barras_van_en_proporcion_y_dentro_del_dibujo(self):
+        barras = [{'unidades': valor, 'proyectado': False} for valor in (100, 50, 0, None)]
+        dibujo = views._datos_barras(barras + [{'unidades': 100, 'proyectado': True}])
+        # Punto más alto de cada barra: el trazo va 3,5 más abajo, por la esquina y medio borde.
+        altos = [Decimal(y) - Decimal('3.5') for y in re.findall(r'M[\d.]+ 57V([\d.]+)q', dibujo['vendido'])]
+        self.assertEqual(altos, [2, 29, 56])  # Desde 2 (la más alta) hasta 56 (la base, con 0).
+        self.assertEqual(re.findall(r'M([\d.]+) ', dibujo['proyectado']), ['88.5'])  # Queda el hueco.
+        self.assertEqual((dibujo['ancho'], dibujo['alto']), (5 * 22 - 4, 56))
+        self.assertIsNone(views._datos_barras([]))
+
+    # Inicio y "Empresas"
+
+    def test_numeros_ultimas_y_enlace_de_inicio(self):
+        for nombre in ('Beta', 'Alfa', 'Delta', 'Gama'):
+            self.empresa_con(nombre, {'General': self.SERIE})
+        self.proyectar()
+        self.empresa_con('Ajena', contador=self.otro)
+        casos = (
+            (self.contador, ['Gama', 'Delta', 'Alfa'], 'Tus últimas empresas', 'las 4', (4, 1, 3), 'Tienes'),
+            (self.superadmin, ['Ajena', 'Gama', 'Delta'], 'Últimas empresas', 'las 5', (5, 1, 4), 'Hay'),
+            (self.otro, ['Ajena'], 'Tus últimas empresas', 'todas', (1, 0, 1), 'Tienes'),
+        )
+        for usuario, ultimas, titulo, enlace, (total, con, sin), verbo in casos:
+            with self.subTest(usuario=usuario.username):
+                inicio = self.ver('inicio', usuario)
+                self.assertEqual(list(self.tarjetas(inicio)), ultimas)
+                self.assertContains(inicio, f'<h2 class="titulo-seccion">{titulo}</h2>')
+                self.assertContains(inicio, f'<a class="enlace" href="/empresas/">Ver {enlace}</a>')
+                for numero, texto in ((total, 'Empresas'), (con, 'Con proyección'), (sin, 'Sin proyección')):
+                    self.assertRegex(
+                        inicio.content.decode(), rf'<strong>{numero}</strong>\s*<span>{texto}</span>'
+                    )
+                lista = self.ver('empresa_lista', usuario)
+                self.assertEqual(len(self.tarjetas(lista)), total)
+                self.assertContains(
+                    lista, f'{verbo} {total}: {con} con proyección y {sin} sin proyección.'
+                )
+
+    def test_un_contador_no_ve_ni_cuenta_lo_de_otro(self):
+        ajena = self.empresa_con('Ajena', {'General': self.SERIE}, contador=self.otro)
+        servicios.asignar_empresa(crear_usuario(Rol.GERENTE, 'gerente_ajeno'), ajena)
+        for pantalla in ('inicio', 'empresa_lista'):
+            with self.subTest(pantalla=pantalla):
+                self.assertNotContains(self.ver(pantalla), 'Ajena')
+        self.assertEqual(
+            set(self.ver('inicio').context['numeros'].values()), {0, None}
+        )
+
+    def test_los_gerentes_del_contador_son_los_de_su_lista(self):
+        """Sin repetir al que tiene dos empresas, y con el desactivado, que la lista también muestra."""
+        una, dos = self.empresa_con('Una'), self.empresa_con('Dos')
+        varias, inactivo = crear_usuario(Rol.GERENTE, 'varias'), crear_usuario(Rol.GERENTE, 'inactivo')
+        inactivo.is_active = False
+        inactivo.save()
+        for gerente, empresa in ((varias, una), (varias, dos), (inactivo, una)):
+            servicios.asignar_empresa(gerente, empresa)
+        self.assertEqual(self.ver('inicio').context['numeros']['gerentes'], 2)
+        self.assertEqual(len(self.ver('gerente_lista').context['gerentes']), 2)
+        self.assertEqual(self.ver('inicio', self.superadmin).context['numeros']['gerentes'], 1)
+
+    def test_sin_empresas(self):
+        inicio = self.ver('inicio')
+        self.assertContains(inicio, 'Todavía no hay empresas registradas.')
+        self.assertContains(
+            inicio, '<a href="/empresas/nueva/" class="boton boton-pequeno">Registrar empresa</a>'
+        )
+        for respuesta in (inicio, self.ver()):
+            self.assertEqual(self.tarjetas(respuesta), {})
+            self.assertNotContains(respuesta, 'leyenda-barras')
+        self.assertNotContains(inicio, 'Ver las')
+
+    def test_las_pantallas_hacen_las_mismas_consultas_con_mas_empresas(self):
+        def consultas(pantalla):
+            with CaptureQueriesContext(connection) as capturadas:
+                self.ver(pantalla)
+            return len(capturadas)
+
+        for numero in range(3):
+            self.empresa_con(f'Empresa {numero}', {'General': self.SERIE})
+            self.proyectar()
+        antes = {pantalla: consultas(pantalla) for pantalla in ('inicio', 'empresa_lista')}
+        for numero in range(3, 10):
+            self.empresa_con(f'Empresa {numero}', {'General': self.SERIE})
+            self.proyectar()
+        for pantalla, cantidad in antes.items():
+            with self.subTest(pantalla=pantalla):
+                self.assertEqual(consultas(pantalla), cantidad)
+
+    def test_ninguna_pantalla_pide_nada_a_internet(self):
+        empresa = self.empresa_con('Taller Norte', {'General': self.SERIE})
+        self.proyectar()
+        for url in (reverse('inicio'), reverse('empresa_lista'), reverse('empresa_crear'),
+                    reverse('empresa_editar', args=[empresa.pk])):
+            with self.subTest(url=url):
+                self.assertNotRegex(
+                    self.client.get(url).content.decode(), r'(?:src|href|action)="(?:https?:)?//'
+                )
+
+    # Menú
+
+    def test_cada_opcion_del_menu_lleva_su_icono_y_su_texto(self):
+        opciones = re.findall(
+            r'<a [^>]*class="menu-opcion[^>]*>\s*<svg class="icono" [^>]*aria-hidden="true">'
+            r'<path d="([^"]+)"/></svg>\s*([^<]+?)\s*</a>', self.ver().content.decode(),
+        )
+        self.assertEqual([texto for _, texto in opciones], [
+            'Inicio', 'Empresas', 'Categorías y productos', 'Historial de ventas', 'Precios',
+            'Proyección', 'Participación', 'Descuentos', 'Contado y crédito', 'Disponibilidad',
+            'Resumen', 'Gerentes', 'Cambiar contraseña',
+        ])
+        self.assertEqual(len({trazo for trazo, _ in opciones}), 13)  # Ninguno se repite.
+
+    # Registrar y editar empresa
+
+    def opciones_periodo(self, respuesta):
+        """{valor: atributos} de cada botón de opción del tipo de periodo."""
+        botones = re.findall(r'<input type="radio" name="tipo_periodo"[^>]*>', respuesta.content.decode())
+        return {re.search(r'value="([^"]+)"', boton).group(1): boton for boton in botones}
+
+    def test_registrar_elige_el_periodo_con_botones_de_opcion(self):
+        respuesta = self.ver('empresa_crear')
+        opciones = self.opciones_periodo(respuesta)
+        self.assertEqual(list(opciones), ['SEMANAL', 'MENSUAL', 'TRIMESTRAL', 'ANUAL'])
+        self.assertEqual([valor for valor in opciones if ' checked' in opciones[valor]], ['MENSUAL'])
+        self.assertNotContains(respuesta, '<select')
+        self.assertNotContains(respuesta, 'id="moneda"')
+        for texto in (
+            'Son tres datos. Lo demás se llena después.',
+            'Cómo se cuentan las ventas. Elige una sugerencia o escribe otra.</small>',
+            'Se usa en todos los cálculos. Ya no se puede cambiar cuando la empresa tiene '
+            'historial de ventas o proyecciones.',
+            'Moneda: <strong>USD</strong>. En esta versión siempre es dólares.',
+            'Guardar empresa</button>',
+        ):
+            with self.subTest(texto=texto):
+                self.assertContains(respuesta, texto, count=1)
+
+    def test_sin_tipo_de_periodo_muestra_el_error(self):
+        respuesta = self.client.post(reverse('empresa_crear'), {'nombre': 'X', 'unidad_medida': 'cajas'})
+        requerido = forms.EmpresaForm.base_fields['tipo_periodo'].error_messages['required']
+        self.assertContains(respuesta, f'<small class="error-campo">{requerido}</small>', count=1)
+        self.assertFalse(Empresa.objects.exists())
+
+    def test_editar_bloquea_el_periodo_si_ya_hay_datos(self):
+        libre = self.empresa_con('Libre')
+        con_datos = self.empresa_con('Con datos', {'General': [10]})
+        for empresa, bloqueadas in ((libre, 0), (con_datos, 4)):
+            with self.subTest(empresa=empresa.nombre):
+                respuesta = self.client.get(reverse('empresa_editar', args=[empresa.pk]))
+                opciones = self.opciones_periodo(respuesta)
+                self.assertEqual(sum(' disabled' in boton for boton in opciones.values()), bloqueadas)
+                self.assertIn(' checked', opciones['MENSUAL'])
+                self.assertContains(respuesta, forms.MENSAJE_PERIODO_BLOQUEADO, count=1 if bloqueadas else 0)
+                self.assertContains(respuesta, f'Cambia los datos de {empresa.nombre}.')
+                self.assertContains(respuesta, 'Guardar cambios</button>')

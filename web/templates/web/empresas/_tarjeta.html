@@ -1,0 +1,33 @@
+{% comment %}
+Tarjeta de una empresa (F-A15): la usan Inicio y "Empresas".
+"tarjeta" sale de _datos_tarjetas (web/views.py), con las barras ya calculadas.
+{% endcomment %}
+{% with empresa=tarjeta.empresa barras=tarjeta.barras %}
+<article class="tarjeta-empresa">
+    <div class="tarjeta-empresa-cuerpo">
+        <div class="tarjeta-empresa-cabecera">
+            {% if tarjeta.con_proyeccion %}<span class="insignia insignia-exito">Con proyección</span>
+            {% else %}<span class="insignia insignia-amarilla">Sin proyección</span>{% endif %}
+            <a class="enlace" href="{% url 'empresa_editar' empresa.pk %}" aria-label="Editar {{ empresa.nombre }}">Editar</a>
+        </div>
+        <h3>{{ empresa.nombre }}</h3>
+        <p>{{ empresa.unidad_medida|capfirst }} · {{ empresa.get_tipo_periodo_display }} · {{ empresa.moneda }}<br>Registrada el {{ empresa.creado_en|date:"d/m/Y" }}</p>
+        {% if barras %}
+            <div class="barras">
+                <svg width="{{ barras.ancho }}" height="{{ barras.alto }}" viewBox="0 0 {{ barras.ancho }} {{ barras.alto }}" preserveAspectRatio="none" role="img" aria-label="Unidades por periodo: {{ barras.periodos_vendidos }} vendido{{ barras.periodos_vendidos|pluralize }} y {{ barras.periodos_proyectados }} proyectado{{ barras.periodos_proyectados|pluralize }}">
+                    <path class="barra-vendido" d="{{ barras.vendido }}"/>
+                    {% if barras.proyectado %}<path class="barra-proyectado" d="{{ barras.proyectado }}"/>{% endif %}
+                </svg>
+            </div>
+            <p class="ultimo-periodo">Último periodo: <strong><span class="cifra">{{ tarjeta.ultimo }}</span> {{ empresa.unidad_medida }}</strong></p>
+        {% else %}
+            <p class="sin-historial">Todavía no tiene historial de ventas.</p>
+        {% endif %}
+    </div>
+    <div class="tarjeta-empresa-enlaces">
+        <a href="{% url 'historial_lista' empresa.pk %}" aria-label="Historial de {{ empresa.nombre }}">Historial</a>
+        <a href="{% url 'proyeccion_unidades' %}?empresa={{ empresa.pk }}" aria-label="Proyección de {{ empresa.nombre }}">Proyección</a>
+        <a href="{% url 'resumen' %}?empresa={{ empresa.pk }}" aria-label="Resumen de {{ empresa.nombre }}">Resumen</a>
+    </div>
+</article>
+{% endwith %}
