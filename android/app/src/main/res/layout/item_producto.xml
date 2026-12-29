@@ -66,7 +66,7 @@
             android:textColor="@color/texto"
             android:textSize="15sp"
             app:fontFamily="@font/bricolage_seminegrita"
-            tools:text="160 cajas" />
+            tools:text="0 unidades" />
 
         <TextView
             android:id="@+id/ventas_brutas"
@@ -76,6 +76,6 @@
             android:includeFontPadding="false"
             android:textColor="@color/texto"
             android:textSize="14sp"
-            tools:text="700,00 USD" />
+            tools:text="0,00 USD" />
     </LinearLayout>
 </predicont.espoch.pantallas.detalle.DosPartesLayout>

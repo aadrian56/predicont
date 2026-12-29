@@ -116,7 +116,7 @@
                 android:textColor="@color/texto"
                 android:textSize="19sp"
                 app:fontFamily="@font/bricolage_negrita"
-                tools:text="1 300 cajas" />
+                tools:text="0 unidades" />
         </predicont.espoch.pantallas.detalle.DosPartesLayout>
 
         <TextView

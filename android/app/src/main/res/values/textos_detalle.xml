@@ -17,7 +17,7 @@
     <string name="detalle_por_vender">Por vender</string>
     <string name="detalle_otras">Otras</string>
 
-    <!-- Lo que dice el lector de pantalla en cada barra: "Marzo, 1 300 cajas, por vender". -->
+    <!-- Lo que dice el lector de pantalla en cada barra: "Marzo, 12 cajas, por vender". -->
     <string name="detalle_barra_vendida">%1$s, %2$s, ya vendido</string>
     <string name="detalle_barra_por_vender">%1$s, %2$s, por vender</string>
 

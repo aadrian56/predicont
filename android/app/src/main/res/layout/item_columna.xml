@@ -26,7 +26,7 @@
         android:maxLines="1"
         android:textColor="@color/texto"
         app:fontFamily="@font/bricolage_seminegrita"
-        tools:text="1 300" />
+        tools:text="0" />
 
     <predicont.espoch.pantallas.detalle.BarraApiladaView
         android:id="@+id/barra"

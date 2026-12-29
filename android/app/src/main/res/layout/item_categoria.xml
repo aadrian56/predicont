@@ -88,7 +88,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:textSize="17sp"
-                    tools:text="325 cajas" />
+                    tools:text="0 unidades" />
 
                 <TextView
                     android:id="@+id/ventas_brutas"
@@ -98,7 +98,7 @@
                     android:includeFontPadding="false"
                     android:textColor="@color/texto"
                     android:textSize="15sp"
-                    tools:text="2 300,00 USD" />
+                    tools:text="0,00 USD" />
             </LinearLayout>
         </predicont.espoch.pantallas.detalle.DosPartesLayout>
     </LinearLayout>

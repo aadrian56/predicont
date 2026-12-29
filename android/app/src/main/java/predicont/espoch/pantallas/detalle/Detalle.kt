@@ -40,7 +40,7 @@ data class Columna(
     val porVender: Boolean,
     val tramos: List<Tramo>,
 ) {
-    /** Lo que dice el lector de pantalla: "Marzo, 1 300 cajas, por vender". */
+    /** Lo que dice el lector de pantalla: "Marzo, 12 cajas, por vender". */
     fun leida(unidad: String): Texto = Texto.Propio(
         if (porVender) R.string.detalle_barra_por_vender else R.string.detalle_barra_vendida,
         listOf(etiqueta, unidades(unidades, unidad)),
