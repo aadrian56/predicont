@@ -9,6 +9,8 @@ from django.db.migrations.executor import MigrationExecutor
 from django.test import SimpleTestCase, TestCase, TransactionTestCase
 from django.urls import reverse
 
+from calculos.servicios import serie_total
+
 from . import servicios
 from .models import (
     Categoria,
@@ -33,15 +35,19 @@ from .servicios import (
     MENSAJE_PRIMER_PRODUCTO,
     PRESUPUESTO_PRINCIPAL,
     agregar_gerente,
+    agregar_periodo,
     asignar_empresa,
     aviso_resumen,
     buscar_usuario,
     cambiar_clave_temporal,
+    cambiar_modo_participacion,
     categoria_tiene_datos_como_linea,
     crear_categoria,
     crear_empresa,
     crear_producto,
     cuatro_decimales,
+    editar_periodo,
+    eliminar_ultimo_periodo,
     empresa_tiene_datos,
     empresas_visibles,
     guardar_descuentos,
@@ -51,6 +57,7 @@ from .servicios import (
     lineas_sin_precio,
     marcar_clave_temporal,
     obtener_disponibilidad,
+    obtener_historial,
     obtener_precios,
     presupuesto_principal,
     quitar_empresa,
@@ -58,6 +65,7 @@ from .servicios import (
     rol_usuario,
     texto_ecuacion,
     tiene_clave_temporal,
+    unidades_de_periodo,
     validar_clave_nueva,
 )
 
@@ -2985,3 +2993,222 @@ class PruebaClaveNueva(TestCase):
                 cambiar_clave_temporal(self.gerente, self.TEMPORAL, self.PROPIA)
         self.assertEqual(self.guardado().password, antes)
         self.assertTrue(tiene_clave_temporal(self.guardado()))
+
+
+# Proyección pendiente de recalcular (HU-31, TI-31.1).
+
+
+class PruebaPendienteRecalculo(_BaseDistribucion):
+    """La marca pendiente_recalculo (CP-27), con el historial y las líneas del Caso 1."""
+
+    VENTAS = {
+        "Damas": [383, 414, 441, 486, 527],
+        "Caballeros": [298, 322, 343, 378, 410],
+        "Niños": [169, 184, 196, 216, 233],
+    }
+
+    def setUp(self):
+        self.presupuesto = self.crear({nombre: [] for nombre in self.VENTAS}, self.VENTAS)
+        self.empresa = self.presupuesto.empresa
+
+    def pendiente(self, presupuesto=None):
+        """La marca que está en la base: los servicios no actualizan el objeto que reciben."""
+        return Presupuesto.objects.get(pk=(presupuesto or self.presupuesto).pk).pendiente_recalculo
+
+    def proyectar_historial(self):
+        """Proyecta 3 periodos con el historial guardado, como la web."""
+        return self.proyectar(
+            self.presupuesto, serie_total(obtener_historial(self.presupuesto)["lineas"])
+        )
+
+    def mayo(self):
+        return self.presupuesto.periodos_historicos.get(numero=5)
+
+    def cambiar_mayo(self, damas=527, caballeros=410, ninos=233, etiqueta="P5"):
+        """Edita mayo. Sin argumentos lo deja con sus datos originales."""
+        editar_periodo(self.mayo(), etiqueta, {
+            self.claves["Damas"]: damas,
+            self.claves["Caballeros"]: caballeros,
+            self.claves["Niños"]: ninos,
+        })
+
+    def ultimo_resultado(self):
+        """Todo lo guardado de la proyección vigente y de sus filas."""
+        vigente = self.presupuesto.proyecciones.get(vigente=True)
+        return (
+            list(Proyeccion.objects.filter(pk=vigente.pk).values()),
+            list(vigente.detalles.order_by("id").values()),
+        )
+
+    def test_cp_27(self):
+        proyeccion = self.proyectar_historial()
+        self.assertEqual(self.totales(proyeccion), [1240, 1320, 1400])
+        self.assertFalse(self.pendiente())
+        antes = self.ultimo_resultado()
+
+        self.cambiar_mayo(540, 420, 240)
+        self.assertTrue(self.pendiente())
+        self.assertEqual(self.ultimo_resultado(), antes)
+
+        nueva = self.proyectar_historial()
+        nueva.refresh_from_db()
+        self.assertEqual((nueva.b, nueva.a), (Decimal("86"), Decimal("748")))
+        self.assertEqual(self.totales(nueva), [1264, 1350, 1436])
+        self.assertEqual(sum(self.totales(nueva)), 4050)
+        self.assertFalse(self.pendiente())
+
+    # Qué marca y qué no
+
+    def test_marca_al_agregar_y_al_eliminar_un_periodo(self):
+        self.proyectar_historial()
+        agregar_periodo(self.presupuesto, "P6", dict.fromkeys(self.claves.values(), 400))
+        self.assertTrue(self.pendiente())
+        self.proyectar_historial()
+        self.assertFalse(self.pendiente())
+        eliminar_ultimo_periodo(self.presupuesto)
+        self.assertTrue(self.pendiente())
+
+    def test_editar_marca_solo_si_cambia_alguna_unidad(self):
+        casos = (
+            ("sin cambios", {}, False),
+            ("solo la etiqueta", {"etiqueta": "Mayo"}, False),
+            ("una unidad", {"damas": 528}, True),
+            ("de una línea a otra, con el mismo total", {"damas": 537, "caballeros": 400}, True),
+        )
+        for que, cambios, esperado in casos:
+            with self.subTest(que):
+                self.cambiar_mayo()
+                self.proyectar_historial()
+                self.cambiar_mayo(**cambios)
+                self.assertEqual(self.pendiente(), esperado)
+
+    def test_un_cero_donde_no_habia_dato_no_marca(self):
+        """El cálculo ya cuenta como 0 la línea que no tiene dato en ese periodo."""
+        gorras = (crear_categoria(self.empresa, "Gorras").id, None)
+        self.proyectar_historial()
+        guardadas = unidades_de_periodo(self.mayo())
+        self.assertNotIn(gorras, guardadas)
+        editar_periodo(self.mayo(), "P5", {**guardadas, gorras: 0})
+        self.assertFalse(self.pendiente())
+        editar_periodo(self.mayo(), "P5", {**guardadas, gorras: 1})
+        self.assertTrue(self.pendiente())
+
+    def test_una_linea_nueva_marca_los_presupuestos_de_la_empresa_con_proyeccion(self):
+        otro = Presupuesto.objects.create(empresa=self.empresa, nombre="Otro")
+        sin_proyeccion = Presupuesto.objects.create(empresa=self.empresa, nombre="Nuevo")
+        ajeno = crear_empresa("Otra empresa", "unidades", TipoPeriodo.MENSUAL).presupuestos.get()
+        lineas = (
+            ("categoría", lambda: crear_categoria(self.empresa, "Gorras")),
+            ("producto", lambda: crear_producto(self.empresa.categorias.get(nombre="Gorras"), "Visera")),
+        )
+        for que, crear_linea in lineas:
+            with self.subTest(que):
+                for presupuesto in (self.presupuesto, otro, ajeno):
+                    self.proyectar(presupuesto, self.CASO_1_SERIE)
+                crear_linea()
+                self.assertEqual(
+                    [self.pendiente(p) for p in (self.presupuesto, otro, sin_proyeccion, ajeno)],
+                    [True, True, False, False],
+                )
+
+    def test_sin_proyeccion_vigente_no_marca(self):
+        """Ni antes de proyectar por primera vez, ni si la que hay ya no es la vigente."""
+        self.cambiar_mayo(damas=540)
+        agregar_periodo(self.presupuesto, "P6", dict.fromkeys(self.claves.values(), 400))
+        eliminar_ultimo_periodo(self.presupuesto)
+        crear_producto(crear_categoria(self.empresa, "Gorras"), "Visera")
+        self.assertFalse(self.pendiente())
+
+        self.proyectar_historial()
+        self.presupuesto.proyecciones.update(vigente=False)
+        eliminar_ultimo_periodo(self.presupuesto)
+        self.assertFalse(self.pendiente())
+
+    def test_un_cambio_rechazado_no_marca(self):
+        self.proyectar_historial()
+        damas = Categoria.objects.get(pk=self.claves["Damas"][0])
+        rechazados = (
+            ("agregar sin todas las líneas", lambda: agregar_periodo(self.presupuesto, "P6", {})),
+            ("editar sin todas las líneas", lambda: editar_periodo(self.mayo(), "P5", {})),
+            ("producto en una categoría con ventas (D-H5)", lambda: crear_producto(damas, "Botas")),
+        )
+        for que, cambio in rechazados:
+            with self.subTest(que):
+                with self.assertRaises(ValidationError):
+                    cambio()
+                self.assertFalse(self.pendiente())
+
+    # Qué la quita: solo guardar una proyección
+
+    def test_guardar_otros_datos_no_la_quita(self):
+        self.proyectar_historial()
+        self.cambiar_mayo(damas=540)
+        participacion = {"Damas": "0.45", "Caballeros": "0.35", "Niños": "0.20"}
+        datos = (
+            ("precios", lambda: guardar_precios(
+                self.presupuesto, dict.fromkeys(self.claves.values(), Decimal("10")))),
+            ("descuentos", lambda: guardar_descuentos(
+                self.presupuesto, {(*self.claves["Damas"], 6): Decimal("5")})),
+            ("contado", lambda: guardar_porcentaje_contado(self.presupuesto, Decimal("60"))),
+            ("participación manual", lambda: self.manual(self.presupuesto, participacion)),
+            ("participación calculada", lambda: cambiar_modo_participacion(
+                self.presupuesto, Presupuesto.ModoParticipacion.CALCULADA)),
+            ("disponibilidad", lambda: guardar_disponibilidad(self.presupuesto, {6: 1000})),
+        )
+        for que, guardar_dato in datos:
+            with self.subTest(que):
+                guardar_dato()
+                self.assertTrue(self.pendiente())
+        # Ninguno proyectó otra vez.
+        self.assertEqual(self.totales(self.presupuesto.proyecciones.get()), [1240, 1320, 1400])
+
+    def test_con_negativos_queda_como_estaba(self):
+        """CP-05: una proyección con negativos no se guarda."""
+        self.proyectar_historial()
+        for cambiar, esperado in ((lambda: None, False), (lambda: self.cambiar_mayo(damas=540), True)):
+            with self.subTest(pendiente=esperado):
+                cambiar()
+                with self.assertRaises(ValueError):
+                    self.proyectar(self.presupuesto, [500, 400, 300, 200, 100])
+                self.assertEqual(self.pendiente(), esperado)
+
+    # Todo o nada
+
+    def test_si_falla_la_marca_tampoco_queda_el_cambio(self):
+        gorras = crear_categoria(self.empresa, "Gorras")
+        self.proyectar_historial()
+        todas = {**unidades_de_periodo(self.mayo()), (gorras.id, None): 7}
+        tablas = (Categoria, Producto, PeriodoHistorico, VentaHistorica)
+
+        def datos():
+            return [list(tabla.objects.order_by("id").values()) for tabla in tablas]
+
+        cambios = (
+            ("agregar", lambda: agregar_periodo(self.presupuesto, "P6", todas)),
+            ("editar", lambda: editar_periodo(self.mayo(), "Otra", todas)),
+            ("eliminar", lambda: eliminar_ultimo_periodo(self.presupuesto)),
+            ("categoría", lambda: crear_categoria(self.empresa, "Bolsos")),
+            ("producto", lambda: crear_producto(gorras, "Visera")),
+        )
+        antes = datos()
+        with patch("core.servicios._marcar_pendiente", side_effect=RuntimeError):
+            for que, cambio in cambios:
+                with self.subTest(que):
+                    with self.assertRaises(RuntimeError):
+                        cambio()
+                    self.assertEqual(datos(), antes)
+
+    def test_si_falla_al_guardar_la_proyeccion_todo_queda_como_estaba(self):
+        self.proyectar_historial()
+        self.cambiar_mayo(damas=540)
+        antes = self.ultimo_resultado()
+        fallas = (
+            ("a la mitad", patch("core.servicios._actualizar_faltante", side_effect=RuntimeError)),
+            ("al quitar la marca", patch.object(Presupuesto, "save", side_effect=RuntimeError)),
+        )
+        for que, falla in fallas:
+            with self.subTest(que):
+                with falla, self.assertRaises(RuntimeError):
+                    self.proyectar_historial()
+                self.assertTrue(self.pendiente())
+                self.assertEqual(self.ultimo_resultado(), antes)

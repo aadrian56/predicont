@@ -56,6 +56,7 @@
     <a href="{% url 'resumen' %}" class="boton boton-secundario">Cambiar de empresa</a>
 </div>
 
+{% include "web/proyeccion/_pendiente_recalculo.html" %}
 {# Un solo aviso: el primer dato que hay que resolver. #}
 {% if aviso %}
     <div class="aviso aviso-info" role="status">

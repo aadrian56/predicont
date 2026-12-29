@@ -400,6 +400,41 @@ def _filas_ventas_brutas(periodos):
     return _filas_montos(periodos, 'ventas_brutas')
 
 
+def _datos_vigente(presupuesto):
+    """Lo que "Proyección de unidades" muestra de la proyección vigente; {} si no hay ninguna.
+
+    Solo lee lo guardado: sirve también cuando no se puede proyectar (HU-31).
+    """
+    vigente = proyeccion_vigente(presupuesto)
+    if vigente is None:
+        return {}
+    periodos = obtener_distribucion(vigente)
+    detalles = [periodo['total'] for periodo in periodos]
+    datos = {
+        'filas': [
+            {'etiqueta': d.etiqueta, 'x': d.numero_periodo,
+             'unidades': _sin_decimales(d.unidades), 'negativo': False}
+            for d in detalles
+        ],
+        'total': _sin_decimales(sum(d.unidades for d in detalles)),
+        'vigente': vigente,
+        'distribucion': _filas_distribucion(periodos),
+        'motivo_sin_reparto': motivo_sin_reparto(vigente),
+    }
+    # HU-14 (TI-14.2): ventas brutas guardadas; la vista solo las lee.
+    faltan = precios_faltantes(vigente)
+    calculadas = all(d.ventas_brutas is not None for d in detalles)
+    datos['faltan_precios'] = faltan
+    datos['brutas_sin_calcular'] = not faltan and not calculadas
+    if not faltan and calculadas:
+        datos.update(
+            ventas_brutas=_filas_ventas_brutas(periodos),
+            brutas_periodos=[_monto(d.ventas_brutas) for d in detalles],
+            brutas_total=_monto(sum(d.ventas_brutas for d in detalles)),
+        )
+    return datos
+
+
 @acceso_contador
 def proyeccion_unidades(request):
     """Proyecta las unidades de 1 a 12 periodos y guarda la proyeccion si es valida.
@@ -422,6 +457,7 @@ def proyeccion_unidades(request):
         'total': None,
         'advertencias': [],
         'aviso_incertidumbre': AVISO_INCERTIDUMBRE,
+        'pendiente_recalculo': presupuesto.pendiente_recalculo,
     }
 
     # La recta se calcula igual que en la vista proyeccion (TI-08.3).
@@ -431,8 +467,8 @@ def proyeccion_unidades(request):
         y = serie_total(historial['lineas'])
         recta = calcular_recta(y)
     except HistorialInvalido as error:
-        contexto['error'] = str(error)
-        contexto['form'] = HorizonteForm(initial={'horizonte': presupuesto.horizonte})
+        # No se puede proyectar, pero el ultimo resultado se sigue viendo (HU-31).
+        contexto.update(_datos_vigente(presupuesto), error=str(error))
         return render(request, 'web/proyeccion/unidades.html', contexto)
 
     if request.method == 'POST':
@@ -463,32 +499,7 @@ def proyeccion_unidades(request):
                 )
     else:
         form = HorizonteForm(initial={'horizonte': presupuesto.horizonte})
-        vigente = proyeccion_vigente(presupuesto)
-        if vigente is not None:
-            periodos = obtener_distribucion(vigente)
-            detalles = [periodo['total'] for periodo in periodos]
-            contexto.update(
-                filas=[
-                    {'etiqueta': d.etiqueta, 'x': d.numero_periodo,
-                     'unidades': _sin_decimales(d.unidades), 'negativo': False}
-                    for d in detalles
-                ],
-                total=_sin_decimales(sum(d.unidades for d in detalles)),
-                vigente=vigente,
-                distribucion=_filas_distribucion(periodos),
-                motivo_sin_reparto=motivo_sin_reparto(vigente),
-            )
-            # HU-14 (TI-14.2): ventas brutas guardadas; la vista solo las lee.
-            faltan = precios_faltantes(vigente)
-            calculadas = all(d.ventas_brutas is not None for d in detalles)
-            contexto['faltan_precios'] = faltan
-            contexto['brutas_sin_calcular'] = not faltan and not calculadas
-            if not faltan and calculadas:
-                contexto.update(
-                    ventas_brutas=_filas_ventas_brutas(periodos),
-                    brutas_periodos=[_monto(d.ventas_brutas) for d in detalles],
-                    brutas_total=_monto(sum(d.ventas_brutas for d in detalles)),
-                )
+        contexto.update(_datos_vigente(presupuesto))
 
     contexto['form'] = form
     return render(request, 'web/proyeccion/unidades.html', contexto)
@@ -933,6 +944,7 @@ def resumen(request):
     # Un 0 % es un dato: solo falta si esta vacio.
     aviso, detalle = aviso_resumen(vigente, totales, presupuesto.porcentaje_contado is None)
     contexto.update(
+        pendiente_recalculo=presupuesto.pendiente_recalculo,
         aviso=aviso,
         detalle_aviso=detalle,
         faltantes=_faltantes(datos['periodos']),
@@ -1097,6 +1109,7 @@ def historial_lista(request, empresa_pk):
         'lineas': lineas,
         'filas': filas,
         'aviso': aviso_historial(presupuesto),
+        'pendiente_recalculo': presupuesto.pendiente_recalculo,
         'ultimo': filas[-1]['periodo'] if filas else None,
     }
     return render(request, 'web/historial/lista.html', contexto)

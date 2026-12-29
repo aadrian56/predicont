@@ -282,6 +282,9 @@ def guardar_proyeccion(presupuesto, recta, resultado_r2, valores, usuario):
     puede repartir, la proyección queda solo con los totales (D-A4);
     motivo_sin_reparto dice por qué. También guarda cuánto falta en cada
     periodo si hay disponibilidad registrada (HU-28).
+
+    Es la confirmación del recálculo: el único lugar que quita la marca
+    pendiente_recalculo (HU-31).
     """
     with transaction.atomic():
         if not valores or not proyeccion_valida(valores):
@@ -324,7 +327,23 @@ def guardar_proyeccion(presupuesto, recta, resultado_r2, valores, usuario):
             recalcular_presupuesto(presupuesto, repartir=True)
         except ParticipacionInvalida:
             pass
+        presupuesto.pendiente_recalculo = False
+        presupuesto.save(update_fields=["pendiente_recalculo", "actualizado_en"])
     return proyeccion
+
+
+# Proyección pendiente de recalcular (HU-31, TI-31.1).
+
+
+def _marcar_pendiente(presupuestos):
+    """Marca los presupuestos con proyección vigente: hay que proyectar otra vez.
+
+    presupuestos es una consulta. La llaman los servicios que cambian el historial
+    o las líneas, en la misma transacción del cambio. No toca la proyección
+    guardada, que se sigue viendo como último resultado. Actualiza la base, no
+    los objetos que ya están en memoria.
+    """
+    presupuestos.filter(proyecciones__vigente=True).update(pendiente_recalculo=True)
 
 
 # R² de la proyección guardada (HU-11, TI-11.2).
@@ -791,29 +810,38 @@ def _siguiente_orden(consulta):
 
 
 def crear_categoria(empresa, nombre):
-    """Crea la categoria al final de las de la empresa y la devuelve."""
-    return Categoria.objects.create(
-        empresa=empresa,
-        nombre=nombre.strip(),
-        orden=_siguiente_orden(empresa.categorias.all()),
-    )
+    """Crea la categoria al final de las de la empresa y la devuelve.
+
+    Deja pendientes de recalcular las proyecciones de la empresa (HU-31).
+    """
+    with transaction.atomic():
+        categoria = Categoria.objects.create(
+            empresa=empresa,
+            nombre=nombre.strip(),
+            orden=_siguiente_orden(empresa.categorias.all()),
+        )
+        _marcar_pendiente(empresa.presupuestos.all())
+    return categoria
 
 
 def crear_producto(categoria, nombre):
     """Crea el producto al final de los de la categoria y lo devuelve.
 
     Si es el primer producto y la categoria ya tiene datos como linea, lanza
-    ValidationError con MENSAJE_PRIMER_PRODUCTO y no guarda nada (D-H5).
+    ValidationError con MENSAJE_PRIMER_PRODUCTO y no guarda nada (D-H5). Deja
+    pendientes de recalcular las proyecciones de la empresa (HU-31).
     """
     with transaction.atomic():
         productos = categoria.productos.all()
         if not productos.exists() and categoria_tiene_datos_como_linea(categoria):
             raise ValidationError(MENSAJE_PRIMER_PRODUCTO.format(categoria=categoria.nombre))
-        return Producto.objects.create(
+        producto = Producto.objects.create(
             categoria=categoria,
             nombre=nombre.strip(),
             orden=_siguiente_orden(productos),
         )
+        _marcar_pendiente(categoria.empresa.presupuestos.all())
+    return producto
 
 
 # Precios (HU-05, TI-05.1).
@@ -1110,7 +1138,8 @@ def agregar_periodo(presupuesto, etiqueta, unidades):
     """Registra un periodo al final del historial (X = n + 1) con sus unidades por linea.
 
     unidades es {(categoria_id, producto_id o None): unidades}, como lo devuelve
-    PeriodoHistoricoForm.unidades(). Devuelve el periodo creado.
+    PeriodoHistoricoForm.unidades(). Devuelve el periodo creado. Deja la
+    proyección pendiente de recalcular (HU-31).
     """
     _comprobar_lineas(presupuesto, unidades)
     with transaction.atomic():
@@ -1124,13 +1153,20 @@ def agregar_periodo(presupuesto, etiqueta, unidades):
             )
             for (categoria_id, producto_id), valor in unidades.items()
         )
+        _marcar_pendiente(Presupuesto.objects.filter(pk=presupuesto.pk))
     return periodo
 
 
 def editar_periodo(periodo, etiqueta, unidades):
-    """Cambia la etiqueta y las unidades de un periodo; crea la fila de una linea nueva."""
+    """Cambia la etiqueta y las unidades de un periodo; crea la fila de una linea nueva.
+
+    Deja la proyección pendiente de recalcular (HU-31) solo si cambia alguna
+    unidad: la etiqueta no entra en el cálculo, y una linea sin fila ya cuenta como 0.
+    """
     _comprobar_lineas(periodo.presupuesto, unidades)
     with transaction.atomic():
+        guardadas = unidades_de_periodo(periodo)
+        cambian = any(guardadas.get(clave, 0) != valor for clave, valor in unidades.items())
         periodo.etiqueta = etiqueta
         periodo.save(update_fields=["etiqueta"])
         for (categoria_id, producto_id), valor in unidades.items():
@@ -1140,18 +1176,23 @@ def editar_periodo(periodo, etiqueta, unidades):
                 producto_id=producto_id,
                 defaults={"unidades": valor},
             )
+        if cambian:
+            _marcar_pendiente(Presupuesto.objects.filter(pk=periodo.presupuesto_id))
 
 
 def eliminar_ultimo_periodo(presupuesto):
     """Elimina el periodo de mayor numero (D-R1) y devuelve ese numero.
 
     Sus ventas se borran en cascada. Así los periodos siguen siendo 1, 2, ... n.
+    Deja la proyección pendiente de recalcular (HU-31).
     """
     ultimo = presupuesto.periodos_historicos.order_by("-numero").first()
     if ultimo is None:
         raise ValidationError("No hay periodos para eliminar.")
     numero = ultimo.numero
-    ultimo.delete()
+    with transaction.atomic():
+        ultimo.delete()
+        _marcar_pendiente(Presupuesto.objects.filter(pk=presupuesto.pk))
     return numero
 
 
