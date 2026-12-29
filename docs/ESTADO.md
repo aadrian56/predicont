@@ -59,7 +59,7 @@ Tareas comunes del sprint (no tienen ficha; se registran aquí). Responsable del
 | HU-10 | Gráfico de tendencia | Heidy | 3 | Hecha | [HU-10](historias/HU-10.md) | #69 (especificación, plan, TI-10.1, TI-10.2, revisión y cierre) | 28/12/2026 |
 | HU-20 | Iniciar y cerrar sesión en la app | Rosa | 3 | Hecha | [HU-20](historias/HU-20.md) | #61 (especificación, plan y TI-20.1), #64 (corrección de F-R3 y TI-20.2), #68 (pruebas de aceptación, revisión y cierre) | 28/12/2026 |
 | HU-35 | Crear la contraseña en la app | Rosa | 3 | Planificada | [HU-35](historias/HU-35.md) | — | — |
-| HU-21 | Resumen en la app | Rosa | 5 | En progreso (TI-21.1 terminada el 28/12/2026) | [HU-21](historias/HU-21.md) | — | — |
+| HU-21 | Resumen en la app | Rosa | 5 | Hecha | [HU-21](historias/HU-21.md) | #72 (especificación, plan, TI-21.1 y corrección de F-R5), #73 (corrección de F-R6, TI-21.2, pruebas de aceptación, revisión y cierre) | 29/12/2026 |
 | IT-02 | Despliegue y APK | Anthony | 8 | Pendiente | — | — | — |
 | HU-22 | Detalle por categoría y producto en la app | Rosa | 3 | Pendiente | — | — | — |
 | HU-23 | Gráficos en la app | Heidy | 5 | En progreso (TI-23.1 terminada el 29/12/2026) | [HU-23](historias/HU-23.md) | — | — |
@@ -176,6 +176,7 @@ Errores encontrados en código ya entregado o durante la revisión, para el aná
 | F-R3 | 28/12/2026 | TI-20.2, al ver la app en el teléfono | HU-20 (TI-20.1) | La app mostraba en grosor normal los textos que deben ir en negrita o seminegrita: la marca, los títulos y los botones. El tema (`themes.xml`) fijaba una letra con `fontFamily`, y esa tiene prioridad sobre el grosor que pide cada texto. TI-20.2 lo resolvió en sus pantallas. Para que no se repita en las de HU-21 a HU-24, ahora la letra va en los estilos de texto del tema | TI-20.1, corrección (Rosa) | Corregida |
 | F-R4 | 28/12/2026 | TI-20.2, al probar la renovación del token | HU-18 (TI-18.1) | Si el usuario ya no existe, `/api/sesion/renovar/` responde 500 y debería responder 401. Solo pasa al borrarlo desde `/admin/`, porque la web los desactiva, y en ese caso sí responde 401. La app dice "El servidor tuvo un problema" cada vez que consulta y no cierra la sesión sola; hay que tocar "Salir". La librería, `djangorestframework-simplejwt` 5.5.1, busca al usuario sin prever que ya no exista | TI-18.1, corrección (Rosa) | Pendiente |
 | F-R5 | 28/12/2026 | Revisión de TI-21.1, búsqueda de datos fijos | HU-21 (TI-21.1) | En `Decimales.kt`, de la app, un comentario usa como ejemplo un monto del Caso 1. Los datos del caso de referencia solo pueden estar en las pruebas y en `fixtures/`. No cambia lo que hace la app | TI-21.1, corrección (Rosa) | Corregida |
+| F-R6 | 29/12/2026 | TI-21.2, al ver la app con la letra del teléfono más grande | HU-21 (TI-21.1) y HU-20 (TI-20.2) | En la cabecera de una empresa, el botón "Mis empresas" deja poco lugar al nombre. En 360 dp de ancho, una palabra larga como "Comercializadora" se parte en dos, aun con la letra normal. Con la letra en 1,3 también se corta el tipo de periodo y la unidad. Con la letra al doble casi no se lee el nombre, y los textos de "Mis empresas" y "Salir" salen cortados por abajo, porque esos botones tienen un alto fijo. La pestaña "Resumen" no tiene el problema | TI-21.1, corrección (Rosa) | Corregida |
 
 ## 8. Tiempos de respuesta de la API
 

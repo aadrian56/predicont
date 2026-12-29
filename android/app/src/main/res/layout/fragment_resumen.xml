@@ -1,9 +1,356 @@
 <?xml version="1.0" encoding="utf-8"?>
-<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- La pestaña "Resumen". Está vacía hasta que llegan los datos: la carga y los errores se ven en la
+     pantalla de la empresa. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:gravity="center"
-    android:padding="32dp"
-    android:text="@string/resumen_provisional"
-    android:textColor="@color/texto_ayuda"
-    android:textSize="16sp" />
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:id="@+id/contenido"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="20dp"
+        android:paddingTop="16dp"
+        android:paddingBottom="12dp"
+        android:visibility="gone"
+        tools:visibility="visible">
+
+        <TextView
+            android:id="@+id/pendiente"
+            style="@style/Widget.Predicont.Aviso"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="14dp"
+            tools:text="@string/resumen_pendiente" />
+
+        <TextView
+            android:id="@+id/falta"
+            style="@style/Widget.Predicont.Aviso"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="14dp"
+            tools:text="Lo que falta, según la API." />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/fondo_panel"
+            android:orientation="vertical"
+            android:paddingHorizontal="20dp"
+            android:paddingVertical="17dp">
+
+            <TextView
+                android:id="@+id/frase"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:textColor="@color/texto_sobre_grafito"
+                android:textSize="16sp"
+                tools:text="@string/se_espera_vender_varios" />
+
+            <!-- Tampoco se parte en dos líneas, igual que los demás montos (Widget.Predicont.Dato.Monto). -->
+            <TextView
+                android:id="@+id/total"
+                android:layout_width="match_parent"
+                android:layout_height="47sp"
+                android:autoSizeMaxTextSize="38sp"
+                android:autoSizeMinTextSize="16dp"
+                android:autoSizeTextType="uniform"
+                android:gravity="center_vertical"
+                android:includeFontPadding="false"
+                android:letterSpacing="-0.026"
+                android:maxLines="1"
+                android:textColor="@color/blanco"
+                app:fontFamily="@font/bricolage_seminegrita"
+                tools:text="0,00 USD" />
+
+            <TextView
+                android:id="@+id/crecimiento"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:breakStrategy="balanced"
+                android:drawablePadding="6dp"
+                android:gravity="center_vertical"
+                android:includeFontPadding="false"
+                android:textSize="17sp"
+                app:fontFamily="@font/bricolage_seminegrita"
+                tools:text="@string/resumen_crecimiento"
+                tools:textColor="@color/sube_sobre_grafito" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/pregunta"
+            style="@style/Widget.Predicont.Pregunta"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            tools:text="@string/resumen_cada_mes" />
+
+        <TextView
+            android:id="@+id/explicacion"
+            style="@style/Widget.Predicont.Explicacion"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            tools:text="@string/resumen_ventas_netas" />
+
+        <!-- Las barras se reparten el ancho y, si no entran, se deslizan de lado hasta el borde del recuadro. -->
+        <FrameLayout
+            style="@style/Widget.Predicont.Recuadro"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="9dp"
+            android:paddingHorizontal="1dp"
+            android:paddingVertical="13dp">
+
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:clipToPadding="false"
+                android:fillViewport="true"
+                android:paddingHorizontal="10dp">
+
+                <predicont.espoch.pantallas.comun.BarrasView
+                    android:id="@+id/barras"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="15sp"
+                    app:barraAlto="108dp"
+                    app:barraAncho="72dp"
+                    app:barraLinea="2dp"
+                    app:barraRadio="8dp" />
+            </HorizontalScrollView>
+        </FrameLayout>
+
+        <TextView
+            style="@style/Widget.Predicont.Pregunta"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="@string/resumen_cobro" />
+
+        <LinearLayout
+            style="@style/Widget.Predicont.Recuadro"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="9dp"
+            android:orientation="vertical">
+
+            <!-- El ancho de cada parte es su porcentaje: lo pone ResumenFragment. -->
+            <LinearLayout
+                android:id="@+id/barra_cobro"
+                android:layout_width="match_parent"
+                android:layout_height="20dp"
+                android:background="@drawable/fondo_cobro"
+                android:divider="@drawable/separacion_cobro"
+                android:foreground="@drawable/borde_cobro"
+                android:orientation="horizontal"
+                android:showDividers="middle">
+
+                <View
+                    android:id="@+id/parte_contado"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@color/grafito" />
+
+                <View
+                    android:id="@+id/parte_credito"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@color/credito" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="9dp"
+                android:baselineAligned="false"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="8dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/Widget.Predicont.NombreDato"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:drawablePadding="7dp"
+                        android:text="@string/resumen_contado"
+                        app:drawableStartCompat="@drawable/cuadro_contado" />
+
+                    <TextView
+                        android:id="@+id/porcentaje_contado"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="false"
+                        android:letterSpacing="-0.018"
+                        android:textColor="@color/texto"
+                        android:textSize="22sp"
+                        app:fontFamily="@font/bricolage_seminegrita"
+                        tools:text="50 %" />
+
+                    <TextView
+                        android:id="@+id/monto_contado"
+                        style="@style/Widget.Predicont.Dato.Monto"
+                        android:layout_width="match_parent"
+                        android:layout_height="20sp"
+                        android:autoSizeMaxTextSize="16sp"
+                        android:letterSpacing="0"
+                        app:fontFamily="@font/bricolage_media"
+                        tools:text="0,00 USD" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="end"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/Widget.Predicont.NombreDato"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:drawablePadding="7dp"
+                        android:text="@string/resumen_credito"
+                        app:drawableStartCompat="@drawable/cuadro_credito" />
+
+                    <TextView
+                        android:id="@+id/porcentaje_credito"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="false"
+                        android:letterSpacing="-0.018"
+                        android:textColor="@color/texto"
+                        android:textSize="22sp"
+                        app:fontFamily="@font/bricolage_seminegrita"
+                        tools:text="50 %" />
+
+                    <TextView
+                        android:id="@+id/monto_credito"
+                        style="@style/Widget.Predicont.Dato.Monto"
+                        android:layout_width="match_parent"
+                        android:layout_height="20sp"
+                        android:autoSizeMaxTextSize="16sp"
+                        android:gravity="end"
+                        android:letterSpacing="0"
+                        app:fontFamily="@font/bricolage_media"
+                        tools:text="0,00 USD" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Los cuatro datos, de dos en dos. La primera columna es algo más ancha: en los celulares angostos,
+             su primer nombre no entraría en la mitad sin tocar al de al lado. -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:baselineAligned="false"
+            android:orientation="horizontal"
+            android:paddingHorizontal="4dp">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="53"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/Widget.Predicont.NombreDato"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/resumen_lider" />
+
+                <TextView
+                    android:id="@+id/categoria_lider"
+                    style="@style/Widget.Predicont.Dato"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    tools:text="Categoría" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="47"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/Widget.Predicont.NombreDato"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/resumen_precio_promedio" />
+
+                <TextView
+                    android:id="@+id/precio_promedio"
+                    style="@style/Widget.Predicont.Dato.Monto"
+                    android:layout_width="match_parent"
+                    android:layout_height="22sp"
+                    tools:text="0,00 USD" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:baselineAligned="false"
+            android:orientation="horizontal"
+            android:paddingHorizontal="4dp">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="53"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/Widget.Predicont.NombreDato"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/resumen_ventas_brutas" />
+
+                <TextView
+                    android:id="@+id/ventas_brutas"
+                    style="@style/Widget.Predicont.Dato.Monto"
+                    android:layout_width="match_parent"
+                    android:layout_height="22sp"
+                    tools:text="0,00 USD" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="47"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/nombre_descuentos"
+                    style="@style/Widget.Predicont.NombreDato"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    tools:text="@string/resumen_descuentos" />
+
+                <TextView
+                    android:id="@+id/descuentos"
+                    style="@style/Widget.Predicont.Dato.Monto"
+                    android:layout_width="match_parent"
+                    android:layout_height="22sp"
+                    tools:text="0,00 USD" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

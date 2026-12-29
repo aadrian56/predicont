@@ -7,6 +7,7 @@
     android:orientation="vertical">
 
     <LinearLayout
+        android:id="@+id/cabecera"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@color/grafito"
@@ -19,6 +20,7 @@
         android:paddingBottom="8dp">
 
         <LinearLayout
+            android:id="@+id/textos"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginEnd="12dp"
@@ -49,14 +51,17 @@
                 tools:text="Mensual · unidades" />
         </LinearLayout>
 
-        <!-- Se ve de 44dp de alto, como en la maqueta, pero se puede tocar en 48dp. -->
+        <!-- Se ve de 44dp de alto, como en la maqueta, pero se puede tocar en 48dp. Con la letra del teléfono en
+             grande es más alto. EmpresaFragment lo baja a otra fila si le quita lugar al nombre. -->
         <com.google.android.material.button.MaterialButton
             android:id="@+id/ir_a_mis_empresas"
             style="@style/Widget.Material3.Button.OutlinedButton"
             android:layout_width="wrap_content"
-            android:layout_height="48dp"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical|end"
             android:insetTop="2dp"
             android:insetBottom="2dp"
+            android:minHeight="48dp"
             android:paddingStart="12dp"
             android:paddingEnd="14dp"
             android:text="@string/empresas_titulo"
