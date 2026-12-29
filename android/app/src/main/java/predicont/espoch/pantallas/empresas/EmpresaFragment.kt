@@ -3,15 +3,22 @@ package predicont.espoch.pantallas.empresas
 import android.content.Context
 import android.os.Bundle
 import android.os.SystemClock
+import android.text.Layout
 import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.core.os.bundleOf
 import androidx.core.view.isVisible
+import androidx.core.view.marginEnd
+import androidx.core.view.updateLayoutParams
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.navigation.fragment.NavHostFragment
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.ui.onNavDestinationSelected
 import androidx.navigation.ui.setupWithNavController
+import kotlin.math.ceil
 import predicont.espoch.R
 import predicont.espoch.databinding.FragmentEmpresaBinding
 import predicont.espoch.datos.remoto.Empresa
@@ -36,6 +43,7 @@ class EmpresaFragment : Fragment(R.layout.fragment_empresa) {
         val empresa = viewModel.empresa
         vista.nombre.text = empresa.nombre
         vista.tipo.text = requireContext().tipoYUnidad(empresa)
+        acomodarBoton(vista)
         // Con su destino, y no solo "atrás": si se toca dos veces seguidas, no retrocede de más.
         vista.irAMisEmpresas.setOnClickListener { findNavController().popBackStack(R.id.mis_empresas, false) }
 
@@ -51,6 +59,28 @@ class EmpresaFragment : Fragment(R.layout.fragment_empresa) {
             vista.mensaje.mostrar(estado.mensaje)
         }
     }
+
+    /**
+     * El botón "Mis empresas" va a la derecha del nombre. Si ahí se partiría una palabra del nombre o se
+     * cortaría el tipo de periodo, baja a otra fila.
+     */
+    private fun acomodarBoton(vista: FragmentEmpresaBinding) {
+        val cabecera = vista.cabecera
+        val boton = vista.irAMisEmpresas
+        // Se suman sus partes porque measure() no cuenta el ícono hasta que el botón aparece en la pantalla.
+        val anchoBoton = boton.paddingStart + boton.iconSize + boton.iconPadding + ancho(boton) + boton.paddingEnd
+        val libre = resources.displayMetrics.widthPixels -
+            cabecera.paddingStart - cabecera.paddingEnd - vista.textos.marginEnd - anchoBoton
+
+        val palabras = vista.nombre.text.split(" ")
+        val alLado = palabras.all { ancho(vista.nombre, it) <= libre } && ancho(vista.tipo) <= libre
+        cabecera.orientation = if (alLado) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        vista.textos.updateLayoutParams { width = if (alLado) 0 else MATCH_PARENT }
+    }
+
+    /** Lo que mide un texto en una sola línea, con la letra de su vista. */
+    private fun ancho(vista: TextView, texto: CharSequence = vista.text) =
+        ceil(Layout.getDesiredWidth(texto, vista.paint)).toInt()
 
     /** Consulta al abrir la empresa y al volver a la app, pero no al cambiar de pestaña. */
     override fun onStart() {
