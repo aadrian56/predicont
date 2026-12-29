@@ -11,6 +11,11 @@
     <string name="se_espera_vender_varios">De %1$s a %2$s se espera vender</string>
     <string name="se_espera_vender_uno">En %1$s se espera vender</string>
 
+    <!-- Las unidades de un periodo por vender frente a las del último vendido: "12 más que en marzo". -->
+    <string name="diferencia_mas">%1$s más que en %2$s</string>
+    <string name="diferencia_menos">%1$s menos que en %2$s</string>
+    <string name="diferencia_igual">Igual que en %1$s</string>
+
     <!-- Según el tipo de periodo de la empresa. El último es para uno que esta versión no conozca. -->
     <string name="periodo_semanal">Semanal</string>
     <string name="periodo_mensual">Mensual</string>

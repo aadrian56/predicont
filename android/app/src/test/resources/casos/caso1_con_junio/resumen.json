@@ -1,0 +1,61 @@
+{
+  "empresa_id": 1,
+  "fecha_calculo": "2026-12-29T11:44:36.480437-05:00",
+  "ecuacion": "Y = 760,0000 + 80,0000X",
+  "r2": "0.990712",
+  "confiabilidad": "ALTA",
+  "pendiente_recalculo": true,
+  "lineas_sin_precio": [],
+  "mensaje": null,
+  "periodos": [
+    {
+      "numero": 6,
+      "etiqueta": "Junio",
+      "unidades": 1240,
+      "ventas_brutas": "47678.00",
+      "descuento": "0.00",
+      "ventas_netas": "47678.00",
+      "contado": "28606.80",
+      "credito": "19071.20"
+    },
+    {
+      "numero": 7,
+      "etiqueta": "Julio",
+      "unidades": 1320,
+      "ventas_brutas": "50754.00",
+      "descuento": "1128.60",
+      "ventas_netas": "49625.40",
+      "contado": "29775.24",
+      "credito": "19850.16"
+    },
+    {
+      "numero": 8,
+      "etiqueta": "Agosto",
+      "unidades": 1400,
+      "ventas_brutas": "53830.00",
+      "descuento": "1117.20",
+      "ventas_netas": "52712.80",
+      "contado": "31627.68",
+      "credito": "21085.12"
+    }
+  ],
+  "totales": {
+    "unidades": 3960,
+    "ventas_brutas": "152262.00",
+    "descuento": "2245.80",
+    "ventas_netas": "150016.20",
+    "contado": "90009.72",
+    "credito": "60006.48"
+  },
+  "indicadores": {
+    "precio_promedio": "38.45",
+    "crecimiento_ventas_netas": "10.56",
+    "porcentaje_descuento": "1.47",
+    "categoria_lider": "Damas"
+  },
+  "cuadre": {
+    "unidades": true,
+    "descuentos": true,
+    "contado_credito": true
+  }
+}

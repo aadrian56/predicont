@@ -59,6 +59,16 @@ fun parteDelTotal(parte: BigDecimal?, total: BigDecimal?): String {
 
 fun parteDelTotal(parte: Long, total: Long): String = parteDelTotal(parte.toBigDecimal(), total.toBigDecimal())
 
+/**
+ * "1 234,5": con [maximo] decimales como mucho y sin los ceros que sobran, para escribir una cuenta. El
+ * signo menos es el de la ecuación de la API.
+ */
+fun hastaDecimales(valor: BigDecimal, maximo: Int): String {
+    val redondeado = valor.setScale(maximo, RoundingMode.HALF_UP)
+    val numero = escribir(redondeado.abs(), "#,##0.${"#".repeat(maximo)}")
+    return if (redondeado.signum() < 0) "−$numero" else numero
+}
+
 /** Si sobran decimales, la mitad sube, como en la web y en Excel. Por su cuenta, DecimalFormat la lleva al par. */
 private fun escribir(valor: BigDecimal, forma: String): String {
     val signos = DecimalFormatSymbols(Locale.ROOT).apply {
