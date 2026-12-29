@@ -10,7 +10,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
-from django.db import transaction
+from django.db import DataError, transaction
 from django.db.models import Max, Sum
 
 from calculos.servicios import (
@@ -54,6 +54,10 @@ from .models import (
     UsuarioEmpresa,
     VentaHistorica,
 )
+
+
+# Código de PostgreSQL para un número que no entra en su campo (F-H4).
+NUMERO_FUERA_DE_RANGO = "22003"
 
 
 # Participación (HU-12, TI-12.1).
@@ -262,12 +266,33 @@ def _redondear(valor, decimales):
     return valor.quantize(decimales, rounding=ROUND_HALF_UP)
 
 
+class CifrasDemasiadoGrandes(ValueError):
+    """Un número de la proyección no entra en su campo de la base (F-H4)."""
+
+
+@contextmanager
+def _avisar_cifras_grandes():
+    """Convierte el error de PostgreSQL por un número fuera de rango en CifrasDemasiadoGrandes.
+
+    Los demás errores de datos siguen igual. Va por fuera de transaction.atomic(),
+    para que los cambios ya estén deshechos cuando llega la excepción.
+    """
+    try:
+        yield
+    except DataError as error:
+        if getattr(error.__cause__, "sqlstate", None) != NUMERO_FUERA_DE_RANGO:
+            raise
+        raise CifrasDemasiadoGrandes("Hay cifras demasiado grandes para guardarlas.") from error
+
+
 def guardar_proyeccion(presupuesto, recta, resultado_r2, valores, usuario):
     """Guarda una proyección válida como la vigente del presupuesto.
 
     Todo ocurre dentro de transaction.atomic(): si cualquier paso falla, no
     queda ningún cambio. Si no hay valores o alguno es negativo, lanza
     ValueError y no guarda nada (una proyección con negativos no se guarda).
+    Si una unidad, una sumatoria o un monto no entra en la base, lanza
+    CifrasDemasiadoGrandes y tampoco guarda nada (F-H4).
 
     Este es el único lugar donde se redondean a y b (a 8 decimales) y las
     sumatorias (a 6): solo para guardarlos, porque las unidades ya se
@@ -286,7 +311,7 @@ def guardar_proyeccion(presupuesto, recta, resultado_r2, valores, usuario):
     Es la confirmación del recálculo: el único lugar que quita la marca
     pendiente_recalculo (HU-31).
     """
-    with transaction.atomic():
+    with _avisar_cifras_grandes(), transaction.atomic():
         if not valores or not proyeccion_valida(valores):
             raise ValueError("Una proyección con valores negativos no se guarda.")
 
@@ -386,6 +411,42 @@ def obtener_tendencia(proyeccion):
         )
         if numero in recta
     ]
+
+
+# Datos del gráfico de tendencia (HU-10, TI-10.1).
+
+
+def obtener_grafico(proyeccion):
+    """Una fila por periodo, del primero vendido al último proyectado.
+
+    Devuelve una lista de diccionarios con numero, etiqueta, real, recta y
+    proyectado. La recta es la guardada: está en todas las filas, en Decimal y
+    sin redondear. real sale del historial de hoy y es None en los proyectados;
+    proyectado es lo guardado y es None en los vendidos. Un periodo eliminado
+    después de proyectar conserva su lugar, solo con la recta.
+    """
+    vendidos = {fila["numero"]: fila for fila in obtener_tendencia(proyeccion)}
+    proyectados = {fila.numero_periodo: fila for fila in _filas_totales(proyeccion)}
+    recta = valores_tendencia(
+        proyeccion.a, proyeccion.b, proyeccion.n + proyeccion.horizonte
+    )
+    filas = []
+    for numero, valor in enumerate(recta, start=1):
+        fila = {
+            "numero": numero,
+            "etiqueta": None,
+            "real": None,
+            "recta": valor,
+            "proyectado": None,
+        }
+        if numero in vendidos:
+            fila["etiqueta"] = vendidos[numero]["etiqueta"]
+            fila["real"] = vendidos[numero]["unidades"]
+        elif numero in proyectados:
+            fila["etiqueta"] = proyectados[numero].etiqueta
+            fila["proyectado"] = proyectados[numero].unidades
+        filas.append(fila)
+    return filas
 
 
 # Distribución por línea y recálculo (HU-13, TI-13.2).

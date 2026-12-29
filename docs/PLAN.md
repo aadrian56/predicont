@@ -1581,6 +1581,34 @@ Tareas de ingeniería:
 | TI-10.1 | Datos del gráfico (puntos reales, recta y proyección) con pruebas | Desarrollo | 1 | Heidy | 31/12 |
 | TI-10.2 | Gráfico en "Proyección de unidades" | Desarrollo | 3 | Heidy | 31/12 |
 
+#### Implementado
+
+Hecha el 28/12/2026. Pull request #69 (especificación, plan, TI-10.1, TI-10.2, revisión y cierre). Ficha: [HU-10](historias/HU-10.md).
+
+TI-10.1 (Heidy): `obtener_grafico` en `core/servicios.py`, con los datos de cada periodo; pruebas con CP-03, CP-14, CP-31 y CP-34 en `core/tests.py`.
+
+TI-10.2 (Heidy): gráfico en SVG en `web/templates/web/proyeccion/_grafico.html`, que "Proyección de unidades" incluye entre la proyección vigente y la distribución; `_datos_grafico` y `_marcas_eje` en `web/views.py`; estilos en `web/static/web/css/estilos.css`; la letra de la web guardada en `web/static/web/fuentes/` (F-H3); pruebas en `web/tests.py`.
+
+Lo que usan las historias siguientes:
+
+| Elemento | Qué hace |
+|---|---|
+| `obtener_grafico(proyeccion)` (`core/servicios.py`) | Una fila por periodo, del primero vendido al último proyectado: `numero`, `etiqueta`, `real`, `recta` (sin redondear) y `proyectado`, con `None` donde no hay dato |
+| `_datos_grafico(proyeccion)` (`web/views.py`) | Las posiciones y los textos del dibujo, listos para la plantilla. `_datos_vigente` los entrega en `grafico` |
+| `_grafico.html` (`web/templates/web/proyeccion/`) | El gráfico y la tabla "Ver los valores". Va justo después de la proyección vigente; el formulario y la tabla de HU-34 van después del gráfico |
+| `web/static/web/fuentes/` | La letra de la web, con su licencia (`OFL.txt`). La web ya no pide nada a internet, y una prueba lo comprueba: las historias siguientes no deben enlazar archivos de otros sitios |
+
+Decisiones al construir:
+- Las ventas reales son las del historial de hoy; la recta y lo proyectado, los guardados. Si el historial cambia después de proyectar, solo se mueve la venta real.
+- Un periodo eliminado después de proyectar conserva su lugar, sin punto y con "—" en el eje. Uno registrado después sale solo como proyectado, hasta proyectar otra vez (CP-34).
+- El gráfico sale siempre que se ve la proyección vigente, también con menos de 5 periodos. Con negativos o con un horizonte no válido no sale.
+- En la tabla, la recta de un periodo proyectado es lo que se guardó. Redondearla otra vez, con la a y la b de 8 decimales, podría dar 1 menos.
+- Las ventas reales son círculos oscuros y lo proyectado, rombos amarillos sobre un fondo claro: se distinguen también en blanco y negro.
+- El eje de ventas usa valores redondos y no siempre empieza en 0, para que se note cuánto se aleja cada venta de la recta. Si todas las ventas son iguales, empieza en 0; baja de 0 solo si la recta lo hace.
+- Si los nombres de los periodos no entran, se escriben salteados. Uno de más de 16 letras se corta en el eje, y va completo en el punto y en la tabla. En un celular el gráfico se desliza de lado, como las tablas.
+- Límite conocido: `/api/docs/` todavía necesita internet, porque descarga su visor de otro sitio.
+- Sin modelos, migraciones, URLs ni endpoints nuevos.
+
 ### HU-20 Iniciar y cerrar sesión en la app
 
 Responsable: Rosa. Puntos: 3. Depende de: HU-18. Épica: E6.
@@ -1882,9 +1910,9 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Migración inicial de `core` | Migración | `core/migrations/0001_initial.py` | IT-01 (TI-01.2) | 20/12/2026 |
 | Modelos del Sprint 1 en el admin de Django, `DescuentoLinea` desde HU-01 y `Disponibilidad` desde HU-28 | Admin | `core/admin.py` | IT-01 (TI-01.2), HU-01 (TI-01.4), HU-28 (TI-28.1) | 20/12/2026; modificado el 28/12/2026 |
 | Diagrama entidad-relación | Documentación | `docs/diagrama_er_predicont.jpg` | IT-01 (TI-01.2) | 20/12/2026 |
-| Plantilla base (bloques `titulo` y `contenido`) | Plantilla | `web/templates/web/base.html` | IT-01 (TI-01.3) | 21/12/2026 |
+| Plantilla base (bloques `titulo` y `contenido`); desde HU-10, ya no pide la letra a Google | Plantilla | `web/templates/web/base.html` | IT-01 (TI-01.3), HU-10 (TI-10.2, F-H3) | 21/12/2026; modificado el 28/12/2026 |
 | Menú de la web ("Empresas" habilitada por HU-02, "Categorías y productos" por HU-03, "Historial de ventas" por HU-04, "Precios" por HU-05, "Proyección" por HU-08 y "Participación" agregada por HU-12; "Contado y crédito" por HU-30; "Descuentos" por HU-29; "Resumen" por HU-15; "Disponibilidad" por HU-28; desde HU-13, "Proyección" también se marca como activa en `proyeccion_unidades`; desde HU-01, las opciones de empresas solo para CONTADOR y SUPERADMIN, el rol debajo del nombre y la sección "Cuenta" con "Gerentes" y "Cambiar contraseña") | Plantilla | `web/templates/web/_menu.html` | IT-01 (TI-01.3), HU-02 (TI-02.1), HU-03 (TI-03.2), HU-04 (TI-04.1), HU-05 (TI-05.1), HU-08 (TI-08.3), HU-12 (TI-12.2), HU-13 (TI-13.2, F-A1), HU-30 (TI-30.1), HU-29 (TI-29.2), HU-01 (TI-01.5 y TI-01.6), HU-15 (TI-15.2), HU-28 (TI-28.2) | 21/12/2026; modificado el 28/12/2026 |
-| Estilos y script del menú; suma en vivo y avisos del formulario de participación, agregados por HU-13; desde HU-30, los avisos valen también para formularios de porcentajes sin suma | Estático | `web/static/web/css/estilos.css`, `web/static/web/js/principal.js` | IT-01 (TI-01.3), HU-13 (TI-13.2, F-A3), HU-30 (TI-30.1) | 21/12/2026; modificado el 24/12/2026 |
+| Estilos y script del menú; suma en vivo y avisos del formulario de participación, agregados por HU-13; desde HU-30, los avisos valen también para formularios de porcentajes sin suma; desde HU-10, los estilos del gráfico de tendencia y la letra guardada en el proyecto | Estático | `web/static/web/css/estilos.css`, `web/static/web/js/principal.js` | IT-01 (TI-01.3), HU-13 (TI-13.2, F-A3), HU-30 (TI-30.1), HU-10 (TI-10.2, F-H3) | 21/12/2026; modificado el 28/12/2026 |
 | Inicio de sesión, cierre de sesión e inicio (URL `login`, `logout`, `inicio`); desde HU-01 el inicio lleva a "Cambiar contraseña" si es temporal y muestra un aviso al gerente | Vista y plantilla | `web/urls.py`, `web/views.py`, `web/templates/web/login.html`, `web/templates/web/inicio.html` | IT-01 (TI-01.3), HU-01 (TI-01.5 y TI-01.6) | 21/12/2026; modificado el 24/12/2026 |
 | Configuración de sesión (`LOGIN_URL`, `LOGIN_REDIRECT_URL`, `LOGOUT_REDIRECT_URL`) y rutas de la web | Configuración | `config/settings.py`, `config/urls.py` | IT-01 (TI-01.3) | 21/12/2026 |
 | Crear empresa con su "Presupuesto principal" (`crear_empresa`); desde HU-01 recibe `usuario` y, si es CONTADOR, le asigna la empresa | Servicio | `core/servicios.py` | HU-02 (TI-02.1), HU-01 (TI-01.5) | 21/12/2026; modificado el 24/12/2026 |
@@ -1919,7 +1947,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Validez y advertencias de una proyección con negativos (`proyeccion_valida`, `advertencias_proyeccion`) | Cálculo | `calculos/servicios.py` | HU-09 (TI-09.1) | 21/12/2026 |
 | Guardado de la proyección vigente con la fila del total por periodo y, desde HU-13, las filas por línea (`guardar_proyeccion`); desde HU-11, recibe `resultado_r2` y guarda el R² y su nivel; desde HU-28, guarda lo que falta según la disponibilidad; desde HU-31, quita la marca de pendiente de recalcular | Servicio | `core/servicios.py` | HU-09 (TI-09.1), HU-13 (TI-13.2), HU-11 (TI-11.2), HU-28 (TI-28.1), HU-31 (TI-31.1) | 21/12/2026; modificado el 28/12/2026 |
 | Formulario del horizonte (`HorizonteForm`, `MENSAJE_HORIZONTE`) | Formulario | `web/forms.py` | HU-09 (TI-09.2) | 21/12/2026 |
-| Pantalla de proyección de unidades (URL `proyeccion_unidades`), con la sección "Distribución por línea" agregada por HU-13 y la sección "Ventas brutas" agregada por HU-14; desde HU-11, calcula el R² que se guarda, y los periodos siguen los nombres del historial; desde HU-31, lleva el aviso de recálculo y muestra la proyección vigente también con menos de 5 periodos | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/proyeccion/unidades.html` | HU-09 (TI-09.2), HU-13 (TI-13.2), HU-14 (TI-14.2), HU-11 (TI-11.2 y TI-11.3), HU-31 (TI-31.2) | 21/12/2026; modificado el 28/12/2026 |
+| Pantalla de proyección de unidades (URL `proyeccion_unidades`), con la sección "Distribución por línea" agregada por HU-13 y la sección "Ventas brutas" agregada por HU-14; desde HU-11, calcula el R² que se guarda, y los periodos siguen los nombres del historial; desde HU-31, lleva el aviso de recálculo y muestra la proyección vigente también con menos de 5 periodos; desde HU-10, lleva la sección "Gráfico de tendencia" | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/proyeccion/unidades.html` | HU-09 (TI-09.2), HU-13 (TI-13.2), HU-14 (TI-14.2), HU-11 (TI-11.2 y TI-11.3), HU-31 (TI-31.2), HU-10 (TI-10.2) | 21/12/2026; modificado el 28/12/2026 |
 | Participación calculada de un grupo (`ParticipacionInvalida`, `calcular_participacion`); desde HU-33, un grupo sin ventas queda en 0 y el remanente va a la última línea con ventas | Cálculo | `calculos/servicios.py` | HU-12 (TI-12.1), HU-33 (TI-33.2) | 21/12/2026; modificado el 26/12/2026 |
 | Validación de la participación manual (`validar_participacion_manual`) | Cálculo | `calculos/servicios.py` | HU-12 (TI-12.1) | 21/12/2026 |
 | Participación de un presupuesto, calculada o manual (`obtener_participacion`) | Servicio | `core/servicios.py` | HU-12 (TI-12.1) | 21/12/2026 |
@@ -1998,7 +2026,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Disponibilidad de los Casos 1 y 2 en el script de casos de prueba | Datos de prueba | `fixtures/cargar_casos_prueba.py` | HU-28 (TI-28.2) | 28/12/2026 |
 | Marca de proyección pendiente de recalcular (`_marcar_pendiente`, que escribe `Presupuesto.pendiente_recalculo`) | Servicio | `core/servicios.py` | HU-31 (TI-31.1) | 28/12/2026 |
 | Aviso de recálculo, para el historial, "Proyección de unidades" y "Resumen" | Plantilla | `web/templates/web/proyeccion/_pendiente_recalculo.html` | HU-31 (TI-31.2) | 28/12/2026 |
-| Datos de la proyección vigente para "Proyección de unidades" (`_datos_vigente`) | Vista | `web/views.py` | HU-31 (TI-31.2) | 28/12/2026 |
+| Datos de la proyección vigente para "Proyección de unidades" (`_datos_vigente`); desde HU-10, también los del gráfico | Vista | `web/views.py` | HU-31 (TI-31.2), HU-10 (TI-10.2) | 28/12/2026 |
 | Proyecto Android, con el identificador `predicont.espoch`, versiones fijas, Java 21 y Android 8.0 (API 26) como mínimo | Estructura (app) | `android/`, `android/gradle/libs.versions.toml`, `android/app/build.gradle.kts` | HU-20 (TI-20.1) | 28/12/2026 |
 | Dirección de la API (`BuildConfig.URL_API`): la de la PC al desarrollar y la de Render en el APK final (`urlApiRender`, vacía hasta IT-02) | Configuración (app) | `android/app/build.gradle.kts`, `android/gradle.properties`, `android/app/src/debug/` | HU-20 (TI-20.1) | 28/12/2026 |
 | Clientes de la API y repositorios, creados una sola vez (`PredicontApp`, `Contenedor`) | Estructura (app) | `android/app/src/main/java/predicont/espoch/PredicontApp.kt`, `android/app/src/main/java/predicont/espoch/Contenedor.kt` | HU-20 (TI-20.1, TI-20.2) | 28/12/2026 |
@@ -2014,6 +2042,9 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Texto de cada error, igual en toda la app (`mensaje`) | Función (app) | `android/app/src/main/java/predicont/espoch/pantallas/comun/Mensajes.kt`, `android/app/src/main/res/values/textos_comunes.xml` | HU-20 (TI-20.2) | 28/12/2026 |
 | Tema, letra, colores de la web y de las categorías (`colores_categorias`), estilos y medidas | Diseño (app) | `android/app/src/main/res/values/`, `android/app/src/main/res/font/` | HU-20 (TI-20.1, TI-20.2) | 28/12/2026 |
 | Librería de los gráficos, MPAndroidChart 3.1.0, instalada para HU-23 | Configuración (app) | `android/gradle/libs.versions.toml`, `android/app/build.gradle.kts` | HU-20 (TI-20.1) | 28/12/2026 |
+| Datos del gráfico de tendencia, una fila por periodo (`obtener_grafico`) | Servicio | `core/servicios.py` | HU-10 (TI-10.1) | 28/12/2026 |
+| Gráfico de tendencia en SVG, con su tabla "Ver los valores", para "Proyección de unidades" (`_datos_grafico`, `_marcas_eje`, `_unidades_o_vacio`) | Vista y plantilla | `web/views.py`, `web/templates/web/proyeccion/_grafico.html` | HU-10 (TI-10.2) | 28/12/2026 |
+| Letra de la web (Bricolage Grotesque), guardada en el proyecto con su licencia | Estático | `web/static/web/fuentes/` | HU-10 (TI-10.2, F-H3) | 28/12/2026 |
 
 ## 12. Material de referencia
 

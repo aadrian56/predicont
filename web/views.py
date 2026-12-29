@@ -1,5 +1,7 @@
 from decimal import ROUND_HALF_UP, Decimal
 from functools import wraps
+from itertools import count
+from math import ceil, floor
 
 from django.contrib import messages
 from django.contrib.auth import get_user_model
@@ -25,6 +27,7 @@ from calculos.servicios import (
     interpretar_recta,
     proyectar,
     proyeccion_valida,
+    redondear_unidades,
     serie_total,
     ultima_con_ventas,
     validar_historial,
@@ -32,6 +35,7 @@ from calculos.servicios import (
 from core.models import Categoria, Presupuesto, Proyeccion, Rol, UsuarioEmpresa
 from core.servicios import (
     PRESUPUESTO_PRINCIPAL,
+    CifrasDemasiadoGrandes,
     agregar_gerente,
     agregar_periodo,
     aviso_historial,
@@ -58,6 +62,7 @@ from core.servicios import (
     obtener_descuentos,
     obtener_disponibilidad,
     obtener_distribucion,
+    obtener_grafico,
     obtener_historial,
     obtener_participacion,
     obtener_precios,
@@ -400,6 +405,123 @@ def _filas_ventas_brutas(periodos):
     return _filas_montos(periodos, 'ventas_brutas')
 
 
+# Gráfico de tendencia (HU-10, TI-10.2). Las medidas son las del dibujo: la pantalla lo estira.
+
+GRAFICO_ANCHO, GRAFICO_ALTO = 900, 340
+GRAFICO_ARRIBA, GRAFICO_ABAJO = 44, 52  # Márgenes para los títulos de los ejes y los nombres.
+ANCHO_LETRA = Decimal('6.5')  # Aproximado, para los textos de los ejes.
+LETRAS_NOMBRE = 16  # Un nombre más largo se corta en el eje.
+
+
+def _marcas_eje(valores):
+    """Valores redondos del eje de ventas: de 1 en 1, de 2 en 2, de 5 en 5, de 10 en 10...
+
+    Abarcan todos los puntos y no siempre empiezan en 0, para que se note cuánto
+    se aleja cada venta de la recta. Si todo es igual, empiezan en 0.
+    """
+    menor, mayor = min(valores), max(valores)
+    if menor == mayor:
+        menor, mayor = 0, max(2 * mayor, 1)
+    pasos = (veces * 10 ** ceros for ceros in count() for veces in (1, 2, 5))
+    paso = next(paso for paso in pasos if mayor - menor <= 5 * paso)
+    primera, ultima = floor(Decimal(menor) / paso), ceil(Decimal(mayor) / paso)
+    return [paso * numero for numero in range(primera, ultima + 1)]
+
+
+def _unidades_o_vacio(valor):
+    """Solo presentación: las unidades con _sin_decimales, o "—" si no hay (un 0 sí es un dato)."""
+    return '—' if valor is None else _sin_decimales(valor)
+
+
+def _datos_grafico(proyeccion):
+    """El gráfico de tendencia listo para dibujar: posiciones y textos (HU-10).
+
+    Las posiciones van como texto con punto decimal, porque la plantilla
+    escribiría un número con coma y el dibujo no lo entendería.
+    """
+    puntos = obtener_grafico(proyeccion)
+    nombres = [punto['etiqueta'] or '—' for punto in puntos]
+    cortos = [
+        nombre if len(nombre) <= LETRAS_NOMBRE else f'{nombre[:LETRAS_NOMBRE - 1].rstrip()}…'
+        for nombre in nombres
+    ]
+    marcas = _marcas_eje([
+        punto[campo] for punto in puntos for campo in ('real', 'recta', 'proyectado')
+        if punto[campo] is not None
+    ])
+
+    def ancho(textos):
+        return ANCHO_LETRA * max(map(len, textos))
+
+    # El texto más largo decide los márgenes, para que ninguno se salga del dibujo.
+    ancho_nombre = ancho(cortos) + 6
+    ancho_valor = ancho(
+        _sin_decimales(punto['proyectado']) for punto in puntos if punto['proyectado'] is not None
+    ) + 6
+    izquierda, derecha = ancho(map(_sin_decimales, marcas)) + 14, 12
+    columna = (GRAFICO_ANCHO - izquierda - derecha) / len(puntos)
+    sobra = (max(ancho_nombre, ancho_valor) - columna) / 2
+    izquierda, derecha = max(izquierda, sobra), max(derecha, sobra)
+    columna = (GRAFICO_ANCHO - izquierda - derecha) / len(puntos)
+    cada = ceil(ancho_nombre / columna)  # Cada cuántos periodos se escribe un nombre.
+
+    def x(numero):
+        return f"{izquierda + columna * (numero - Decimal('0.5')):.1f}"
+
+    def y(valor):
+        alto = Decimal(GRAFICO_ALTO - GRAFICO_ARRIBA - GRAFICO_ABAJO)
+        return f'{GRAFICO_ARRIBA + alto * (marcas[-1] - valor) / (marcas[-1] - marcas[0]):.1f}'
+
+    def dibujar(campo):
+        return [
+            {'x': x(punto['numero']), 'y': y(punto[campo]),
+             'nombre': nombre, 'valor': _sin_decimales(punto[campo]),
+             # Si los números no entran, se escribe solo el último.
+             'con_valor': ancho_valor <= columna or punto is puntos[-1]}
+            for punto, nombre in zip(puntos, nombres) if punto[campo] is not None
+        ]
+
+    base = GRAFICO_ALTO - GRAFICO_ABAJO
+    futuro = izquierda + columna * proyeccion.n
+    return {
+        'ancho': GRAFICO_ANCHO,
+        'alto': GRAFICO_ALTO,
+        'izquierda': f'{izquierda:.1f}',
+        'derecha': f'{GRAFICO_ANCHO - derecha:.1f}',
+        'centro': f'{(GRAFICO_ANCHO + izquierda - derecha) / 2:.1f}',
+        'base': base,
+        # El fondo de los periodos proyectados sube un poco más, por el número del último.
+        'futuro': {'x': f'{futuro:.1f}', 'y': GRAFICO_ARRIBA - 24,
+                   'ancho': f'{GRAFICO_ANCHO - derecha - futuro:.1f}', 'alto': base - GRAFICO_ARRIBA + 24},
+        # La línea más marcada es la de abajo, o la de 0 si la recta baja de 0.
+        'marcas': [
+            {'y': y(marca), 'texto': _sin_decimales(marca), 'principal': marca == max(marcas[0], 0)}
+            for marca in marcas
+        ],
+        'nombres': [
+            {'x': x(punto['numero']), 'texto': corto}
+            for punto, corto in zip(puntos, cortos) if (len(puntos) - punto['numero']) % cada == 0
+        ],
+        'recta': {'x1': x(1), 'y1': y(puntos[0]['recta']),
+                  'x2': x(len(puntos)), 'y2': y(puntos[-1]['recta'])},
+        'reales': dibujar('real'),
+        'proyectados': dibujar('proyectado'),
+        'escala': '1' if columna > 14 else '0.6',  # Con muchos periodos, puntos más pequeños.
+        'ecuacion': texto_ecuacion(proyeccion),
+        'filas': [
+            {'nombre': nombre, 'x': punto['numero'], 'real': _unidades_o_vacio(punto['real']),
+             # En un periodo proyectado, lo que marca la recta es lo proyectado: redondearla
+             # otra vez, con la a y la b de 8 decimales, podría dar 1 menos.
+             'recta': _sin_decimales(
+                 redondear_unidades(punto['recta']) if punto['proyectado'] is None
+                 else punto['proyectado']
+             ),
+             'proyectado': _unidades_o_vacio(punto['proyectado'])}
+            for punto, nombre in zip(puntos, nombres)
+        ],
+    }
+
+
 def _datos_vigente(presupuesto):
     """Lo que "Proyección de unidades" muestra de la proyección vigente; {} si no hay ninguna.
 
@@ -420,6 +542,7 @@ def _datos_vigente(presupuesto):
         'vigente': vigente,
         'distribucion': _filas_distribucion(periodos),
         'motivo_sin_reparto': motivo_sin_reparto(vigente),
+        'grafico': _datos_grafico(vigente),
     }
     # HU-14 (TI-14.2): ventas brutas guardadas; la vista solo las lee.
     faltan = precios_faltantes(vigente)
@@ -484,19 +607,25 @@ def proyeccion_unidades(request):
             else:
                 if proyeccion_valida(valores):
                     resultado_r2 = calcular_r2(y, recta.a, recta.b)
-                    guardar_proyeccion(presupuesto, recta, resultado_r2, valores, request.user)
-                    messages.success(request, 'Proyección guardada.')
-                    return redirect(url)
-                # Con negativos no se guarda: se muestran los valores tal cual.
-                contexto.update(
-                    filas=[
-                        {'etiqueta': v.etiqueta, 'x': v.numero,
-                         'unidades': _sin_decimales(v.unidades), 'negativo': v.unidades < 0}
-                        for v in valores
-                    ],
-                    total=_sin_decimales(sum(v.unidades for v in valores)),
-                    advertencias=advertencias_proyeccion(valores),
-                )
+                    try:
+                        guardar_proyeccion(presupuesto, recta, resultado_r2, valores, request.user)
+                    except CifrasDemasiadoGrandes:
+                        # No se guardo nada: se sigue viendo la proyeccion anterior, si hay (F-H4).
+                        contexto.update(_datos_vigente(presupuesto), cifras_grandes=True)
+                    else:
+                        messages.success(request, 'Proyección guardada.')
+                        return redirect(url)
+                else:
+                    # Con negativos no se guarda: se muestran los valores tal cual.
+                    contexto.update(
+                        filas=[
+                            {'etiqueta': v.etiqueta, 'x': v.numero,
+                             'unidades': _sin_decimales(v.unidades), 'negativo': v.unidades < 0}
+                            for v in valores
+                        ],
+                        total=_sin_decimales(sum(v.unidades for v in valores)),
+                        advertencias=advertencias_proyeccion(valores),
+                    )
     else:
         form = HorizonteForm(initial={'horizonte': presupuesto.horizonte})
         contexto.update(_datos_vigente(presupuesto))

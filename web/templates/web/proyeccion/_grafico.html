@@ -1,0 +1,71 @@
+{% comment %}
+Gráfico de tendencia (HU-10, TI-10.2): ventas reales, recta y proyección vigente, en un dibujo SVG.
+"grafico" sale de _datos_grafico (web/views.py), con las posiciones y los textos ya listos.
+No usa internet ni JavaScript. "Ver los valores" es para pantallas táctiles y lectores de pantalla.
+{% endcomment %}
+<h2>Gráfico de tendencia</h2>
+<p class="descripcion-pagina">Ventas reales, recta de tendencia y periodos proyectados. Recta: {{ grafico.ecuacion }}.</p>
+<div class="tarjeta tendencia">
+    <ul class="tendencia-leyenda">
+        <li><svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true"><circle class="tendencia-real" r="5"/></svg>Ventas reales</li>
+        <li><svg width="22" height="14" viewBox="0 -7 22 14" aria-hidden="true"><line class="tendencia-recta" x1="1" x2="21"/></svg>Recta de tendencia</li>
+        <li><svg width="16" height="16" viewBox="-8 -8 16 16" aria-hidden="true"><path class="tendencia-proyectado" d="M0-7 7 0 0 7-7 0z"/></svg>Proyección</li>
+    </ul>
+    <div class="tendencia-marco">
+        <svg class="tendencia-dibujo" viewBox="0 0 {{ grafico.ancho }} {{ grafico.alto }}" role="img" aria-label="Gráfico con las ventas reales, la recta y la proyección de cada periodo. Los valores están en la tabla que sigue.">
+            <rect class="tendencia-futuro" x="{{ grafico.futuro.x }}" y="{{ grafico.futuro.y }}" width="{{ grafico.futuro.ancho }}" height="{{ grafico.futuro.alto }}"/>
+            <text class="tendencia-titulo" x="0" y="14">Ventas en {{ empresa.unidad_medida }}</text>
+            {% for marca in grafico.marcas %}
+                <line class="{% if marca.principal %}tendencia-eje{% else %}tendencia-guia{% endif %}" x1="{{ grafico.izquierda }}" y1="{{ marca.y }}" x2="{{ grafico.derecha }}" y2="{{ marca.y }}"/>
+                <text x="{{ grafico.izquierda }}" y="{{ marca.y }}" dx="-8" dy="4" text-anchor="end">{{ marca.texto }}</text>
+            {% endfor %}
+            {% for nombre in grafico.nombres %}
+                <text x="{{ nombre.x }}" y="{{ grafico.base }}" dy="18" text-anchor="middle">{{ nombre.texto }}</text>
+            {% endfor %}
+            <text class="tendencia-titulo" x="{{ grafico.centro }}" y="{{ grafico.base }}" dy="42" text-anchor="middle">Periodo</text>
+            <line class="tendencia-recta" x1="{{ grafico.recta.x1 }}" y1="{{ grafico.recta.y1 }}" x2="{{ grafico.recta.x2 }}" y2="{{ grafico.recta.y2 }}"/>
+            {% for punto in grafico.reales %}
+                <g transform="translate({{ punto.x }} {{ punto.y }}) scale({{ grafico.escala }})">
+                    <title>{{ punto.nombre }}: {{ punto.valor }}</title>
+                    <circle class="tendencia-alcance" r="12"/>
+                    <circle class="tendencia-real" r="5"/>
+                </g>
+            {% endfor %}
+            {% for punto in grafico.proyectados %}
+                <g transform="translate({{ punto.x }} {{ punto.y }}) scale({{ grafico.escala }})">
+                    <title>{{ punto.nombre }}: {{ punto.valor }}</title>
+                    <circle class="tendencia-alcance" r="12"/>
+                    <path class="tendencia-proyectado" d="M0-7 7 0 0 7-7 0z"/>
+                </g>
+                {% if punto.con_valor %}<text class="tendencia-valor" x="{{ punto.x }}" y="{{ punto.y }}" dy="-13" text-anchor="middle">{{ punto.valor }}</text>{% endif %}
+            {% endfor %}
+        </svg>
+    </div>
+    <details class="tendencia-valores">
+        <summary>Ver los valores</summary>
+        <div class="tendencia-marco">
+            <table class="tabla">
+                <thead>
+                    <tr>
+                        <th scope="col">Periodo</th>
+                        <th scope="col" class="celda-numero">X</th>
+                        <th scope="col" class="celda-numero">Ventas reales</th>
+                        <th scope="col" class="celda-numero">Recta</th>
+                        <th scope="col" class="celda-numero">Proyección</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for fila in grafico.filas %}
+                        <tr>
+                            <td>{{ fila.nombre }}</td>
+                            <td class="celda-numero">{{ fila.x }}</td>
+                            <td class="celda-numero">{{ fila.real }}</td>
+                            <td class="celda-numero">{{ fila.recta }}</td>
+                            <td class="celda-numero">{{ fila.proyectado }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </details>
+</div>

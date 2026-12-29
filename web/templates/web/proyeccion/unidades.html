@@ -41,6 +41,19 @@
         </form>
     </div>
 
+    {% if cifras_grandes %}
+        <div class="aviso aviso-error" role="alert">
+            <span class="aviso-icono" aria-hidden="true">!</span>
+            <div>
+                <strong>La proyección no se guardó: hay cifras demasiado grandes.</strong>
+                Revisa si hay un número mal escrito en el historial o en los precios.
+                {% if vigente %}Sigue guardada la proyección anterior.{% endif %}
+                <a class="boton boton-secundario boton-pequeno" href="{% url 'historial_lista' empresa.pk %}">Ir al historial</a>
+                <a class="boton boton-secundario boton-pequeno" href="{% url 'precio_lista' empresa.pk %}">Ir a los precios</a>
+            </div>
+        </div>
+    {% endif %}
+
     {% if advertencias %}
         <div class="aviso aviso-error" role="alert">
             <span class="aviso-icono" aria-hidden="true">!</span>
@@ -94,6 +107,7 @@
         </div>
 
         {% if vigente %}
+            {% include "web/proyeccion/_grafico.html" %}
             <h2>Distribución por línea</h2>
             {% if motivo_sin_reparto %}
                 <div class="aviso aviso-advertencia" role="status">
