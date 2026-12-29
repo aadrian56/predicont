@@ -778,6 +778,50 @@ class PruebaGuardarProyeccion(TestCase):
         self.assertEqual(Proyeccion.objects.count(), 0)
         self.assertEqual(DetalleProyeccion.objects.count(), 0)
 
+    # Cifras que no entran en la base (F-H4)
+
+    LIMITE = 2147483647
+
+    def test_las_unidades_en_el_limite_se_guardan(self):
+        from core.servicios import guardar_proyeccion
+
+        datos = self._proyectar([self.LIMITE] * 5, 1)
+        proyeccion = guardar_proyeccion(self.presupuesto, *datos, self.usuario)
+        self.assertEqual(proyeccion.detalles.get(categoria=None).unidades, self.LIMITE)
+
+    def test_cifras_demasiado_grandes_no_se_guardan(self):
+        from core.servicios import CifrasDemasiadoGrandes, guardar_proyeccion
+
+        anterior = guardar_proyeccion(
+            self.presupuesto, *self._proyectar([100, 200, 300, 400, 500], 3), self.usuario
+        )
+        casos = {
+            "una unidad de más": ([self.LIMITE - resta for resta in (5, 4, 3, 2, 1)], 2),
+            "sumatorias": ([self.LIMITE] * 36, 1),
+        }
+        for caso, (serie, horizonte) in casos.items():
+            with self.subTest(caso):
+                with self.assertRaises(CifrasDemasiadoGrandes):
+                    guardar_proyeccion(
+                        self.presupuesto, *self._proyectar(serie, horizonte), self.usuario
+                    )
+                self.assertEqual(self.presupuesto.proyecciones.get(), anterior)
+                anterior.refresh_from_db()
+                self.assertTrue(anterior.vigente)
+                self.assertEqual(anterior.detalles.filter(categoria=None).count(), 3)
+
+    def test_otro_error_de_la_base_no_se_confunde_con_cifras_grandes(self):
+        from dataclasses import replace
+
+        from django.db import DataError
+
+        from core.servicios import guardar_proyeccion
+
+        recta, resultado_r2, valores = self._proyectar([100, 200, 300, 400, 500], 1)
+        valores = [replace(valores[0], etiqueta="x" * 61)]
+        with self.assertRaises(DataError):
+            guardar_proyeccion(self.presupuesto, recta, resultado_r2, valores, self.usuario)
+
     def test_atomicidad(self):
         from unittest import mock
 
