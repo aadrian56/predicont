@@ -12,7 +12,7 @@ import kotlinx.serialization.encoding.Encoder
 /** Un monto, un porcentaje o un coeficiente, con todos los decimales que envía la API. */
 typealias Decimal = @Serializable(DecimalComoTexto::class) BigDecimal
 
-/** La API envía los decimales como texto ("150016.20"), para que no se pierda ninguno. */
+/** La API envía los decimales como texto ("12345.60"), para que no se pierda ninguno. */
 object DecimalComoTexto : KSerializer<BigDecimal> {
 
     override val descriptor = PrimitiveSerialDescriptor("Decimal", PrimitiveKind.STRING)
