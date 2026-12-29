@@ -60,6 +60,25 @@ from .models import (
 NUMERO_FUERA_DE_RANGO = "22003"
 
 
+class CifrasDemasiadoGrandes(ValueError):
+    """Un número de la proyección no entra en su campo de la base (F-H4 y F-H5)."""
+
+
+@contextmanager
+def _avisar_cifras_grandes():
+    """Convierte el error de PostgreSQL por un número fuera de rango en CifrasDemasiadoGrandes.
+
+    Los demás errores de datos siguen igual. Va por fuera de transaction.atomic(),
+    para que los cambios ya estén deshechos cuando llega la excepción.
+    """
+    try:
+        yield
+    except DataError as error:
+        if getattr(error.__cause__, "sqlstate", None) != NUMERO_FUERA_DE_RANGO:
+            raise
+        raise CifrasDemasiadoGrandes("Hay cifras demasiado grandes para guardarlas.") from error
+
+
 # Participación (HU-12, TI-12.1).
 
 
@@ -170,6 +189,8 @@ def guardar_participacion_manual(presupuesto, porcentajes):
     sumar 1 y los productos de cada categoría también. Si algo no cumple,
     lanza ParticipacionInvalida y no cambia nada. Lo mismo pasa si hay una
     proyección vigente y con estos porcentajes no se puede repartir (HU-13).
+    Si un monto no entra en la base, lanza CifrasDemasiadoGrandes y tampoco
+    cambia nada (F-H5).
     """
     lineas = _lineas(presupuesto)
     esperadas = {}
@@ -212,7 +233,11 @@ def guardar_participacion_manual(presupuesto, porcentajes):
                     f"Productos de «{categoria.nombre}»: {error}"
                 ) from error
 
-    with _conservar_modo_si_falla(presupuesto), transaction.atomic():
+    with (
+        _avisar_cifras_grandes(),
+        _conservar_modo_si_falla(presupuesto),
+        transaction.atomic(),
+    ):
         presupuesto.participaciones_manuales.all().delete()
         ParticipacionManual.objects.bulk_create(
             ParticipacionManual(
@@ -248,8 +273,14 @@ def cambiar_modo_participacion(presupuesto, modo):
 
     Sin proyección vigente solo cambia el modo. Si con el modo nuevo no se
     puede repartir, lanza ParticipacionInvalida con el motivo y no cambia nada.
+    Si un monto no entra en la base, lanza CifrasDemasiadoGrandes y tampoco
+    cambia nada (F-H5).
     """
-    with _conservar_modo_si_falla(presupuesto), transaction.atomic():
+    with (
+        _avisar_cifras_grandes(),
+        _conservar_modo_si_falla(presupuesto),
+        transaction.atomic(),
+    ):
         presupuesto.modo_participacion = modo
         presupuesto.save(update_fields=["modo_participacion", "actualizado_en"])
         recalcular_presupuesto(presupuesto, repartir=True)
@@ -264,25 +295,6 @@ PARTICIPACION_TOTAL = Decimal("1.0000")
 
 def _redondear(valor, decimales):
     return valor.quantize(decimales, rounding=ROUND_HALF_UP)
-
-
-class CifrasDemasiadoGrandes(ValueError):
-    """Un número de la proyección no entra en su campo de la base (F-H4)."""
-
-
-@contextmanager
-def _avisar_cifras_grandes():
-    """Convierte el error de PostgreSQL por un número fuera de rango en CifrasDemasiadoGrandes.
-
-    Los demás errores de datos siguen igual. Va por fuera de transaction.atomic(),
-    para que los cambios ya estén deshechos cuando llega la excepción.
-    """
-    try:
-        yield
-    except DataError as error:
-        if getattr(error.__cause__, "sqlstate", None) != NUMERO_FUERA_DE_RANGO:
-            raise
-        raise CifrasDemasiadoGrandes("Hay cifras demasiado grandes para guardarlas.") from error
 
 
 def guardar_proyeccion(presupuesto, recta, resultado_r2, valores, usuario):
@@ -956,7 +968,9 @@ def guardar_precios(presupuesto, precios):
     precios va de (categoria_id, producto_id o None) al precio (Decimal) o a
     None para dejar la linea sin precio (borra el que tenia). Primero valida
     todo: si una clave no es linea de la empresa, o un precio no es mayor que 0
-    o tiene mas de 2 decimales, lanza ValidationError y no cambia nada.
+    o tiene mas de 2 decimales, lanza ValidationError y no cambia nada. Si un
+    monto no entra en la base, lanza CifrasDemasiadoGrandes y tampoco cambia
+    nada (F-H5).
     """
     lineas = {
         (linea["categoria"].id, linea["producto"].id if linea["producto"] else None): linea
@@ -976,7 +990,7 @@ def guardar_precios(presupuesto, precios):
                 f"El precio de «{nombre}» admite como máximo 2 decimales."
             )
 
-    with transaction.atomic():
+    with _avisar_cifras_grandes(), transaction.atomic():
         for (categoria_id, producto_id), valor in precios.items():
             filtro = {
                 "presupuesto": presupuesto,
