@@ -127,6 +127,23 @@ class TendenciaTest {
         assertEquals(tendenciaDe(Casos.caso1), tendenciaDe(Casos.caso1ConJunio))
     }
 
+    /** CP-34, con lo que entrega la API después de proyectar otra vez. */
+    @Test
+    fun `al proyectar otra vez lo registrado sale como vendido`() {
+        val caso = Casos.caso1ConJunio
+        val nuevos = listOf(Punto(7, "Julio", 1327), Punto(8, "Agosto", 1408), Punto(9, "Septiembre", 1490))
+        val periodos = caso.presupuesto.periodos.zip(nuevos) { periodo, (numero, etiqueta, unidades) ->
+            periodo.copy(numero, etiqueta, total = periodo.total.copy(unidades = checkNotNull(unidades)))
+        }
+        val tendencia = tendencia(caso.datos, caso.presupuesto.copy(periodos = periodos), Seleccion())
+
+        assertEquals(Punto(6, "Junio", 1250), tendencia.vendidos.last())
+        assertEquals("junio sale una sola vez", (1..9).toList(), tendencia.puntos.map { it.numero })
+        assertEquals(nuevos, tendencia.porVender)
+        assertEquals(Punto(7, "Julio", 1327), tendencia.elegido)
+        assertEquals(Diferencia(77, "Junio"), tendencia.diferencia)
+    }
+
     /** Un producto que empezó a venderse en T3 y del que no se registró T6. */
     @Test
     fun `un periodo sin dato se salta`() {
