@@ -24,7 +24,7 @@
 {% endif %}
             <span class="etiquetas">
                 {% if tarjeta.con_proyeccion %}<span class="insignia insignia-exito">Con proyección</span>
-                {% elif tarjeta.cantidad %}<span class="insignia insignia-amarilla">Sin proyección</span>
+                {% elif tarjeta.cantidad %}<span class="insignia insignia-amarilla">{{ tarjeta.faltan|default:"Sin proyección" }}</span>
                 {% else %}<span class="insignia insignia-amarilla">Falta registrar el historial</span>{% endif %}
             </span>
 {% endblock %}

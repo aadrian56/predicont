@@ -328,7 +328,7 @@ class InicioPantallaTests(TestCase):
 
 
 class SeccionConfiabilidad:
-    """Lo que se lee en la sección del R² (HU-11): la misma en "Proyección" y en "Resumen"."""
+    """Lo que se lee del R² (HU-11) en "Cómo se calculó" y en "Resumen": lo mismo, con otro diseño (F-A21)."""
 
     AVISOS = {
         'baja': 'La confiabilidad es baja. Las ventas se alejan mucho de la recta: '
@@ -347,13 +347,14 @@ class SeccionConfiabilidad:
     )
 
     def comprobar_confiabilidad(self, respuesta, r2, nivel, aviso=None):
-        """Las dos tarjetas (ninguna si nivel es None) y el único aviso de la sección."""
+        """El R² y su nivel (ninguno si nivel es None) y el único aviso de la sección."""
         html = respuesta.content.decode()
-        tarjetas = re.findall(
-            r'<span class="antetitulo">(Coeficiente R²|Confiabilidad)</span>\s*<h3>(.*?)</h3>', html
+        datos = re.findall(
+            r'<span class="antetitulo">(?:Coeficiente R²|Confiabilidad)</span>\s*<h3>(.*?)</h3>', html
+        ) + re.findall(
+            r'<span>(?:Coeficiente|Resultado)</span>\s*<strong>(.*?)</strong>', html
         )
-        esperadas = [('Coeficiente R²', r2), ('Confiabilidad', nivel)] if nivel else []
-        self.assertEqual(tarjetas, esperadas)
+        self.assertEqual(datos, [r2, nivel] if nivel else [])
         texto = ' '.join(re.sub(r'<[^>]+>', ' ', html).split())
         for nombre, frase in self.AVISOS.items():
             with self.subTest(aviso=nombre):
@@ -527,7 +528,7 @@ class PantallaRectaTests(SeccionConfiabilidad, TestCase):
                     'R² = 1 − Σ(Y − Ŷ)² / Σ(Y − Ȳ)²',
                     f'Σ(Y − Ŷ)² = {residuos}',
                     f'Σ(Y − Ȳ)² = {total}',
-                    'Alta si R² ≥ 0,90; Media de 0,70 a menos de 0,90; Baja si es menor a 0,70.',
+                    'Alta: 0,90 o más. Media: de 0,70 a menos de 0,90. Baja: menos de 0,70.',
                 ):
                     self.assertContains(respuesta, texto)
 
@@ -2219,7 +2220,7 @@ class ProyeccionUnidadesTests(TestCase):
         # Cada pantalla con un texto propio, para saber que se abrió la parte que se revisa.
         pantallas = [
             (reverse('proyeccion_unidades'), '5 meses registrados'),
-            (f"{reverse('proyeccion')}?empresa={empresa.pk}", '<th>Periodo</th>'),
+            (f"{reverse('proyeccion')}?empresa={empresa.pk}", 'Historial y sumas'),
             (self.url(empresa), 'name="horizonte"'),
         ]
         for url, propio in pantallas:
@@ -6855,9 +6856,33 @@ class PestanasProyeccionTests(DatosPresupuesto, TestCase):
         nueva = crear_empresa('Zona', 'cajas', TipoPeriodo.ANUAL)
         self.assertEqual(self.tarjetas(), {
             proyectada: 'N Norte 5 meses registrados Con proyección',
-            sin_proyectar: 'S Sur 1 semana registrada Sin proyección',
+            sin_proyectar: 'S Sur 1 semana registrada Faltan 4 semanas',
             f"{reverse('proyeccion_unidades')}?empresa={nueva.pk}": 'Z Zona Anual Falta registrar el historial',
         })
+
+    def test_elegir_empresa_dice_cuantos_periodos_faltan(self):
+        """Con historial pero sin el mínimo para proyectar; con el mínimo, "Sin proyección"."""
+        casos = [
+            (TipoPeriodo.SEMANAL, 2, '2 semanas registradas Faltan 3 semanas'),
+            (TipoPeriodo.MENSUAL, 4, '4 meses registrados Falta 1 mes'),
+            (TipoPeriodo.ANUAL, 1, '1 año registrado Faltan 4 años'),
+            (TipoPeriodo.TRIMESTRAL, 5, '5 trimestres registrados Sin proyección'),
+        ]
+        for numero, (tipo, cantidad, texto) in enumerate(casos):
+            with self.subTest(tipo=tipo, cantidad=cantidad):
+                self.crear({'General': [10] * cantidad})
+                Empresa.objects.filter(pk=self.empresa.pk).update(nombre=f'E{numero}', tipo_periodo=tipo)
+                self.assertEqual(
+                    self.tarjetas()[self.url_de('proyeccion_unidades')], f'E E{numero} {texto}'
+                )
+
+    def test_elegir_empresa_con_proyeccion_y_pocos_periodos(self):
+        """Si ya hay una proyección guardada, se dice eso aunque después se quiten periodos."""
+        self.crear(self.VENTAS)
+        self.proyectar()
+        servicios.eliminar_ultimo_periodo(self.presupuesto)
+        (texto,) = self.tarjetas().values()
+        self.assertEqual(texto, 'E Empresa de prueba 4 meses registrados Con proyección')
 
     def test_elegir_empresa_cuenta_el_historial_de_hoy(self):
         """Un periodo registrado después de proyectar también cuenta."""
@@ -6871,3 +6896,138 @@ class PestanasProyeccionTests(DatosPresupuesto, TestCase):
         respuesta = self.client.get(reverse('proyeccion_unidades'))
         self.assertContains(respuesta, 'Todavía no hay empresas registradas.')
         self.assertContains(respuesta, f'href="{reverse("empresa_crear")}"')
+
+
+class ComoSeCalculoTests(DatosPresupuesto, TestCase):
+    """F-A21 (TI-00.6), parte 2: los cuatro cuadros de "Cómo se calculó"."""
+
+    def ver(self):
+        return self.client.get(self.url_de('proyeccion'))
+
+    def texto(self, respuesta=None):
+        """Lo que se lee en la pantalla, sin etiquetas y con un solo espacio."""
+        html = (respuesta or self.ver()).content.decode()
+        return ' '.join(re.sub(r'<[^>]+>', ' ', html).split())
+
+    def empresa_con(self, **cambios):
+        Empresa.objects.filter(pk=self.empresa.pk).update(**cambios)
+
+    def test_cuatro_cuadros_numerados(self):
+        self.crear({'General': [10, 20, 30, 40, 50]})
+        self.assertEqual(
+            re.findall(
+                r'<span class="cuadro-numero" aria-hidden="true">(\d)</span>.*?<h2[^>]*>(.*?)</h2>',
+                self.ver().content.decode(), re.S,
+            ),
+            [('1', 'Historial y sumas'), ('2', 'Pendiente e intercepto'),
+             ('3', 'Ecuación de la recta'), ('4', 'Confiabilidad')],
+        )
+
+    def test_palabras_del_periodo_y_unidad_de_la_empresa(self):
+        self.crear({'General': [10, 20, 30, 40, 50]})
+        for tipo, uno in ((TipoPeriodo.SEMANAL, 'semana'), (TipoPeriodo.MENSUAL, 'mes'),
+                          (TipoPeriodo.TRIMESTRAL, 'trimestre'), (TipoPeriodo.ANUAL, 'año')):
+            self.empresa_con(tipo_periodo=tipo, unidad_medida='litros')
+            respuesta = self.ver()
+            texto = self.texto(respuesta)
+            self.assertContains(respuesta, f'<th scope="col">{uno.capitalize()}</th>')
+            for frase in (
+                f'Y es el total de litros de cada {uno}. X es su número de orden.',
+                f'Con ella se proyecta cada {uno}.',
+                f'Ŷ es lo que marca la recta en cada {uno}.',
+                # La interpretación es la de calculos, sin cambiar palabras (D-A1).
+                'Cada periodo se venden en promedio 10,0000 unidades más.',
+            ):
+                with self.subTest(tipo=tipo, frase=frase):
+                    self.assertIn(frase, texto)
+
+    # El ejemplo
+
+    def test_ejemplo_con_cp_01(self):
+        """El primer periodo por proyectar, con el valor de CP-03."""
+        self.caso_1()
+        for numero, mes in ((4, 'Abril 2026'), (5, 'Mayo 2026')):
+            self.presupuesto.periodos_historicos.filter(numero=numero).update(etiqueta=mes)
+        self.assertIn(
+            'Ejemplo, junio 2026 (X = 6): 760,0000 + 80,0000 × 6 = 1 240,0000, '
+            'que se redondea a 1 240 unidades.',
+            self.texto(),
+        )
+
+    def test_ejemplo_con_los_signos(self):
+        """Con b o a negativas y con un resultado negativo no queda "+ −" ni el guion del teclado."""
+        casos = [
+            # b negativa y resultado negativo: se muestra tal cual, sin cambiarlo por 0.
+            ([90, 70, 50, 30, 10], '110,0000 − 20,0000 × 6 = −10,0000, que se redondea a −10 unidades.'),
+            # a negativa.
+            ([0, 0, 0, 10, 10], '−5,0000 + 3,0000 × 6 = 13,0000, que se redondea a 13 unidades.'),
+            # b = 0.
+            ([10] * 5, '10,0000 + 0,0000 × 6 = 10,0000, que se redondea a 10 unidades.'),
+            # Entre −1 y 0: el signo no se pierde.
+            ([8, 6, 5, 3, 1], '9,7000 − 1,7000 × 6 = −0,5000, que se redondea a −1 unidades.'),
+        ]
+        for serie, ejemplo in casos:
+            with self.subTest(serie=serie):
+                self.crear({'General': serie})
+                self.empresa_con(nombre=f'Empresa {serie}')
+                texto = self.texto()
+                self.assertIn(ejemplo, texto)
+                self.assertNotIn('+ −', texto)
+                self.assertNotRegex(texto, r'[=ab] ?-\d|= -')
+
+    def test_pendiente_intercepto_y_ecuacion_con_signo_menos(self):
+        self.crear({'General': [0, 0, 0, 10, 10]})
+        self.assertIn('a = −5,0000', self.texto())
+        self.assertIn('Y = −5,0000 + 3,0000X', self.texto())
+        self.empresa_con(nombre='Otra')
+        self.crear({'General': [90, 70, 50, 30, 10]})
+        self.assertIn('b = −20,0000', self.texto())
+        self.assertIn('Y = 110,0000 − 20,0000X', self.texto())
+
+    def test_ejemplo_con_a_y_b_completos(self):
+        """Con a y b de 4 decimales daría otro resultado; el ejemplo da el que se proyecta."""
+        self.crear({'General': [10000, 10000, 10000, 10000, 10000, 10001]})
+        # b = 1/7 y a = 9999,6667: a mano, con 4 decimales, saldría 10 000,6670.
+        self.assertIn('× 7 = 10 000,6667, que se redondea a 10 001 unidades.', self.texto())
+        self.proyectar(horizonte=1)
+        self.assertEqual(
+            DetalleProyeccion.objects.get(proyeccion__presupuesto=self.presupuesto, categoria=None).unidades,
+            10001,
+        )
+
+    # Avisos
+
+    def test_aviso_de_pendiente_de_recalcular(self):
+        self.crear({'General': [10, 20, 30, 40, 50]})
+        titulo = 'La proyección está pendiente de recalcular.'
+        propio = (
+            'Estos números salen del historial de hoy y pueden no coincidir con los de "Proyección", '
+            'que muestra la última guardada.'
+        )
+        self.assertNotIn(titulo, self.texto())
+        self.proyectar()
+        self.assertNotIn(titulo, self.texto())
+        servicios.eliminar_ultimo_periodo(self.presupuesto)
+        # Sin recta no hay números que comparar: solo dice dónde está lo guardado.
+        texto = self.texto()
+        self.assertEqual(texto.count(titulo), 1)
+        self.assertNotIn(propio, texto)
+        self.assertIn('En "Proyección" se sigue viendo la última guardada.', texto)
+        self.assertIn('hay 4.', texto)
+        servicios.agregar_periodo(self.presupuesto, 'M5', dict.fromkeys(self.claves.values(), 70))
+        respuesta = self.ver()
+        texto = self.texto(respuesta)
+        self.assertEqual(texto.count(titulo), 1)
+        self.assertIn(propio, texto)
+        self.assertNotIn('Ir a proyectar otra vez', texto)
+
+    def test_valor_de_referencia_al_final(self):
+        self.crear({'General': [10, 20, 30, 40, 50]})
+        self.assertNotIn('Valor de referencia', self.texto())
+        nota = 'Se muestra aparte y no reemplaza los valores calculados.'
+        for a, b, esperado in ((Decimal('3'), Decimal('-2.5'), 'a = 3,0000 y b = −2,5000.'),
+                               (Decimal('3'), None, 'a = 3,0000.'),
+                               (None, Decimal('0'), 'b = 0,0000.')):
+            with self.subTest(a=a, b=b):
+                Presupuesto.objects.filter(pk=self.presupuesto.pk).update(a_referencia=a, b_referencia=b)
+                self.assertIn(f'Valor de referencia: {esperado} {nota}', self.texto())

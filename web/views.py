@@ -20,6 +20,7 @@ from django.views.decorators.http import require_POST, require_safe
 from calculos.servicios import (
     AVISO_INCERTIDUMBRE,
     MESES,
+    MINIMO_PERIODOS,
     R2_MINIMO_ALTA,
     R2_MINIMO_MEDIA,
     HistorialInvalido,
@@ -35,6 +36,7 @@ from calculos.servicios import (
     serie_total,
     ultima_con_ventas,
     validar_historial,
+    valores_tendencia,
 )
 from core.models import Categoria, Presupuesto, Proyeccion, Rol, TipoPeriodo, UsuarioEmpresa
 from core.servicios import (
@@ -407,7 +409,7 @@ def _sin_decimales(valor):
     return f'{int(valor):,}'.replace(',', ' ')
 
 
-# R² y confiabilidad (HU-11, TI-11.2): los usan "Proyección" y "Resumen".
+# R² y confiabilidad (HU-11, TI-11.2): los usan "Cómo se calculó" y "Resumen".
 
 
 def _suma_de_cuadrados(valor):
@@ -428,6 +430,33 @@ def _datos_confiabilidad(r2, nivel):
         'nombre': Proyeccion.Confiabilidad(nivel).label if nivel else None,
         'minimo_alta': str(R2_MINIMO_ALTA).replace('.', ','),
         'minimo_media': str(R2_MINIMO_MEDIA).replace('.', ','),
+    }
+
+
+def _coeficiente(valor):
+    """Solo presentación: a o b con 4 decimales, como en la ecuación, y el signo "−"."""
+    return cuatro_decimales(valor).replace('-', '−')
+
+
+def _ejemplo_proyeccion(recta, etiquetas):
+    """El primer periodo por proyectar, paso a paso (F-A21).
+
+    El resultado y su redondeo salen de calculos, con la a y la b completas; los 4
+    decimales son solo para mostrarlas. Un resultado negativo se muestra tal cual.
+    """
+    (proyectado,) = proyectar(recta.a, recta.b, recta.n, 1, etiquetas)
+    exacto = valores_tendencia(recta.a, recta.b, proyectado.numero)[-1]
+    # El signo va aparte: entre −1 y 0 la parte entera es 0 y no lo lleva.
+    signo = '−' if exacto < 0 else ''
+    return {
+        'periodo': _en_frase(proyectado.etiqueta),
+        'x': proyectado.numero,
+        'cuenta': (
+            f"{_coeficiente(recta.a)} {'−' if recta.b < 0 else '+'} "
+            f"{cuatro_decimales(abs(recta.b))} × {proyectado.numero}"
+        ),
+        'exacto': f'{signo}{_suma_de_cuadrados(abs(exacto))}',
+        'unidades': _con_menos(proyectado.unidades),
     }
 
 
@@ -456,6 +485,7 @@ def proyeccion(request):
     }
     if presupuesto is None:
         return render(request, 'web/proyeccion/recta.html', contexto)
+    contexto['pendiente_recalculo'] = presupuesto.pendiente_recalculo
 
     historial = obtener_historial(presupuesto)
     try:
@@ -485,9 +515,11 @@ def proyeccion(request):
             'x2': _sin_decimales(recta.suma_x2),
             'xy': _sin_decimales(recta.suma_xy),
         },
-        a_texto=cuatro_decimales(recta.a),
-        b_texto=cuatro_decimales(recta.b),
-        ecuacion=texto_ecuacion(recta),
+        a_texto=_coeficiente(recta.a),
+        b_texto=_coeficiente(recta.b),
+        # Con a negativa, texto_ecuacion deja el guion del teclado.
+        ecuacion=texto_ecuacion(recta).replace('-', '−'),
+        ejemplo=_ejemplo_proyeccion(recta, historial['etiquetas']),
         interpretacion=interpretar_recta(recta.b),
         confiabilidad={
             **_datos_confiabilidad(resultado_r2.r2, resultado_r2.confiabilidad),
@@ -495,11 +527,11 @@ def proyeccion(request):
             'suma_total': _suma_de_cuadrados(resultado_r2.suma_total),
         },
         a_referencia=(
-            cuatro_decimales(presupuesto.a_referencia)
+            _coeficiente(presupuesto.a_referencia)
             if presupuesto.a_referencia is not None else None
         ),
         b_referencia=(
-            cuatro_decimales(presupuesto.b_referencia)
+            _coeficiente(presupuesto.b_referencia)
             if presupuesto.b_referencia is not None else None
         ),
     )
@@ -825,6 +857,7 @@ def _elegir_empresa_proyeccion(request):
     tarjetas = _tarjetas_historial(empresas)
     for tarjeta, estado in zip(tarjetas, tarjetas_empresas(empresas)):
         tarjeta['con_proyeccion'] = estado['con_proyeccion']
+        tarjeta['faltan'] = _periodos_que_faltan(tarjeta['empresa'], tarjeta['cantidad'])
     return render(request, 'web/proyeccion/empresas.html', {'tarjetas': tarjetas})
 
 
@@ -1616,6 +1649,15 @@ def _periodos_registrados(empresa, cantidad):
     palabras = PALABRAS_PERIODO[empresa.tipo_periodo]
     registrado = 'registrada' if palabras['femenino'] else 'registrado'
     return f"{palabras['uno']} {registrado}" if cantidad == 1 else f"{palabras['varios']} {registrado}s"
+
+
+def _periodos_que_faltan(empresa, cantidad):
+    """Lo que falta para poder proyectar: "Falta 1 mes", "Faltan 3 semanas"; None si ya alcanza."""
+    faltan = MINIMO_PERIODOS - cantidad
+    if faltan <= 0:
+        return None
+    palabras = PALABRAS_PERIODO[empresa.tipo_periodo]
+    return f"Falta 1 {palabras['uno']}" if faltan == 1 else f"Faltan {faltan} {palabras['varios']}"
 
 
 def _en_frase(etiqueta):
