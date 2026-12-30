@@ -1004,6 +1004,38 @@ def obtener_precios(presupuesto):
     return _lineas_con_precio(presupuesto)
 
 
+def precios_por_empresa(empresas):
+    """Cuántas líneas tiene cada empresa y cuántas ya tienen precio, para elegir una (F-A19).
+
+    Recibe empresas ya filtradas con empresas_visibles. Devuelve, en el mismo
+    orden, diccionarios con empresa, lineas y con_precio, del "Presupuesto
+    principal". Hace las mismas consultas con 3 empresas que con 200.
+    """
+    empresas = list(empresas)
+    prefetch_related_objects(empresas, "categorias__productos")
+    con_precio = set(
+        PrecioLinea.objects.filter(
+            presupuesto__empresa__in=empresas, presupuesto__nombre=PRESUPUESTO_PRINCIPAL
+        ).values_list("categoria_id", "producto_id")
+    )
+    filas = []
+    for empresa in empresas:
+        # Las mismas líneas de _lineas_con_precio, con lo que ya se leyó.
+        claves = [
+            (categoria.pk, producto and producto.pk)
+            for categoria in empresa.categorias.all()
+            for producto in list(categoria.productos.all()) or [None]
+        ]
+        filas.append(
+            {
+                "empresa": empresa,
+                "lineas": len(claves),
+                "con_precio": sum(clave in con_precio for clave in claves),
+            }
+        )
+    return filas
+
+
 def lineas_sin_precio(presupuesto):
     """Lineas que todavia no tienen precio, en orden.
 

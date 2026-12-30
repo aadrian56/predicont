@@ -465,14 +465,6 @@ a.menu-opcion:not(.activa):hover {
     line-height: 1.6;
 }
 
-.tarjeta-cabecera {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 10px;
-    margin-bottom: 12px;
-}
-
 .bloque-oscuro {
     position: relative;
     overflow: hidden;
@@ -2001,6 +1993,34 @@ details:not([open]) .barra-modo-cerrar {
     border-color: var(--error);
 }
 
+/* La moneda va dentro de la casilla, a la derecha; --letras es lo que mide su nombre. */
+.casilla-moneda {
+    position: relative;
+}
+
+.casilla-moneda input {
+    padding-right: calc(var(--letras) * 12px + 24px);
+}
+
+.casilla-moneda span {
+    position: absolute;
+    top: 0;
+    right: 14px;
+    line-height: 48px;
+    font-size: 14px;
+    color: var(--texto-suave);
+    pointer-events: none;
+}
+
+.casilla-vacia input {
+    border-color: var(--error);
+}
+
+.casilla-vacia .ayuda-campo {
+    font-weight: 600;
+    color: var(--error);
+}
+
 .casilla small {
     font-size: 13px;
     overflow-wrap: anywhere;
@@ -2022,6 +2042,12 @@ details:not([open]) .barra-modo-cerrar {
     font-size: 24px;
     letter-spacing: -0.5px;
     overflow-wrap: anywhere;
+}
+
+.pie-precios {
+    align-items: center;
+    padding: 18px 0 0;
+    font-size: 17px;
 }
 
 .cuadro-categoria-dato[hidden],

@@ -27,7 +27,7 @@ Los subtotales y el total los muestra principal.js; sin JavaScript quedan oculto
     </div>
     {% endif %}
 
-    {% include "web/historial/_casilla.html" with campo=form.etiqueta nombre=form.etiqueta.label %}
+    {% include "web/_casilla.html" with campo=form.etiqueta nombre=form.etiqueta.label %}
 
     {% for grupo in form.grupos %}
     <section class="cuadro-categoria" aria-labelledby="{{ grupo.id_titulo }}">
@@ -37,8 +37,8 @@ Los subtotales y el total los muestra principal.js; sin JavaScript quedan oculto
         </div>
         <div class="casillas-cuadro">
             {% for casilla in grupo.casillas %}
-            {% if casilla.producto %}{% include "web/historial/_casilla.html" with campo=casilla.campo nombre=casilla.producto.nombre %}
-            {% else %}{% include "web/historial/_casilla.html" with campo=casilla.campo nombre="Unidades vendidas" %}{% endif %}
+            {% if casilla.producto %}{% include "web/_casilla.html" with campo=casilla.campo nombre=casilla.producto.nombre %}
+            {% else %}{% include "web/_casilla.html" with campo=casilla.campo nombre="Unidades vendidas" %}{% endif %}
             {% endfor %}
         </div>
     </section>

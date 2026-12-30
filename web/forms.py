@@ -173,6 +173,7 @@ class PreciosForm(forms.Form):
     def __init__(self, lineas, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._claves = {}
+        self.lineas_campos = {}
         for linea in lineas:
             categoria = linea["categoria"]
             producto = linea["producto"]
@@ -184,6 +185,7 @@ class PreciosForm(forms.Form):
                 decimal_places=2,
                 min_value=Decimal("0.01"),
                 localize=True,
+                widget=forms.TextInput(attrs={"inputmode": "decimal", "autocomplete": "off"}),
                 initial=linea["precio"],
                 error_messages={
                     "min_value": "El precio debe ser mayor que 0.",
@@ -194,6 +196,11 @@ class PreciosForm(forms.Form):
                 },
             )
             self._claves[nombre_campo] = (categoria.id, producto.id if producto else None)
+            self.lineas_campos[nombre_campo] = linea
+
+    def grupos(self):
+        """Para la plantilla: las casillas de cada categoría (agrupar_casillas)."""
+        return agrupar_casillas(self, self.lineas_campos)
 
     def precios(self):
         """Precios listos para guardar_precios: (categoria_id, producto_id o None) -> Decimal o None."""

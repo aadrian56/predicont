@@ -76,6 +76,7 @@ from .servicios import (
     obtener_precios,
     periodo_anterior,
     periodos_con_ventas,
+    precios_por_empresa,
     presupuesto_principal,
     quitar_empresa,
     resumen_historial,
@@ -1337,6 +1338,41 @@ class PruebaPantallasHistorial(TestCase):
             agregar_periodo(empresa.presupuestos.get(), "P1", {clave: 3})
         filas, muchas = leer([self.empresa, *otras])
         self.assertEqual([vendido for _, vendido in filas], [[15, 20]] + [[3]] * 6)
+        self.assertEqual(muchas, pocas)
+
+
+class PruebaPreciosPorEmpresa(TestCase):
+    """F-A19 (TI-00.6): cuántos precios tiene cada empresa, para elegir una."""
+
+    def leer(self, empresas):
+        with CaptureQueriesContext(connection) as consultas:
+            filas = precios_por_empresa(empresas)
+        return [(fila["empresa"], fila["con_precio"], fila["lineas"]) for fila in filas], len(consultas)
+
+    def test_cuenta_las_lineas_con_precio(self):
+        empresa = crear_empresa("Taller Norte", "cajas", TipoPeriodo.MENSUAL)
+        ropa = crear_categoria(empresa, "Ropa")
+        camisa, _ = crear_producto(ropa, "Camisa"), crear_producto(ropa, "Falda")
+        pan = crear_categoria(empresa, "Pan")
+        presupuesto = empresa.presupuestos.get()
+        guardar_precios(presupuesto, {(ropa.pk, camisa.pk): Decimal("2"), (pan.pk, None): Decimal("3")})
+        # Dos precios que no cuentan: el de una categoría con productos y el de otro presupuesto.
+        PrecioLinea.objects.create(presupuesto=presupuesto, categoria=ropa, precio=Decimal("9"))
+        otro = Presupuesto.objects.create(empresa=empresa, nombre="Otro")
+        PrecioLinea.objects.create(
+            presupuesto=otro, categoria=ropa, producto=ropa.productos.get(nombre="Falda"), precio=Decimal("9")
+        )
+        vacia = crear_empresa("Vacia", "cajas", TipoPeriodo.MENSUAL)
+        sin_presupuesto = Empresa.objects.create(nombre="Del admin")
+
+        filas, pocas = self.leer([vacia, empresa, sin_presupuesto])
+        self.assertEqual(filas, [(vacia, 0, 0), (empresa, 2, 3), (sin_presupuesto, 0, 0)])
+        otras = [crear_empresa(f"E{i}", "cajas", TipoPeriodo.MENSUAL) for i in range(6)]
+        for otra in otras:
+            clave = (crear_categoria(otra, "X").pk, None)
+            guardar_precios(otra.presupuestos.get(), {clave: Decimal("1")})
+        filas, muchas = self.leer([empresa, *otras])
+        self.assertEqual([fila[1:] for fila in filas], [(2, 3)] + [(1, 1)] * 6)
         self.assertEqual(muchas, pocas)
 
 

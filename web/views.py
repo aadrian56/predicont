@@ -80,6 +80,7 @@ from core.servicios import (
     periodo_anterior,
     periodos_con_ventas,
     precios_faltantes,
+    precios_por_empresa,
     presupuesto_principal,
     proyeccion_vigente,
     resumen_historial,
@@ -817,16 +818,35 @@ CIFRAS_GRANDES = (
 def precio_empresas(request):
     if request.empresa_fijada:
         return redirect('precio_lista', empresa_pk=request.empresa_fijada.pk)
-    empresas = empresas_visibles(request.user).order_by('nombre')
-    return render(request, 'web/precios/empresas.html', {'empresas': empresas})
+    tarjetas = precios_por_empresa(empresas_visibles(request.user).order_by('nombre'))
+    for tarjeta in tarjetas:
+        tarjeta['faltan'] = tarjeta['lineas'] - tarjeta['con_precio']
+    return render(request, 'web/precios/empresas.html', {
+        'tarjetas': tarjetas, 'destino': 'precio_lista',
+    })
+
+
+def _cantidad_productos(cantidad):
+    """Lo que dice el cuadro de una categoría: sus productos, o que se vende sola (F-A19)."""
+    if not cantidad:
+        return 'Se vende sola'
+    return f"{cantidad} producto{'' if cantidad == 1 else 's'}"
+
+
+def _cursor_en_error(form):
+    """Con errores, el cursor queda en la primera casilla por corregir: la página baja hasta ahí."""
+    con_error = next((campo for campo in form.fields if campo in form.errors), None)
+    if con_error:
+        form.fields[con_error].widget.attrs['autofocus'] = True
 
 
 @acceso_contador
 def precio_lista(request, empresa_pk):
     empresa = get_object_or_404(empresas_visibles(request.user), pk=empresa_pk)
     presupuesto = empresa.presupuestos.get(nombre='Presupuesto principal')
+    lineas = obtener_precios(presupuesto)
     if request.method == 'POST':
-        form = PreciosForm(obtener_precios(presupuesto), request.POST)
+        form = PreciosForm(lineas, request.POST)
         if form.is_valid():
             try:
                 guardar_precios(presupuesto, form.precios())
@@ -838,13 +858,28 @@ def precio_lista(request, empresa_pk):
                 messages.success(request, 'Precios guardados.')
                 return redirect('precio_lista', empresa_pk=empresa.pk)
     else:
-        form = PreciosForm(obtener_precios(presupuesto))
-    contexto = {
+        form = PreciosForm(lineas)
+    _cursor_en_error(form)
+    for campo in form:
+        # Va en la ayuda de la casilla, y así la lee también un lector de pantalla.
+        if campo.value() in (None, ''):
+            campo.help_text = 'Falta el precio'
+    grupos = form.grupos()
+    for grupo in grupos:
+        grupo['detalle'] = _cantidad_productos(
+            sum(casilla['producto'] is not None for casilla in grupo['casillas'])
+        )
+    # Se cuenta lo guardado, no lo que se está escribiendo.
+    faltan = len(lineas_sin_precio(presupuesto))
+    return render(request, 'web/precios/lista.html', {
         'empresa': empresa,
         'form': form,
-        'faltantes': lineas_sin_precio(presupuesto),
-    }
-    return render(request, 'web/precios/lista.html', contexto)
+        'grupos': grupos,
+        'total': len(lineas),
+        'con_precio': len(lineas) - faltan,
+        'faltan': faltan,
+        'con_proyeccion': proyeccion_vigente(presupuesto) is not None,
+    })
 
 
 # HU-12: participacion
@@ -1366,11 +1401,10 @@ def _mostrar_categorias(request, empresa, form_categoria=None, form_producto=Non
         else:
             formulario = ProductoForm(categoria, prefix=_prefijo_producto(categoria))
         productos = list(categoria.productos.all())
-        cantidad = len(productos)
         filas.append({
             'categoria': categoria,
             'productos': productos,
-            'detalle': f"{cantidad} producto{'' if cantidad == 1 else 's'}" if productos else 'Se vende sola',
+            'detalle': _cantidad_productos(len(productos)),
             # D-H5: con datos a su nombre no acepta su primer producto. Se comprueba otra vez al enviar.
             'admite_productos': bool(productos) or categoria.pk not in con_datos,
             'form': _preparar_casilla(formulario, 'Nuevo producto'),
@@ -1488,10 +1522,7 @@ def _mostrar_periodo(request, empresa, form, numero, periodo=None):
             f'Sigue después de {nombre}. Puedes cambiarlo.' if sugerida
             else f"Por ejemplo, {palabras['ejemplo']}."
         )
-    # Con errores, el cursor queda en la primera casilla que hay que corregir.
-    con_error = next((campo for campo in form.fields if campo in form.errors), None)
-    if con_error:
-        form.fields[con_error].widget.attrs['autofocus'] = True
+    _cursor_en_error(form)
     return render(request, 'web/historial/periodo.html', {
         'empresa': empresa,
         'form': form,

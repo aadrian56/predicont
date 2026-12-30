@@ -954,8 +954,9 @@ class PreciosPantallaTests(TestCase):
 
     def test_muestra_las_lineas(self):
         respuesta = self.client.get(self.url)
-        self.assertContains(respuesta, 'Bebidas / Jugo')
-        self.assertContains(respuesta, 'Snacks')
+        self.assertEqual(self.cuadros(respuesta), [
+            ('1 Bebidas 1 producto', ['Jugo']), ('2 Snacks Se vende sola', ['Precio promedio']),
+        ])
         self.assertContains(respuesta, f'name="{self.campo_jugo}"')
         self.assertNotContains(respuesta, f'name="precio_{self.bebidas.id}_0"')
 
@@ -989,17 +990,20 @@ class PreciosPantallaTests(TestCase):
 
     def test_aviso_de_precios_faltantes(self):
         respuesta = self.client.get(self.url)
-        self.assertContains(respuesta, 'Faltan precios.')
-        self.assertContains(respuesta, 'Líneas sin precio: Bebidas / Jugo, Snacks.')
+        self.assertContains(respuesta, '<strong>Faltan 2 precios.</strong> Hasta completarlos,')
+        self.assertEqual(self.faltan(respuesta), [self.campo_jugo, self.campo_snacks])
         self.enviar(jugo='2,75', snacks='3,10')
         respuesta = self.client.get(self.url)
-        self.assertNotContains(respuesta, 'Faltan precios.')
+        self.assertNotContains(respuesta, 'Hasta completarlo')
+        self.assertEqual(self.faltan(respuesta), [])
 
     def test_dejar_vacio_borra_el_precio(self):
         self.enviar(jugo='2,75', snacks='3,10')
         self.enviar(jugo='2,75', snacks='')
         self.assertFalse(PrecioLinea.objects.filter(categoria=self.snacks).exists())
-        self.assertContains(self.client.get(self.url), 'Líneas sin precio: Snacks.')
+        respuesta = self.client.get(self.url)
+        self.assertContains(respuesta, '<strong>Falta 1 precio.</strong> Hasta completarlo,')
+        self.assertEqual(self.faltan(respuesta), [self.campo_snacks])
 
     def test_empresa_sin_categorias(self):
         otra = crear_empresa('Panaderia Luna', 'unidades', TipoPeriodo.MENSUAL)
@@ -1025,6 +1029,114 @@ class PreciosPantallaTests(TestCase):
         )
         self.assertTrue(form.is_valid(), form.errors)
         self.assertEqual(form.precios(), {(self.snacks.id, None): Decimal('1.50')})
+
+    # F-A19 (TI-00.6)
+
+    def texto(self, html):
+        return ' '.join(re.sub(r'<[^>]+>', ' ', html).split())
+
+    def cuadros(self, respuesta):
+        """Cada cuadro: el texto de su cabecera y los nombres de sus casillas."""
+        return [
+            (self.texto(cuadro.partition('<div class="casillas-cuadro">')[0]),
+             re.findall(r'<label[^>]*>(.*?)</label>', cuadro))
+            for cuadro in re.findall(
+                r'<section class="cuadro-categoria"[^>]*>(.*?)</section>', respuesta.content.decode(), re.S
+            )
+        ]
+
+    def faltan(self, respuesta):
+        """Las casillas marcadas con "Falta el precio", por el texto unido a cada una."""
+        html = respuesta.content.decode()
+        campos = re.findall(r'id="id_(\w+)_helptext">Falta el precio</small>', html)
+        for campo in campos:
+            self.assertRegex(html, rf'<input[^>]*aria-describedby="id_{campo}_helptext"')
+        self.assertEqual(html.count('casilla-vacia'), len(campos))
+        return campos
+
+    def tarjeta(self, empresa=None):
+        html = self.client.get(reverse('precio_empresas')).content.decode()
+        direccion = re.escape(reverse('precio_lista', args=[(empresa or self.empresa).pk]))
+        return self.texto(re.search(rf'<a class="tarjeta-elegir" href="{direccion}">(.*?)</a>', html, re.S).group(1))
+
+    def test_elegir_dice_cuantos_precios_faltan(self):
+        vacia = crear_empresa('Vacia', 'cajas', TipoPeriodo.MENSUAL)
+        self.assertEqual(self.tarjeta(vacia), 'V Vacia Sin categorías Primero registra lo que vende')
+        self.assertEqual(self.tarjeta(), 'F Ferreteria Sol 0 de 2 precios Faltan 2')
+        self.enviar(jugo='2,75')
+        self.assertEqual(self.tarjeta(), 'F Ferreteria Sol 1 de 2 precios Falta 1')
+        self.enviar(jugo='2,75', snacks='3')
+        self.assertEqual(self.tarjeta(), 'F Ferreteria Sol 2 de 2 precios Precios completos')
+        crear_categoria(vacia, 'Una')
+        self.assertEqual(self.tarjeta(vacia), 'V Vacia 0 de 1 precio Falta 1')
+
+    def test_elegir_solo_muestra_las_empresas_del_contador(self):
+        contador = crear_usuario(Rol.CONTADOR, 'contador')
+        crear_empresa('Propia', 'cajas', TipoPeriodo.MENSUAL, usuario=contador)
+        self.client.force_login(contador)
+        respuesta = self.client.get(reverse('precio_empresas'))
+        self.assertContains(respuesta, 'class="tarjeta-elegir"', count=1)
+        self.assertNotContains(respuesta, 'Ferreteria Sol')
+
+    def test_mismas_consultas_con_mas_empresas_y_mas_lineas(self):
+        def consultas():
+            cuantas = []
+            for url in (reverse('precio_empresas'), self.url):
+                with CaptureQueriesContext(connection) as capturadas:
+                    self.assertEqual(self.client.get(url).status_code, 200)
+                cuantas.append(len(capturadas))
+            return cuantas
+
+        antes = consultas()
+        for numero in range(6):
+            crear_producto(crear_categoria(self.empresa, f'C{numero}'), 'P')
+            crear_categoria(crear_empresa(f'E{numero}', 'cajas', TipoPeriodo.MENSUAL), 'X')
+        self.assertEqual(consultas(), antes)
+
+    def test_moneda_y_unidad_de_la_empresa(self):
+        Empresa.objects.filter(pk=self.empresa.pk).update(moneda='EUR', unidad_medida='kilogramos')
+        respuesta = self.client.get(self.url)
+        self.assertContains(respuesta, 'Precio unitario en EUR. Unidad de medida: kilogramos.')
+        self.assertContains(respuesta, '<span aria-hidden="true">EUR</span>', count=2)
+        self.assertNotContains(respuesta, 'USD')
+
+    def test_se_puede_guardar_incompleto_y_dice_cuantos_hay(self):
+        respuesta = self.client.post(self.url, {self.campo_jugo: '2,75', self.campo_snacks: ''}, follow=True)
+        self.assertContains(respuesta, 'Precios guardados.')
+        self.assertContains(respuesta, '1 de 2 precios')
+        self.enviar(jugo='2,75', snacks='3')
+        self.assertContains(self.client.get(self.url), '2 de 2 precios')
+
+    def test_la_nota_de_los_montos_sale_solo_con_proyeccion(self):
+        nota = 'Al guardar, los montos del presupuesto se calculan otra vez. Las unidades no cambian.'
+        self.assertNotContains(self.client.get(self.url), nota)
+        Proyeccion.objects.create(
+            presupuesto=self.presupuesto, n=5, horizonte=1, vigente=False,
+            suma_x=15, suma_y=5, suma_xy=15, suma_x2=55, a=1, b=0,
+        )
+        self.assertNotContains(self.client.get(self.url), nota)
+        Proyeccion.objects.update(vigente=True)
+        self.assertContains(self.client.get(self.url), nota)
+
+    def test_con_error_conserva_lo_escrito_y_lleva_a_la_casilla(self):
+        self.enviar(jugo='2,75')
+        respuesta = self.enviar(jugo='4', snacks='1,234')
+        html = respuesta.content.decode()
+        [casilla] = re.findall(r'<input[^>]*autofocus[^>]*>', html)
+        for texto in (f'name="{self.campo_snacks}"', 'value="1,234"', 'aria-invalid="true"'):
+            self.assertIn(texto, casilla)
+        self.assertIn('value="4"', html)
+        self.assertEqual(self.faltan(respuesta), [])  # Ninguna está vacía: una tiene un error.
+        self.assertContains(respuesta, '1 de 2 precios')  # Lo guardado no cambió.
+
+    def test_los_nombres_se_escapan(self):
+        Empresa.objects.filter(pk=self.empresa.pk).update(nombre='<b>E</b>', moneda='<b>M</b>')
+        Categoria.objects.filter(pk=self.bebidas.pk).update(nombre='<b>C</b>')
+        type(self.jugo).objects.filter(pk=self.jugo.pk).update(nombre='<b>P</b>')
+        for url in (self.url, reverse('precio_empresas')):
+            respuesta = self.client.get(url)
+            self.assertContains(respuesta, '&lt;b&gt;E&lt;/b&gt;')
+            self.assertNotContains(respuesta, '<b>')
 
 
 class ParticipacionPantallaTests(TestCase):
