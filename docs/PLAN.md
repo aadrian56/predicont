@@ -1335,12 +1335,12 @@ Responsable del cierre: Anthony. Siguen las mismas reglas que las del Sprint 1: 
 
 ### 10.3 Sprint 3 (30/12/2026 al 07/01/2027)
 
-Objetivo: el gerente consulta el presupuesto desde su celular y el sistema queda publicado. Compromiso: 47 puntos. El código empieza el 28/12 con lo que no depende de nadie. No se trabaja el 01/01. Sprint Review 3: 07/01. Entrega final: 08/01.
+Objetivo: el gerente consulta el presupuesto desde su celular y el sistema queda publicado. Compromiso: 53 puntos (47 en la Sprint Planning y 6 agregados el 30/12, con HU-16 y HU-17). El código empieza el 28/12 con lo que no depende de nadie. No se trabaja el 01/01. Sprint Review 3: 07/01. Entrega final: 08/01.
 
 | Integrante | Responsable de | Puntos | Horas de sus tareas |
 |---|---|---|---|
 | Anthony | HU-11, HU-34, IT-02, HU-24 | 16 | 25 |
-| Heidy | HU-28, HU-31, HU-10, HU-23 | 14 | 24 |
+| Heidy | HU-28, HU-31, HU-10, HU-23, HU-17, HU-16 | 20 | 34 |
 | Rosa | HU-20, HU-35, HU-21, HU-22, HU-25 | 17 | 28 |
 
 Las tareas comunes van aparte, al final de esta sección.
@@ -1348,10 +1348,10 @@ Las tareas comunes van aparte, al final de esta sección.
 | Etapa | Fechas | Historias |
 |---|---|---|
 | 1 | 28/12 al 31/12 | HU-11, HU-34, HU-28, HU-31, HU-10, HU-20 y después HU-21; la API de HU-35; web y API publicadas (IT-02) |
-| 2 | 02/01 al 05/01 | HU-22, HU-23, HU-24, HU-25 y el APK (IT-02), que esperan a HU-21; la pantalla de HU-35 |
+| 2 | 02/01 al 05/01 | HU-22, HU-23, HU-24, HU-25 y el APK (IT-02), que esperan a HU-21; la pantalla de HU-35; HU-17 y después HU-16 |
 | 3 | 06/01 al 07/01 | Prueba completa, correcciones y Sprint Review 3 |
 
-Si hay atraso, sale primero el gráfico de participación de HU-23. Si el Product Owner pide cambios en la Sprint Review conjunta de los Sprints 2 y 3, el equipo decide cuáles entran antes de la entrega final.
+Si hay atraso, salen primero HU-16 y después HU-17. Si el Product Owner pide cambios en la Sprint Review conjunta de los Sprints 2 y 3, el equipo decide cuáles entran antes de la entrega final.
 
 Para no chocar en las mismas plantillas, cada historia pone su sección en un archivo aparte dentro de `web/templates/web/` y agrega una sola línea en la pantalla. HU-34, HU-31 y HU-10 cambian "Proyección de unidades"; HU-11, HU-28 y HU-31, el resumen.
 
@@ -1650,6 +1650,59 @@ Decisiones al construir:
 - Si los nombres de los periodos no entran, se escriben salteados. Uno de más de 16 letras se corta en el eje, y va completo en el punto y en la tabla. En un celular el gráfico se desliza de lado, como las tablas.
 - Límite conocido: `/api/docs/` todavía necesita internet, porque descarga su visor de otro sitio.
 - Sin modelos, migraciones, URLs ni endpoints nuevos.
+
+### HU-17 Exportar el resumen
+
+Responsable: Heidy. Puntos: 3. Depende de: HU-15. Épica: E4.
+
+Historia: Como contador, quiero exportar el resumen a PDF o Excel desde la web, para compartirlo fuera del sistema.
+
+Criterios de aceptación:
+
+1. El archivo contiene el resumen completo.
+2. Los valores coinciden con la pantalla.
+3. El nombre del archivo incluye la empresa y la fecha.
+
+Además: se entrega como un reporte en PDF, listo para la gerencia; no se hace en Excel. Un botón en "Resumen", "Descargar reporte", lo genera con la proyección vigente. Lleva, en este orden: la empresa, la fecha y quién lo generó; la ecuación, el R² y la confiabilidad; el gráfico de tendencia; las unidades, las ventas brutas, los descuentos, las ventas netas, el contado y el crédito por periodo; el detalle por categoría y producto; los indicadores y los controles de cuadre.
+
+El reporte no calcula nada: toma los mismos valores guardados que muestra "Resumen". Sin proyección vigente no hay botón. Si la proyección está pendiente de recalcular, si falta un precio o si la confiabilidad es baja, el reporte lo dice, igual que la pantalla. Los nombres de periodos, la unidad y la moneda son los de la empresa. Tiene que verse bien también con 12 periodos y con muchos productos: las tablas pasan a otra hoja repitiendo el encabezado.
+
+Solo lo descarga quien puede ver esa empresa en la web. El gerente no lo usa: la app no cambia. El nombre del archivo no lleva tildes ni signos.
+
+El PDF se genera en el servidor y sin internet, con una librería de Python que no necesite programas instalados aparte, porque el plan gratis de Render no permite agregarlos. La librería se elige en `/planificar HU-17` y se agrega a `requirements.txt`. No se guarda en la base de datos. Sin modelos ni migraciones nuevas.
+
+Casos de prueba: CP-01, CP-03, CP-09, CP-11 y CP-12, con los mismos valores en el reporte y en la pantalla.
+
+Tareas de ingeniería:
+
+| Tarea | Nombre | Tipo | Horas | Responsable | Fechas |
+|---|---|---|---|---|---|
+| TI-17.1 | Generar el reporte en PDF, con sus tablas y pruebas | Desarrollo | 4 | Heidy | Al empezar la historia |
+| TI-17.2 | Gráfico de tendencia en el reporte y botón "Descargar reporte" | Desarrollo | 3 | Heidy | Después de TI-17.1 |
+
+### HU-16 Gráfico de participación en la web
+
+Responsable: Heidy. Puntos: 3. Depende de: HU-12. Épica: E4.
+
+Historia: Como contador, quiero ver un gráfico de la participación de cada categoría y producto, para identificar qué aporta más a las ventas.
+
+Criterios de aceptación:
+
+1. Muestra un gráfico circular con el porcentaje de cada categoría.
+2. Permite ver la participación de los productos de una categoría.
+3. Los porcentajes coinciden con el cálculo de la participación.
+
+Además: va en "Participación", con los porcentajes que usa la empresa, calculados o manuales. Empieza después de HU-17 y cuando Anthony termine el diseño nuevo de "Participación", que ya le deja su lugar. Va en su propio archivo dentro de `web/templates/web/`, para no chocar.
+
+Se dibuja en SVG y sin internet, como el de HU-10. Cada parte lleva su nombre y su porcentaje en texto, para no depender solo del color. Una línea en 0 % sale en la lista y no en el dibujo. Una categoría sin productos no se puede abrir. Los porcentajes salen de `obtener_participacion`, sin otro cálculo. Sin modelos ni migraciones nuevas.
+
+Casos de prueba: CP-07, y el Caso 1, con 45 %, 35 % y 20 %.
+
+Tareas de ingeniería:
+
+| Tarea | Nombre | Tipo | Horas | Responsable | Fechas |
+|---|---|---|---|---|---|
+| TI-16.1 | Gráfico circular en "Participación", con pruebas | Desarrollo | 3 | Heidy | Después de HU-17 y del diseño de "Participación" |
 
 ### HU-20 Iniciar y cerrar sesión en la app
 
@@ -2059,7 +2112,7 @@ Responsable del cierre: Anthony. Siguen las mismas reglas que las del Sprint 1: 
 
 ### 10.4 Reserva
 
-Historias: HU-16, HU-17, HU-26, HU-07, HU-27 y HU-32 (29 puntos). Especificación pendiente. HU-06 fue eliminada el 18/12/2026.
+Historias: HU-26, HU-07, HU-27 y HU-32 (23 puntos). Especificación pendiente. HU-06 fue eliminada el 18/12/2026. HU-16 y HU-17 pasaron al Sprint 3 el 30/12/2026.
 
 ## 11. Inventario de lo construido
 
@@ -2308,3 +2361,4 @@ Trabajo previo que sirve como idea para las historias pendientes. No cuenta como
 | 26/12/2026 | Los gráficos de la app usan MPAndroidChart 3.1.0 | Anthony, maquetas de la app |
 | 26/12/2026 | Los periodos proyectados siguen el nombre que usa la empresa: T6 y T7, Mayo y Junio. Si los nombres no siguen un orden, queda "Periodo 6". Precisa la decisión del 22/12 (D-A2). Se agregan TI-11.3 y el CP-35 | Anthony (D-A5); se informa al PO en la Sprint Review conjunta de los Sprints 2 y 3 |
 | 30/12/2026 | La Sprint Review 2, prevista para el 29/12, no se realizó. Se presenta junto con la del Sprint 3, y ahí se informan al PO las decisiones pendientes | Anthony |
+| 30/12/2026 | HU-17, exportar el resumen, y HU-16, gráfico de participación en la web, pasan de la reserva al Sprint 3, con sus 3 puntos cada una: el sprint pasa de 47 a 53. Las hace Heidy, que ya terminó las suyas, primero HU-17. El resumen se exporta como un reporte en PDF | Equipo; se informa al PO en la Sprint Review conjunta de los Sprints 2 y 3 |
