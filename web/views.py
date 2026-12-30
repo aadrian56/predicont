@@ -700,12 +700,12 @@ def _datos_grafico(proyeccion):
 
 
 def _con_menos(valor):
-    """Solo presentación: unidades con espacio de miles y el signo "−" (−1 260)."""
+    """Solo presentación: unidades con espacio de miles y el signo "−" (−2 350)."""
     return _sin_decimales(valor).replace('-', '−')
 
 
 def _diferencia(valor):
-    """Solo presentación: con su signo, +6 o −6; un 0 va sin signo."""
+    """Solo presentación: con su signo, +7 o −7; un 0 va sin signo."""
     return f"{'+' if valor > 0 else ''}{_con_menos(valor)}"
 
 

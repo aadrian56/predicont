@@ -53,7 +53,7 @@ Tareas comunes del sprint (no tienen ficha; se registran aquí). Responsable del
 | Historia | Nombre | Responsable | Puntos | Estado | Ficha | Pull requests | Fecha de cierre |
 |---|---|---|---|---|---|---|---|
 | HU-11 | Indicador R² y confiabilidad | Anthony | 2 | Hecha | [HU-11](historias/HU-11.md) | #58 (especificación, plan, TI-11.1 a TI-11.3, revisión y cierre) | 27/12/2026 |
-| HU-34 | Proyección con valores de referencia | Anthony | 3 | En progreso (TI-34.1 y TI-34.2 terminadas el 30/12/2026) | [HU-34](historias/HU-34.md) | — | — |
+| HU-34 | Proyección con valores de referencia | Anthony | 3 | En revisión | [HU-34](historias/HU-34.md) | — | — |
 | HU-28 | Registrar la disponibilidad | Heidy | 3 | Hecha | [HU-28](historias/HU-28.md) | #60 (TI-28.1), #62 (TI-28.2, revisión y cierre) | 28/12/2026 |
 | HU-31 | Aviso de recálculo | Heidy | 3 | Hecha | [HU-31](historias/HU-31.md) | #66 (TI-31.1), #67 (TI-31.2, revisión y cierre) | 28/12/2026 |
 | HU-10 | Gráfico de tendencia | Heidy | 3 | Hecha | [HU-10](historias/HU-10.md) | #69 (especificación, plan, TI-10.1, TI-10.2, revisión y cierre) | 28/12/2026 |
@@ -161,6 +161,7 @@ Errores encontrados en código ya entregado o durante la revisión, para el aná
 | F-A17 | 29/12/2026 | Revisión de HU-24, búsqueda de datos fijos | HU-24 (TI-24.1) | En `Formato.kt`, de la app, el comentario de `conCuatroDecimales` usa como ejemplo el R² del Caso 1. Los datos del caso de referencia solo pueden estar en las pruebas y en `fixtures/`. No cambia lo que hace la app | TI-24.1, corrección (Anthony) | Corregida |
 | F-A18 | 29/12/2026 | Revisión de la web, `/empresas/` y las nueve opciones del menú que trabajan con una empresa | HU-02 (TI-02.1) y IT-01 (TI-01.3) | Para trabajar una empresa hay que volver a elegirla en cada opción del menú. Mejora aprobada por Anthony: en "Empresas" se fija una empresa y las opciones del menú la abren directo. Se guarda solo en la sesión. Manda siempre la dirección: al ver o guardar otra empresa se usa esa, y un aviso dice cuál es la fijada. Se quitan los botones "Cambiar de empresa", porque el menú ya tiene "Cambiar" | TI-00.6, corrección (Anthony) | Corregida |
 | F-A19 | 29/12/2026 | Revisión de la web, `/categorias/`, `/historial/`, `/precios/` y las pantallas de cada empresa | HU-03 (TI-03.2), HU-04 (TI-04.1) y HU-05 (TI-05.1) | "Categorías y productos", "Historial de ventas" y "Precios" son tablas sin contraste: no se distingue una categoría de otra ni se ve qué falta registrar. Mejora aprobada por Anthony, en tres partes: A, Categorías y productos; B, Historial de ventas; y C, Precios. La empresa se elige con tarjetas que dicen qué falta registrar, y cada categoría va en su propio cuadro. El historial lleva una gráfica y los totales. No cambian las reglas, los permisos ni los cálculos | TI-00.6, corrección (Anthony) | Corregida |
+| F-A20 | 30/12/2026 | Revisión de HU-34, `web/forms.py` y `web/views.py` | HU-34 (TI-34.2) | Cuatro comentarios del código usaban como ejemplo números de CP-23 y de las pruebas de negativos ("80", "−20", "−1 260" y "+6 o −6"). Los datos de los casos solo pueden estar en las pruebas y en `fixtures/`. No cambia lo que hace la web | TI-34.2, corrección (Anthony) | Corregida |
 
 ### Faltas encontradas por Heidy
 

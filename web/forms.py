@@ -370,7 +370,7 @@ class HorizonteForm(forms.Form):
 
 
 class CampoReferencia(forms.DecimalField):
-    """Casilla de un número con coma decimal: acepta "80,5", "1 000" y "−20".
+    """Casilla de un número con coma decimal: acepta "80,5", "1 000" y "−15".
 
     Rechaza el punto: DecimalField leería "1.000" como 1, sin avisar. El
     tamaño y los decimales los comprueba guardar_valores_referencia.
@@ -408,7 +408,7 @@ class ReferenciaForm(forms.Form):
             campo.widget.attrs["aria-label"] = f"Tu {campo.label[0].lower()}{campo.label[1:]}"
             guardado = getattr(presupuesto, nombre)
             if guardado is not None:
-                # normalize quita los ceros de sobra; "f" evita que 80 salga como 8E+1.
+                # normalize quita los ceros de sobra; "f" evita que 50 salga como 5E+1.
                 campo.initial = f"{guardado.normalize():f}".replace(".", ",")
 
     def pedir_los_dos(self):
