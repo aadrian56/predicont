@@ -63,7 +63,7 @@ Tareas comunes del sprint (no tienen ficha; se registran aquí). Responsable del
 | IT-02 | Despliegue y APK | Anthony | 8 | Pendiente | — | — | — |
 | HU-22 | Detalle por categoría y producto en la app | Rosa | 3 | Pendiente | — | — | — |
 | HU-23 | Gráficos en la app | Heidy | 5 | En progreso (TI-23.1 y TI-23.2 terminadas el 29/12/2026) | [HU-23](historias/HU-23.md) | — | — |
-| HU-24 | Confiabilidad y cálculo en la app | Anthony | 3 | Pendiente | — | — | — |
+| HU-24 | Confiabilidad y cálculo en la app | Anthony | 3 | Especificada | [HU-24](historias/HU-24.md) | — | — |
 | HU-25 | Manejo de errores y falta de conexión | Rosa | 3 | Pendiente | — | — | — |
 
 Tareas comunes del sprint (no tienen ficha; se registran aquí). Responsable del cierre: Anthony.
