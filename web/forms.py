@@ -1,3 +1,4 @@
+import re
 from decimal import Decimal
 
 from django import forms
@@ -363,6 +364,61 @@ class HorizonteForm(forms.Form):
             "max_value": MENSAJE_HORIZONTE,
         },
     )
+
+
+# Valores de referencia (HU-34, TI-34.2).
+
+
+class CampoReferencia(forms.DecimalField):
+    """Casilla de un número con coma decimal: acepta "80,5", "1 000" y "−15".
+
+    Rechaza el punto: DecimalField leería "1.000" como 1, sin avisar. El
+    tamaño y los decimales los comprueba guardar_valores_referencia.
+    """
+
+    # Sin inputmode: el teclado numérico del iPhone no tiene el signo menos.
+    widget = forms.TextInput(attrs={"autocomplete": "off"})
+
+    def to_python(self, value):
+        texto = "" if value is None else "".join(str(value).split()).replace("−", "-")
+        if "." in texto:
+            raise ValidationError("Usa coma para los decimales, por ejemplo 80,5.", code="punto")
+        if texto and not re.fullmatch(r"-?[0-9]*,?[0-9]+", texto):
+            raise ValidationError("Escribe un número, por ejemplo 80,5.", code="invalid")
+        return super().to_python(texto.replace(",", "."))
+
+
+class ReferenciaForm(forms.Form):
+    """Los valores de a y b con los que se compara la proyección oficial.
+
+    presupuesto es el de la empresa: de él sale lo ya guardado. No guarda: la
+    vista llama a guardar_valores_referencia, que exige los dos valores o ninguno.
+    """
+
+    a_referencia = CampoReferencia(label="Valor de a", required=False)
+    b_referencia = CampoReferencia(label="Valor de b", required=False)
+
+    # El error que es de las dos casillas a la vez (id en _referencia.html).
+    ID_ERROR_COMUN = "comparar-error"
+
+    def __init__(self, presupuesto, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for nombre, campo in self.fields.items():
+            # La tabla muestra el nombre en su encabezado; el lector de pantalla lo lee aquí.
+            campo.widget.attrs["aria-label"] = f"Tu {campo.label[0].lower()}{campo.label[1:]}"
+            guardado = getattr(presupuesto, nombre)
+            if guardado is not None:
+                # normalize quita los ceros de sobra; "f" evita que 50 salga como 5E+1.
+                campo.initial = f"{guardado.normalize():f}".replace(".", ",")
+
+    def pedir_los_dos(self):
+        """Error de las dos casillas: están vacías y no hay nada guardado que quitar."""
+        self.add_error(None, "Escribe los dos valores para comparar.")
+        for campo in self.fields.values():
+            campo.widget.attrs.update(
+                {"aria-invalid": "true", "aria-describedby": self.ID_ERROR_COMUN}
+            )
+        self.fields["a_referencia"].widget.attrs["autofocus"] = True
 
 
 # Historial de ventas (HU-04, TI-04.2).

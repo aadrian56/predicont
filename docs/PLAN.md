@@ -842,7 +842,7 @@ Las tareas TI-00.n no pertenecen a una historia: no tienen ficha ni pasan por la
 
 ### 10.2 Sprint 2 (22/12 al 29/12/2026)
 
-Objetivo: el contador convierte la proyección en presupuesto (unidades por línea, ventas brutas, descuentos, ventas netas, contado y crédito), lo revisa en un resumen que cuadra con el Excel, y esos resultados quedan disponibles en una API protegida por usuario y empresa. Compromiso: 40 puntos y 63 horas. No se trabaja el 25/12. Todo debe estar en `develop` el 28/12 en la noche; solo TI-19.3 queda para la mañana del 29/12. Sprint Review 2: 29/12, de 15:00 a 17:00.
+Objetivo: el contador convierte la proyección en presupuesto (unidades por línea, ventas brutas, descuentos, ventas netas, contado y crédito), lo revisa en un resumen que cuadra con el Excel, y esos resultados quedan disponibles en una API protegida por usuario y empresa. Compromiso: 40 puntos y 63 horas. No se trabaja el 25/12. Todo debe estar en `develop` el 28/12 en la noche; solo TI-19.3 queda para la mañana del 29/12. Sprint Review 2: prevista para el 29/12, de 15:00 a 17:00; no se realizó y se presenta junto con la del Sprint 3.
 
 | Integrante | Responsable de | Puntos | Horas de sus tareas |
 |---|---|---|---|
@@ -1331,7 +1331,7 @@ Responsable del cierre: Anthony. Siguen las mismas reglas que las del Sprint 1: 
 | Tarea | Nombre | Tipo | Horas | Responsable | Fechas |
 |---|---|---|---|---|---|
 | TI-00.4 | Prueba completa en la web y en la API con los Casos 1, 2 y 3, y correcciones | Corrección | 2 | Heidy | 29/12 |
-| TI-00.5 | Cierre del Sprint 2: tablero, documento, burndown, Sprint Review 2, Retrospectiva 2 y pull request de `entrega-sprint-2` a `main` | Otra | 3 | Anthony | 29/12 |
+| TI-00.5 | Cierre del Sprint 2: tablero, documento, burndown, Sprint Review 2 (conjunta con la del Sprint 3), Retrospectiva 2 y pull request de `entrega-sprint-2` a `main` | Otra | 3 | Anthony | 29/12 |
 
 ### 10.3 Sprint 3 (30/12/2026 al 07/01/2027)
 
@@ -1351,7 +1351,7 @@ Las tareas comunes van aparte, al final de esta sección.
 | 2 | 02/01 al 05/01 | HU-22, HU-23, HU-24, HU-25 y el APK (IT-02), que esperan a HU-21; la pantalla de HU-35 |
 | 3 | 06/01 al 07/01 | Prueba completa, correcciones y Sprint Review 3 |
 
-Si hay atraso, sale primero el gráfico de participación de HU-23. Si el Product Owner pide cambios en la Sprint Review 2, entran en la etapa 1.
+Si hay atraso, sale primero el gráfico de participación de HU-23. Si el Product Owner pide cambios en la Sprint Review conjunta de los Sprints 2 y 3, el equipo decide cuáles entran antes de la entrega final.
 
 Para no chocar en las mismas plantillas, cada historia pone su sección en un archivo aparte dentro de `web/templates/web/` y agrega una sola línea en la pantalla. HU-34, HU-31 y HU-10 cambian "Proyección de unidades"; HU-11, HU-28 y HU-31, el resumen.
 
@@ -1445,7 +1445,7 @@ La proyección de referencia no se guarda como `Proyeccion` y no aparece en el r
 
 Sin modelos ni migraciones nuevas: `Presupuesto` ya tiene `a_referencia` y `b_referencia`, que hasta ahora se escriben en el admin.
 
-Esta tabla es la decisión DE-11, que se informa al Product Owner en la Sprint Review 2. Por eso la historia empieza el 30/12.
+Esta tabla es la decisión DE-11, que se informa al Product Owner en la Sprint Review conjunta de los Sprints 2 y 3.
 
 Caso de prueba: CP-23. Paso del modelo de cálculo: 6, con los valores de referencia.
 
@@ -1455,6 +1455,36 @@ Tareas de ingeniería:
 |---|---|---|---|---|---|
 | TI-34.1 | Guardar los valores de referencia y calcular su proyección, con pruebas | Desarrollo | 2 | Anthony | 30/12 |
 | TI-34.2 | Formulario y segunda tabla en "Proyección de unidades" | Desarrollo | 3 | Anthony | 30/12 al 31/12 |
+
+#### Implementado
+
+Hecha el 30/12/2026. Pull request #83 (especificación, plan, TI-34.1, TI-34.2, revisión y cierre). Ficha: [HU-34](historias/HU-34.md).
+
+TI-34.1 (Anthony): `guardar_valores_referencia` y `obtener_proyeccion_referencia` en `core/servicios.py`; pruebas con CP-23 en `core/tests.py`.
+
+TI-34.2 (Anthony): sección "Comparar con otros valores" en `web/templates/web/proyeccion/_referencia.html`, que "Proyección de unidades" incluye entre el gráfico y la distribución; `CampoReferencia` y `ReferenciaForm` en `web/forms.py`; `_datos_referencia` y el envío en `web/views.py`; estilos en `web/static/web/css/estilos.css`; pruebas con CP-23 en `web/tests.py`.
+
+Lo que usan las historias siguientes:
+
+| Elemento | Qué hace |
+|---|---|
+| `guardar_valores_referencia(presupuesto, a, b)` (`core/servicios.py`) | Guarda los dos valores, o los quita con `None` en los dos. Si algo está mal, lanza `ValidationError` con el mensaje en su campo y no guarda nada |
+| `obtener_proyeccion_referencia(proyeccion)` (`core/servicios.py`) | `filas` (`numero`, `etiqueta`, `oficial`, `referencia` y `diferencia`) y los tres totales, en enteros sin formato. `None` si falta la a o la b |
+| `CampoReferencia` (`web/forms.py`) | Casilla de un número con coma decimal: acepta espacios en los miles y el signo "−", y rechaza el punto |
+| `_referencia.html` (`web/templates/web/proyeccion/`) | El formulario y la tabla. `_datos_vigente` entrega sus datos en `referencia` |
+| `accion=guardar_referencia` | Distingue este envío del formulario del horizonte, en la misma URL |
+
+Decisiones al construir:
+- La diferencia es la referencia menos la oficial, y lleva su signo.
+- Comparar no proyecta, no recalcula y no pone ni quita la marca de pendiente de recalcular.
+- La comparación usa los periodos y los valores oficiales de la proyección guardada, no el historial de hoy. Por eso funciona también con menos de 5 periodos. Sin proyección vigente no aparece la sección, y un envío directo no guarda nada.
+- El botón dice "Comparar" y no "Guardar", para que no parezca que cambia la proyección. Los dos valores sí se guardan; vaciar las dos casillas los quita.
+- Los decimales van con coma. El punto se rechaza, porque "1.000" se leería como 1.
+- Si el admin dejó un solo valor, sale en su casilla y no hay tabla. Si dejó más de 4 decimales, el cálculo los usa todos.
+- El mensaje después de comparar sale dentro de la sección y una sola vez. Va en la sesión, y `base.html` no cambia.
+- DE-11 se informa al Product Owner en la Sprint Review conjunta de los Sprints 2 y 3, porque la del Sprint 2 no se realizó.
+- Límites conocidos: con valores de 10 cifras enteras y casi 1 000 periodos, el cálculo falla. En un celular de 320 de ancho, la tabla por periodo se desliza de lado.
+- Sin modelos, migraciones, URLs ni endpoints nuevos.
 
 ### HU-28 Registrar la disponibilidad
 
@@ -1896,7 +1926,7 @@ Tareas de ingeniería:
 
 #### Implementado
 
-Hecha el 30/12/2026. Pull requests #74 (especificación, plan y TI-23.1), #75 (TI-23.2 y corrección de F-H6), #77 (resultados de tres pruebas de aceptación) y el pull request de cierre (el plegable, las otras dos pruebas de aceptación, revisión y cierre). Ficha: [HU-23](historias/HU-23.md).
+Hecha el 30/12/2026. Pull requests #74 (especificación, plan y TI-23.1), #75 (TI-23.2 y corrección de F-H6), #77 (resultados de tres pruebas de aceptación) y #82 (el plegable, las otras dos pruebas de aceptación, revisión y cierre). Ficha: [HU-23](historias/HU-23.md).
 
 TI-23.1 (Heidy): los botones por categoría y producto, la tendencia y "Ver cómo se calculó", dentro del plegable de HU-24. Pruebas con CP-33 en `CuentaTest` y con CP-34 en `PeriodosTest` y `TendenciaTest`.
 
@@ -2047,7 +2077,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Diagrama entidad-relación | Documentación | `docs/diagrama_er_predicont.jpg` | IT-01 (TI-01.2) | 20/12/2026 |
 | Plantilla base (bloques `titulo` y `contenido`); desde HU-10, ya no pide la letra a Google; desde F-A18, el aviso de estar viendo una empresa distinta de la fijada | Plantilla | `web/templates/web/base.html` | IT-01 (TI-01.3), HU-10 (TI-10.2, F-H3), F-A18 (TI-00.6) | 21/12/2026; modificado el 30/12/2026 |
 | Menú de la web ("Empresas" habilitada por HU-02, "Categorías y productos" por HU-03, "Historial de ventas" por HU-04, "Precios" por HU-05, "Proyección" por HU-08 y "Participación" agregada por HU-12; "Contado y crédito" por HU-30; "Descuentos" por HU-29; "Resumen" por HU-15; "Disponibilidad" por HU-28; desde HU-13, "Proyección" también se marca como activa en `proyeccion_unidades`; desde HU-01, las opciones de empresas solo para CONTADOR y SUPERADMIN, el rol debajo del nombre y la sección "Cuenta" con "Gerentes" y "Cambiar contraseña"; desde F-A15, un ícono en cada opción; desde F-A18, el cuadro de la empresa fijada, que abren directo las nueve opciones) | Plantilla | `web/templates/web/_menu.html`, `web/templates/web/_icono.html` | IT-01 (TI-01.3), HU-02 (TI-02.1), HU-03 (TI-03.2), HU-04 (TI-04.1), HU-05 (TI-05.1), HU-08 (TI-08.3), HU-12 (TI-12.2), HU-13 (TI-13.2, F-A1), HU-30 (TI-30.1), HU-29 (TI-29.2), HU-01 (TI-01.5 y TI-01.6), HU-15 (TI-15.2), HU-28 (TI-28.2), F-A15 y F-A18 (TI-00.6) | 21/12/2026; modificado el 30/12/2026 |
-| Estilos y script del menú; suma en vivo y avisos del formulario de participación, agregados por HU-13; desde HU-30, los avisos valen también para formularios de porcentajes sin suma; desde HU-10, los estilos del gráfico de tendencia y la letra guardada en el proyecto; desde F-A15, la lista de sugerencias de una casilla; desde F-A19, los subtotales y el total al agregar o editar un periodo | Estático | `web/static/web/css/estilos.css`, `web/static/web/js/principal.js` | IT-01 (TI-01.3), HU-13 (TI-13.2, F-A3), HU-30 (TI-30.1), HU-10 (TI-10.2, F-H3), F-A15, F-A18 y F-A19 (TI-00.6) | 21/12/2026; modificado el 30/12/2026 |
+| Estilos y script del menú; suma en vivo y avisos del formulario de participación, agregados por HU-13; desde HU-30, los avisos valen también para formularios de porcentajes sin suma; desde HU-10, los estilos del gráfico de tendencia y la letra guardada en el proyecto; desde F-A15, la lista de sugerencias de una casilla; desde F-A19, los subtotales y el total al agregar o editar un periodo; desde HU-34, los de "Comparar con otros valores" | Estático | `web/static/web/css/estilos.css`, `web/static/web/js/principal.js` | IT-01 (TI-01.3), HU-13 (TI-13.2, F-A3), HU-30 (TI-30.1), HU-10 (TI-10.2, F-H3), F-A15, F-A18 y F-A19 (TI-00.6), HU-34 (TI-34.2) | 21/12/2026; modificado el 30/12/2026 |
 | Inicio de sesión, cierre de sesión e inicio (URL `login`, `logout`, `inicio`); desde HU-01 el inicio lleva a "Cambiar contraseña" si es temporal y muestra un aviso al gerente; desde F-A15, el inicio es un panel con números, accesos rápidos y las últimas empresas | Vista y plantilla | `web/urls.py`, `web/views.py`, `web/templates/web/login.html`, `web/templates/web/inicio.html` | IT-01 (TI-01.3), HU-01 (TI-01.5 y TI-01.6), F-A15 (TI-00.6) | 21/12/2026; modificado el 29/12/2026 |
 | Configuración de sesión (`LOGIN_URL`, `LOGIN_REDIRECT_URL`, `LOGOUT_REDIRECT_URL`) y rutas de la web | Configuración | `config/settings.py`, `config/urls.py` | IT-01 (TI-01.3) | 21/12/2026 |
 | Crear empresa con su "Presupuesto principal" (`crear_empresa`); desde HU-01 recibe `usuario` y, si es CONTADOR, le asigna la empresa | Servicio | `core/servicios.py` | HU-02 (TI-02.1), HU-01 (TI-01.5) | 21/12/2026; modificado el 24/12/2026 |
@@ -2082,7 +2112,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Validez y advertencias de una proyección con negativos (`proyeccion_valida`, `advertencias_proyeccion`) | Cálculo | `calculos/servicios.py` | HU-09 (TI-09.1) | 21/12/2026 |
 | Guardado de la proyección vigente con la fila del total por periodo y, desde HU-13, las filas por línea (`guardar_proyeccion`); desde HU-11, recibe `resultado_r2` y guarda el R² y su nivel; desde HU-28, guarda lo que falta según la disponibilidad; desde HU-31, quita la marca de pendiente de recalcular | Servicio | `core/servicios.py` | HU-09 (TI-09.1), HU-13 (TI-13.2), HU-11 (TI-11.2), HU-28 (TI-28.1), HU-31 (TI-31.1) | 21/12/2026; modificado el 28/12/2026 |
 | Formulario del horizonte (`HorizonteForm`, `MENSAJE_HORIZONTE`) | Formulario | `web/forms.py` | HU-09 (TI-09.2) | 21/12/2026 |
-| Pantalla de proyección de unidades (URL `proyeccion_unidades`), con la sección "Distribución por línea" agregada por HU-13 y la sección "Ventas brutas" agregada por HU-14; desde HU-11, calcula el R² que se guarda, y los periodos siguen los nombres del historial; desde HU-31, lleva el aviso de recálculo y muestra la proyección vigente también con menos de 5 periodos; desde HU-10, lleva la sección "Gráfico de tendencia" | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/proyeccion/unidades.html` | HU-09 (TI-09.2), HU-13 (TI-13.2), HU-14 (TI-14.2), HU-11 (TI-11.2 y TI-11.3), HU-31 (TI-31.2), HU-10 (TI-10.2) | 21/12/2026; modificado el 28/12/2026 |
+| Pantalla de proyección de unidades (URL `proyeccion_unidades`), con la sección "Distribución por línea" agregada por HU-13 y la sección "Ventas brutas" agregada por HU-14; desde HU-11, calcula el R² que se guarda, y los periodos siguen los nombres del historial; desde HU-31, lleva el aviso de recálculo y muestra la proyección vigente también con menos de 5 periodos; desde HU-10, lleva la sección "Gráfico de tendencia"; desde HU-34, la sección "Comparar con otros valores", con su propio formulario | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/proyeccion/unidades.html` | HU-09 (TI-09.2), HU-13 (TI-13.2), HU-14 (TI-14.2), HU-11 (TI-11.2 y TI-11.3), HU-31 (TI-31.2), HU-10 (TI-10.2), HU-34 (TI-34.2) | 21/12/2026; modificado el 30/12/2026 |
 | Participación calculada de un grupo (`ParticipacionInvalida`, `calcular_participacion`); desde HU-33, un grupo sin ventas queda en 0 y el remanente va a la última línea con ventas | Cálculo | `calculos/servicios.py` | HU-12 (TI-12.1), HU-33 (TI-33.2) | 21/12/2026; modificado el 26/12/2026 |
 | Validación de la participación manual (`validar_participacion_manual`) | Cálculo | `calculos/servicios.py` | HU-12 (TI-12.1) | 21/12/2026 |
 | Participación de un presupuesto, calculada o manual (`obtener_participacion`) | Servicio | `core/servicios.py` | HU-12 (TI-12.1) | 21/12/2026 |
@@ -2162,7 +2192,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Disponibilidad de los Casos 1 y 2 en el script de casos de prueba | Datos de prueba | `fixtures/cargar_casos_prueba.py` | HU-28 (TI-28.2) | 28/12/2026 |
 | Marca de proyección pendiente de recalcular (`_marcar_pendiente`, que escribe `Presupuesto.pendiente_recalculo`) | Servicio | `core/servicios.py` | HU-31 (TI-31.1) | 28/12/2026 |
 | Aviso de recálculo, para el historial, "Proyección de unidades" y "Resumen" | Plantilla | `web/templates/web/proyeccion/_pendiente_recalculo.html` | HU-31 (TI-31.2) | 28/12/2026 |
-| Datos de la proyección vigente para "Proyección de unidades" (`_datos_vigente`); desde HU-10, también los del gráfico | Vista | `web/views.py` | HU-31 (TI-31.2), HU-10 (TI-10.2) | 28/12/2026 |
+| Datos de la proyección vigente para "Proyección de unidades" (`_datos_vigente`); desde HU-10, también los del gráfico; desde HU-34, también los de la comparación | Vista | `web/views.py` | HU-31 (TI-31.2), HU-10 (TI-10.2), HU-34 (TI-34.2) | 28/12/2026; modificado el 30/12/2026 |
 | Proyecto Android, con el identificador `predicont.espoch`, versiones fijas, Java 21 y Android 8.0 (API 26) como mínimo | Estructura (app) | `android/`, `android/gradle/libs.versions.toml`, `android/app/build.gradle.kts` | HU-20 (TI-20.1), HU-21 (TI-21.1) | 28/12/2026 |
 | Dirección de la API (`BuildConfig.URL_API`): la de la PC al desarrollar y la de Render en el APK final (`urlApiRender`, vacía hasta IT-02) | Configuración (app) | `android/app/build.gradle.kts`, `android/gradle.properties`, `android/app/src/debug/` | HU-20 (TI-20.1) | 28/12/2026 |
 | Clientes de la API y repositorios, creados una sola vez (`PredicontApp`, `Contenedor`) | Estructura (app) | `android/app/src/main/java/predicont/espoch/PredicontApp.kt`, `android/app/src/main/java/predicont/espoch/Contenedor.kt` | HU-20 (TI-20.1, TI-20.2) | 28/12/2026 |
@@ -2211,6 +2241,9 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Qué parte es cada categoría y cada producto, en unidades y en dinero (`circulo`, `todasLasFilas`) | Función (app) | `android/app/src/main/java/predicont/espoch/pantallas/graficos/Circulo.kt` | HU-23 (TI-23.2) | 30/12/2026 |
 | Gráfico circular que se toca (`CirculoView`), con su lista al lado o debajo (`CirculoConLista`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/graficos/CirculoView.kt`, `android/app/src/main/res/layout/vista_circulo.xml`, `android/app/src/main/res/layout/fila_circulo.xml` | HU-23 (TI-23.2) | 30/12/2026 |
 | "Ver cómo se calculó" de "Gráficos" (`cuenta`), dentro de `PlegableLayout` | Función y pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/graficos/Cuenta.kt`, `android/app/src/main/res/layout/vista_cuenta.xml` | HU-23 (TI-23.1) | 30/12/2026 |
+| Guardar o quitar los valores de referencia de a y b (`guardar_valores_referencia`) y su proyección al lado de la oficial, con la diferencia (`obtener_proyeccion_referencia`) | Servicio | `core/servicios.py` | HU-34 (TI-34.1) | 30/12/2026 |
+| Casilla de un número con coma decimal (`CampoReferencia`) y formulario de los valores de referencia (`ReferenciaForm`) | Formulario | `web/forms.py` | HU-34 (TI-34.2) | 30/12/2026 |
+| Sección "Comparar con otros valores", para "Proyección de unidades" (`_datos_referencia`, `_guardar_referencia`, `_aviso_referencia`) | Vista y plantilla | `web/views.py`, `web/templates/web/proyeccion/_referencia.html` | HU-34 (TI-34.2) | 30/12/2026 |
 
 ## 12. Material de referencia
 
@@ -2248,7 +2281,7 @@ Trabajo previo que sirve como idea para las historias pendientes. No cuenta como
 | 22/12/2026 | Al registrar una empresa, la unidad de medida se puede escribir y el sistema sugiere unidades de referencia | Sprint Review 1, pedido del PO |
 | 22/12/2026 | Sprint 2 con 40 puntos: se agrega HU-33, ajustes de la Sprint Review 1 (3 puntos). Reparto: Anthony HU-13, HU-30 y HU-19; Heidy HU-01, HU-33 y HU-15; Rosa HU-18, HU-14 y HU-29 | Equipo, Sprint Planning 2 |
 | 22/12/2026 | Calendario del Sprint 2: TI-19.1 y TI-19.3 pasan a Rosa y TI-00.4 a Heidy; y se agrega TI-01.6 para Heidy; 63 horas en total | Equipo, Sprint Planning 2 |
-| 22/12/2026 | En modo calculado, el remanente va a la última línea con ventas; las líneas sin ventas reciben 0 | Equipo; se informa al PO en la Sprint Review 2, porque ajusta su respuesta sobre el remanente |
+| 22/12/2026 | En modo calculado, el remanente va a la última línea con ventas; las líneas sin ventas reciben 0 | Equipo; se informa al PO en la Sprint Review conjunta de los Sprints 2 y 3, porque ajusta su respuesta sobre el remanente |
 | 22/12/2026 | Al guardar un precio, un descuento, el % de contado o la participación, los montos se recalculan solos; si falta un precio, quedan vacíos | Equipo |
 | 22/12/2026 | El contador ve solo sus empresas y la que crea se le asigna sola; el superadministrador ve todas; el gerente consulta desde la app | Equipo |
 | 22/12/2026 | La API usa `simplejwt` y `drf-spectacular`; los datos que no se pueden calcular van en `null` | Equipo |
@@ -2258,10 +2291,10 @@ Trabajo previo que sirve como idea para las historias pendientes. No cuenta como
 | 22/12/2026 | El CP-10 de la guía se cumple en el Sprint 3 con una segunda tabla de valores de referencia; el oficial sigue siendo el calculado | Equipo |
 | 22/12/2026 | Si falta un dato, se bloquea solo lo que depende de él y se avisa cuál es | Equipo |
 | 23/12/2026 | La contraseña que pone otra persona es temporal, y el usuario debe cambiarla en la web antes de usar el sistema | Equipo |
-| 24/12/2026 | Si el remanente sale negativo al proyectar, se guarda solo el total de cada periodo, sin reparto ni montos y con un aviso; al guardar porcentajes o cambiar de modo, no se guarda nada | Equipo (D-A4); se informa al PO en la Sprint Review 2 |
+| 24/12/2026 | Si el remanente sale negativo al proyectar, se guarda solo el total de cada periodo, sin reparto ni montos y con un aviso; al guardar porcentajes o cambiar de modo, no se guarda nada | Equipo (D-A4); se informa al PO en la Sprint Review conjunta de los Sprints 2 y 3 |
 | 24/12/2026 | La última línea con ventas se determina por las unidades del historial. Los botones de modo de participación también recalculan | Equipo (D-A4) |
 | 24/12/2026 | Si al pulsar "usar calculada" o "usar manual" no se puede repartir por cualquier motivo (falta un % o no hay ventas) y hay una proyección vigente, el modo no cambia, se conserva el reparto anterior y se muestra el motivo | Equipo, plan de HU-13 |
-| 24/12/2026 | En modo manual, el remanente va a la última línea con porcentaje mayor que 0; las líneas con 0 % reciben 0. Cambia el CP-10 | Equipo; se informa al PO en la Sprint Review 2, porque ajusta su respuesta sobre el remanente |
+| 24/12/2026 | En modo manual, el remanente va a la última línea con porcentaje mayor que 0; las líneas con 0 % reciben 0. Cambia el CP-10 | Equipo; se informa al PO en la Sprint Review conjunta de los Sprints 2 y 3, porque ajusta su respuesta sobre el remanente |
 | 26/12/2026 | Sprint 3 con 44 puntos: se agrega HU-34, valores de referencia (3 puntos), y HU-23 y HU-25 vuelven de la reserva, porque la rúbrica final evalúa el gráfico de tendencia y el manejo de errores de la app. Reparto: Anthony HU-11, HU-34, IT-02 y HU-24; Heidy HU-28, HU-31, HU-10 y HU-23; Rosa HU-20, HU-21, HU-22 y HU-25 | Equipo, Sprint Planning 3 |
 | 26/12/2026 | Los valores de referencia de a y b se escriben los dos o ninguno; su proyección se ve en una tabla con la oficial y la diferencia, y no se guarda | Equipo, especificación de HU-34 |
 | 26/12/2026 | La disponibilidad se compara con el total de la empresa en cada periodo y se ve solo en la web | Equipo, especificación de HU-28 |
@@ -2273,4 +2306,5 @@ Trabajo previo que sirve como idea para las historias pendientes. No cuenta como
 | 26/12/2026 | Maquetas de la app aprobadas (sección 8). La app explica con preguntas y gráficos, deja las fórmulas en "Ver cómo se calculó" y solo hace cuentas para mostrar. Los gráficos se ven por categoría y producto, en unidades y en dinero. Un botón "Mis empresas" reemplaza a la flecha, la pestaña del detalle se llama según el tipo de periodo y todo se acomoda al tamaño del celular. Se agregan el CP-32, el CP-33 y el CP-34 | Anthony, maquetas de la app |
 | 26/12/2026 | La API entrega lo que marca la tendencia en cada periodo vendido (`tendencia`), para explicar la confiabilidad. Se calcula en HU-11 y lo usa también HU-10. Se agrega el CP-31 | Anthony, maquetas de la app |
 | 26/12/2026 | Los gráficos de la app usan MPAndroidChart 3.1.0 | Anthony, maquetas de la app |
-| 26/12/2026 | Los periodos proyectados siguen el nombre que usa la empresa: T6 y T7, Mayo y Junio. Si los nombres no siguen un orden, queda "Periodo 6". Precisa la decisión del 22/12 (D-A2). Se agregan TI-11.3 y el CP-35 | Anthony (D-A5); se informa al PO en la Sprint Review 2 |
+| 26/12/2026 | Los periodos proyectados siguen el nombre que usa la empresa: T6 y T7, Mayo y Junio. Si los nombres no siguen un orden, queda "Periodo 6". Precisa la decisión del 22/12 (D-A2). Se agregan TI-11.3 y el CP-35 | Anthony (D-A5); se informa al PO en la Sprint Review conjunta de los Sprints 2 y 3 |
+| 30/12/2026 | La Sprint Review 2, prevista para el 29/12, no se realizó. Se presenta junto con la del Sprint 3, y ahí se informan al PO las decisiones pendientes | Anthony |
