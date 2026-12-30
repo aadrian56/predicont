@@ -1732,6 +1732,41 @@ Tareas de ingeniería:
 | TI-21.1 | "Mis empresas", cabecera, menú inferior con las cuatro pestañas y consultas a la API | Desarrollo | 3 | Rosa | 30/12 |
 | TI-21.2 | Pestaña "Resumen", con pruebas | Desarrollo | 4 | Rosa | 31/12 |
 
+#### Implementado
+
+Hecha el 29/12/2026. Pull requests #72 (especificación, plan, TI-21.1 y corrección de F-R5) y #73 (corrección de F-R6, TI-21.2, pruebas de aceptación, revisión y cierre). Ficha: [HU-21](historias/HU-21.md).
+
+TI-21.1 (Rosa): las cuatro consultas de una empresa (`EmpresaRepositorio`); "Mis empresas", con una tarjeta por empresa (`EmpresasFragment`, `EmpresasAdapter`); la empresa abierta, con la cabecera, el menú y las cuatro pestañas (`EmpresaFragment`, `EmpresaViewModel`); y las piezas comunes (`Formato.kt`, `BarrasView`, `colorCategoria` y los estilos). Pruebas con CP-11, CP-12 y CP-20 en `ConsultasDeEmpresaTest`; lo que se lee en la tarjeta, en `TarjetaTest`.
+
+TI-21.2 (Rosa): la pestaña "Resumen" (`ResumenFragment`, `TextosResumen`), con los avisos, el total, las barras, el cobro y los cuatro datos del final. Pruebas con CP-11, CP-12, CP-20 y CP-34 en `TextosResumenTest`.
+
+Lo que usan las historias siguientes. Las rutas parten de `android/app/src/main/java/predicont/espoch/`; las que empiezan con `res/`, de `android/app/src/main/`; y las que empiezan con `android/`, de la raíz del repositorio:
+
+| Elemento | Qué hace |
+|---|---|
+| `empresaViewModel()` y `EmpresaViewModel` (`pantallas/empresas/`) | Lo que se sabe de la empresa abierta: `empresa` y, en `estado`, `resumen`, `presupuesto`, `datos`, `proyeccion`, `cargando` y `mensaje`. Cada dato está en `null` hasta que llega. Las pestañas solo dibujan: no consultan a la API |
+| `EmpresaRepositorio` (`datos/`) | Las consultas `empresas`, `resumen`, `presupuesto`, `datos` y `proyeccion`. Todo lo que la app sabe de una empresa pasa por aquí: aquí lo guarda HU-25 |
+| `EmpresaFragment` (`pantallas/empresas/`) | La cabecera, el menú, la barra de carga y el mensaje de error, iguales para las cuatro pestañas. HU-25 agrega aquí la fecha y "Reintentar" |
+| `DetalleFragment` (`pantallas/detalle/`) y `ConfiabilidadFragment` (`pantallas/confiabilidad/`) | Las pestañas que llenan HU-22 y HU-24, cada una con su diseño y su archivo de textos. Cada historia cambia solo los archivos de la suya |
+| `Formato.kt` (`pantallas/comun/`) | Escribe los números, los porcentajes y los periodos igual en toda la app: ninguna pantalla los escribe por su cuenta. Un dato en `null` sale como "—" |
+| `BarrasView` (`pantallas/comun/`) | Una barra por periodo, con la altura desde 0 y textos arriba y abajo. HU-22 y HU-24 hacen las suyas, porque van apiladas o llevan una línea encima |
+| `colorCategoria(posicion)` (`pantallas/comun/Categorias.kt`) | El color según el lugar de la categoría en `/datos/`; desde la sexta, el de "Otras" |
+| `TextoConFlecha` (`pantallas/comun/`) | Una línea con la flecha y el color de cuánto sube o baja |
+| Estilos `Pregunta`, `Explicacion`, `Recuadro`, `Aviso`, `NombreDato` y `Dato` (`res/values/estilos.xml`) | Las partes que se repiten en las pestañas. En el archivo, sus nombres empiezan con `Widget.Predicont.` |
+| `Casos` (`android/app/src/test/java/predicont/espoch/Casos.kt`) | Las respuestas de la API de los Casos 1 y 2, y del Caso 1 sin el precio de Niños, para las pruebas de cualquier pantalla |
+
+Decisiones al construir:
+- Al abrir una empresa, y cada vez que se vuelve a la app, se hacen las cuatro consultas a la vez; al cambiar de pestaña, ninguna. Mientras llega la respuesta se sigue viendo lo anterior.
+- Si falla una consulta, se ve lo que sí llegó y un solo mensaje, debajo de la cabecera. Con un 403 o un 404 se borra lo que se veía y sale el motivo de la API: se perdió el acceso, o la empresa o su proyección ya no existen.
+- La app no calcula montos, unidades ni indicadores: solo resta de 100 el porcentaje de contado. Los montos se leen como `BigDecimal` y pasan a `Float` solo para dibujar.
+- `Formato.kt` redondea con `HALF_UP`, como la web. Por sí solo, Android redondea la mitad al par.
+- Los montos no se parten en dos líneas: si uno no entra, se achica su letra. En las tarjetas, las barras se angostan hasta que entran todas; en "Resumen", si no entran, se deslizan de lado.
+- El botón "Mis empresas" baja a otra fila si al lado se partiría una palabra del nombre de la empresa (F-R6).
+- "Salir" y el menú no responden durante el primer medio segundo, para que un doble toque en la pantalla anterior no los active.
+- Se agregó la librería `navigation-ui`, de la misma versión que Navigation, para unir el menú con las pestañas.
+- Límites conocidos: falta ver la app en Android 8.0 y con el servidor de Render.
+- Sin cambios en Django: no hay modelos, migraciones ni endpoints nuevos.
+
 ### HU-22 Detalle por categoría y producto en la app
 
 Responsable: Rosa. Puntos: 3. Depende de: HU-21. Épica: E6.
@@ -2027,24 +2062,31 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Marca de proyección pendiente de recalcular (`_marcar_pendiente`, que escribe `Presupuesto.pendiente_recalculo`) | Servicio | `core/servicios.py` | HU-31 (TI-31.1) | 28/12/2026 |
 | Aviso de recálculo, para el historial, "Proyección de unidades" y "Resumen" | Plantilla | `web/templates/web/proyeccion/_pendiente_recalculo.html` | HU-31 (TI-31.2) | 28/12/2026 |
 | Datos de la proyección vigente para "Proyección de unidades" (`_datos_vigente`); desde HU-10, también los del gráfico | Vista | `web/views.py` | HU-31 (TI-31.2), HU-10 (TI-10.2) | 28/12/2026 |
-| Proyecto Android, con el identificador `predicont.espoch`, versiones fijas, Java 21 y Android 8.0 (API 26) como mínimo | Estructura (app) | `android/`, `android/gradle/libs.versions.toml`, `android/app/build.gradle.kts` | HU-20 (TI-20.1) | 28/12/2026 |
+| Proyecto Android, con el identificador `predicont.espoch`, versiones fijas, Java 21 y Android 8.0 (API 26) como mínimo | Estructura (app) | `android/`, `android/gradle/libs.versions.toml`, `android/app/build.gradle.kts` | HU-20 (TI-20.1), HU-21 (TI-21.1) | 28/12/2026 |
 | Dirección de la API (`BuildConfig.URL_API`): la de la PC al desarrollar y la de Render en el APK final (`urlApiRender`, vacía hasta IT-02) | Configuración (app) | `android/app/build.gradle.kts`, `android/gradle.properties`, `android/app/src/debug/` | HU-20 (TI-20.1) | 28/12/2026 |
 | Clientes de la API y repositorios, creados una sola vez (`PredicontApp`, `Contenedor`) | Estructura (app) | `android/app/src/main/java/predicont/espoch/PredicontApp.kt`, `android/app/src/main/java/predicont/espoch/Contenedor.kt` | HU-20 (TI-20.1, TI-20.2) | 28/12/2026 |
-| Consultas a la API (`ApiPredicont`, `Consultas`, `crearClienteHttp`) y su resultado (`Respuesta`) | Datos (app) | `android/app/src/main/java/predicont/espoch/datos/remoto/`, `android/app/src/main/java/predicont/espoch/datos/Respuesta.kt` | HU-20 (TI-20.1, TI-20.2) | 28/12/2026 |
-| Empresas de quien inició sesión (`EmpresaRepositorio`, `Empresa`) | Datos (app) | `android/app/src/main/java/predicont/espoch/datos/EmpresaRepositorio.kt`, `android/app/src/main/java/predicont/espoch/datos/remoto/Empresa.kt` | HU-20 (TI-20.1) | 28/12/2026 |
+| Consultas a la API (`ApiPredicont`, `Consultas`, `crearClienteHttp`) y su resultado (`Respuesta`) | Datos (app) | `android/app/src/main/java/predicont/espoch/datos/remoto/`, `android/app/src/main/java/predicont/espoch/datos/Respuesta.kt` | HU-20 (TI-20.1, TI-20.2), HU-21 (TI-21.1) | 28/12/2026 |
+| Empresas de quien inició sesión y, de cada una, su resumen, presupuesto, datos y proyección (`EmpresaRepositorio`, `Empresa`) | Datos (app) | `android/app/src/main/java/predicont/espoch/datos/EmpresaRepositorio.kt`, `android/app/src/main/java/predicont/espoch/datos/remoto/Empresa.kt` | HU-20 (TI-20.1), HU-21 (TI-21.1) | 28/12/2026 |
 | Iniciar, mantener y cerrar la sesión (`SesionRepositorio`), con los tokens cifrados (`AlmacenSesion`, `SesionCifrada`) y fuera de las copias de Android | Datos (app) | `android/app/src/main/java/predicont/espoch/datos/SesionRepositorio.kt`, `android/app/src/main/java/predicont/espoch/datos/local/`, `android/app/src/main/res/xml/reglas_copia.xml` | HU-20 (TI-20.2) | 28/12/2026 |
 | Token en cada consulta y su renovación automática (`InterceptorSesion`) | Datos (app) | `android/app/src/main/java/predicont/espoch/datos/remoto/InterceptorSesion.kt` | HU-20 (TI-20.2) | 28/12/2026 |
 | Franja de servidor lento a los 5 segundos (`AvisoServidor`) | Datos (app) | `android/app/src/main/java/predicont/espoch/datos/remoto/AvisoServidor.kt`, `android/app/src/main/java/predicont/espoch/pantallas/PrincipalActivity.kt` | HU-20 (TI-20.2) | 28/12/2026 |
-| Única actividad, que elige la pantalla según la sesión (`PrincipalActivity`), y navegación | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/PrincipalActivity.kt`, `android/app/src/main/res/navigation/navegacion.xml` | HU-20 (TI-20.1, TI-20.2) | 28/12/2026 |
+| Única actividad, que elige la pantalla según la sesión (`PrincipalActivity`), y navegación | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/PrincipalActivity.kt`, `android/app/src/main/res/navigation/navegacion.xml` | HU-20 (TI-20.1, TI-20.2), HU-21 (TI-21.1) | 28/12/2026 |
 | Inicio de sesión (`InicioSesionFragment`, `AccesoViewModel`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/sesion/`, `android/app/src/main/res/layout/formulario_inicio_sesion.xml` | HU-20 (TI-20.2) | 28/12/2026 |
 | Láminas que pasan solas (`LaminasView`, `Lamina`) y diseño común de las pantallas de acceso | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/comun/`, `android/app/src/main/res/layout/fragment_acceso.xml` | HU-20 (TI-20.2) | 28/12/2026 |
-| "Mis empresas", con los nombres y el botón "Salir" (`EmpresasFragment`, `EmpresasViewModel`, `EmpresasAdapter`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/empresas/`, `android/app/src/main/res/layout/fragment_empresas.xml` | HU-20 (TI-20.2) | 28/12/2026 |
-| Texto de cada error, igual en toda la app (`mensaje`) | Función (app) | `android/app/src/main/java/predicont/espoch/pantallas/comun/Mensajes.kt`, `android/app/src/main/res/values/textos_comunes.xml` | HU-20 (TI-20.2) | 28/12/2026 |
-| Tema, letra, colores de la web y de las categorías (`colores_categorias`), estilos y medidas | Diseño (app) | `android/app/src/main/res/values/`, `android/app/src/main/res/font/` | HU-20 (TI-20.1, TI-20.2) | 28/12/2026 |
+| "Mis empresas", con una tarjeta por empresa y el botón "Salir" (`EmpresasFragment`, `EmpresasViewModel`, `EmpresasAdapter`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/empresas/`, `android/app/src/main/res/layout/fragment_empresas.xml`, `android/app/src/main/res/layout/item_empresa.xml` | HU-20 (TI-20.2), HU-21 (TI-21.1, TI-21.2) | 28/12/2026; modificado el 29/12/2026 |
+| Texto de cada error, igual en toda la app (`mensaje`) | Función (app) | `android/app/src/main/java/predicont/espoch/pantallas/comun/Mensajes.kt`, `android/app/src/main/res/values/textos_comunes.xml` | HU-20 (TI-20.2), HU-21 (TI-21.1) | 28/12/2026 |
+| Tema, letra, colores de la web y de las categorías (`colores_categorias`), estilos y medidas | Diseño (app) | `android/app/src/main/res/values/`, `android/app/src/main/res/font/` | HU-20 (TI-20.1, TI-20.2), HU-21 (TI-21.1, TI-21.2) | 28/12/2026; modificado el 29/12/2026 |
 | Librería de los gráficos, MPAndroidChart 3.1.0, instalada para HU-23 | Configuración (app) | `android/gradle/libs.versions.toml`, `android/app/build.gradle.kts` | HU-20 (TI-20.1) | 28/12/2026 |
 | Datos del gráfico de tendencia, una fila por periodo (`obtener_grafico`) | Servicio | `core/servicios.py` | HU-10 (TI-10.1) | 28/12/2026 |
 | Gráfico de tendencia en SVG, con su tabla "Ver los valores", para "Proyección de unidades" (`_datos_grafico`, `_marcas_eje`, `_unidades_o_vacio`) | Vista y plantilla | `web/views.py`, `web/templates/web/proyeccion/_grafico.html` | HU-10 (TI-10.2) | 28/12/2026 |
 | Letra de la web (Bricolage Grotesque), guardada en el proyecto con su licencia | Estático | `web/static/web/fuentes/` | HU-10 (TI-10.2, F-H3) | 28/12/2026 |
+| Lo que entrega cada consulta de una empresa (`Resumen`, `Presupuesto`, `DatosEmpresa`, `Proyeccion`), con los montos en `BigDecimal` (`Decimales.kt`) | Datos (app) | `android/app/src/main/java/predicont/espoch/datos/remoto/` | HU-21 (TI-21.1) | 28/12/2026 |
+| Una empresa abierta: cabecera, menú inferior, carga y errores (`EmpresaFragment`), y sus cuatro consultas (`EmpresaViewModel`, `empresaViewModel()`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/empresas/`, `android/app/src/main/res/layout/fragment_empresa.xml`, `android/app/src/main/res/navigation/pestanas.xml`, `android/app/src/main/res/menu/pestanas.xml` | HU-21 (TI-21.1, TI-21.2) | 28/12/2026; modificado el 29/12/2026 |
+| Pestaña "Resumen" (`ResumenFragment`, `TextosResumen`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/resumen/`, `android/app/src/main/res/layout/fragment_resumen.xml` | HU-21 (TI-21.2) | 29/12/2026 |
+| Las otras tres pestañas, para que cada historia llene la suya: "Gráficos" (HU-23), "Por mes" (HU-22) y "Confiabilidad" (HU-24) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/graficos/`, `android/app/src/main/java/predicont/espoch/pantallas/detalle/`, `android/app/src/main/java/predicont/espoch/pantallas/confiabilidad/` | HU-21 (TI-21.1) | 28/12/2026 |
+| Cómo se escriben los números, los porcentajes y los periodos en toda la app (`Formato.kt`) | Función (app) | `android/app/src/main/java/predicont/espoch/pantallas/comun/Formato.kt` | HU-21 (TI-21.1, TI-21.2) | 28/12/2026; modificado el 29/12/2026 |
+| Barras por periodo (`BarrasView`), línea con flecha (`TextoConFlecha`) y color de cada categoría (`colorCategoria`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/comun/`, `android/app/src/main/res/values/attrs.xml` | HU-21 (TI-21.1, TI-21.2) | 28/12/2026; modificado el 29/12/2026 |
+| Respuestas de la API de los Casos 1 y 2, y del Caso 1 sin el precio de Niños, para las pruebas de la app (`Casos`) | Datos de prueba | `android/app/src/test/resources/casos/`, `android/app/src/test/java/predicont/espoch/Casos.kt` | HU-21 (TI-21.1) | 28/12/2026 |
 
 ## 12. Material de referencia
 

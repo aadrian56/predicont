@@ -38,13 +38,16 @@
          recuadro que la contesta y el aviso. El margen lo pone cada diseño. -->
     <style name="Widget.Predicont.Pregunta" parent="Widget.MaterialComponents.TextView">
         <item name="android:textSize">21sp</item>
+        <item name="android:includeFontPadding">false</item>
         <item name="android:textColor">@color/texto</item>
         <item name="android:letterSpacing">-0.02</item>
+        <item name="android:breakStrategy">balanced</item>
         <item name="fontFamily">@font/bricolage_negrita</item>
     </style>
 
     <style name="Widget.Predicont.Explicacion" parent="Widget.MaterialComponents.TextView">
         <item name="android:textSize">15sp</item>
+        <item name="android:includeFontPadding">false</item>
         <item name="android:textColor">@color/texto_ayuda</item>
     </style>
 
@@ -60,6 +63,29 @@
         <item name="android:paddingVertical">10dp</item>
         <item name="android:textSize">15sp</item>
         <item name="android:textColor">@color/texto</item>
+    </style>
+
+    <!-- Un dato y, arriba, su nombre: los del final de "Resumen". -->
+    <style name="Widget.Predicont.NombreDato" parent="Widget.MaterialComponents.TextView">
+        <item name="android:textSize">14sp</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:textColor">@color/texto_ayuda</item>
+    </style>
+    <style name="Widget.Predicont.Dato" parent="Widget.MaterialComponents.TextView">
+        <item name="android:textSize">18sp</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:textColor">@color/texto</item>
+        <item name="android:letterSpacing">-0.011</item>
+        <item name="fontFamily">@font/bricolage_seminegrita</item>
+    </style>
+
+    <!-- Un número no se parte en dos líneas: si no entra, se achica la letra. Para eso necesita un alto fijo.
+         La letra más chica va en dp: así entra aunque la del teléfono sea muy grande. -->
+    <style name="Widget.Predicont.Dato.Monto">
+        <item name="android:maxLines">1</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMaxTextSize">18sp</item>
+        <item name="android:autoSizeMinTextSize">10dp</item>
     </style>
 
     <!-- El menú de abajo de una empresa abierta. Los dos grosores ya vienen en su letra: Material no debe
@@ -83,5 +109,43 @@
     </style>
     <style name="ThemeOverlay.Predicont.Menu" parent="ThemeOverlay.Material3.BottomNavigationView">
         <item name="colorOnSurfaceVariant">@color/texto_ayuda</item>
+    </style>
+
+    <!-- El botón de una categoría o de un producto, en "Gráficos". Se ve de 44dp de alto, como en la maqueta, pero
+         se puede tocar en 48dp. -->
+    <style name="Widget.Predicont.BotonGrafico" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:minWidth">48dp</item>
+        <item name="android:maxWidth">240dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:insetTop">2dp</item>
+        <item name="android:insetBottom">2dp</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textColor">@color/boton_grafico_texto</item>
+        <item name="fontFamily">@font/bricolage_seminegrita</item>
+        <item name="backgroundTint">@color/boton_grafico_fondo</item>
+        <item name="strokeColor">@color/boton_grafico_borde</item>
+    </style>
+
+    <!-- Un lado del selector de unidades o dinero, en "Gráficos". Se ve de 44dp de alto, como en la maqueta, pero se
+         puede tocar en todo el alto del selector. -->
+    <style name="Widget.Predicont.BotonSelector" parent="Widget.Material3.Button.TextButton">
+        <item name="android:minHeight">52dp</item>
+        <item name="android:insetTop">4dp</item>
+        <item name="android:insetBottom">4dp</item>
+        <item name="android:insetLeft">2dp</item>
+        <item name="android:insetRight">2dp</item>
+        <item name="android:paddingStart">10dp</item>
+        <item name="android:paddingEnd">10dp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textColor">@color/boton_grafico_texto</item>
+        <item name="fontFamily">@font/bricolage_seminegrita</item>
+        <item name="backgroundTint">@color/boton_selector_fondo</item>
+        <item name="cornerRadius">11dp</item>
     </style>
 </resources>

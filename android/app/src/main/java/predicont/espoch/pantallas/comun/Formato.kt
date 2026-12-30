@@ -1,5 +1,8 @@
 package predicont.espoch.pantallas.comun
 
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.RelativeSizeSpan
 import androidx.annotation.StringRes
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -11,7 +14,7 @@ import predicont.espoch.R
 // Cómo se escriben los datos en toda la app, igual que en la web. Las reglas están en HU-21, sección 5.
 
 /** Lo que se ve si la API no entrega un dato: nunca un 0. */
-private const val SIN_DATO = "—"
+const val SIN_DATO = "—"
 
 /** Separa los miles y el signo de %. Es un espacio que no deja partir el número entre dos líneas. */
 private const val ESPACIO = '\u00A0'
@@ -23,6 +26,15 @@ fun monto(valor: BigDecimal?): String = valor?.let { escribir(it, "#,##0.00") } 
 
 /** "12 345,60 USD" */
 fun conMoneda(valor: BigDecimal?, moneda: String): String = if (valor == null) SIN_DATO else "${monto(valor)} $moneda"
+
+/**
+ * Un monto ya escrito, "12 345,60 USD", con la moneda en letra más chica. [parte]: cuánto mide en relación
+ * con el número. La moneda empieza en el primer espacio común, porque el de los miles es otro.
+ */
+fun conMonedaChica(escrito: String, parte: Float): CharSequence = SpannableString(escrito).apply {
+    val moneda = escrito.indexOf(' ')
+    if (moneda >= 0) setSpan(RelativeSizeSpan(parte), moneda, length, Spanned.SPAN_INCLUSIVE_EXCLUSIVE)
+}
 
 /** "2 500" */
 fun entero(valor: Long): String = escribir(valor.toBigDecimal(), "#,##0")
@@ -46,6 +58,16 @@ fun parteDelTotal(parte: BigDecimal?, total: BigDecimal?): String {
 }
 
 fun parteDelTotal(parte: Long, total: Long): String = parteDelTotal(parte.toBigDecimal(), total.toBigDecimal())
+
+/**
+ * "1 234,5": con [maximo] decimales como mucho y sin los ceros que sobran, para escribir una cuenta. El
+ * signo menos es el de la ecuación de la API.
+ */
+fun hastaDecimales(valor: BigDecimal, maximo: Int): String {
+    val redondeado = valor.setScale(maximo, RoundingMode.HALF_UP)
+    val numero = escribir(redondeado.abs(), "#,##0.${"#".repeat(maximo)}")
+    return if (redondeado.signum() < 0) "−$numero" else numero
+}
 
 /** Si sobran decimales, la mitad sube, como en la web y en Excel. Por su cuenta, DecimalFormat la lleva al par. */
 private fun escribir(valor: BigDecimal, forma: String): String {

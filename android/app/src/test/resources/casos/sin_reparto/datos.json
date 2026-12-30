@@ -1,0 +1,120 @@
+{
+  "empresa": {
+    "id": 11,
+    "nombre": "CP-17 - Empresa sin ventas",
+    "unidad_medida": "unidades",
+    "moneda": "USD",
+    "tipo_periodo": "MENSUAL"
+  },
+  "categorias": [
+    {
+      "id": 22,
+      "nombre": "A",
+      "precio": null,
+      "productos": []
+    },
+    {
+      "id": 23,
+      "nombre": "B",
+      "precio": null,
+      "productos": []
+    }
+  ],
+  "historial": [
+    {
+      "numero": 1,
+      "etiqueta": "M1",
+      "total_unidades": 0,
+      "lineas": [
+        {
+          "categoria_id": 22,
+          "producto_id": null,
+          "nombre": "A",
+          "unidades": 0
+        },
+        {
+          "categoria_id": 23,
+          "producto_id": null,
+          "nombre": "B",
+          "unidades": 0
+        }
+      ]
+    },
+    {
+      "numero": 2,
+      "etiqueta": "M2",
+      "total_unidades": 0,
+      "lineas": [
+        {
+          "categoria_id": 22,
+          "producto_id": null,
+          "nombre": "A",
+          "unidades": 0
+        },
+        {
+          "categoria_id": 23,
+          "producto_id": null,
+          "nombre": "B",
+          "unidades": 0
+        }
+      ]
+    },
+    {
+      "numero": 3,
+      "etiqueta": "M3",
+      "total_unidades": 0,
+      "lineas": [
+        {
+          "categoria_id": 22,
+          "producto_id": null,
+          "nombre": "A",
+          "unidades": 0
+        },
+        {
+          "categoria_id": 23,
+          "producto_id": null,
+          "nombre": "B",
+          "unidades": 0
+        }
+      ]
+    },
+    {
+      "numero": 4,
+      "etiqueta": "M4",
+      "total_unidades": 0,
+      "lineas": [
+        {
+          "categoria_id": 22,
+          "producto_id": null,
+          "nombre": "A",
+          "unidades": 0
+        },
+        {
+          "categoria_id": 23,
+          "producto_id": null,
+          "nombre": "B",
+          "unidades": 0
+        }
+      ]
+    },
+    {
+      "numero": 5,
+      "etiqueta": "M5",
+      "total_unidades": 0,
+      "lineas": [
+        {
+          "categoria_id": 22,
+          "producto_id": null,
+          "nombre": "A",
+          "unidades": 0
+        },
+        {
+          "categoria_id": 23,
+          "producto_id": null,
+          "nombre": "B",
+          "unidades": 0
+        }
+      ]
+    }
+  ]
+}

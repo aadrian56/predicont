@@ -1,10 +1,7 @@
 package predicont.espoch.pantallas.empresas
 
 import android.text.Layout
-import android.text.SpannableString
-import android.text.Spanned
 import android.text.TextPaint
-import android.text.style.RelativeSizeSpan
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -13,7 +10,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
-import androidx.core.widget.TextViewCompat
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
@@ -23,10 +19,12 @@ import predicont.espoch.databinding.ItemEmpresaBinding
 import predicont.espoch.datos.remoto.Empresa
 import predicont.espoch.datos.remoto.Resumen
 import predicont.espoch.pantallas.comun.Barra
+import predicont.espoch.pantallas.comun.EstiloFlecha
 import predicont.espoch.pantallas.comun.Texto
+import predicont.espoch.pantallas.comun.TextoConFlecha
 import predicont.espoch.pantallas.comun.conMoneda
+import predicont.espoch.pantallas.comun.conMonedaChica
 import predicont.espoch.pantallas.comun.etiquetaCorta
-import predicont.espoch.pantallas.comun.monto
 import predicont.espoch.pantallas.comun.mostrar
 import predicont.espoch.pantallas.comun.porcentaje
 import predicont.espoch.pantallas.comun.seEsperaVender
@@ -37,19 +35,16 @@ import predicont.espoch.pantallas.comun.seEsperaVender
  */
 data class Tarjeta(val empresa: Empresa, val resumen: Resumen?, val amarilla: Boolean)
 
-/** La última línea de una tarjeta. [sube]: `true` si las ventas crecen y `false` si bajan. */
-data class UltimaLinea(val texto: Texto, val sube: Boolean? = null)
-
 /** Cuánto crecen las ventas del primer al último periodo o, si no hay montos, qué es lo que falta. */
-fun ultimaLinea(resumen: Resumen): UltimaLinea? {
+fun ultimaLinea(resumen: Resumen): TextoConFlecha? {
     val crecimiento = resumen.indicadores.crecimientoVentasNetas
     return when {
-        resumen.totales.ventasNetas == null -> resumen.mensaje?.let { UltimaLinea(Texto.DeLaApi(it)) }
+        resumen.totales.ventasNetas == null -> resumen.mensaje?.let { TextoConFlecha(Texto.DeLaApi(it)) }
         resumen.periodos.size == 1 -> null
-        crecimiento == null -> UltimaLinea(con(R.string.empresas_crecimiento, null))
-        crecimiento.signum() > 0 -> UltimaLinea(con(R.string.empresas_crece, crecimiento), sube = true)
-        crecimiento.signum() < 0 -> UltimaLinea(con(R.string.empresas_baja, crecimiento.negate()), sube = false)
-        else -> UltimaLinea(Texto.Propio(R.string.empresas_igual))
+        crecimiento == null -> TextoConFlecha(con(R.string.empresas_crecimiento, null))
+        crecimiento.signum() > 0 -> TextoConFlecha(con(R.string.empresas_crece, crecimiento), sube = true)
+        crecimiento.signum() < 0 -> TextoConFlecha(con(R.string.empresas_baja, crecimiento.negate()), sube = false)
+        else -> TextoConFlecha(Texto.Propio(R.string.empresas_igual))
     }
 }
 
@@ -114,27 +109,12 @@ class EmpresasAdapter(private val alTocar: (Empresa) -> Unit) :
         private fun mostrarMontos(resumen: Resumen, moneda: String) {
             val total = resumen.totales.ventasNetas
             vista.frase.mostrar(seEsperaVender(resumen.periodos.map { it.etiqueta }))
-            vista.total.text = totalConMoneda(total, moneda)
-
-            val ultima = ultimaLinea(resumen)
-            val (flecha, color) = when (ultima?.sube) {
-                true -> R.drawable.ic_sube to R.color.exito
-                false -> R.drawable.ic_baja to R.color.error
-                null -> 0 to R.color.texto_ayuda
-            }
-            vista.crecimiento.mostrar(ultima?.texto)
-            vista.crecimiento.setTextColor(contexto.getColor(color))
-            vista.crecimiento.setCompoundDrawablesRelativeWithIntrinsicBounds(flecha, 0, 0, 0)
-            TextViewCompat.setCompoundDrawableTintList(vista.crecimiento, contexto.getColorStateList(color))
+            vista.total.text = conMonedaChica(conMoneda(total, moneda), PARTE_MONEDA)
+            vista.crecimiento.mostrar(ultimaLinea(resumen), EstiloFlecha.TARJETA)
 
             vista.barras.isVisible = total != null
-            vista.barras.mostrar(resumen.periodos.map { Barra(it.ventasNetas, etiquetaCorta(it.etiqueta)) })
+            vista.barras.mostrar(resumen.periodos.map { Barra(it.ventasNetas, listOf(etiquetaCorta(it.etiqueta))) })
             acomodarBarras()
-        }
-
-        /** "12 345,60 USD", con la moneda en letra más chica. */
-        private fun totalConMoneda(total: BigDecimal?, moneda: String) = SpannableString(conMoneda(total, moneda)).apply {
-            setSpan(RelativeSizeSpan(PARTE_MONEDA), monto(total).length, length, Spanned.SPAN_INCLUSIVE_EXCLUSIVE)
         }
 
         /** Las barras van al lado del total si entran; si no, debajo y a todo lo ancho. */

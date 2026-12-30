@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Una fila de la lista del círculo: solo la elegida lleva fondo. Al tocarla se oscurece un poco. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="@color/borde">
+    <item android:id="@android:id/mask">
+        <shape>
+            <solid android:color="@color/blanco" />
+            <corners android:radius="10dp" />
+        </shape>
+    </item>
+    <item>
+        <selector>
+            <item android:state_selected="true">
+                <shape>
+                    <solid android:color="@color/fila_elegida" />
+                    <corners android:radius="10dp" />
+                </shape>
+            </item>
+        </selector>
+    </item>
+</ripple>

@@ -59,10 +59,10 @@ Tareas comunes del sprint (no tienen ficha; se registran aquí). Responsable del
 | HU-10 | Gráfico de tendencia | Heidy | 3 | Hecha | [HU-10](historias/HU-10.md) | #69 (especificación, plan, TI-10.1, TI-10.2, revisión y cierre) | 28/12/2026 |
 | HU-20 | Iniciar y cerrar sesión en la app | Rosa | 3 | Hecha | [HU-20](historias/HU-20.md) | #61 (especificación, plan y TI-20.1), #64 (corrección de F-R3 y TI-20.2), #68 (pruebas de aceptación, revisión y cierre) | 28/12/2026 |
 | HU-35 | Crear la contraseña en la app | Rosa | 3 | Planificada | [HU-35](historias/HU-35.md) | — | — |
-| HU-21 | Resumen en la app | Rosa | 5 | En progreso (TI-21.1 terminada el 28/12/2026) | [HU-21](historias/HU-21.md) | — | — |
+| HU-21 | Resumen en la app | Rosa | 5 | Hecha | [HU-21](historias/HU-21.md) | #72 (especificación, plan, TI-21.1 y corrección de F-R5), #73 (corrección de F-R6, TI-21.2, pruebas de aceptación, revisión y cierre) | 29/12/2026 |
 | IT-02 | Despliegue y APK | Anthony | 8 | Pendiente | — | — | — |
 | HU-22 | Detalle por categoría y producto en la app | Rosa | 3 | Pendiente | — | — | — |
-| HU-23 | Gráficos en la app | Heidy | 5 | Pendiente | — | — | — |
+| HU-23 | Gráficos en la app | Heidy | 5 | En progreso (TI-23.1 y TI-23.2 terminadas el 29/12/2026) | [HU-23](historias/HU-23.md) | — | — |
 | HU-24 | Confiabilidad y cálculo en la app | Anthony | 3 | Pendiente | — | — | — |
 | HU-25 | Manejo de errores y falta de conexión | Rosa | 3 | Pendiente | — | — | — |
 
@@ -167,6 +167,7 @@ Errores encontrados en código ya entregado o durante la revisión, para el aná
 | F-H3 | 28/12/2026 | Especificación de HU-10, `base.html` | IT-01 (TI-01.3) | Todas las páginas de la web piden la letra a Google, y el navegador no dibuja nada hasta que llega o falla. Con red pero sin internet, la página queda en blanco unos 24 segundos (medido con Edge); sin ninguna red sale al instante, con otra letra. El navegador guarda esa letra 24 horas, así que solo pasa si no abrió la web en ese tiempo. Se corrigió guardando la letra en el proyecto | TI-10.2 (Heidy) | Corregida |
 | F-H4 | 28/12/2026 | Plan de TI-10.2, "Proyección de unidades" | HU-09 (TI-09.1) | Si una proyección supera 2 147 483 647 unidades, "Proyectar y guardar" da error 500 en lugar de un mensaje, porque la base no guarda un número mayor. Basta una cifra mal escrita en el historial, que acepta hasta ese número en cada línea. La proyección anterior sigue vigente. También pasaba con las sumatorias y los montos. Se corrigió en `guardar_proyeccion`: no guarda nada y la pantalla avisa que hay cifras demasiado grandes | TI-00.6, corrección (Heidy) | Corregida |
 | F-H5 | 28/12/2026 | Corrección de F-H4, `/empresas/<id>/precios/` y `/participacion/` | HU-14 (TI-14.2) | Con una proyección de cifras enormes ya guardada, poner un precio alto da error 500 al guardar los precios, porque el monto recalculado no entra en la base (hasta 999 999 999 999,99). También pasa al guardar la participación manual con un porcentaje alto en una línea de precio alto, y al cambiar entre la participación calculada y la manual. Se corrigió como F-H4: no se guarda nada y la pantalla avisa que hay cifras demasiado grandes | TI-00.6, corrección (Heidy) | Corregida |
+| F-H6 | 29/12/2026 | Revisión de HU-23, pruebas de la app | HU-23 (TI-23.1) | Faltaba la prueba automática de la segunda parte de CP-34: al proyectar otra vez, el sexto periodo sale como vendido, con 1 250. Las que había solo comprobaban que antes saliera por vender, con 1 240. La app ya lo hacía bien | TI-23.1, corrección (Heidy) | Corregida |
 
 ### Faltas encontradas por Rosa
 
@@ -177,6 +178,7 @@ Errores encontrados en código ya entregado o durante la revisión, para el aná
 | F-R3 | 28/12/2026 | TI-20.2, al ver la app en el teléfono | HU-20 (TI-20.1) | La app mostraba en grosor normal los textos que deben ir en negrita o seminegrita: la marca, los títulos y los botones. El tema (`themes.xml`) fijaba una letra con `fontFamily`, y esa tiene prioridad sobre el grosor que pide cada texto. TI-20.2 lo resolvió en sus pantallas. Para que no se repita en las de HU-21 a HU-24, ahora la letra va en los estilos de texto del tema | TI-20.1, corrección (Rosa) | Corregida |
 | F-R4 | 28/12/2026 | TI-20.2, al probar la renovación del token | HU-18 (TI-18.1) | Si el usuario ya no existe, `/api/sesion/renovar/` responde 500 y debería responder 401. Solo pasa al borrarlo desde `/admin/`, porque la web los desactiva, y en ese caso sí responde 401. La app dice "El servidor tuvo un problema" cada vez que consulta y no cierra la sesión sola; hay que tocar "Salir". La librería, `djangorestframework-simplejwt` 5.5.1, busca al usuario sin prever que ya no exista | TI-18.1, corrección (Rosa) | Pendiente |
 | F-R5 | 28/12/2026 | Revisión de TI-21.1, búsqueda de datos fijos | HU-21 (TI-21.1) | En `Decimales.kt`, de la app, un comentario usa como ejemplo un monto del Caso 1. Los datos del caso de referencia solo pueden estar en las pruebas y en `fixtures/`. No cambia lo que hace la app | TI-21.1, corrección (Rosa) | Corregida |
+| F-R6 | 29/12/2026 | TI-21.2, al ver la app con la letra del teléfono más grande | HU-21 (TI-21.1) y HU-20 (TI-20.2) | En la cabecera de una empresa, el botón "Mis empresas" deja poco lugar al nombre. En 360 dp de ancho, una palabra larga como "Comercializadora" se parte en dos, aun con la letra normal. Con la letra en 1,3 también se corta el tipo de periodo y la unidad. Con la letra al doble casi no se lee el nombre, y los textos de "Mis empresas" y "Salir" salen cortados por abajo, porque esos botones tienen un alto fijo. La pestaña "Resumen" no tiene el problema | TI-21.1, corrección (Rosa) | Corregida |
 
 ## 8. Tiempos de respuesta de la API
 

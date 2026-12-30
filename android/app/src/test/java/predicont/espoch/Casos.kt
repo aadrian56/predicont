@@ -22,6 +22,12 @@ object Casos {
     /** CP-20: el Caso 1 sin el precio de Niños. */
     val caso1SinPrecio = Caso("caso1_sin_precio")
 
+    /** CP-34: el Caso 1 con junio registrado después de proyectar. */
+    val caso1ConJunio = Caso("caso1_con_junio")
+
+    /** CP-17: una empresa sin ventas. Tiene proyección, pero no reparto. */
+    val sinReparto = Caso("sin_reparto")
+
     /** Un archivo como texto, para que lo entregue un servidor simulado. */
     fun texto(archivo: String): String =
         checkNotNull(javaClass.getResource("/casos/$archivo.json")) { "No existe casos/$archivo.json" }.readText()
@@ -34,4 +40,15 @@ class Caso(val carpeta: String) {
     val presupuesto: Presupuesto by lazy { Casos.leer("$carpeta/presupuesto") }
     val datos: DatosEmpresa by lazy { Casos.leer("$carpeta/datos") }
     val proyeccion: Proyeccion by lazy { Casos.leer("$carpeta/proyeccion") }
+
+    /** El id de una categoría, o el de un producto con el de su categoría. Con "Todo", ninguno. */
+    fun buscar(nombre: String): Pair<Long?, Long?> {
+        if (nombre == "Todo") return null to null
+        for (categoria in datos.categorias) {
+            if (categoria.nombre == nombre) return categoria.id to null
+            val producto = categoria.productos.find { it.nombre == nombre } ?: continue
+            return categoria.id to producto.id
+        }
+        error("No existe $nombre en $carpeta")
+    }
 }

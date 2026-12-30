@@ -26,6 +26,9 @@
     <color name="azul">#4A90D9</color>
     <color name="violeta">#5B3FA0</color>
     <color name="categoria_otras">#BDBBB0</color>
+    <!-- En el círculo: lo que no está elegido, y la elegida si es una de las "Otras". -->
+    <color name="categoria_sin_elegir">#DDDBD0</color>
+    <color name="categoria_de_otras">#6B6A63</color>
     <integer-array name="colores_categorias">
         <item>@color/grafito</item>
         <item>@color/oliva</item>
@@ -36,9 +39,17 @@
 
     <!-- De la maqueta de la app; la web no los usa. -->
     <color name="borde_campo">#8A887D</color>
+    <color name="selector_fondo">#EBE9DF</color>
+    <color name="fila_elegida">#F0EEE5</color>
     <color name="texto_ayuda">#55544D</color>
     <color name="texto_sobre_grafito">#D3D1C6</color>
     <color name="punto_lamina">#77766C</color>
     <color name="sin_proyeccion_fondo">#DEDCD1</color>
     <color name="sin_proyeccion_borde">#A9A79C</color>
+    <color name="credito">#D8D5C8</color>
+    <!-- Grafito al 45 %. -->
+    <color name="borde_barra">#731F201E</color>
+    <!-- Los de exito y error, más claros para que se lean sobre el fondo oscuro. -->
+    <color name="sube_sobre_grafito">#6FCF97</color>
+    <color name="baja_sobre_grafito">#FF9A73</color>
 </resources>

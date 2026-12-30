@@ -1,4 +1,64 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="graficos_provisional">Esta parte todavía no está disponible.</string>
+    <!-- Los botones de arriba. "Todo" y "Todos" van antes de las categorías y de los productos. -->
+    <string name="graficos_todo">Todo</string>
+    <string name="graficos_productos">Productos:</string>
+    <string name="graficos_todos">Todos</string>
+
+    <!-- La tendencia. La pregunta lleva el nombre de la categoría o del producto; las frases, el del periodo. -->
+    <string name="graficos_cuanto_todo">¿Cuánto se va a vender?</string>
+    <string name="graficos_cuanto_de">¿Cuánto se venderá de %1$s?</string>
+    <string name="graficos_se_esperan">Se esperan vender en %1$s.</string>
+    <string name="graficos_se_vendieron">Se vendieron en %1$s.</string>
+    <string name="graficos_sin_ventas">No hay ventas registradas en %1$s.</string>
+    <string name="graficos_ya_vendido">Ya vendido</string>
+    <string name="graficos_por_vender">Por vender</string>
+
+    <!-- El círculo. Con "Todo", la pregunta es cuál va primero, y la frase empieza con su nombre. Con algo elegido, la
+         pregunta lleva el suyo. Las frases llevan el número, la unidad o la moneda, y el primer periodo y el último o,
+         si es uno solo, ese. -->
+    <string name="graficos_mas_unidades">¿Qué se venderá más?</string>
+    <string name="graficos_mas_dinero">¿Qué dejará más dinero?</string>
+    <string name="graficos_cuanto_aporta">¿Cuánto aporta %1$s?</string>
+    <string name="graficos_primera">%1$s: %2$s de cada 100 %3$s, de %4$s a %5$s.</string>
+    <string name="graficos_primera_uno">%1$s: %2$s de cada 100 %3$s, en %4$s.</string>
+    <string name="graficos_aporta">%1$s de cada 100 %2$s, de %3$s a %4$s.</string>
+    <string name="graficos_aporta_uno">%1$s de cada 100 %2$s, en %3$s.</string>
+    <string name="graficos_dinero">Dinero</string>
+    <string name="graficos_otras">Otras</string>
+    <string name="graficos_ventas_brutas">Ventas brutas, antes de los descuentos.</string>
+    <string name="graficos_nada_que_repartir">No hay ventas que repartir.</string>
+
+    <!-- Una categoría o un producto que se agregó después de proyectar. -->
+    <string name="graficos_sin_proyectar">Todavía no está en la proyección. Saldrá cuando se proyecte otra vez en la web.</string>
+
+    <!-- "Ver cómo se calculó". Los números llegan ya escritos. Con "Todo", la recta y la X del periodo. -->
+    <string name="graficos_cuenta_ecuacion">Ecuación de la tendencia</string>
+    <string name="graficos_cuenta_x">En %1$s, X es %2$s</string>
+    <string name="graficos_cuenta_recta">%1$s + %2$s × %3$s = %4$s</string>
+    <string name="graficos_cuenta_recta_baja">%1$s − %2$s × %3$s = %4$s</string>
+    <string name="graficos_cuenta_son">Son %1$s.</string>
+    <string name="graficos_cuenta_se_redondea">Se redondea a %1$s.</string>
+
+    <!-- Con una categoría o un producto, qué parte es y de cuánto. -->
+    <string name="graficos_cuenta_parte_total">Parte de %1$s en el total</string>
+    <string name="graficos_cuenta_parte_categoria">Parte de %1$s dentro de %2$s</string>
+    <string name="graficos_cuenta_en">En %1$s</string>
+    <string name="graficos_cuenta_de">%1$s de %2$s</string>
+    <string name="graficos_cuenta_porcentaje">%1$s de %2$s = %3$s</string>
+    <string name="graficos_cuenta_del_total">El total sale de la ecuación de la tendencia.</string>
+    <string name="graficos_cuenta_de_la_categoria">Primero se calcula %1$s y después se reparte.</string>
+    <string name="graficos_cuenta_remanente">Son %1$s. Recibe lo que falta para completar el total.</string>
+
+    <!-- Según el tipo de periodo de la empresa. El último es para uno que esta versión no conozca. -->
+    <string name="graficos_cuenta_x_semana">X es el número de la semana: %1$s es %2$s y %3$s es %4$s.</string>
+    <string name="graficos_cuenta_x_mes">X es el número del mes: %1$s es %2$s y %3$s es %4$s.</string>
+    <string name="graficos_cuenta_x_trimestre">X es el número del trimestre: %1$s es %2$s y %3$s es %4$s.</string>
+    <string name="graficos_cuenta_x_anio">X es el número del año: %1$s es %2$s y %3$s es %4$s.</string>
+    <string name="graficos_cuenta_x_periodo">X es el número del periodo: %1$s es %2$s y %3$s es %4$s.</string>
+    <string name="graficos_cuenta_vendido_semana">%1$s ya se vendió: es el dato real, no se calcula. Toca una semana por vender para ver su cuenta.</string>
+    <string name="graficos_cuenta_vendido_mes">%1$s ya se vendió: es el dato real, no se calcula. Toca un mes por vender para ver su cuenta.</string>
+    <string name="graficos_cuenta_vendido_trimestre">%1$s ya se vendió: es el dato real, no se calcula. Toca un trimestre por vender para ver su cuenta.</string>
+    <string name="graficos_cuenta_vendido_anio">%1$s ya se vendió: es el dato real, no se calcula. Toca un año por vender para ver su cuenta.</string>
+    <string name="graficos_cuenta_vendido_periodo">%1$s ya se vendió: es el dato real, no se calcula. Toca un periodo por vender para ver su cuenta.</string>
 </resources>
