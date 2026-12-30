@@ -17,4 +17,7 @@
     <!-- Los textos de las barras de la pestaña del detalle. Se usan en el diseño y para medir las columnas. -->
     <dimen name="detalle_titulo_grupo">14sp</dimen>
     <dimen name="detalle_total_barra">13sp</dimen>
+
+    <!-- El nombre de cada barra de "Confiabilidad". Se usa en el diseño y para medir las barras. -->
+    <dimen name="confiabilidad_nombre_barra">14sp</dimen>
 </resources>

@@ -1,6 +1,6 @@
 {% extends "web/base.html" %}
 
-{% block titulo %}Agregar gerente | Predicont{% endblock %}
+{% block titulo %}Crear gerente | Predicont{% endblock %}
 
 {% block ruta %}Gerentes{% endblock %}
 
@@ -8,36 +8,69 @@
 
 <div class="encabezado-pagina">
     <div>
-        <span class="antetitulo">Gerentes</span>
-        <h1 class="titulo-pagina">Agregar gerente</h1>
-        <p class="descripcion-pagina">
-            Crea un gerente nuevo o, si ya existe, agrégale una de tus empresas. El gerente consulta sus empresas desde la app.
-        </p>
+        <p class="migas"><a class="enlace" href="{% url 'gerente_lista' %}">Gerentes</a> / Crear gerente</p>
+        <h1 class="titulo-pagina">Crear gerente</h1>
+        <p class="descripcion-pagina">Tendrá su propio usuario para entrar a la app.</p>
     </div>
 </div>
 
-<div class="tarjeta">
+{% if not hay_empresas %}
+    <div class="aviso aviso-info">
+        <span class="aviso-icono" aria-hidden="true">i</span>
+        <div>
+            <strong>Primero registra una empresa.</strong>
+            Después podrás crear al gerente y elegir qué empresas ve.
+            <a href="{% url 'empresa_crear' %}" class="boton boton-pequeno">Registrar empresa</a>
+        </div>
+    </div>
+{% else %}
+<div class="tarjeta formulario-empresa formulario-gerente">
     <form method="post" novalidate>
         {% csrf_token %}
 
-        {% if form.non_field_errors %}
-            <div class="aviso aviso-error" role="alert">
-                {% for error in form.non_field_errors %}{{ error }}{% endfor %}
+        {% for error in form.non_field_errors %}<div class="aviso aviso-error" role="alert">{{ error }}</div>{% endfor %}
+
+        {% if form.gerente_existente %}
+        <div class="aviso aviso-info" role="alert">
+            <span class="aviso-icono" aria-hidden="true">i</span>
+            <div class="texto-largo">
+                <strong>{{ form.gerente_existente.username }} ya existe y es gerente.</strong>
+                No se crea otra cuenta ni se cambia su contraseña. Puedes darle acceso a las empresas marcadas.
             </div>
+        </div>
         {% endif %}
 
-        {% for campo in form %}
-            <div class="grupo-formulario">
-                <label for="{{ campo.id_for_label }}">{{ campo.label }}</label>
-                {{ campo }}
-                {% if campo.help_text %}<small class="ayuda-campo">{{ campo.help_text }}</small>{% endif %}
-                {% for error in campo.errors %}<small class="error-campo">{{ error }}</small>{% endfor %}
-            </div>
-        {% endfor %}
+        <div class="grupo-formulario">
+            <label for="{{ form.usuario.id_for_label }}">{{ form.usuario.label }}</label>
+            {{ form.usuario }}
+            {% for error in form.usuario.errors %}<small class="error-campo">{{ error }}</small>{% endfor %}
+        </div>
 
-        <button type="submit" class="boton">Guardar</button>
-        <a href="{% url 'gerente_lista' %}" class="boton boton-secundario">Cancelar</a>
+        {# Al gerente que ya existe no se le muestra ni se le cambia la contraseña. #}
+        {% if not form.gerente_existente %}
+        <div class="grupo-formulario">
+            <label for="{{ form.clave.id_for_label }}">{{ form.clave.label }}</label>
+            <div class="campo-con-boton">
+                {{ form.clave }}
+                <button type="button" data-copiar="{{ form.clave.id_for_label }}" aria-live="polite" hidden>Copiar</button>
+            </div>
+            <small class="ayuda-campo" id="{{ form.clave.auto_id }}_helptext">{{ form.clave.help_text }}</small>
+            {% for error in form.clave.errors %}<small class="error-campo">{{ error }}</small>{% endfor %}
+        </div>
+        {% endif %}
+
+        {% include "web/gerentes/_casillas.html" with campo=form.empresas %}
+
+        <div class="acciones-formulario">
+            {% if form.gerente_existente %}
+            <button type="submit" name="confirmar" value="{{ form.gerente_existente.username }}" class="boton boton-amarillo boton-grande">Darle acceso a las empresas marcadas</button>
+            {% else %}
+            <button type="submit" class="boton boton-amarillo boton-grande">Crear gerente</button>
+            {% endif %}
+            <a href="{% url 'gerente_lista' %}" class="boton boton-secundario boton-grande">Cancelar</a>
+        </div>
     </form>
 </div>
+{% endif %}
 
 {% endblock %}

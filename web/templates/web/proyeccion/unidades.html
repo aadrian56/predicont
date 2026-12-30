@@ -14,7 +14,6 @@
     </div>
     <div>
         <a class="boton boton-secundario boton-pequeno" href="{% url 'proyeccion' %}?empresa={{ empresa.pk }}">Ver la recta</a>
-        <a class="boton boton-secundario boton-pequeno" href="{% url 'proyeccion' %}">Cambiar de empresa</a>
     </div>
 </div>
 
@@ -108,6 +107,7 @@
 
         {% if vigente %}
             {% include "web/proyeccion/_grafico.html" %}
+            {% include "web/proyeccion/_referencia.html" %}
             <h2>Distribución por línea</h2>
             {% if motivo_sin_reparto %}
                 <div class="aviso aviso-advertencia" role="status">

@@ -1,3 +1,4 @@
+import re
 from decimal import Decimal
 
 from django import forms
@@ -9,11 +10,15 @@ from django.core.exceptions import ValidationError
 from calculos.servicios import HORIZONTE_MAXIMO, HORIZONTE_MINIMO
 from core.models import Empresa
 from core.servicios import (
+    MENSAJE_EMPRESA_AJENA,
     MENSAJE_FALTA_CLAVE,
+    MENSAJE_FALTA_EMPRESA,
     MENSAJE_PRIMER_PRODUCTO,
     buscar_usuario,
     categoria_tiene_datos_como_linea,
     empresa_tiene_datos,
+    es_gerente_activo,
+    generar_clave_temporal,
     validar_clave_nueva,
 )
 
@@ -144,12 +149,32 @@ class ProductoForm(forms.Form):
         return datos
 
 
+def agrupar_casillas(form, lineas_campos):
+    """Las casillas de un formulario por línea, agrupadas por categoría, en su orden (F-A19).
+
+    lineas_campos va del nombre del campo a su línea (como las de lineas_venta).
+    Devuelve una lista de diccionarios con categoria, id_titulo (para unir el
+    título del cuadro con sus casillas) y casillas; cada casilla
+    lleva campo y producto, que es None si la línea es la categoría.
+    """
+    grupos = []
+    for nombre_campo, linea in lineas_campos.items():
+        if not grupos or grupos[-1]["categoria"] != linea["categoria"]:
+            categoria = linea["categoria"]
+            grupos.append(
+                {"categoria": categoria, "id_titulo": f"categoria-{categoria.pk}", "casillas": []}
+            )
+        grupos[-1]["casillas"].append({"campo": form[nombre_campo], "producto": linea["producto"]})
+    return grupos
+
+
 class PreciosForm(forms.Form):
     """Un campo de precio por linea (HU-05). Vacio = la linea queda sin precio."""
 
     def __init__(self, lineas, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._claves = {}
+        self.lineas_campos = {}
         for linea in lineas:
             categoria = linea["categoria"]
             producto = linea["producto"]
@@ -161,6 +186,7 @@ class PreciosForm(forms.Form):
                 decimal_places=2,
                 min_value=Decimal("0.01"),
                 localize=True,
+                widget=forms.TextInput(attrs={"inputmode": "decimal", "autocomplete": "off"}),
                 initial=linea["precio"],
                 error_messages={
                     "min_value": "El precio debe ser mayor que 0.",
@@ -171,6 +197,11 @@ class PreciosForm(forms.Form):
                 },
             )
             self._claves[nombre_campo] = (categoria.id, producto.id if producto else None)
+            self.lineas_campos[nombre_campo] = linea
+
+    def grupos(self):
+        """Para la plantilla: las casillas de cada categoría (agrupar_casillas)."""
+        return agrupar_casillas(self, self.lineas_campos)
 
     def precios(self):
         """Precios listos para guardar_precios: (categoria_id, producto_id o None) -> Decimal o None."""
@@ -335,6 +366,61 @@ class HorizonteForm(forms.Form):
     )
 
 
+# Valores de referencia (HU-34, TI-34.2).
+
+
+class CampoReferencia(forms.DecimalField):
+    """Casilla de un número con coma decimal: acepta "80,5", "1 000" y "−15".
+
+    Rechaza el punto: DecimalField leería "1.000" como 1, sin avisar. El
+    tamaño y los decimales los comprueba guardar_valores_referencia.
+    """
+
+    # Sin inputmode: el teclado numérico del iPhone no tiene el signo menos.
+    widget = forms.TextInput(attrs={"autocomplete": "off"})
+
+    def to_python(self, value):
+        texto = "" if value is None else "".join(str(value).split()).replace("−", "-")
+        if "." in texto:
+            raise ValidationError("Usa coma para los decimales, por ejemplo 80,5.", code="punto")
+        if texto and not re.fullmatch(r"-?[0-9]*,?[0-9]+", texto):
+            raise ValidationError("Escribe un número, por ejemplo 80,5.", code="invalid")
+        return super().to_python(texto.replace(",", "."))
+
+
+class ReferenciaForm(forms.Form):
+    """Los valores de a y b con los que se compara la proyección oficial.
+
+    presupuesto es el de la empresa: de él sale lo ya guardado. No guarda: la
+    vista llama a guardar_valores_referencia, que exige los dos valores o ninguno.
+    """
+
+    a_referencia = CampoReferencia(label="Valor de a", required=False)
+    b_referencia = CampoReferencia(label="Valor de b", required=False)
+
+    # El error que es de las dos casillas a la vez (id en _referencia.html).
+    ID_ERROR_COMUN = "comparar-error"
+
+    def __init__(self, presupuesto, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for nombre, campo in self.fields.items():
+            # La tabla muestra el nombre en su encabezado; el lector de pantalla lo lee aquí.
+            campo.widget.attrs["aria-label"] = f"Tu {campo.label[0].lower()}{campo.label[1:]}"
+            guardado = getattr(presupuesto, nombre)
+            if guardado is not None:
+                # normalize quita los ceros de sobra; "f" evita que 50 salga como 5E+1.
+                campo.initial = f"{guardado.normalize():f}".replace(".", ",")
+
+    def pedir_los_dos(self):
+        """Error de las dos casillas: están vacías y no hay nada guardado que quitar."""
+        self.add_error(None, "Escribe los dos valores para comparar.")
+        for campo in self.fields.values():
+            campo.widget.attrs.update(
+                {"aria-invalid": "true", "aria-describedby": self.ID_ERROR_COMUN}
+            )
+        self.fields["a_referencia"].widget.attrs["autofocus"] = True
+
+
 # Historial de ventas (HU-04, TI-04.2).
 
 # Límite de PositiveIntegerField en PostgreSQL: un número mayor daría error del servidor.
@@ -352,8 +438,8 @@ class PeriodoHistoricoForm(forms.Form):
 
     etiqueta = forms.CharField(
         max_length=60,
-        label="Etiqueta del periodo",
-        error_messages={"required": "Escribe la etiqueta del periodo."},
+        label="Nombre del periodo",
+        error_messages={"required": "Escribe el nombre del periodo."},
     )
 
     def __init__(self, lineas, *args, **kwargs):
@@ -384,6 +470,10 @@ class PeriodoHistoricoForm(forms.Form):
         """Unidades listas para los servicios: (categoria_id, producto_id o None) -> int."""
         return {clave: self.cleaned_data[campo] for campo, clave in self._claves.items()}
 
+    def grupos(self):
+        """Para la plantilla: las casillas de cada categoría (agrupar_casillas)."""
+        return agrupar_casillas(self, self.lineas_campos)
+
 
 # HU-35 (TI-35.1): cambiar la contraseña, con las mismas reglas que la API.
 
@@ -401,38 +491,91 @@ class CambiarClaveForm(PasswordChangeForm):
                 self.add_error(password_field_name, error)
 
 
-# HU-01 (TI-01.6): el contador agrega un gerente a una empresa suya.
+# HU-01 (TI-01.6) y F-A16 (TI-00.6): el contador crea gerentes y elige qué empresas suyas ven.
 
-MENSAJE_CLAVES_DISTINTAS = "Las dos contraseñas no coinciden."
+MENSAJE_CLAVE_SUGERIDA = "Es un gerente nuevo: copia esta contraseña y vuelve a enviar."
+
+
+class CasillasEmpresas(forms.CheckboxSelectMultiple):
+    """Una casilla por empresa. Las de "bloqueadas" (sus pk) no se pueden marcar."""
+
+    bloqueadas = frozenset()
+
+    def create_option(self, name, value, *args, **kwargs):
+        opcion = super().create_option(name, value, *args, **kwargs)
+        if getattr(value, "value", value) in self.bloqueadas:
+            opcion["attrs"]["disabled"] = True
+        return opcion
+
+
+class CampoEmpresas(forms.ModelMultipleChoiceField):
+    """Las empresas que verá el gerente. Una ajena se rechaza sin decir cuál es."""
+
+    widget = CasillasEmpresas
+    default_error_messages = {
+        "required": MENSAJE_FALTA_EMPRESA,
+        "invalid_choice": MENSAJE_EMPRESA_AJENA,
+        "invalid_pk_value": MENSAJE_EMPRESA_AJENA,
+    }
+
+    def __init__(self, **kwargs):
+        # Las opciones las pone cada formulario, según el usuario conectado.
+        super().__init__(queryset=Empresa.objects.none(), label="Empresas que verá en la app", **kwargs)
+
+
+class EmpresasGerenteForm(forms.Form):
+    """Las empresas de un gerente que ya existe. Puede quedarse sin ninguna."""
+
+    empresas = CampoEmpresas(required=False)
+
+    def __init__(self, empresas, gerente, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        campo = self.fields["empresas"]
+        campo.queryset = empresas
+        campo.initial = set(
+            empresas.filter(pk__in=gerente.empresas_asignadas.values("empresa")).values_list("pk", flat=True)
+        )
+        if not gerente.is_active:
+            # D-H7: a un gerente desactivado no se le dan empresas nuevas.
+            campo.widget.bloqueadas = set(empresas.values_list("pk", flat=True)) - campo.initial
 
 
 class GerenteForm(forms.Form):
-    """Si el gerente ya existe, basta su usuario; la contraseña solo se usa para uno nuevo."""
+    """Un gerente nuevo. Si el usuario ya es un gerente activo, queda en gerente_existente
+    y no se le muestra ninguna contraseña: la pantalla pregunta si se le da acceso."""
+
+    gerente_existente = None
 
     usuario = forms.CharField(
-        label="Usuario del gerente",
-        max_length=150,
-        help_text="Si el gerente ya existe, escribe solo su usuario y elige la empresa.",
+        label="Usuario", max_length=150, widget=forms.TextInput(attrs={"autocomplete": "off"}),
     )
-    empresa = forms.ModelChoiceField(label="Empresa", queryset=Empresa.objects.none())
-    clave1 = forms.CharField(
-        label="Contraseña temporal", required=False, strip=False, widget=forms.PasswordInput,
-        help_text="Solo para un gerente nuevo. Deberá cambiarla la primera vez que entre.",
+    # Se ve a propósito, solo antes de crear: el contador la copia y se la da al gerente.
+    # Al abrir la pantalla trae una sugerida; si hay un error, sigue la que se envió.
+    clave = forms.CharField(
+        label="Contraseña temporal", required=False, strip=False, initial=generar_clave_temporal,
+        widget=forms.TextInput(attrs={
+            "autocomplete": "off", "autocapitalize": "none", "spellcheck": "false",
+        }),
+        help_text=(
+            "Cópiala y dásela al gerente: después de crearlo no se vuelve a mostrar. "
+            "La cambiará la primera vez que entre."
+        ),
     )
-    clave2 = forms.CharField(
-        label="Repite la contraseña", required=False, strip=False, widget=forms.PasswordInput,
-    )
+    empresas = CampoEmpresas()
 
     def __init__(self, empresas, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["empresa"].queryset = empresas
+        self.fields["empresas"].queryset = empresas
 
     def clean(self):
         datos = super().clean()
         nombre = datos.get("usuario")
-        if not nombre or buscar_usuario(nombre) is not None:
+        existente = buscar_usuario(nombre)
+        if existente is not None and es_gerente_activo(existente):
+            self.gerente_existente = existente
+        if not nombre or existente is not None:
             # Gerente existente: no se le cambia la contraseña (solo el superadministrador puede).
-            datos["clave1"] = ""
+            datos["clave"] = ""
             return datos
         Usuario = get_user_model()
         try:
@@ -440,16 +583,20 @@ class GerenteForm(forms.Form):
                 validador(nombre)
         except ValidationError as error:
             self.add_error("usuario", error)
-        clave1, clave2 = datos.get("clave1"), datos.get("clave2")
-        if not clave1:
-            self.add_error("clave1", MENSAJE_FALTA_CLAVE)
-        elif clave1 != clave2:
-            self.add_error("clave2", MENSAJE_CLAVES_DISTINTAS)
+        clave = datos.get("clave")
+        if "clave" not in self.data:
+            # Viene del aviso de un gerente existente, que no trae contraseña, con otro
+            # usuario. Se sugiere una y no se crea nada hasta que el contador la vea.
+            self.data = self.data.copy()
+            self.data["clave"] = generar_clave_temporal()
+            self.add_error("clave", MENSAJE_CLAVE_SUGERIDA)
+        elif not clave:
+            self.add_error("clave", MENSAJE_FALTA_CLAVE)
         else:
             try:
-                validate_password(clave1, user=Usuario(username=nombre))
+                validate_password(clave, user=Usuario(username=nombre))
             except ValidationError as error:
-                self.add_error("clave1", error)
+                self.add_error("clave", error)
         return datos
 
 

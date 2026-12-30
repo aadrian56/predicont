@@ -18,6 +18,29 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     });
 
+    // Copiar la contraseña temporal sugerida (F-A16). Sin JavaScript el botón no sale.
+    document.querySelectorAll('[data-copiar]').forEach(function (boton) {
+        var campo = document.getElementById(boton.dataset.copiar);
+        if (!campo) return;
+
+        function avisar(copiada) {
+            boton.textContent = copiada ? 'Copiada' : 'Cópiala a mano';
+            setTimeout(function () { boton.textContent = 'Copiar'; }, 2000);
+        }
+
+        // Para cuando el navegador no da permiso o la página no va por https.
+        function copiarSeleccion() {
+            campo.select();
+            avisar(document.execCommand('copy'));
+        }
+
+        boton.addEventListener('click', function () {
+            if (!navigator.clipboard) return copiarSeleccion();
+            navigator.clipboard.writeText(campo.value).then(function () { avisar(true); }, copiarSeleccion);
+        });
+        boton.hidden = false;
+    });
+
     // Suma en vivo de un grupo de porcentajes (participación manual).
     // Es solo una ayuda: el servidor valida la suma al guardar.
     // Se suma en centésimos enteros para no arrastrar errores de decimales.
@@ -159,6 +182,51 @@ document.addEventListener('DOMContentLoaded', function () {
         actualizar();
         // Al volver con «Atrás», el navegador puede reponer lo escrito después de cargar.
         window.addEventListener('pageshow', actualizar);
+    });
+
+    // Subtotal de cada categoría y total del periodo, al agregar o editar uno (F-A19).
+    // Son solo una ayuda: sin JavaScript no se ven, y el servidor valida cada número.
+    function unidades(campo) {
+        var limpio = campo.value.replace(/\s/g, '');
+        if (limpio === '') return 0;
+        return /^\d+$/.test(limpio) ? Number(limpio) : NaN;
+    }
+
+    document.querySelectorAll('[data-suma-unidades]').forEach(function (formulario) {
+        var medida = formulario.dataset.sumaUnidades;
+        var total = formulario.querySelector('[data-total]');
+        var cuadros = Array.from(formulario.querySelectorAll('.cuadro-categoria'));
+
+        function mostrar(salida, suma) {
+            // Con un número mal escrito no hay suma: se pone "—", no un total equivocado.
+            salida.textContent = isNaN(suma)
+                ? '—'
+                : String(suma).replace(/\B(?=(\d{3})+$)/g, ' ') + ' ' + medida;
+        }
+
+        function actualizar() {
+            var sumaTotal = cuadros.reduce(function (acumulado, cuadro) {
+                var suma = Array.from(cuadro.querySelectorAll('input')).reduce(function (parcial, campo) {
+                    return parcial + unidades(campo);
+                }, 0);
+                var salida = cuadro.querySelector('[data-subtotal]');
+                mostrar(salida, suma);
+                salida.hidden = false;
+                return acumulado + suma;
+            }, 0);
+            mostrar(total.querySelector('strong'), sumaTotal);
+            total.hidden = false;
+        }
+
+        formulario.addEventListener('input', actualizar);
+        actualizar();
+        // Al volver con «Atrás», el navegador puede reponer lo escrito después de cargar.
+        window.addEventListener('pageshow', actualizar);
+    });
+
+    // La gráfica del historial empieza en lo más reciente, que está a la derecha.
+    document.querySelectorAll('[data-al-final]').forEach(function (cuadro) {
+        cuadro.scrollLeft = cuadro.scrollWidth;
     });
 
     // Abrir y cerrar el menú lateral en pantallas pequeñas.
@@ -323,5 +391,40 @@ document.addEventListener('DOMContentLoaded', function () {
             var opcion = evento.target.closest('[role="option"]');
             if (opcion) elegir(opcion);
         });
+    });
+
+    // Casillas de las empresas de un gerente (F-A16): el contador, «Marcar todas» y el
+    // aviso de quedarse sin ninguna. Las casillas bloqueadas no se tocan.
+    document.querySelectorAll('[data-casillas]').forEach(function (grupo) {
+        var casillas = Array.from(grupo.querySelectorAll('input[type="checkbox"]'));
+        var libres = casillas.filter(function (casilla) { return !casilla.disabled; });
+        var conteo = grupo.querySelector('[data-casillas-conteo]');
+        var todas = grupo.querySelector('[data-casillas-todas]');
+        var aviso = grupo.closest('form').querySelector('[data-aviso-sin-empresas]');
+
+        function marcada(casilla) { return casilla.checked; }
+
+        function actualizar() {
+            var cantidad = casillas.filter(marcada).length;
+            conteo.textContent = cantidad + ' de ' + casillas.length;
+            todas.textContent = libres.every(marcada) ? 'Quitar todas' : 'Marcar todas';
+            if (aviso) {
+                aviso.hidden = cantidad > 0;
+                // Ya se vio el aviso: con este campo, el servidor guarda a la primera.
+                aviso.querySelector('input').disabled = cantidad > 0;
+            }
+        }
+
+        todas.addEventListener('click', function () {
+            var marcar = !libres.every(marcada);
+            libres.forEach(function (casilla) { casilla.checked = marcar; });
+            actualizar();
+        });
+        grupo.addEventListener('change', actualizar);
+
+        grupo.querySelector('[data-casillas-ayuda]').hidden = false;
+        actualizar();
+        // Al volver con «Atrás», el navegador puede reponer lo marcado después de cargar.
+        window.addEventListener('pageshow', actualizar);
     });
 });

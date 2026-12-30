@@ -20,6 +20,19 @@ Desde F-A15, cada opción lleva un ícono de línea de _icono.html antes de su t
 
         {# HU-01 (TI-01.5): las pantallas de empresas son solo del contador y del superadministrador; un superusuario sin perfil cuenta como superadministrador (core.servicios.rol_usuario). #}
         {% if user.is_superuser or user.perfil.rol == 'CONTADOR' or user.perfil.rol == 'SUPERADMIN' %}
+        {# F-A18: request.empresa_fijada la carga _cargar_empresa_fijada (web/views.py). Los enlaces del menú no cambian: cada vista abre la fijada. #}
+        {% with fijada=request.empresa_fijada %}
+        <div class="empresa-fijada{% if not fijada %} empresa-fijada-vacia{% endif %}">
+            {% if fijada %}
+            <span class="empresa-fijada-titulo">{% include "web/_icono.html" with nombre="fijar" %}Empresa fijada</span>
+            <a class="enlace" href="{% url 'empresa_lista' %}" aria-label="Cambiar la empresa fijada">Cambiar</a>
+            <strong title="{{ fijada.nombre }}">{{ fijada.nombre }}</strong>
+            {% else %}
+            <span class="empresa-fijada-titulo">Sin empresa fijada</span>
+            <a class="enlace" href="{% url 'empresa_lista' %}" aria-label="Fijar una empresa">Fijar una</a>
+            {% endif %}
+        </div>
+        {% endwith %}
         <p class="menu-titulo">Datos de la empresa</p>
         {# HU-02 #}
         {% if actual == 'empresa_lista' or actual == 'empresa_crear' or actual == 'empresa_editar' %}
@@ -104,7 +117,7 @@ Desde F-A15, cada opción lleva un ícono de línea de _icono.html antes de su t
         {# HU-01 (TI-01.6): "Gerentes" solo para el contador; "Cambiar contraseña" para todos. #}
         <p class="menu-titulo">Cuenta</p>
         {% if user.perfil.rol == 'CONTADOR' %}
-        <a href="{% url 'gerente_lista' %}" class="menu-opcion{% if actual == 'gerente_lista' or actual == 'gerente_crear' %} activa{% endif %}"{% if actual == 'gerente_lista' or actual == 'gerente_crear' %} aria-current="page"{% endif %}>
+        <a href="{% url 'gerente_lista' %}" class="menu-opcion{% if actual == 'gerente_lista' or actual == 'gerente_crear' or actual == 'gerente_editar' %} activa{% endif %}"{% if actual == 'gerente_lista' or actual == 'gerente_crear' or actual == 'gerente_editar' %} aria-current="page"{% endif %}>
             {% include "web/_icono.html" with nombre="gerentes" %}Gerentes
         </a>
         {% endif %}

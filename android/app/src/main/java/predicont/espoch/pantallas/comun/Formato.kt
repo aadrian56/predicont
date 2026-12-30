@@ -69,6 +69,17 @@ fun hastaDecimales(valor: BigDecimal, maximo: Int): String {
     return if (redondeado.signum() < 0) "−$numero" else numero
 }
 
+/**
+ * "0,3064" o "1234,5000": siempre con cuatro decimales y sin separar los miles, igual que la ecuación de la API,
+ * que se lee al lado.
+ */
+fun conCuatroDecimales(valor: BigDecimal?): String {
+    if (valor == null) return SIN_DATO
+    val redondeado = valor.setScale(4, RoundingMode.HALF_UP)
+    val numero = escribir(redondeado.abs(), "0.0000")
+    return if (redondeado.signum() < 0) "−$numero" else numero
+}
+
 /** Si sobran decimales, la mitad sube, como en la web y en Excel. Por su cuenta, DecimalFormat la lleva al par. */
 private fun escribir(valor: BigDecimal, forma: String): String {
     val signos = DecimalFormatSymbols(Locale.ROOT).apply {

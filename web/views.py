@@ -1,21 +1,25 @@
+import re
 from decimal import ROUND_HALF_UP, Decimal
 from functools import wraps
-from itertools import count
+from itertools import count, groupby
 from math import ceil, floor
 
 from django.contrib import messages
-from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import PasswordChangeView
 from django.core.exceptions import ValidationError
-from django.db.models import Max
-from django.http import Http404
+from django.db.models import Max, Prefetch
+from django.http import Http404, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.cache import never_cache
+from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 from django.views.decorators.http import require_POST, require_safe
 
 from calculos.servicios import (
     AVISO_INCERTIDUMBRE,
+    MESES,
     R2_MINIMO_ALTA,
     R2_MINIMO_MEDIA,
     HistorialInvalido,
@@ -32,29 +36,36 @@ from calculos.servicios import (
     ultima_con_ventas,
     validar_historial,
 )
-from core.models import Categoria, Presupuesto, Proyeccion, Rol, UsuarioEmpresa
+from core.models import Categoria, Presupuesto, Proyeccion, Rol, TipoPeriodo, UsuarioEmpresa
 from core.servicios import (
     PRESUPUESTO_PRINCIPAL,
     CifrasDemasiadoGrandes,
-    agregar_gerente,
+    GerenteExistente,
     agregar_periodo,
     aviso_historial,
     aviso_resumen,
     cambiar_modo_participacion,
+    categorias_con_datos_como_linea,
+    categorias_por_empresa,
     confiabilidad_guardada,
     crear_categoria,
     crear_empresa,
+    crear_gerente,
     crear_producto,
     cuatro_decimales,
     editar_periodo,
     eliminar_ultimo_periodo,
     empresas_visibles,
+    gerentes_visibles,
     guardar_descuentos,
     guardar_disponibilidad,
+    guardar_empresas_gerente,
     guardar_participacion_manual,
     guardar_porcentaje_contado,
     guardar_precios,
     guardar_proyeccion,
+    guardar_valores_referencia,
+    historial_por_empresa,
     lineas_sin_precio,
     lineas_venta,
     marcar_clave_temporal,
@@ -67,13 +78,17 @@ from core.servicios import (
     obtener_historial,
     obtener_participacion,
     obtener_precios,
+    obtener_proyeccion_referencia,
+    periodo_anterior,
     periodos_con_ventas,
     precios_faltantes,
+    precios_por_empresa,
     presupuesto_principal,
     proyeccion_vigente,
-    quitar_empresa,
+    resumen_historial,
     resumen_presupuesto,
     rol_usuario,
+    sugerir_etiqueta,
     tarjetas_empresas,
     texto_ecuacion,
     texto_r2,
@@ -88,12 +103,14 @@ from .forms import (
     DescuentosForm,
     DisponibilidadForm,
     EmpresaForm,
+    EmpresasGerenteForm,
     GerenteForm,
     HorizonteForm,
     ParticipacionForm,
     PeriodoHistoricoForm,
     PreciosForm,
     ProductoForm,
+    ReferenciaForm,
 )
 
 
@@ -110,10 +127,36 @@ def _pedir_cambio_de_clave(request):
     return redirect('cambiar_clave')
 
 
+# Empresa fijada (F-A18, TI-00.6): la que abren las opciones del menú. En la sesión va solo su id.
+CLAVE_EMPRESA_FIJADA = 'empresa_fijada'
+
+
+def _cargar_empresa_fijada(request):
+    """Deja en request.empresa_fijada la empresa fijada, o None; la leen el menú y las vistas.
+
+    Se comprueba en cada página: si el usuario ya no la ve, se suelta sin dar error.
+    Nunca decide qué se muestra ni qué se guarda: eso lo decide la dirección.
+    """
+    request.empresa_fijada = None
+    pk = request.session.get(CLAVE_EMPRESA_FIJADA)
+    if pk is None:
+        return
+    if rol_usuario(request.user) in (Rol.CONTADOR, Rol.SUPERADMIN):
+        request.empresa_fijada = empresas_visibles(request.user).filter(pk=pk).first()
+    if request.empresa_fijada is None:
+        del request.session[CLAVE_EMPRESA_FIJADA]
+
+
+def _abrir_empresa(nombre, empresa):
+    """Redirige a la pantalla `nombre` con la empresa en la dirección (?empresa=<id>)."""
+    return redirect(f'{reverse(nombre)}?empresa={empresa.pk}')
+
+
 def acceso_contador(vista):
     """Exige sesión y rol CONTADOR o SUPERADMIN; a los demás los manda a inicio.
 
-    El filtro por empresa lo hace cada vista con empresas_visibles.
+    El filtro por empresa lo hace cada vista con empresas_visibles. También
+    carga la empresa fijada (F-A18).
     """
     @login_required
     @wraps(vista)
@@ -122,6 +165,7 @@ def acceso_contador(vista):
             return _pedir_cambio_de_clave(request)
         rol = rol_usuario(request.user)
         if rol in (Rol.CONTADOR, Rol.SUPERADMIN):
+            _cargar_empresa_fijada(request)
             return vista(request, *args, **kwargs)
         messages.error(request, MENSAJE_SIN_ROL if rol is None else MENSAJE_SOLO_CONTADOR)
         return redirect('inicio')
@@ -185,6 +229,7 @@ def _datos_tarjetas(empresas):
 def inicio(request):
     if tiene_clave_temporal(request.user):
         return _pedir_cambio_de_clave(request)
+    _cargar_empresa_fijada(request)
     rol = rol_usuario(request.user)
     if rol not in (Rol.CONTADOR, Rol.SUPERADMIN):
         return render(request, 'web/inicio.html')
@@ -203,6 +248,10 @@ class CambiarClaveView(PasswordChangeView):
     template_name = 'web/cambiar_clave.html'
     success_url = reverse_lazy('inicio')
 
+    def dispatch(self, request, *args, **kwargs):
+        _cargar_empresa_fijada(request)  # Para el menú.
+        return super().dispatch(request, *args, **kwargs)
+
     def form_valid(self, form):
         respuesta = super().form_valid(form)
         marcar_clave_temporal(self.request.user, False)
@@ -210,54 +259,85 @@ class CambiarClaveView(PasswordChangeView):
         return respuesta
 
 
-# HU-01 (TI-01.6): el contador agrega gerentes a sus empresas y les quita el acceso.
+# HU-01 (TI-01.6) y F-A16 (TI-00.6): el contador crea gerentes y elige qué empresas suyas ven.
 
 
 @acceso_contador
 def gerente_lista(request):
     mis_empresas = empresas_visibles(request.user)
+    # Solo se muestran las empresas del usuario conectado, no las demás del gerente (CP-25).
     asignaciones = (
-        UsuarioEmpresa.objects
-        .filter(empresa__in=mis_empresas, usuario__perfil__rol=Rol.GERENTE)
-        .select_related('usuario', 'empresa')
-        .order_by('usuario__username', 'empresa__nombre')
+        UsuarioEmpresa.objects.filter(empresa__in=mis_empresas)
+        .select_related('empresa').order_by('empresa__nombre')
     )
-    gerentes = {}
-    for asignacion in asignaciones:
-        # Solo se muestran las empresas del usuario conectado, no las demás del gerente.
-        gerentes.setdefault(asignacion.usuario, []).append(asignacion.empresa)
-    return render(request, 'web/gerentes/lista.html', {'gerentes': list(gerentes.items())})
+    gerentes = gerentes_visibles(request.user).order_by('username').prefetch_related(
+        Prefetch('empresas_asignadas', queryset=asignaciones, to_attr='asignaciones_visibles')
+    )
+    return render(request, 'web/gerentes/lista.html', {
+        'gerentes': gerentes,
+        'total_empresas': mis_empresas.count(),
+        'es_superadmin': rol_usuario(request.user) == Rol.SUPERADMIN,
+    })
 
 
+@never_cache  # La página muestra la contraseña temporal: no queda en el navegador.
 @acceso_contador
+@sensitive_post_parameters('clave')  # Ni en el informe de un error 500.
+@sensitive_variables()
 def gerente_crear(request):
     mis_empresas = empresas_visibles(request.user).order_by('nombre')
     form = GerenteForm(mis_empresas, request.POST or None)
     if request.method == 'POST' and form.is_valid():
         datos = form.cleaned_data
+        # La confirmación vale solo para el usuario del que se avisó.
+        confirmado = request.POST.get('confirmar', '').lower() == datos['usuario'].lower()
         try:
-            _, creado = agregar_gerente(datos['usuario'], datos['clave1'], datos['empresa'])
+            gerente, creado = crear_gerente(
+                request.user, datos['usuario'], datos['clave'], datos['empresas'], confirmado=confirmado
+            )
+        except GerenteExistente:
+            pass  # La página avisa, con form.gerente_existente, y conserva lo marcado.
         except ValidationError as error:
             form.add_error(None, error)
         else:
-            messages.success(request, 'Gerente creado.' if creado else 'Empresa agregada al gerente.')
+            messages.success(
+                request,
+                'Gerente creado.' if creado else f'Se guardaron las empresas de {gerente.username}.',
+            )
             return redirect('gerente_lista')
-    return render(request, 'web/gerentes/nuevo.html', {'form': form})
+    return render(request, 'web/gerentes/nuevo.html', {
+        'form': form, 'hay_empresas': mis_empresas.exists(),
+    })
 
 
 @acceso_contador
-@require_POST
-def gerente_quitar_empresa(request, usuario_pk, empresa_pk):
-    empresa = get_object_or_404(empresas_visibles(request.user), pk=empresa_pk)
-    gerente = get_object_or_404(get_user_model(), pk=usuario_pk, perfil__rol=Rol.GERENTE)
-    quitar_empresa(gerente, empresa)
-    messages.success(request, f'Se quitó a {gerente.username} el acceso a {empresa.nombre}.')
-    return redirect('gerente_lista')
+def gerente_editar(request, usuario_pk):
+    gerente = get_object_or_404(gerentes_visibles(request.user), pk=usuario_pk)
+    mis_empresas = empresas_visibles(request.user).order_by('nombre')
+    form = EmpresasGerenteForm(mis_empresas, gerente, request.POST if request.method == 'POST' else None)
+    avisar = False
+    if request.method == 'POST' and form.is_valid():
+        empresas = form.cleaned_data['empresas']
+        # Sin JavaScript, el aviso de quedarse sin empresas sale aquí, antes de guardar.
+        avisar = not empresas and 'confirmar_sin_empresas' not in request.POST
+        if not avisar:
+            try:
+                guardar_empresas_gerente(request.user, gerente, empresas)
+            except ValidationError as error:
+                form.add_error(None, error)
+            else:
+                messages.success(request, f'Se guardaron las empresas de {gerente.username}.')
+                return redirect('gerente_lista')
+    return render(request, 'web/gerentes/editar.html', {
+        'form': form, 'gerente': gerente, 'avisar_sin_empresas': avisar,
+    })
 
 
 @acceso_contador
 def empresa_lista(request):
     tarjetas = _datos_tarjetas(empresas_visibles(request.user).order_by('nombre'))
+    # La fijada va primera; las demás siguen por nombre.
+    tarjetas.sort(key=lambda tarjeta: tarjeta['empresa'] != request.empresa_fijada)
     con_proyeccion = sum(tarjeta['con_proyeccion'] for tarjeta in tarjetas)
     return render(request, 'web/empresas/lista.html', {
         'tarjetas': tarjetas,
@@ -293,6 +373,30 @@ def empresa_editar(request, pk):
     else:
         form = EmpresaForm(instance=empresa)
     return render(request, 'web/empresas/formulario.html', {'form': form, 'empresa': empresa})
+
+
+@acceso_contador
+@require_POST
+def empresa_fijar(request, pk):
+    empresa = get_object_or_404(empresas_visibles(request.user), pk=pk)
+    request.session[CLAVE_EMPRESA_FIJADA] = empresa.pk
+    # "Fijar esta" envía la página en la que estaba; solo se acepta una de este sitio.
+    volver = request.POST.get('volver', '')
+    if url_has_allowed_host_and_scheme(
+        volver, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        return HttpResponseRedirect(volver)
+    return redirect('empresa_lista')
+
+
+@acceso_contador
+@require_POST
+def empresa_soltar(request, pk):
+    empresa = get_object_or_404(empresas_visibles(request.user), pk=pk)
+    # Una página vieja puede pedir soltar una empresa que ya no es la fijada.
+    if empresa == request.empresa_fijada:
+        del request.session[CLAVE_EMPRESA_FIJADA]
+    return redirect('empresa_lista')
 
 
 # Pantalla de la recta (HU-08, TI-08.3).
@@ -338,6 +442,8 @@ def proyeccion(request):
     id_empresa = request.GET.get('empresa')
 
     if not id_empresa:
+        if request.empresa_fijada:
+            return _abrir_empresa('proyeccion', request.empresa_fijada)
         contexto['empresas'] = empresas_visibles(request.user).order_by('nombre')
         return render(request, 'web/proyeccion/recta.html', contexto)
 
@@ -590,10 +696,92 @@ def _datos_grafico(proyeccion):
     }
 
 
-def _datos_vigente(presupuesto):
+# Comparar con otros valores (HU-34, TI-34.2).
+
+
+def _con_menos(valor):
+    """Solo presentación: unidades con espacio de miles y el signo "−" (−2 350)."""
+    return _sin_decimales(valor).replace('-', '−')
+
+
+def _diferencia(valor):
+    """Solo presentación: con su signo, +7 o −7; un 0 va sin signo."""
+    return f"{'+' if valor > 0 else ''}{_con_menos(valor)}"
+
+
+def _hay_referencia(presupuesto):
+    """Si hay algo guardado, aunque sea un solo valor (el admin lo permite). Un 0 cuenta."""
+    return presupuesto.a_referencia is not None or presupuesto.b_referencia is not None
+
+
+def _datos_referencia(vigente, form=None):
+    """Lo que muestra _referencia.html: lo oficial, el formulario y, si hay valores guardados, la tabla.
+
+    La a y la b oficiales son las de la proyección guardada, no las del historial
+    de hoy. form es el que se envió con errores; sin él, sale uno con lo guardado.
+    """
+    datos = {
+        'form': form or ReferenciaForm(vigente.presupuesto),
+        'a_oficial': cuatro_decimales(vigente.a).replace('-', '−'),
+        'b_oficial': cuatro_decimales(vigente.b).replace('-', '−'),
+        'hay_guardados': _hay_referencia(vigente.presupuesto),
+    }
+    referencia = obtener_proyeccion_referencia(vigente)
+    if referencia is None:
+        return datos
+    nombres = [fila['etiqueta'] for fila in referencia['filas'] if fila['referencia'] < 0]
+    datos.update(
+        filas=[
+            {'etiqueta': fila['etiqueta'], 'oficial': _con_menos(fila['oficial']),
+             'referencia': _con_menos(fila['referencia']), 'diferencia': _diferencia(fila['diferencia'])}
+            for fila in referencia['filas']
+        ],
+        total_oficial=_con_menos(referencia['total_oficial']),
+        total_referencia=_con_menos(referencia['total_referencia']),
+        total_diferencia=_diferencia(referencia['total_diferencia']),
+        negativos=' y '.join(filter(None, [', '.join(nombres[:-1]), *nombres[-1:]])),
+    )
+    return datos
+
+
+# El texto que sale una vez en la sección después de guardar. Va en la sesión y no en los
+# mensajes de Django, porque esos salen arriba de la pantalla (base.html).
+SESION_REFERENCIA = 'referencia_guardada'
+
+
+def _aviso_referencia(request, empresa):
+    """El texto pendiente de mostrar en esta empresa, o None. Al leerlo se borra."""
+    pendiente = request.session.get(SESION_REFERENCIA)
+    if not pendiente or pendiente['empresa'] != empresa.pk:
+        return None
+    del request.session[SESION_REFERENCIA]
+    return pendiente['texto']
+
+
+def _guardar_referencia(presupuesto, form):
+    """Guarda los dos valores, o los quita. Si algo está mal, deja el error en su casilla y da False.
+
+    Quitar pide que haya algo guardado: si no, falta escribir los dos valores.
+    """
+    if form.is_valid():
+        a, b = form.cleaned_data['a_referencia'], form.cleaned_data['b_referencia']
+        if a is None and b is None and not _hay_referencia(presupuesto):
+            form.pedir_los_dos()
+            return False
+        try:
+            guardar_valores_referencia(presupuesto, a, b)
+            return True
+        except ValidationError as error:
+            form.add_error(None, error)
+    _cursor_en_error(form)
+    return False
+
+
+def _datos_vigente(presupuesto, form_referencia=None):
     """Lo que "Proyección de unidades" muestra de la proyección vigente; {} si no hay ninguna.
 
     Solo lee lo guardado: sirve también cuando no se puede proyectar (HU-31).
+    form_referencia es el formulario de comparar que se envió con errores (HU-34).
     """
     vigente = proyeccion_vigente(presupuesto)
     if vigente is None:
@@ -611,6 +799,7 @@ def _datos_vigente(presupuesto):
         'distribucion': _filas_distribucion(periodos),
         'motivo_sin_reparto': motivo_sin_reparto(vigente),
         'grafico': _datos_grafico(vigente),
+        'referencia': _datos_referencia(vigente, form_referencia),
     }
     # HU-14 (TI-14.2): ventas brutas guardadas; la vista solo las lee.
     faltan = precios_faltantes(vigente)
@@ -632,6 +821,9 @@ def proyeccion_unidades(request):
 
     El calculo lo hacen calculos (proyectar) y el guardado core
     (guardar_proyeccion); aqui solo se leen los datos y se da formato.
+
+    La pantalla tiene dos formularios: el del horizonte y el de comparar con
+    otros valores (HU-34), que llega con accion=guardar_referencia.
     """
     id_empresa = request.GET.get('empresa')
     if not id_empresa:
@@ -651,6 +843,23 @@ def proyeccion_unidades(request):
         'pendiente_recalculo': presupuesto.pendiente_recalculo,
     }
 
+    # HU-34: va antes de validar el historial, porque solo necesita la proyeccion vigente.
+    form_referencia = None
+    if request.method == 'POST' and request.POST.get('accion') == 'guardar_referencia':
+        if proyeccion_vigente(presupuesto) is None:
+            messages.warning(request, 'Primero proyecta las unidades para poder comparar.')
+            return redirect(url)
+        form_referencia = ReferenciaForm(presupuesto, request.POST)
+        if _guardar_referencia(presupuesto, form_referencia):
+            quitados = form_referencia.cleaned_data['a_referencia'] is None
+            request.session[SESION_REFERENCIA] = {
+                'empresa': empresa.pk,
+                'texto': 'Comparación quitada.' if quitados else 'Comparación actualizada.',
+            }
+            return redirect(f'{url}#comparar')
+    if request.method == 'GET':
+        contexto['referencia_guardada'] = _aviso_referencia(request, empresa)
+
     # La recta se calcula igual que en la vista proyeccion (TI-08.3).
     historial = obtener_historial(presupuesto)
     try:
@@ -659,10 +868,10 @@ def proyeccion_unidades(request):
         recta = calcular_recta(y)
     except HistorialInvalido as error:
         # No se puede proyectar, pero el ultimo resultado se sigue viendo (HU-31).
-        contexto.update(_datos_vigente(presupuesto), error=str(error))
+        contexto.update(_datos_vigente(presupuesto, form_referencia), error=str(error))
         return render(request, 'web/proyeccion/unidades.html', contexto)
 
-    if request.method == 'POST':
+    if request.method == 'POST' and form_referencia is None:
         form = HorizonteForm(request.POST)
         if form.is_valid():
             horizonte = form.cleaned_data['horizonte']
@@ -696,7 +905,7 @@ def proyeccion_unidades(request):
                     )
     else:
         form = HorizonteForm(initial={'horizonte': presupuesto.horizonte})
-        contexto.update(_datos_vigente(presupuesto))
+        contexto.update(_datos_vigente(presupuesto, form_referencia))
 
     contexto['form'] = form
     return render(request, 'web/proyeccion/unidades.html', contexto)
@@ -713,16 +922,37 @@ CIFRAS_GRANDES = (
 
 @acceso_contador
 def precio_empresas(request):
-    empresas = empresas_visibles(request.user).order_by('nombre')
-    return render(request, 'web/precios/empresas.html', {'empresas': empresas})
+    if request.empresa_fijada:
+        return redirect('precio_lista', empresa_pk=request.empresa_fijada.pk)
+    tarjetas = precios_por_empresa(empresas_visibles(request.user).order_by('nombre'))
+    for tarjeta in tarjetas:
+        tarjeta['faltan'] = tarjeta['lineas'] - tarjeta['con_precio']
+    return render(request, 'web/precios/empresas.html', {
+        'tarjetas': tarjetas, 'destino': 'precio_lista',
+    })
+
+
+def _cantidad_productos(cantidad):
+    """Lo que dice el cuadro de una categoría: sus productos, o que se vende sola (F-A19)."""
+    if not cantidad:
+        return 'Se vende sola'
+    return f"{cantidad} producto{'' if cantidad == 1 else 's'}"
+
+
+def _cursor_en_error(form):
+    """Con errores, el cursor queda en la primera casilla por corregir: la página baja hasta ahí."""
+    con_error = next((campo for campo in form.fields if campo in form.errors), None)
+    if con_error:
+        form.fields[con_error].widget.attrs['autofocus'] = True
 
 
 @acceso_contador
 def precio_lista(request, empresa_pk):
     empresa = get_object_or_404(empresas_visibles(request.user), pk=empresa_pk)
     presupuesto = empresa.presupuestos.get(nombre='Presupuesto principal')
+    lineas = obtener_precios(presupuesto)
     if request.method == 'POST':
-        form = PreciosForm(obtener_precios(presupuesto), request.POST)
+        form = PreciosForm(lineas, request.POST)
         if form.is_valid():
             try:
                 guardar_precios(presupuesto, form.precios())
@@ -734,13 +964,28 @@ def precio_lista(request, empresa_pk):
                 messages.success(request, 'Precios guardados.')
                 return redirect('precio_lista', empresa_pk=empresa.pk)
     else:
-        form = PreciosForm(obtener_precios(presupuesto))
-    contexto = {
+        form = PreciosForm(lineas)
+    _cursor_en_error(form)
+    for campo in form:
+        # Va en la ayuda de la casilla, y así la lee también un lector de pantalla.
+        if campo.value() in (None, ''):
+            campo.help_text = 'Falta el precio'
+    grupos = form.grupos()
+    for grupo in grupos:
+        grupo['detalle'] = _cantidad_productos(
+            sum(casilla['producto'] is not None for casilla in grupo['casillas'])
+        )
+    # Se cuenta lo guardado, no lo que se está escribiendo.
+    faltan = len(lineas_sin_precio(presupuesto))
+    return render(request, 'web/precios/lista.html', {
         'empresa': empresa,
         'form': form,
-        'faltantes': lineas_sin_precio(presupuesto),
-    }
-    return render(request, 'web/precios/lista.html', contexto)
+        'grupos': grupos,
+        'total': len(lineas),
+        'con_precio': len(lineas) - faltan,
+        'faltan': faltan,
+        'con_proyeccion': proyeccion_vigente(presupuesto) is not None,
+    })
 
 
 # HU-12: participacion
@@ -802,6 +1047,8 @@ def _mensaje_modo(presupuesto, texto):
 def participacion(request):
     empresa_id = request.GET.get('empresa')
     if empresa_id is None:
+        if request.empresa_fijada:
+            return _abrir_empresa('participacion', request.empresa_fijada)
         empresas = empresas_visibles(request.user).order_by('nombre')
         return render(
             request, 'web/participacion/participacion.html', {'empresa': None, 'empresas': empresas}
@@ -919,6 +1166,8 @@ def contado_credito(request):
     """
     id_empresa = request.GET.get('empresa')
     if not id_empresa:
+        if request.empresa_fijada:
+            return _abrir_empresa('contado_credito', request.empresa_fijada)
         empresas = empresas_visibles(request.user).order_by('nombre')
         return render(
             request, 'web/contado/contado_credito.html', {'empresa': None, 'empresas': empresas}
@@ -984,6 +1233,8 @@ def descuentos(request):
     """
     id_empresa = request.GET.get('empresa')
     if not id_empresa:
+        if request.empresa_fijada:
+            return _abrir_empresa('descuentos', request.empresa_fijada)
         empresas = empresas_visibles(request.user).order_by('nombre')
         return render(request, 'web/descuentos/descuentos.html', {'empresa': None, 'empresas': empresas})
     if not id_empresa.isdecimal():
@@ -1078,6 +1329,8 @@ def disponibilidad(request):
     """
     id_empresa = request.GET.get('empresa')
     if not id_empresa:
+        if request.empresa_fijada:
+            return _abrir_empresa('disponibilidad', request.empresa_fijada)
         empresas = empresas_visibles(request.user).order_by('nombre')
         return render(
             request, 'web/disponibilidad/disponibilidad.html', {'empresa': None, 'empresas': empresas}
@@ -1139,6 +1392,8 @@ def resumen(request):
     """
     id_empresa = request.GET.get('empresa')
     if not id_empresa:
+        if request.empresa_fijada:
+            return _abrir_empresa('resumen', request.empresa_fijada)
         empresas = empresas_visibles(request.user).order_by('nombre')
         return render(request, 'web/resumen/resumen.html', {'empresa': None, 'empresas': empresas})
     if not id_empresa.isdecimal():
@@ -1208,11 +1463,24 @@ def resumen(request):
 
 # HU-03 (TI-03.2): categorias con sus productos.
 
+CATEGORIAS_VISIBLES = 5  # Nombres en la tarjeta de una empresa, al elegirla (F-A19).
+
 
 @acceso_contador
 def categoria_empresas(request):
-    empresas = empresas_visibles(request.user).order_by('nombre')
-    return render(request, 'web/categorias/empresas.html', {'empresas': empresas})
+    if request.empresa_fijada:
+        return redirect('categoria_lista', empresa_pk=request.empresa_fijada.pk)
+    tarjetas = categorias_por_empresa(empresas_visibles(request.user).order_by('nombre'))
+    for tarjeta in tarjetas:
+        nombres = tarjeta['categorias']
+        # Cinco caben; con más salen cuatro y "y 5 más", para no decir nunca "y 1 más".
+        cuantas = CATEGORIAS_VISIBLES if len(nombres) <= CATEGORIAS_VISIBLES else CATEGORIAS_VISIBLES - 1
+        tarjeta.update(
+            total=len(nombres), visibles=nombres[:cuantas], ocultas=len(nombres[cuantas:])
+        )
+    return render(request, 'web/categorias/empresas.html', {
+        'tarjetas': tarjetas, 'destino': 'categoria_lista',
+    })
 
 
 def _prefijo_producto(categoria):
@@ -1220,23 +1488,42 @@ def _prefijo_producto(categoria):
     return f'producto-{categoria.pk}'
 
 
+def _preparar_casilla(form, ejemplo):
+    """El texto de ejemplo de la casilla y, si hay un error, el cursor en ella: la página baja hasta ahí."""
+    form.fields['nombre'].widget.attrs.update({'placeholder': ejemplo, 'autocomplete': 'off'})
+    if form.errors:
+        form.fields['nombre'].widget.attrs['autofocus'] = True
+    return form
+
+
 def _mostrar_categorias(request, empresa, form_categoria=None, form_producto=None):
     """Arma la lista de categorias de la empresa; si un formulario tiene errores, lo muestra tal cual."""
+    categorias = list(empresa.categorias.prefetch_related('productos'))
+    con_datos = categorias_con_datos_como_linea(categorias)
     filas = []
-    for categoria in empresa.categorias.prefetch_related('productos'):
+    for categoria in categorias:
         if form_producto is not None and form_producto.categoria.pk == categoria.pk:
             formulario = form_producto
         else:
             formulario = ProductoForm(categoria, prefix=_prefijo_producto(categoria))
+        productos = list(categoria.productos.all())
         filas.append({
             'categoria': categoria,
-            'productos': list(categoria.productos.all()),
-            'form': formulario,
+            'productos': productos,
+            'detalle': _cantidad_productos(len(productos)),
+            # D-H5: con datos a su nombre no acepta su primer producto. Se comprueba otra vez al enviar.
+            'admite_productos': bool(productos) or categoria.pk not in con_datos,
+            'form': _preparar_casilla(formulario, 'Nuevo producto'),
         })
     contexto = {
         'empresa': empresa,
-        'form_categoria': form_categoria or CategoriaForm(empresa),
+        'form_categoria': _preparar_casilla(
+            form_categoria or CategoriaForm(empresa), 'Por ejemplo, Riego'
+        ),
         'categorias': filas,
+        'total_productos': sum(len(fila['productos']) for fila in filas),
+        # Al agregar, la dirección solo acepta POST: "Fijar esta" (base.html) vuelve a la lista.
+        'volver': reverse('categoria_lista', args=[empresa.pk]),
     }
     return render(request, 'web/categorias/lista.html', contexto)
 
@@ -1294,15 +1581,103 @@ def _clave_campo(clave):
     return f'unidades_{categoria_id}_{producto_id or 0}'
 
 
-def _mostrar_periodo(request, empresa, form, numero, editando):
-    contexto = {'empresa': empresa, 'form': form, 'numero': numero, 'editando': editando}
-    return render(request, 'web/historial/periodo.html', contexto)
+# Cómo se nombra cada tipo de periodo en los textos de las pantallas (F-A19).
+PALABRAS_PERIODO = {
+    TipoPeriodo.SEMANAL: {'uno': 'semana', 'varios': 'semanas', 'femenino': True, 'ejemplo': 'Semana 1'},
+    TipoPeriodo.MENSUAL: {'uno': 'mes', 'varios': 'meses', 'femenino': False, 'ejemplo': 'Enero'},
+    TipoPeriodo.TRIMESTRAL: {'uno': 'trimestre', 'varios': 'trimestres', 'femenino': False, 'ejemplo': 'T1'},
+    TipoPeriodo.ANUAL: {'uno': 'año', 'varios': 'años', 'femenino': False, 'ejemplo': '2026'},
+}
+
+
+def _periodos_registrados(empresa, cantidad):
+    """Lo que sigue a la cantidad: "mes registrado", "semanas registradas"."""
+    palabras = PALABRAS_PERIODO[empresa.tipo_periodo]
+    registrado = 'registrada' if palabras['femenino'] else 'registrado'
+    return f"{palabras['uno']} {registrado}" if cantidad == 1 else f"{palabras['varios']} {registrado}s"
+
+
+def _en_frase(etiqueta):
+    """El nombre de un periodo dentro de una frase: los meses van en minúscula ("junio 2026").
+
+    Los nombres los escribe el usuario: "T3" o "Feria" quedan como están.
+    """
+    partes = re.fullmatch(r'([A-Za-z]+)( [0-9]{4})?', etiqueta)
+    if partes and partes[1].lower() in (*MESES, *(mes[:3] for mes in MESES)):
+        return etiqueta.lower()
+    return etiqueta
+
+
+def _mostrar_periodo(request, empresa, form, numero, periodo=None):
+    """Formulario para agregar un periodo o, si se pasa periodo, para editarlo."""
+    presupuesto = periodo.presupuesto if periodo else presupuesto_principal(empresa)
+    anterior = periodo_anterior(presupuesto, numero)
+    if anterior:
+        # La ayuda de cada casilla dice lo del periodo anterior; Django la une a la casilla.
+        # Va en form[...] y no en form.fields: al validar, Django ya copió la ayuda del campo.
+        nombre = _en_frase(anterior['etiqueta'])
+        for clave, unidades in anterior['unidades'].items():
+            campo = _clave_campo(clave)
+            if campo in form.fields:
+                form[campo].help_text = f'En {nombre}: {_sin_decimales(unidades)}'
+    palabras = PALABRAS_PERIODO[empresa.tipo_periodo]
+    if periodo is None:
+        sugerida = sugerir_etiqueta(presupuesto)
+        form.fields['etiqueta'].initial = sugerida
+        form['etiqueta'].help_text = (
+            f'Sigue después de {nombre}. Puedes cambiarlo.' if sugerida
+            else f"Por ejemplo, {palabras['ejemplo']}."
+        )
+    _cursor_en_error(form)
+    return render(request, 'web/historial/periodo.html', {
+        'empresa': empresa,
+        'form': form,
+        'editando': periodo is not None,
+        'titulo': f'Editar {_en_frase(periodo.etiqueta)}' if periodo else f"Agregar {palabras['uno']}",
+        'palabras': palabras,
+    })
 
 
 @acceso_contador
 def historial_empresas(request):
-    empresas = empresas_visibles(request.user).order_by('nombre')
-    return render(request, 'web/historial/empresas.html', {'empresas': empresas})
+    if request.empresa_fijada:
+        return redirect('historial_lista', empresa_pk=request.empresa_fijada.pk)
+    tarjetas = historial_por_empresa(empresas_visibles(request.user).order_by('nombre'))
+    for tarjeta in tarjetas:
+        vendido = tarjeta['vendido']
+        tarjeta['cantidad'] = len(vendido)
+        tarjeta['registrados'] = _periodos_registrados(tarjeta['empresa'], len(vendido))
+        tarjeta['barras'] = _datos_barras(
+            [{'unidades': unidades, 'proyectado': False} for unidades in vendido]
+        )
+    return render(request, 'web/historial/empresas.html', {
+        'tarjetas': tarjetas, 'destino': 'historial_lista',
+    })
+
+
+GRAFICA_ALTO = 150  # Lo que mide la barra más alta del historial, en píxeles.
+
+
+def _datos_grafica_historial(filas):
+    """Las barras de la gráfica del historial, una por periodo, y el texto que las describe.
+
+    Un nombre largo se corta en el dibujo, así que aquí va siempre completo: el
+    texto es lo que oye un lector de pantalla.
+    """
+    mayor = max((fila['total'] or 0 for fila in filas), default=0) or 1
+    barras = [
+        {
+            'nombre': fila['periodo'].etiqueta,
+            'total': _unidades_o_vacio(fila['total']),
+            'alto': str((fila['total'] or 0) * GRAFICA_ALTO // mayor),
+        }
+        for fila in filas
+    ]
+    texto = ', '.join(
+        f"{barra['nombre']} {barra['total'] if fila['total'] is not None else 'sin datos'}"
+        for fila, barra in zip(filas, barras)
+    )
+    return {'barras': barras, 'texto': texto}
 
 
 @acceso_contador
@@ -1310,15 +1685,32 @@ def historial_lista(request, empresa_pk):
     empresa, presupuesto = _presupuesto_principal(request.user, empresa_pk)
     lineas = lineas_venta(empresa)
     filas = periodos_con_ventas(presupuesto, lineas)
-    for fila in filas:
-        # None es un dato vacío: se queda así para que la plantilla ponga "—".
-        fila['valores'] = [
-            None if valor is None else _sin_decimales(valor) for valor in fila['valores']
-        ]
+    resumen = resumen_historial(filas)
+    mejor = resumen['mejor']
     contexto = {
         'empresa': empresa,
+        'palabras': PALABRAS_PERIODO[empresa.tipo_periodo],
+        'registrados': _periodos_registrados(empresa, len(filas)),
+        'total': _unidades_o_vacio(resumen['total']),
+        'mejor': mejor and {
+            'nombre': mejor['periodo'].etiqueta, 'total': _sin_decimales(mejor['total']),
+        },
+        'grafica': _datos_grafica_historial(filas),
         'lineas': lineas,
-        'filas': filas,
+        # Los títulos de arriba de la tabla: cada categoría y cuántas columnas ocupa.
+        'grupos': [
+            {'categoria': categoria, 'columnas': len(list(suyas))}
+            for categoria, suyas in groupby(lineas, key=lambda linea: linea['categoria'])
+        ],
+        # El más reciente arriba. None es un dato vacío: la plantilla pone "—".
+        'filas': [
+            {
+                'periodo': fila['periodo'],
+                'valores': [None if v is None else _sin_decimales(v) for v in fila['valores']],
+                'total': _unidades_o_vacio(fila['total']),
+            }
+            for fila in reversed(filas)
+        ],
         'aviso': aviso_historial(presupuesto),
         'pendiente_recalculo': presupuesto.pendiente_recalculo,
         'ultimo': filas[-1]['periodo'] if filas else None,
@@ -1348,7 +1740,7 @@ def historial_periodo_nuevo(request, empresa_pk):
                 return redirect('historial_lista', empresa_pk=empresa.pk)
     else:
         form = PeriodoHistoricoForm(lineas)
-    return _mostrar_periodo(request, empresa, form, numero, editando=False)
+    return _mostrar_periodo(request, empresa, form, numero)
 
 
 @acceso_contador
@@ -1371,7 +1763,7 @@ def historial_periodo_editar(request, empresa_pk, numero):
         for clave, unidades in unidades_de_periodo(periodo).items():
             inicial[_clave_campo(clave)] = unidades
         form = PeriodoHistoricoForm(lineas, initial=inicial)
-    return _mostrar_periodo(request, empresa, form, periodo.numero, editando=True)
+    return _mostrar_periodo(request, empresa, form, periodo.numero, periodo)
 
 
 @acceso_contador

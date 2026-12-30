@@ -28,6 +28,13 @@ object Casos {
     /** CP-17: una empresa sin ventas. Tiene proyección, pero no reparto. */
     val sinReparto = Caso("sin_reparto")
 
+    /** CP-06: R² de 0,8705 (Media) y de 0,5814 (Baja). Solo tienen la proyección. */
+    val confiabilidadMedia = Caso("confiabilidad_media")
+    val confiabilidadBaja = Caso("confiabilidad_baja")
+
+    /** CP-14: vende siempre lo mismo, y por eso no tiene R². Solo tiene la proyección. */
+    val ventasConstantes = Caso("ventas_constantes")
+
     /** Un archivo como texto, para que lo entregue un servidor simulado. */
     fun texto(archivo: String): String =
         checkNotNull(javaClass.getResource("/casos/$archivo.json")) { "No existe casos/$archivo.json" }.readText()

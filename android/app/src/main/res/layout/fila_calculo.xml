@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Un dato de la cuenta: su símbolo y, a la derecha, su valor. Si no entran juntos, el valor baja a otra línea. -->
+<predicont.espoch.pantallas.detalle.DosPartesLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingVertical="4dp"
+    app:alFinal="true"
+    app:separacion="12dp">
+
+    <TextView
+        android:id="@+id/nombre"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textColor="@color/texto_ayuda"
+        android:textSize="16sp"
+        tools:text="@string/calculo_suma_xy" />
+
+    <TextView
+        android:id="@+id/valor"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textColor="@color/texto"
+        android:textSize="16sp"
+        app:fontFamily="@font/bricolage_seminegrita"
+        tools:text="0" />
+</predicont.espoch.pantallas.detalle.DosPartesLayout>

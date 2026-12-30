@@ -19,12 +19,14 @@ urlpatterns = [
     path('cambiar-clave/', views.CambiarClaveView.as_view(), name='cambiar_clave'),
     path('gerentes/', views.gerente_lista, name='gerente_lista'),
     path('gerentes/nuevo/', views.gerente_crear, name='gerente_crear'),
-    path('gerentes/<int:usuario_pk>/empresas/<int:empresa_pk>/quitar/', views.gerente_quitar_empresa,
-         name='gerente_quitar_empresa'),
+    path('gerentes/<int:usuario_pk>/empresas/', views.gerente_editar, name='gerente_editar'),
     # HU-02: empresas
     path('empresas/', views.empresa_lista, name='empresa_lista'),
     path('empresas/nueva/', views.empresa_crear, name='empresa_crear'),
     path('empresas/<int:pk>/editar/', views.empresa_editar, name='empresa_editar'),
+    # F-A18 (TI-00.6): empresa fijada
+    path('empresas/<int:pk>/fijar/', views.empresa_fijar, name='empresa_fijar'),
+    path('empresas/<int:pk>/soltar/', views.empresa_soltar, name='empresa_soltar'),
     # HU-03 (TI-03.2): categorias y productos
     path('categorias/', views.categoria_empresas, name='categoria_empresas'),
     path('empresas/<int:empresa_pk>/categorias/', views.categoria_lista, name='categoria_lista'),

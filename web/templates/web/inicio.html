@@ -69,9 +69,9 @@
             <span><strong>Administrar usuarios</strong>Roles y empresas</span>
         </a>
         {% else %}
-        <a class="atajo" href="{% url 'gerente_crear' %}">
-            <span class="atajo-icono">{% include "web/_icono.html" with nombre="agregar_usuario" %}</span>
-            <span><strong>Agregar gerente</strong>Darle acceso a la app</span>
+        <a class="atajo" href="{% url 'gerente_lista' %}">
+            <span class="atajo-icono">{% include "web/_icono.html" with nombre="gerentes" %}</span>
+            <span><strong>Administrar gerentes</strong>Accesos y empresas</span>
         </a>
         {% endif %}
     </div>

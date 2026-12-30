@@ -1,0 +1,12 @@
+{% comment %}
+Una casilla con su nombre, su ayuda y sus errores (F-A19): la usan el historial y los precios.
+{% include "web/_casilla.html" with campo=form.etiqueta nombre="…" %}
+En "Precios" lleva también moneda, y vacia si le falta el precio.
+Django une la casilla con su ayuda y su error por el id (aria-describedby).
+{% endcomment %}
+<div class="casilla{% if vacia %} casilla-vacia{% endif %}">
+    <label for="{{ campo.id_for_label }}">{{ nombre }}</label>
+    {% if moneda %}<div class="casilla-moneda" style="--letras: {{ moneda|length }}">{{ campo }}<span aria-hidden="true">{{ moneda }}</span></div>{% else %}{{ campo }}{% endif %}
+    {% if campo.help_text %}<small class="ayuda-campo" id="{{ campo.id_for_label }}_helptext">{{ campo.help_text }}</small>{% endif %}
+    {% if campo.errors %}<small class="error-campo" id="{{ campo.id_for_label }}_error">{{ campo.errors|join:" " }}</small>{% endif %}
+</div>
