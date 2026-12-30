@@ -2221,7 +2221,7 @@ class PeriodoHistoricoFormTests(TestCase):
         )
         self.assertNotIn(f'unidades_{self.bebidas.id}_0', form.fields)
         self.assertEqual(form.fields[self.campo_jugo].label, 'Bebidas / Jugo')
-        self.assertEqual(form.fields['etiqueta'].label, 'Etiqueta del periodo')
+        self.assertEqual(form.fields['etiqueta'].label, 'Nombre del periodo')
         self.assertEqual(list(form.lineas_campos), [self.campo_jugo, self.campo_agua, self.campo_snacks])
 
     def test_valido_con_cero_y_devuelve_las_unidades(self):
@@ -2276,7 +2276,7 @@ class PeriodoHistoricoFormTests(TestCase):
     def test_etiqueta_obligatoria_y_de_hasta_60(self):
         form = self.formulario(etiqueta='')
         self.assertFalse(form.is_valid())
-        self.assertEqual(form.errors['etiqueta'], ['Escribe la etiqueta del periodo.'])
+        self.assertEqual(form.errors['etiqueta'], ['Escribe el nombre del periodo.'])
         self.assertFalse(self.formulario(etiqueta='x' * 61).is_valid())
         self.assertTrue(self.formulario(etiqueta='x' * 60).is_valid())
 
@@ -2355,8 +2355,9 @@ class HistorialPantallaTests(TestCase):
         self.registrar(2)
         respuesta = self.client.get(self.url_lista)
         self.assertTemplateUsed(respuesta, 'web/historial/lista.html')
-        self.assertContains(respuesta, 'Trimestral')
-        self.assertContains(respuesta, 'Panes / Integral')
+        self.assertContains(respuesta, 'Lo que vendió cada trimestre, en unidades.')
+        self.assertContains(respuesta, 'Panes')
+        self.assertContains(respuesta, 'Integral')
         self.assertContains(respuesta, 'Tortas')
         self.assertContains(respuesta, 'P1')
         self.assertContains(respuesta, 'P2')
@@ -2366,12 +2367,11 @@ class HistorialPantallaTests(TestCase):
         self.assertContains(respuesta, f'action="{self.url_eliminar}"')
         self.assertNotContains(respuesta, 'Ver la recta')
 
-    def test_con_cinco_periodos_no_hay_aviso_y_se_puede_ver_la_recta(self):
+    def test_con_cinco_periodos_no_hay_aviso(self):
         self.registrar(5)
         respuesta = self.client.get(self.url_lista)
         self.assertNotContains(respuesta, 'para poder calcular la recta')
-        self.assertContains(respuesta, f'href="{reverse("proyeccion")}?empresa={self.empresa.pk}"')
-        self.assertContains(respuesta, 'Ver la recta')
+        self.assertNotContains(respuesta, 'Ver la recta')  # F-A19: se abre desde el menú.
 
     def test_linea_sin_dato_se_ve_con_guion(self):
         self.registrar(1)
@@ -2385,8 +2385,8 @@ class HistorialPantallaTests(TestCase):
         crear_categoria(self.empresa, 'Vinos')
         html = self.client.get(self.url_lista).content.decode()
         self.assertEqual(re.findall(r'class="celda-numero[^"]*">(.*?)</t[hd]>', html), [
-            'X', 'Panes / Integral', 'Tortas', 'Vinos',
-            '1', '1 270', '12 345', '—',
+            'X', 'Integral', 'Unidades', 'Unidades', 'Total',
+            '1', '1 270', '12 345', '—', '13 615',
         ])
         # En las casillas donde se escribe van sin espacio.
         respuesta = self.client.get(self.url_editar(1))
@@ -2397,7 +2397,7 @@ class HistorialPantallaTests(TestCase):
         self.registrar(2)
         respuesta = self.client.get(self.url_nuevo)
         self.assertTemplateUsed(respuesta, 'web/historial/periodo.html')
-        self.assertContains(respuesta, 'X = 3')
+        self.assertContains(respuesta, '<h1 class="titulo-pagina">Agregar trimestre</h1>', html=True)
         self.assertContains(respuesta, f'name="{self.campo_producto}"')
         self.assertContains(respuesta, f'name="{self.campo_categoria}"')
 
@@ -2511,6 +2511,273 @@ class HistorialPantallaTests(TestCase):
             respuesta,
             '<a href="/historial/" class="menu-opcion activa" aria-current="page">',
         )
+
+    # F-A19 (TI-00.6)
+
+    TIPOS = {
+        TipoPeriodo.SEMANAL: ('semana', 'semanas', 'registrada', 'la mejor', 'Total de la semana'),
+        TipoPeriodo.MENSUAL: ('mes', 'meses', 'registrado', 'el mejor', 'Total del mes'),
+        TipoPeriodo.TRIMESTRAL: ('trimestre', 'trimestres', 'registrado', 'el mejor', 'Total del trimestre'),
+        TipoPeriodo.ANUAL: ('año', 'años', 'registrado', 'el mejor', 'Total del año'),
+    }
+
+    def texto(self, html):
+        return ' '.join(re.sub(r'<[^>]+>', ' ', html).split())
+
+    def tarjeta(self, empresa=None):
+        html = self.client.get(reverse('historial_empresas')).content.decode()
+        direccion = re.escape(reverse('historial_lista', args=[(empresa or self.empresa).pk]))
+        return re.search(rf'<a class="tarjeta-elegir" href="{direccion}">(.*?)</a>', html, re.S).group(1)
+
+    def datos_resumen(self):
+        html = self.client.get(self.url_lista).content.decode()
+        return [self.texto(d) for d in re.findall(r'<div class="dato-resumen">(.*?)</div>', html, re.S)]
+
+    def filas(self):
+        """Las celdas de cada fila de la tabla, como texto."""
+        cuerpo = self.client.get(self.url_lista).content.decode().partition('<tbody>')[2].partition('</tbody>')[0]
+        return [
+            [self.texto(celda) for celda in re.findall(r'<t[dh][^>]*>(.*?)</t[dh]>', fila, re.S)]
+            for fila in re.findall(r'<tr>(.*?)</tr>', cuerpo, re.S)
+        ]
+
+    def test_elegir_segun_el_tipo_de_periodo(self):
+        for tipo, (uno, varios, registrado, _, _) in self.TIPOS.items():
+            with self.subTest(tipo=tipo):
+                self.presupuesto.periodos_historicos.all().delete()
+                Empresa.objects.filter(pk=self.empresa.pk).update(tipo_periodo=tipo)
+                nombre_tipo = TipoPeriodo(tipo).label
+                self.assertEqual(self.texto(self.tarjeta()), f'P Panaderia Luna {nombre_tipo} Falta registrar')
+                self.assertNotIn('barra-vendido', self.tarjeta())
+                self.registrar(1)
+                self.assertEqual(self.texto(self.tarjeta()), f'P Panaderia Luna 1 {uno} {registrado}')
+                self.registrar(2)
+                self.assertEqual(self.texto(self.tarjeta()), f'P Panaderia Luna 3 {varios} {registrado}s')
+
+    def test_elegir_solo_dibuja_lo_vendido(self):
+        self.registrar(5)
+        self.client.post(f"{reverse('proyeccion_unidades')}?empresa={self.empresa.pk}", {'horizonte': 3})
+        self.assertTrue(Proyeccion.objects.exists())
+        tarjeta = self.tarjeta()
+        self.assertEqual(re.search(r'class="barra-vendido" d="([^"]*)"', tarjeta).group(1).count('M'), 5)
+        self.assertNotIn('barra-proyectado', tarjeta)
+
+    def test_elegir_solo_muestra_las_empresas_del_contador(self):
+        contador = crear_usuario(Rol.CONTADOR, 'contador')
+        crear_empresa('Propia', 'cajas', TipoPeriodo.MENSUAL, usuario=contador)
+        self.client.force_login(contador)
+        respuesta = self.client.get(reverse('historial_empresas'))
+        self.assertContains(respuesta, 'class="tarjeta-elegir"', count=1)
+        self.assertNotContains(respuesta, 'Panaderia Luna')
+
+    def test_mismas_consultas_con_mas_empresas_y_mas_periodos(self):
+        def consultas(url):
+            with CaptureQueriesContext(connection) as capturadas:
+                self.assertEqual(self.client.get(url).status_code, 200)
+            return len(capturadas)
+
+        self.registrar(6)
+        urls = (reverse('historial_empresas'), self.url_lista, self.url_nuevo)
+        antes = [consultas(url) for url in urls]
+        self.registrar(30)
+        for numero in range(6):
+            crear_empresa(f'E{numero}', 'cajas', TipoPeriodo.MENSUAL)
+        self.assertEqual([consultas(url) for url in urls], antes)
+
+    def test_palabras_de_la_empresa(self):
+        """El tipo de periodo y la unidad de medida, en las tres pantallas."""
+        self.registrar(2)  # Totales: 3 y 6.
+        for tipo, (uno, varios, registrado, mejor, total) in self.TIPOS.items():
+            with self.subTest(tipo=tipo):
+                Empresa.objects.filter(pk=self.empresa.pk).update(tipo_periodo=tipo, unidad_medida='kilogramos')
+                self.assertEqual(self.datos_resumen(), [
+                    f'2 {varios} {registrado}s', '9 total vendido, en kilogramos', f'P2 fue {mejor} {uno}, con 6',
+                ])
+                lista = self.client.get(self.url_lista)
+                for texto in (f'Lo que vendió cada {uno}, en kilogramos.', f'Ventas por {uno}, en kilogramos</h2>',
+                              f'Agregar {uno}</a>'):
+                    self.assertContains(lista, texto)
+                self.assertRegex(lista.content.decode(), rf'<th scope="col">{uno.capitalize()}</th>')
+                nuevo = self.client.get(self.url_nuevo)
+                for texto in (f'Agregar {uno}</h1>', f'Guardar {uno}</button>', total,
+                              'Escribe lo que se vendió, en kilogramos. Si no se vendió, pon 0.'):
+                    self.assertContains(nuevo, texto)
+                for respuesta in (lista, nuevo):
+                    self.assertNotContains(respuesta, 'kilogramos vendid')
+
+    def test_tabla_el_mas_reciente_arriba_con_su_total(self):
+        self.registrar(3)
+        self.assertEqual(self.filas(), [
+            ['3', 'P3', '3', '6', '9', 'Editar Eliminar'],
+            ['2', 'P2', '2', '4', '6', 'Editar'],
+            ['1', 'P1', '1', '2', '3', 'Editar'],
+        ])
+        respuesta = self.client.get(self.url_lista)
+        self.assertContains(respuesta, f'action="{self.url_eliminar}"', count=1)
+        self.assertContains(respuesta, '¿Eliminar el periodo X = 3 (P3) y sus ventas?')
+
+    def test_cada_categoria_va_sobre_sus_productos(self):
+        self.registrar(1)
+        crear_producto(self.categoria, 'Blanco')
+        html = self.client.get(self.url_lista).content.decode()
+        self.assertEqual(
+            re.findall(r'<th scope="colgroup" colspan="(\d+)">(.*?)</th>', html), [('2', 'Panes'), ('1', 'Tortas')]
+        )
+        self.assertEqual(
+            re.findall(r'<th scope="col" class="celda-numero[^"]*">(.*?)</th>', html),
+            ['X', 'Integral', 'Blanco', 'Unidades', 'Total'],
+        )
+
+    def test_un_dato_vacio_suma_solo_lo_registrado(self):
+        """Cuidado 2 de F-A19: los avisos que ya existían siguen saliendo."""
+        self.registrar(5)
+        self.client.post(f"{reverse('proyeccion_unidades')}?empresa={self.empresa.pk}", {'horizonte': 1})
+        crear_categoria(self.empresa, 'Galletas')
+        self.assertEqual(self.filas()[0], ['5', 'P5', '5', '10', '—', '15', 'Editar Eliminar'])
+        self.assertEqual(self.datos_resumen()[1:], [
+            '45 total vendido, en unidades', 'P5 fue el mejor trimestre, con 15',
+        ])
+        self.assertContains(self.client.get(self.url_lista), 'La proyección está pendiente de recalcular.')
+        self.client.post(self.url_eliminar)
+        respuesta = self.client.get(self.url_lista)
+        self.assertContains(respuesta, 'Falta 1 periodo para poder calcular la recta')
+        self.assertContains(respuesta, 'La proyección está pendiente de recalcular.')
+
+    def test_un_periodo_sin_ningun_dato(self):
+        self.registrar(2)
+        VentaHistorica.objects.filter(periodo__numero=2).delete()
+        self.assertEqual(self.filas()[0], ['2', 'P2', '—', '—', '—', 'Editar Eliminar'])
+        self.assertContains(self.client.get(self.url_lista), 'P1 3, P2 sin datos"')
+
+    def test_todo_en_cero_no_tiene_mejor_periodo(self):
+        self.client.post(self.url_nuevo, self.datos(producto='0', categoria='0'))
+        self.assertEqual(self.datos_resumen(), [
+            '1 trimestre registrado', '0 total vendido, en unidades', '— todavía no hay un mejor trimestre',
+        ])
+        self.assertEqual(self.filas()[0][2:5], ['0', '0', '0'])
+
+    def test_un_nombre_cortado_en_la_grafica_se_lee_completo(self):
+        """Cuidado 1 de F-A19: en la tabla y en el texto del lector de pantalla."""
+        largo = 'Temporada de regreso a clases en la region amazonica 2026'
+        self.registrar(1)
+        self.client.post(self.url_nuevo, self.datos(largo, '1000', '0'))
+        html = self.client.get(self.url_lista).content.decode()
+        self.assertIn(f'aria-label="Ventas por trimestre, en unidades: P1 3, {largo} 1 000"', html)
+        self.assertRegex(html, rf'<th scope="row"[^>]*>{largo}</th>')
+        self.assertIn(f'title="{largo}"', html)
+
+    def test_grafica_en_proporcion(self):
+        for valor in ('50', '100', '0'):
+            self.client.post(self.url_nuevo, self.datos(producto=valor, categoria='0'))
+        html = self.client.get(self.url_lista).content.decode()
+        self.assertEqual(re.findall(r'class="grafica-barra" style="height: (\d+)px"', html), ['75', '150', '0'])
+
+    def test_sin_historial_dice_que_hacer_primero(self):
+        respuesta = self.client.get(self.url_lista)
+        self.assertContains(respuesta, 'Todavía no hay periodos registrados.')
+        self.assertContains(respuesta, 'Faltan 5 periodos para poder calcular la recta')
+        self.assertContains(respuesta, f'href="{self.url_nuevo}"')
+        for texto in ('<table', 'dato-resumen', 'grafica-barra', self.url_eliminar):
+            self.assertNotContains(respuesta, texto)
+
+    # Agregar y editar un periodo
+
+    def casilla(self, respuesta, campo):
+        return re.search(rf'<input[^>]*name="{campo}"[^>]*>', respuesta.content.decode()).group()
+
+    def ayudas(self, respuesta):
+        """El texto de ayuda de cada casilla: {nombre del campo: texto}."""
+        return dict(re.findall(
+            r'<small class="ayuda-campo" id="id_(\w+)_helptext">(.*?)</small>', respuesta.content.decode()
+        ))
+
+    def nombrar(self, *nombres):
+        for numero, nombre in enumerate(nombres, start=1):
+            PeriodoHistorico.objects.filter(presupuesto=self.presupuesto, numero=numero).update(etiqueta=nombre)
+
+    def test_agregar_sugiere_el_nombre_que_sigue(self):
+        self.registrar(2)
+        self.nombrar('Mayo', 'Junio')
+        respuesta = self.client.get(self.url_nuevo)
+        self.assertIn('value="Julio"', self.casilla(respuesta, 'etiqueta'))
+        self.assertEqual(self.ayudas(respuesta), {
+            'etiqueta': 'Sigue después de junio. Puedes cambiarlo.',
+            self.campo_producto: 'En junio: 2', self.campo_categoria: 'En junio: 4',
+        })
+        self.client.post(self.url_nuevo, self.datos('Rebajas'))  # Se puede cambiar.
+        self.assertTrue(PeriodoHistorico.objects.filter(numero=3, etiqueta='Rebajas').exists())
+        respuesta = self.client.get(self.url_nuevo)  # Ya no siguen un orden.
+        self.assertNotIn('value=', self.casilla(respuesta, 'etiqueta'))
+        self.assertEqual(self.ayudas(respuesta)['etiqueta'], 'Por ejemplo, T1.')
+        self.assertEqual(self.ayudas(respuesta)[self.campo_producto], 'En Rebajas: 12')
+
+    def test_solo_los_meses_van_en_minuscula(self):
+        casos = {
+            'Junio': 'junio', 'JUNIO': 'junio', 'Junio 2026': 'junio 2026', 'Jun': 'jun', 'T3': 'T3',
+            'Semana 12': 'Semana 12', 'Feria': 'Feria', 'Mayo feliz': 'Mayo feliz', '2026': '2026',
+        }
+        for nombre, esperado in casos.items():
+            with self.subTest(nombre=nombre):
+                self.assertEqual(views._en_frase(nombre), esperado)
+
+    def test_el_primer_periodo_no_tiene_anterior(self):
+        respuesta = self.client.get(self.url_nuevo)
+        self.assertEqual(self.ayudas(respuesta), {'etiqueta': 'Por ejemplo, T1.'})
+        self.registrar(1)
+        self.assertEqual(self.ayudas(self.client.get(self.url_editar(1))), {})
+
+    def test_un_dato_vacio_del_anterior_no_sale_y_un_cero_si(self):
+        self.registrar(2)
+        VentaHistorica.objects.filter(periodo__numero=1, categoria=self.categoria).delete()
+        VentaHistorica.objects.filter(periodo__numero=1).update(unidades=0)
+        self.assertEqual(self.ayudas(self.client.get(self.url_editar(2))), {self.campo_categoria: 'En P1: 0'})
+
+    def test_editar_usa_el_nombre_del_periodo_y_el_anterior(self):
+        self.registrar(3)
+        self.nombrar('Abril', 'Mayo', 'Junio')
+        respuesta = self.client.get(self.url_editar(2))
+        for texto in ('<h1 class="titulo-pagina">Editar mayo</h1>', 'Guardar cambios</button>',
+                      f'href="{self.url_lista}"'):
+            self.assertContains(respuesta, texto)
+        self.assertEqual(self.ayudas(respuesta)[self.campo_producto], 'En abril: 1')
+        self.assertIn('value="Mayo"', self.casilla(respuesta, 'etiqueta'))
+
+    def test_un_cuadro_por_categoria(self):
+        crear_producto(self.categoria, 'Blanco')
+        html = self.client.get(self.url_nuevo).content.decode()
+        cuadros = [
+            (self.texto(re.search(r'<h2.*?</h2>', c, re.S).group()), re.findall(r'<label[^>]*>(.*?)</label>', c))
+            for c in re.findall(r'<section class="cuadro-categoria".*?</section>', html, re.S)
+        ]
+        self.assertEqual(cuadros, [('Panes', ['Integral', 'Blanco']), ('Tortas', ['Unidades vendidas'])])
+
+    def test_sin_javascript_no_se_ven_las_sumas(self):
+        html = self.client.get(self.url_nuevo).content.decode()
+        self.assertEqual(len(re.findall(r'<span[^>]*data-subtotal hidden>', html)), 2)
+        self.assertEqual(len(re.findall(r'<div[^>]*data-total hidden>', html)), 1)
+
+    def test_con_error_conserva_lo_escrito_y_lleva_a_la_primera_casilla(self):
+        self.registrar(2)
+        for url in (self.url_nuevo, self.url_editar(2)):
+            with self.subTest(url=url):
+                respuesta = self.client.post(url, self.datos('Otro', '-4', '1.000'))
+                casillas = re.findall(r'<input[^>]*autofocus[^>]*>', respuesta.content.decode())
+                self.assertEqual(casillas, [self.casilla(respuesta, self.campo_producto)])
+                self.assertIn('value="-4"', casillas[0])
+                self.assertIn('aria-invalid="true"', casillas[0])
+                self.assertIn('value="Otro"', self.casilla(respuesta, 'etiqueta'))
+                self.assertEqual(self.ayudas(respuesta)[self.campo_categoria],
+                                 'En P2: 4' if url == self.url_nuevo else 'En P1: 2')
+
+    def test_los_nombres_se_escapan(self):
+        self.registrar(2)
+        self.nombrar('<b>Uno</b>', '<b>Dos</b>')
+        Categoria.objects.filter(pk=self.categoria.pk).update(nombre='<b>Ropa</b>')
+        for url in (self.url_lista, self.url_nuevo, self.url_editar(2)):
+            with self.subTest(url=url):
+                respuesta = self.client.get(url)
+                self.assertContains(respuesta, '&lt;b&gt;Ropa&lt;/b&gt;')
+                self.assertNotContains(respuesta, '<b>')
 
 
 class DistribucionPantallaTests(TestCase):

@@ -1,6 +1,7 @@
+import re
 from decimal import ROUND_HALF_UP, Decimal
 from functools import wraps
-from itertools import count
+from itertools import count, groupby
 from math import ceil, floor
 
 from django.contrib import messages
@@ -18,6 +19,7 @@ from django.views.decorators.http import require_POST, require_safe
 
 from calculos.servicios import (
     AVISO_INCERTIDUMBRE,
+    MESES,
     R2_MINIMO_ALTA,
     R2_MINIMO_MEDIA,
     HistorialInvalido,
@@ -34,7 +36,7 @@ from calculos.servicios import (
     ultima_con_ventas,
     validar_historial,
 )
-from core.models import Categoria, Presupuesto, Proyeccion, Rol, UsuarioEmpresa
+from core.models import Categoria, Presupuesto, Proyeccion, Rol, TipoPeriodo, UsuarioEmpresa
 from core.servicios import (
     PRESUPUESTO_PRINCIPAL,
     CifrasDemasiadoGrandes,
@@ -62,6 +64,7 @@ from core.servicios import (
     guardar_porcentaje_contado,
     guardar_precios,
     guardar_proyeccion,
+    historial_por_empresa,
     lineas_sin_precio,
     lineas_venta,
     marcar_clave_temporal,
@@ -74,12 +77,15 @@ from core.servicios import (
     obtener_historial,
     obtener_participacion,
     obtener_precios,
+    periodo_anterior,
     periodos_con_ventas,
     precios_faltantes,
     presupuesto_principal,
     proyeccion_vigente,
+    resumen_historial,
     resumen_presupuesto,
     rol_usuario,
+    sugerir_etiqueta,
     tarjetas_empresas,
     texto_ecuacion,
     texto_r2,
@@ -1435,17 +1441,106 @@ def _clave_campo(clave):
     return f'unidades_{categoria_id}_{producto_id or 0}'
 
 
-def _mostrar_periodo(request, empresa, form, numero, editando):
-    contexto = {'empresa': empresa, 'form': form, 'numero': numero, 'editando': editando}
-    return render(request, 'web/historial/periodo.html', contexto)
+# Cómo se nombra cada tipo de periodo en los textos de las pantallas (F-A19).
+PALABRAS_PERIODO = {
+    TipoPeriodo.SEMANAL: {'uno': 'semana', 'varios': 'semanas', 'femenino': True, 'ejemplo': 'Semana 1'},
+    TipoPeriodo.MENSUAL: {'uno': 'mes', 'varios': 'meses', 'femenino': False, 'ejemplo': 'Enero'},
+    TipoPeriodo.TRIMESTRAL: {'uno': 'trimestre', 'varios': 'trimestres', 'femenino': False, 'ejemplo': 'T1'},
+    TipoPeriodo.ANUAL: {'uno': 'año', 'varios': 'años', 'femenino': False, 'ejemplo': '2026'},
+}
+
+
+def _periodos_registrados(empresa, cantidad):
+    """Lo que sigue a la cantidad: "mes registrado", "semanas registradas"."""
+    palabras = PALABRAS_PERIODO[empresa.tipo_periodo]
+    registrado = 'registrada' if palabras['femenino'] else 'registrado'
+    return f"{palabras['uno']} {registrado}" if cantidad == 1 else f"{palabras['varios']} {registrado}s"
+
+
+def _en_frase(etiqueta):
+    """El nombre de un periodo dentro de una frase: los meses van en minúscula ("junio 2026").
+
+    Los nombres los escribe el usuario: "T3" o "Feria" quedan como están.
+    """
+    partes = re.fullmatch(r'([A-Za-z]+)( [0-9]{4})?', etiqueta)
+    if partes and partes[1].lower() in (*MESES, *(mes[:3] for mes in MESES)):
+        return etiqueta.lower()
+    return etiqueta
+
+
+def _mostrar_periodo(request, empresa, form, numero, periodo=None):
+    """Formulario para agregar un periodo o, si se pasa periodo, para editarlo."""
+    presupuesto = periodo.presupuesto if periodo else presupuesto_principal(empresa)
+    anterior = periodo_anterior(presupuesto, numero)
+    if anterior:
+        # La ayuda de cada casilla dice lo del periodo anterior; Django la une a la casilla.
+        # Va en form[...] y no en form.fields: al validar, Django ya copió la ayuda del campo.
+        nombre = _en_frase(anterior['etiqueta'])
+        for clave, unidades in anterior['unidades'].items():
+            campo = _clave_campo(clave)
+            if campo in form.fields:
+                form[campo].help_text = f'En {nombre}: {_sin_decimales(unidades)}'
+    palabras = PALABRAS_PERIODO[empresa.tipo_periodo]
+    if periodo is None:
+        sugerida = sugerir_etiqueta(presupuesto)
+        form.fields['etiqueta'].initial = sugerida
+        form['etiqueta'].help_text = (
+            f'Sigue después de {nombre}. Puedes cambiarlo.' if sugerida
+            else f"Por ejemplo, {palabras['ejemplo']}."
+        )
+    # Con errores, el cursor queda en la primera casilla que hay que corregir.
+    con_error = next((campo for campo in form.fields if campo in form.errors), None)
+    if con_error:
+        form.fields[con_error].widget.attrs['autofocus'] = True
+    return render(request, 'web/historial/periodo.html', {
+        'empresa': empresa,
+        'form': form,
+        'editando': periodo is not None,
+        'titulo': f'Editar {_en_frase(periodo.etiqueta)}' if periodo else f"Agregar {palabras['uno']}",
+        'palabras': palabras,
+    })
 
 
 @acceso_contador
 def historial_empresas(request):
     if request.empresa_fijada:
         return redirect('historial_lista', empresa_pk=request.empresa_fijada.pk)
-    empresas = empresas_visibles(request.user).order_by('nombre')
-    return render(request, 'web/historial/empresas.html', {'empresas': empresas})
+    tarjetas = historial_por_empresa(empresas_visibles(request.user).order_by('nombre'))
+    for tarjeta in tarjetas:
+        vendido = tarjeta['vendido']
+        tarjeta['cantidad'] = len(vendido)
+        tarjeta['registrados'] = _periodos_registrados(tarjeta['empresa'], len(vendido))
+        tarjeta['barras'] = _datos_barras(
+            [{'unidades': unidades, 'proyectado': False} for unidades in vendido]
+        )
+    return render(request, 'web/historial/empresas.html', {
+        'tarjetas': tarjetas, 'destino': 'historial_lista',
+    })
+
+
+GRAFICA_ALTO = 150  # Lo que mide la barra más alta del historial, en píxeles.
+
+
+def _datos_grafica_historial(filas):
+    """Las barras de la gráfica del historial, una por periodo, y el texto que las describe.
+
+    Un nombre largo se corta en el dibujo, así que aquí va siempre completo: el
+    texto es lo que oye un lector de pantalla.
+    """
+    mayor = max((fila['total'] or 0 for fila in filas), default=0) or 1
+    barras = [
+        {
+            'nombre': fila['periodo'].etiqueta,
+            'total': _unidades_o_vacio(fila['total']),
+            'alto': str((fila['total'] or 0) * GRAFICA_ALTO // mayor),
+        }
+        for fila in filas
+    ]
+    texto = ', '.join(
+        f"{barra['nombre']} {barra['total'] if fila['total'] is not None else 'sin datos'}"
+        for fila, barra in zip(filas, barras)
+    )
+    return {'barras': barras, 'texto': texto}
 
 
 @acceso_contador
@@ -1453,15 +1548,32 @@ def historial_lista(request, empresa_pk):
     empresa, presupuesto = _presupuesto_principal(request.user, empresa_pk)
     lineas = lineas_venta(empresa)
     filas = periodos_con_ventas(presupuesto, lineas)
-    for fila in filas:
-        # None es un dato vacío: se queda así para que la plantilla ponga "—".
-        fila['valores'] = [
-            None if valor is None else _sin_decimales(valor) for valor in fila['valores']
-        ]
+    resumen = resumen_historial(filas)
+    mejor = resumen['mejor']
     contexto = {
         'empresa': empresa,
+        'palabras': PALABRAS_PERIODO[empresa.tipo_periodo],
+        'registrados': _periodos_registrados(empresa, len(filas)),
+        'total': _unidades_o_vacio(resumen['total']),
+        'mejor': mejor and {
+            'nombre': mejor['periodo'].etiqueta, 'total': _sin_decimales(mejor['total']),
+        },
+        'grafica': _datos_grafica_historial(filas),
         'lineas': lineas,
-        'filas': filas,
+        # Los títulos de arriba de la tabla: cada categoría y cuántas columnas ocupa.
+        'grupos': [
+            {'categoria': categoria, 'columnas': len(list(suyas))}
+            for categoria, suyas in groupby(lineas, key=lambda linea: linea['categoria'])
+        ],
+        # El más reciente arriba. None es un dato vacío: la plantilla pone "—".
+        'filas': [
+            {
+                'periodo': fila['periodo'],
+                'valores': [None if v is None else _sin_decimales(v) for v in fila['valores']],
+                'total': _unidades_o_vacio(fila['total']),
+            }
+            for fila in reversed(filas)
+        ],
         'aviso': aviso_historial(presupuesto),
         'pendiente_recalculo': presupuesto.pendiente_recalculo,
         'ultimo': filas[-1]['periodo'] if filas else None,
@@ -1491,7 +1603,7 @@ def historial_periodo_nuevo(request, empresa_pk):
                 return redirect('historial_lista', empresa_pk=empresa.pk)
     else:
         form = PeriodoHistoricoForm(lineas)
-    return _mostrar_periodo(request, empresa, form, numero, editando=False)
+    return _mostrar_periodo(request, empresa, form, numero)
 
 
 @acceso_contador
@@ -1514,7 +1626,7 @@ def historial_periodo_editar(request, empresa_pk, numero):
         for clave, unidades in unidades_de_periodo(periodo).items():
             inicial[_clave_campo(clave)] = unidades
         form = PeriodoHistoricoForm(lineas, initial=inicial)
-    return _mostrar_periodo(request, empresa, form, periodo.numero, editando=True)
+    return _mostrar_periodo(request, empresa, form, periodo.numero, periodo)
 
 
 @acceso_contador
