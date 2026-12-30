@@ -12,6 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import predicont.espoch.Casos
+import predicont.espoch.datos.local.AlmacenDatosEnMemoria
 import predicont.espoch.datos.remoto.Consultas
 import predicont.espoch.datos.remoto.Indicadores
 import predicont.espoch.datos.remoto.LineaPresupuesto
@@ -32,7 +33,7 @@ class ConsultasDeEmpresaTest {
     fun preparar() {
         servidor.start()
         val api = crearApi(servidor.url("/").toString(), crearClienteHttp())
-        repositorio = EmpresaRepositorio(api, Consultas { true })
+        repositorio = EmpresaRepositorio(api, Consultas { true }, UltimosDatos(AlmacenDatosEnMemoria()))
     }
 
     @After

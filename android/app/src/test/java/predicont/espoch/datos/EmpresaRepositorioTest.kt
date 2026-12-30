@@ -10,6 +10,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
+import predicont.espoch.datos.local.AlmacenDatosEnMemoria
 import predicont.espoch.datos.remoto.Consultas
 import predicont.espoch.datos.remoto.Empresa
 import predicont.espoch.datos.remoto.crearApi
@@ -32,7 +33,7 @@ class EmpresaRepositorioTest {
     fun apagar() = servidor.shutdown()
 
     private fun crearRepositorio(cliente: OkHttpClient) =
-        EmpresaRepositorio(crearApi(servidor.url("/").toString(), cliente), Consultas { hayInternet })
+        EmpresaRepositorio(crearApi(servidor.url("/").toString(), cliente), Consultas { hayInternet }, UltimosDatos(AlmacenDatosEnMemoria()))
 
     private fun contesta(codigo: Int, cuerpo: String) {
         servidor.enqueue(MockResponse().setResponseCode(codigo).setBody(cuerpo))

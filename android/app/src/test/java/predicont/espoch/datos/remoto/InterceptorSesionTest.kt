@@ -21,6 +21,8 @@ import predicont.espoch.datos.EmpresaRepositorio
 import predicont.espoch.datos.EstadoSesion
 import predicont.espoch.datos.Respuesta
 import predicont.espoch.datos.SesionRepositorio
+import predicont.espoch.datos.UltimosDatos
+import predicont.espoch.datos.local.AlmacenDatosEnMemoria
 import predicont.espoch.datos.local.AlmacenEnMemoria
 
 /** El token en las consultas, su renovación y el cierre de la sesión cuando la API la rechaza. */
@@ -37,6 +39,7 @@ class InterceptorSesionTest {
     private var alRechazar: () -> Unit = {}
     private val renovaciones = AtomicInteger()
 
+    private var borrados = 0
     private lateinit var sesion: SesionRepositorio
     private lateinit var empresas: EmpresaRepositorio
 
@@ -61,9 +64,9 @@ class InterceptorSesionTest {
         val consultas = Consultas { true }
         val sinToken = crearClienteHttp()
         val apiSinToken = crearApi(direccion, sinToken)
-        sesion = SesionRepositorio(apiSinToken, consultas, almacen)
+        sesion = SesionRepositorio(apiSinToken, consultas, almacen, alCerrar = { borrados++ })
         val conToken = sinToken.newBuilder().addInterceptor(InterceptorSesion(sesion, apiSinToken)).build()
-        empresas = EmpresaRepositorio(crearApi(direccion, conToken), consultas)
+        empresas = EmpresaRepositorio(crearApi(direccion, conToken), consultas, UltimosDatos(AlmacenDatosEnMemoria()))
     }
 
     @After
@@ -80,11 +83,13 @@ class InterceptorSesionTest {
     private fun comprobarAbiertaCon(tokens: Tokens) {
         assertEquals(EstadoSesion.Abierta(tokens), sesion.estado.value)
         assertEquals(tokens, almacen.guardado)
+        assertEquals("Con la sesión abierta no se borran los datos", 0, borrados)
     }
 
     private fun comprobarCerrada(porLaApi: Boolean) {
         assertEquals(EstadoSesion.Cerrada(porLaApi), sesion.estado.value)
         assertNull(almacen.guardado)
+        assertEquals("Al cerrarse se borran los datos", 1, borrados)
     }
 
     @Test

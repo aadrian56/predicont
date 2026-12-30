@@ -28,9 +28,11 @@ class EmpresasFragment : Fragment(R.layout.fragment_empresas) {
         vista.lista.adapter = lista
         vista.salir.setOnClickListener { if (!esDobleToque()) viewModel.salir() }
 
+        vista.aviso.alReintentar(viewModel::cargar)
         viewModel.estado.observe(viewLifecycleOwner) { estado ->
             vista.progreso.isInvisible = !estado.cargando
             vista.mensaje.mostrar(estado.mensaje)
+            vista.aviso.mostrar(estado.aviso)
             vista.vacia.isVisible = estado.sinEmpresas
             vista.ayuda.isInvisible = estado.empresas.isEmpty()
             lista.submitList(

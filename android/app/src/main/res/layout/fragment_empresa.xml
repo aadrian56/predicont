@@ -76,46 +76,69 @@
             app:strokeColor="@color/borde_campo" />
     </LinearLayout>
 
-    <TextView
-        android:id="@+id/mensaje"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginHorizontal="20dp"
-        android:layout_marginTop="12dp"
-        android:accessibilityLiveRegion="polite"
-        android:background="@drawable/fondo_mensaje"
-        android:paddingHorizontal="14dp"
-        android:paddingVertical="10dp"
-        android:textColor="@color/error"
-        android:textSize="15sp"
-        android:visibility="gone"
-        tools:text="@string/error_sin_respuesta"
-        tools:visibility="visible" />
-
-    <FrameLayout
+    <!-- El lugar entre la cabecera y el menú: el aviso toma como máximo la mitad. -->
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1">
+        android:layout_weight="1"
+        android:orientation="vertical">
 
-        <androidx.fragment.app.FragmentContainerView
-            android:id="@+id/contenedor_pestanas"
-            android:name="androidx.navigation.fragment.NavHostFragment"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            app:defaultNavHost="true"
-            app:navGraph="@navigation/pestanas" />
-
-        <!-- Encima de la pestaña, para que nada se mueva cuando aparece. -->
-        <com.google.android.material.progressindicator.LinearProgressIndicator
-            android:id="@+id/progreso"
+        <TextView
+            android:id="@+id/mensaje"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:indeterminate="true"
+            android:layout_marginHorizontal="20dp"
+            android:layout_marginTop="12dp"
+            android:layout_marginBottom="12dp"
+            android:accessibilityLiveRegion="polite"
+            android:background="@drawable/fondo_mensaje"
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="10dp"
+            android:textColor="@color/error"
+            android:textSize="15sp"
             android:visibility="gone"
-            app:indicatorColor="@color/grafito"
-            app:trackColor="@color/borde"
-            app:trackCornerRadius="0dp" />
-    </FrameLayout>
+            tools:text="@string/error_sin_respuesta"
+            tools:visibility="visible" />
+
+        <predicont.espoch.pantallas.comun.AvisoView
+            android:id="@+id/aviso"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="20dp"
+            android:layout_marginTop="12dp"
+            android:layout_marginBottom="12dp"
+            android:fadeScrollbars="false"
+            android:scrollbars="vertical"
+            android:visibility="gone"
+            tools:visibility="visible" />
+
+        <!-- El segundo peso hace falta: el aviso mide la mitad de este espacio, sin la barra ni el menú. -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            tools:ignore="NestedWeights">
+
+            <androidx.fragment.app.FragmentContainerView
+                android:id="@+id/contenedor_pestanas"
+                android:name="androidx.navigation.fragment.NavHostFragment"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                app:defaultNavHost="true"
+                app:navGraph="@navigation/pestanas" />
+
+            <!-- Encima de la pestaña, para que nada se mueva cuando aparece. -->
+            <com.google.android.material.progressindicator.LinearProgressIndicator
+                android:id="@+id/progreso"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:indeterminate="true"
+                android:visibility="gone"
+                app:indicatorColor="@color/grafito"
+                app:trackColor="@color/borde"
+                app:trackCornerRadius="0dp" />
+        </FrameLayout>
+    </LinearLayout>
 
     <View
         android:layout_width="match_parent"
