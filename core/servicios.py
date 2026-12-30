@@ -891,11 +891,39 @@ def categoria_tiene_datos_como_linea(categoria):
     Cuenta ventas historicas, precios y participacion manual de cualquier
     presupuesto de la empresa (D-H5).
     """
-    return (
-        VentaHistorica.objects.filter(categoria=categoria, producto__isnull=True).exists()
-        or PrecioLinea.objects.filter(categoria=categoria, producto__isnull=True).exists()
-        or ParticipacionManual.objects.filter(categoria=categoria, producto__isnull=True).exists()
-    )
+    return bool(categorias_con_datos_como_linea([categoria]))
+
+
+def categorias_con_datos_como_linea(categorias):
+    """Los id de las categorias que tienen datos guardados como linea, en una sola consulta.
+
+    Es la regla de categoria_tiene_datos_como_linea para varias a la vez (F-A19).
+    """
+    consultas = [
+        modelo.objects.filter(categoria__in=categorias, producto__isnull=True)
+        .order_by()
+        .values_list("categoria_id", flat=True)
+        for modelo in (VentaHistorica, PrecioLinea, ParticipacionManual)
+    ]
+    return set(consultas[0].union(*consultas[1:]))
+
+
+def categorias_por_empresa(empresas):
+    """Los nombres de las categorias de cada empresa, para elegir una (F-A19).
+
+    Recibe empresas ya filtradas con empresas_visibles. Devuelve, en el mismo
+    orden, diccionarios con empresa y categorias (los nombres, en su orden). Lee
+    las de todas juntas: hace las mismas consultas con 3 empresas que con 200.
+    """
+    empresas = list(empresas)
+    prefetch_related_objects(empresas, "categorias")
+    return [
+        {
+            "empresa": empresa,
+            "categorias": [categoria.nombre for categoria in empresa.categorias.all()],
+        }
+        for empresa in empresas
+    ]
 
 
 def _siguiente_orden(consulta):

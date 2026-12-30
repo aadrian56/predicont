@@ -1549,6 +1549,198 @@ details:not([open]) .barra-modo-cerrar {
     gap: 10px;
 }
 
+/* ---------- Datos de la empresa: elegir empresa y cuadros por categoría (F-A19) ---------- */
+
+/* Texto que solo oye un lector de pantalla. */
+.solo-lector {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.tarjeta-elegir,
+.tarjeta-categoria {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+    padding: 18px;
+    background: var(--blanco);
+    border: 1px solid var(--borde);
+    border-radius: var(--radio-grande);
+}
+
+.tarjeta-categoria {
+    gap: 16px;
+    padding: 20px;
+}
+
+.tarjeta-elegir:hover {
+    border-color: var(--grafito);
+}
+
+/* El número de una categoría, o la inicial de una empresa, junto a su nombre. */
+.cabecera-numerada {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+}
+
+.cuadro-numero {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    min-width: 44px;
+    height: 44px;
+    border: 1px solid var(--amarillo-borde);
+    border-radius: 12px;
+    background: var(--amarillo-claro);
+    font-size: 17px;
+    font-weight: 700;
+}
+
+.cabecera-numerada-texto {
+    flex: 1;
+    min-width: 0;
+    font-size: 14px;
+    color: var(--texto-suave);
+    overflow-wrap: anywhere;
+}
+
+.cabecera-numerada-texto strong {
+    display: block;
+    font-size: 17px;
+    line-height: 1.3;
+    color: var(--texto);
+}
+
+.cabecera-numerada-texto h2 {
+    font-size: 19px;
+    color: var(--texto);
+}
+
+.etiquetas {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    list-style: none;
+}
+
+.etiqueta {
+    max-width: 100%;
+    padding: 6px 12px;
+    border-radius: var(--radio-pequeno);
+    background: var(--gris-claro);
+    font-size: 15px;
+    overflow-wrap: anywhere;
+}
+
+/* Al elegir empresa, un nombre muy largo se corta: completo está al abrirla. */
+.etiqueta-corta {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 14px;
+}
+
+.etiquetas-resto {
+    font-size: 14px;
+    color: var(--texto-suave);
+}
+
+.etiquetas .insignia {
+    font-size: 13px;
+}
+
+.agregar-producto,
+.nota-categoria {
+    margin-top: auto;
+}
+
+.agregar-producto > div {
+    display: flex;
+    gap: 8px;
+}
+
+.agregar-producto input[type="text"],
+.nueva-categoria input[type="text"] {
+    flex: 1;
+    width: 100%;
+    min-width: 0;
+    min-height: 48px;
+    padding: 0 14px;
+    border: 1px solid var(--texto-tenue);
+    border-radius: var(--radio);
+    background: var(--blanco);
+    font-size: 15px;
+    color: var(--texto);
+    outline: none;
+}
+
+.agregar-producto input[type="text"]:focus,
+.nueva-categoria input[type="text"]:focus {
+    border-color: var(--grafito);
+    box-shadow: 0 0 0 3px rgba(242, 230, 0, 0.35);
+}
+
+.agregar-producto input[aria-invalid="true"],
+.nueva-categoria input[aria-invalid="true"] {
+    border-color: var(--error);
+}
+
+.agregar-producto .boton {
+    padding: 0 16px;
+    border-color: var(--texto-tenue);
+    border-radius: var(--radio);
+    font-size: 15px;
+}
+
+.agregar-producto .error-campo,
+.nueva-categoria .error-campo {
+    font-size: 13px;
+}
+
+.nota-categoria {
+    padding: 13px 14px;
+    border-radius: var(--radio);
+    background: var(--crema);
+    font-size: 14px;
+    color: var(--texto-suave);
+}
+
+.nueva-categoria {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 12px;
+    min-width: 0;
+    padding: 20px;
+    border: 2px dashed #cfcec8;
+    border-radius: var(--radio-grande);
+}
+
+.nueva-categoria label {
+    font-size: 17px;
+    font-weight: 700;
+}
+
+.nueva-categoria input[type="text"] {
+    flex: none;
+}
+
+.nota-orden {
+    margin-top: 28px;
+}
+
+.aviso-sin-categorias {
+    margin-bottom: 16px;
+}
+
 /* ---------- Gerentes: lista, crear y editar empresas (F-A16) ---------- */
 
 /* Un nombre muy largo baja de línea, aunque no tenga espacios. */

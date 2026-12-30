@@ -1,6 +1,6 @@
 {% extends "web/base.html" %}
 {% comment %}
-Categorías de una empresa con sus productos (HU-03, TI-03.2).
+Categorías de una empresa con sus productos (HU-03, TI-03.2), cada una en su cuadro (F-A19).
 Cada categoría tiene su propio formulario de producto (prefix "producto-<id>"),
 así los errores se muestran solo en la categoría que se envió.
 {% endcomment %}
@@ -13,87 +13,76 @@ así los errores se muestran solo en la categoría que se envió.
 
 <div class="encabezado-pagina">
     <div>
-        <span class="antetitulo">Categorías y productos</span>
+        <p class="migas texto-largo">Categorías y productos / {{ empresa.nombre }}</p>
         <h1 class="titulo-pagina">{{ empresa.nombre }}</h1>
-        <p class="descripcion-pagina">
-            Una categoría puede tener productos o venderse sola. El orden de esta lista es el que
-            usan la participación y la distribución de las unidades.
-        </p>
+        {% if categorias %}<p class="descripcion-pagina">{{ categorias|length }} categoría{{ categorias|length|pluralize }}{% if total_productos %} y {{ total_productos }} producto{{ total_productos|pluralize }}{% else %}, sin productos{% endif %}.</p>{% endif %}
     </div>
 </div>
 
-<div class="tarjeta">
-    <h3>Agregar categoría</h3>
-    <form method="post" action="{% url 'categoria_crear' empresa.pk %}" novalidate>
-        {% csrf_token %}
-        {% if form_categoria.non_field_errors %}
-            <div class="aviso aviso-error" role="alert">
-                {% for error in form_categoria.non_field_errors %}{{ error }}{% endfor %}
-            </div>
-        {% endif %}
-        {% with campo=form_categoria.nombre %}
-            <div class="grupo-formulario">
-                <label for="{{ campo.id_for_label }}">{{ campo.label }}</label>
-                {{ campo }}
-                {% for error in campo.errors %}<small class="error-campo">{{ error }}</small>{% endfor %}
-            </div>
-        {% endwith %}
-        <button type="submit" class="boton">Agregar categoría</button>
-    </form>
-</div>
-
-<hr class="separador">
-
-<h2 class="titulo-seccion">Categorías registradas</h2>
-
-{% if categorias %}
-    <div class="rejilla rejilla-2" style="margin-top: 16px;">
-        {% for fila in categorias %}
-            <article class="tarjeta">
-                <div class="tarjeta-cabecera">
-                    <h3>{{ fila.categoria.nombre }}</h3>
-                    {% if fila.productos %}
-                        <span class="insignia insignia-amarilla">{{ fila.productos|length }} producto{{ fila.productos|length|pluralize }}</span>
-                    {% else %}
-                        <span class="insignia insignia-gris">Sin productos</span>
-                    {% endif %}
-                </div>
-
-                {% if fila.productos %}
-                    <ul>
-                        {% for producto in fila.productos %}<li>{{ producto.nombre }}</li>{% endfor %}
-                    </ul>
-                {% else %}
-                    <p>Se vende como una sola línea.</p>
-                {% endif %}
-
-                <form method="post" action="{% url 'producto_crear' fila.categoria.pk %}" novalidate>
-                    {% csrf_token %}
-                    {% if fila.form.non_field_errors %}
-                        <div class="aviso aviso-error" role="alert">
-                            {% for error in fila.form.non_field_errors %}{{ error }}{% endfor %}
-                        </div>
-                    {% endif %}
-                    {% with campo=fila.form.nombre %}
-                        <div class="grupo-formulario">
-                            <label for="{{ campo.id_for_label }}">{{ campo.label }}</label>
-                            {{ campo }}
-                            {% for error in campo.errors %}<small class="error-campo">{{ error }}</small>{% endfor %}
-                        </div>
-                    {% endwith %}
-                    <button type="submit" class="boton boton-secundario boton-pequeno">Agregar producto</button>
-                </form>
-            </article>
-        {% endfor %}
-    </div>
-{% else %}
-    <div class="aviso aviso-info">
+{% if not categorias %}
+    <div class="aviso aviso-info aviso-sin-categorias">
         <span class="aviso-icono" aria-hidden="true">i</span>
         <div>
             <strong>Esta empresa todavía no tiene categorías.</strong>
-            Agrega la primera con el formulario de arriba.
+            Agrega la primera aquí abajo. Después podrás agregarle productos o dejar que se venda sola.
         </div>
     </div>
+{% endif %}
+
+<div class="rejilla-empresas">
+    {% for fila in categorias %}
+    <article class="tarjeta-categoria">
+        {% include "web/categorias/_cabecera.html" with numero=forloop.counter nombre=fila.categoria.nombre detalle=fila.detalle %}
+
+        {% if fila.productos %}
+        <ul class="etiquetas">
+            {% for producto in fila.productos %}<li class="etiqueta">{{ producto.nombre }}</li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+
+        {% if fila.form.non_field_errors %}
+        <div class="aviso aviso-error" role="alert">
+            {% for error in fila.form.non_field_errors %}{{ error }}{% endfor %}
+        </div>
+        {% endif %}
+
+        {% if fila.admite_productos %}
+        <form method="post" action="{% url 'producto_crear' fila.categoria.pk %}" class="agregar-producto" novalidate>
+            {% csrf_token %}
+            {% with campo=fila.form.nombre %}
+            <label class="solo-lector" for="{{ campo.id_for_label }}">Nuevo producto en {{ fila.categoria.nombre }}</label>
+            <div>
+                {{ campo }}
+                <button type="submit" class="boton boton-secundario">Agregar</button>
+            </div>
+            {% for error in campo.errors %}<small class="error-campo" id="{{ campo.id_for_label }}_error">{{ error }}</small>{% endfor %}
+            {% endwith %}
+        </form>
+        {% else %}
+        <p class="nota-categoria">Ya tiene ventas, precio o participación a su nombre, por eso no admite productos.</p>
+        {% endif %}
+    </article>
+    {% endfor %}
+
+    <form method="post" action="{% url 'categoria_crear' empresa.pk %}" class="nueva-categoria" novalidate>
+        {% csrf_token %}
+        {% if form_categoria.non_field_errors %}
+        <div class="aviso aviso-error" role="alert">
+            {% for error in form_categoria.non_field_errors %}{{ error }}{% endfor %}
+        </div>
+        {% endif %}
+        {% with campo=form_categoria.nombre %}
+        <label for="{{ campo.id_for_label }}">Nueva categoría</label>
+        {{ campo }}
+        {% for error in campo.errors %}<small class="error-campo" id="{{ campo.id_for_label }}_error">{{ error }}</small>{% endfor %}
+        {% endwith %}
+        <button type="submit" class="boton boton-amarillo boton-grande">Agregar categoría</button>
+    </form>
+</div>
+
+{% if categorias %}
+<p class="descripcion-pagina nota-orden">El número es el orden en que se reparten las unidades proyectadas.</p>
 {% endif %}
 
 {% endblock %}

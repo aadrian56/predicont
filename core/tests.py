@@ -48,6 +48,8 @@ from .servicios import (
     cambiar_clave_temporal,
     cambiar_modo_participacion,
     categoria_tiene_datos_como_linea,
+    categorias_con_datos_como_linea,
+    categorias_por_empresa,
     crear_categoria,
     crear_empresa,
     crear_gerente,
@@ -478,6 +480,40 @@ class CategoriasProductosTests(TestCase):
         self.assertFalse(categoria_tiene_datos_como_linea(bebidas))
         crear_producto(bebidas, "Agua")
         self.assertEqual(bebidas.productos.count(), 2)
+
+    def test_categorias_con_datos_como_linea(self):
+        """F-A19: las de toda la empresa en una sola consulta, sin contar los datos de sus productos."""
+        periodo = PeriodoHistorico.objects.create(presupuesto=self.presupuesto, numero=1, etiqueta="E")
+        libre, venta, precio, manual, con_producto, ajena = (
+            crear_categoria(self.empresa, nombre) for nombre in ("A", "B", "C", "D", "E", "F")
+        )
+        VentaHistorica.objects.create(periodo=periodo, categoria=venta, unidades=0)
+        for categoria in (precio, ajena):
+            PrecioLinea.objects.create(presupuesto=self.presupuesto, categoria=categoria, precio=1)
+        ParticipacionManual.objects.create(
+            presupuesto=self.presupuesto, categoria=manual, porcentaje=Decimal("1")
+        )
+        VentaHistorica.objects.create(
+            periodo=periodo, categoria=con_producto,
+            producto=crear_producto(con_producto, "P"), unidades=5,
+        )
+        with self.assertNumQueries(1):
+            con_datos = categorias_con_datos_como_linea([libre, venta, precio, manual, con_producto])
+        self.assertEqual(con_datos, {venta.pk, precio.pk, manual.pk})
+        self.assertEqual(categorias_con_datos_como_linea([]), set())
+
+    def test_categorias_por_empresa(self):
+        """F-A19: en el orden recibido, con sus nombres en orden y las mismas consultas para todas."""
+        for nombre in ("Zapatos", "Abrigos"):
+            crear_categoria(self.empresa, nombre)
+        vacia = crear_empresa("Sin nada", "cajas", TipoPeriodo.MENSUAL)
+        with self.assertNumQueries(1):
+            filas = categorias_por_empresa([vacia, self.empresa])
+        self.assertEqual(filas, [
+            {"empresa": vacia, "categorias": []},
+            {"empresa": self.empresa, "categorias": ["Zapatos", "Abrigos"]},
+        ])
+
 
 class PreciosTests(TestCase):
     """HU-05 (TI-05.1): precios por linea del presupuesto."""

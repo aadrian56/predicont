@@ -1,0 +1,11 @@
+{% comment %}
+Cabecera del cuadro de una categoría (F-A19): su número en amarillo claro y su nombre, sin relleno.
+{% include "web/categorias/_cabecera.html" with numero=1 nombre="…" detalle="…" %}; detalle es opcional.
+{% endcomment %}
+<div class="cabecera-numerada">
+    <span class="cuadro-numero">{{ numero }}</span>
+    <div class="cabecera-numerada-texto">
+        <h2>{{ nombre }}</h2>
+        {% if detalle %}<p>{{ detalle }}</p>{% endif %}
+    </div>
+</div>

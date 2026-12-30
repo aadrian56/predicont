@@ -1616,7 +1616,7 @@ class CategoriasPantallaTests(TestCase):
         html = respuesta.content.decode()
         self.assertLess(html.index('Snacks'), html.index('Bebidas'))
         self.assertLess(html.index('Jugo'), html.index('Agua'))
-        self.assertContains(respuesta, 'Sin productos')
+        self.assertContains(respuesta, 'Se vende sola', count=1)
         self.assertContains(respuesta, f'name="producto-{snacks.pk}-nombre"')
         self.assertContains(respuesta, f'name="producto-{bebidas.pk}-nombre"')
         self.assertContains(respuesta, f'action="{self.url_crear}"')
@@ -1701,6 +1701,152 @@ class CategoriasPantallaTests(TestCase):
                     respuesta,
                     f'<a href="{reverse("categoria_empresas")}" class="menu-opcion activa" aria-current="page">',
                 )
+
+    # F-A19 (TI-00.6): elegir empresa
+
+    def tarjeta(self, empresa):
+        """El texto de la tarjeta de una empresa en "Categorías y productos", sin etiquetas."""
+        html = self.client.get(reverse('categoria_empresas')).content.decode()
+        direccion = re.escape(reverse('categoria_lista', args=[empresa.pk]))
+        tarjeta = re.search(rf'<a class="tarjeta-elegir" href="{direccion}">(.*?)</a>', html, re.S).group(1)
+        return ' '.join(re.sub(r'<[^>]+>', ' ', tarjeta).split())
+
+    def test_tarjeta_segun_sus_categorias(self):
+        self.assertEqual(self.tarjeta(self.empresa), 'F Ferreteria Sol Sin categorías Falta registrar')
+        crear_producto(crear_categoria(self.empresa, 'Uno'), 'No se ve')
+        self.assertEqual(self.tarjeta(self.empresa), 'F Ferreteria Sol 1 categoría Uno')
+        for nombre in ('Dos', 'Tres', 'Cuatro', 'Cinco'):
+            crear_categoria(self.empresa, nombre)
+        self.assertEqual(
+            self.tarjeta(self.empresa), 'F Ferreteria Sol 5 categorías Uno Dos Tres Cuatro Cinco'
+        )
+        # Desde seis salen las cuatro primeras.
+        for nombre in ('Seis', 'Siete', 'Ocho', 'Nueve'):
+            crear_categoria(self.empresa, nombre)
+        self.assertEqual(
+            self.tarjeta(self.empresa), 'F Ferreteria Sol 9 categorías Uno Dos Tres Cuatro y 5 más'
+        )
+
+    def test_elegir_solo_muestra_las_empresas_del_contador(self):
+        contador = crear_usuario(Rol.CONTADOR, 'contador')
+        crear_categoria(self.empresa, 'Secreta')
+        propia = crear_empresa('Propia', 'cajas', TipoPeriodo.MENSUAL, usuario=contador)
+        self.client.force_login(contador)
+        respuesta = self.client.get(reverse('categoria_empresas'))
+        self.assertContains(respuesta, 'class="tarjeta-elegir"', count=1)
+        self.assertContains(respuesta, propia.nombre)
+        self.assertNotContains(respuesta, 'Ferreteria Sol')
+        self.assertNotContains(respuesta, 'Secreta')
+
+    def consultas(self, url):
+        with CaptureQueriesContext(connection) as capturadas:
+            self.assertEqual(self.client.get(url).status_code, 200)
+        return len(capturadas)
+
+    def test_mismas_consultas_con_mas_empresas_y_mas_categorias(self):
+        crear_producto(crear_categoria(self.empresa, 'Uno'), 'P')
+        crear_categoria(self.empresa, 'Dos')
+        urls = (reverse('categoria_empresas'), self.url_lista)
+        antes = [self.consultas(url) for url in urls]
+        for numero in range(6):
+            crear_producto(crear_categoria(self.empresa, f'C{numero}'), 'P')
+            crear_categoria(self.empresa, f'S{numero}')
+            crear_categoria(crear_empresa(f'E{numero}', 'cajas', TipoPeriodo.MENSUAL), 'X')
+        self.assertEqual([self.consultas(url) for url in urls], antes)
+
+    # F-A19: las categorías de una empresa
+
+    def cuadros(self, respuesta=None):
+        """[(texto del cuadro, tiene el campo para agregar un producto)] de cada categoría."""
+        html = (respuesta or self.client.get(self.url_lista)).content.decode()
+        return [
+            (' '.join(re.sub(r'<[^>]+>', ' ', cuadro).split()), '-nombre"' in cuadro)
+            for cuadro in re.findall(r'<article class="tarjeta-categoria">(.*?)</article>', html, re.S)
+        ]
+
+    def test_cada_categoria_en_su_cuadro_con_su_numero_y_sus_productos(self):
+        bebidas = crear_categoria(self.empresa, 'Bebidas')
+        for nombre in ('Jugo', 'Agua'):
+            crear_producto(bebidas, nombre)
+        crear_producto(crear_categoria(self.empresa, 'Panes'), 'Integral')
+        crear_categoria(self.empresa, 'Snacks')
+        self.assertEqual(self.cuadros(), [
+            ('1 Bebidas 2 productos Jugo Agua Nuevo producto en Bebidas Agregar', True),
+            ('2 Panes 1 producto Integral Nuevo producto en Panes Agregar', True),
+            ('3 Snacks Se vende sola Nuevo producto en Snacks Agregar', True),
+        ])
+        respuesta = self.client.get(self.url_lista)
+        self.assertContains(respuesta, '3 categorías y 3 productos.')
+        # "Nueva categoría" va después de la última.
+        html = respuesta.content.decode()
+        self.assertGreater(html.index('Nueva categoría'), html.rindex('</article>'))
+
+    def test_cuenta_en_singular_y_sin_productos(self):
+        crear_producto(crear_categoria(self.empresa, 'Uno'), 'P')
+        self.assertContains(self.client.get(self.url_lista), '1 categoría y 1 producto.')
+        Producto.objects.all().delete()
+        self.assertContains(self.client.get(self.url_lista), '1 categoría, sin productos.')
+
+    def test_sin_categorias_dice_que_hacer_primero(self):
+        respuesta = self.client.get(self.url_lista)
+        self.assertContains(respuesta, 'Esta empresa todavía no tiene categorías.')
+        self.assertContains(respuesta, f'action="{self.url_crear}"')
+        self.assertEqual(self.cuadros(respuesta), [])
+        self.assertNotContains(respuesta, 'El número es el orden')
+
+    AVISO = 'Ya tiene ventas, precio o participación a su nombre, por eso no admite productos.'
+
+    def test_la_que_ya_no_admite_productos_lo_dice_de_entrada(self):
+        datos = {
+            'ventas': lambda c: servicios.agregar_periodo(self.presupuesto, 'P1', {(c.pk, None): 5}),
+            'precio': lambda c: PrecioLinea.objects.create(presupuesto=self.presupuesto, categoria=c, precio=2),
+            'participacion': lambda c: ParticipacionManual.objects.create(
+                presupuesto=self.presupuesto, categoria=c, porcentaje=1),
+        }
+        for dato, guardar in datos.items():
+            with self.subTest(dato=dato):
+                Categoria.objects.all().delete()
+                categoria = crear_categoria(self.empresa, 'Snacks')
+                self.assertTrue(self.cuadros()[0][1])
+                guardar(categoria)
+                self.assertEqual(self.cuadros(), [(f'1 Snacks Se vende sola {self.AVISO}', False)])
+                # Al enviar desde una página vieja se comprueba igual, y se ve el motivo.
+                respuesta = self.enviar_producto(categoria, 'Papas')
+                self.assertContains(respuesta, MENSAJE_PRIMER_PRODUCTO.format(categoria='Snacks'), count=1)
+                self.assertFalse(categoria.productos.exists())
+
+    def test_con_precio_en_un_producto_sigue_admitiendo_otros(self):
+        bebidas = crear_categoria(self.empresa, 'Bebidas')
+        PrecioLinea.objects.create(
+            presupuesto=self.presupuesto, categoria=bebidas, producto=crear_producto(bebidas, 'Jugo'), precio=2
+        )
+        self.assertTrue(self.cuadros()[0][1])
+        self.assertNotContains(self.client.get(self.url_lista), self.AVISO)
+
+    def test_con_error_conserva_lo_escrito_y_lleva_a_esa_casilla(self):
+        bebidas = crear_categoria(self.empresa, 'Bebidas')
+        crear_categoria(self.empresa, 'Snacks')
+        crear_producto(bebidas, 'Jugo')
+        for respuesta, campo in (
+            (self.enviar_producto(bebidas, 'jugo'), f'name="producto-{bebidas.pk}-nombre"'),
+            (self.client.post(self.url_crear, {'nombre': 'bebidas'}), 'name="nombre"'),
+        ):
+            with self.subTest(campo=campo):
+                casillas = re.findall(r'<input type="text"[^>]*>', respuesta.content.decode())
+                self.assertEqual([campo in c for c in casillas if ' autofocus' in c], [True])
+                casilla = next(c for c in casillas if campo in c)
+                self.assertRegex(casilla, r'value="(jugo|bebidas)"')
+                self.assertIn('aria-invalid="true"', casilla)
+        self.assertNotIn(' autofocus', self.client.get(self.url_lista).content.decode())
+
+    def test_los_nombres_se_escapan(self):
+        categoria = crear_categoria(self.empresa, '<b>Uno</b>')
+        crear_producto(categoria, '<i>Dos</i>')
+        for url in (reverse('categoria_empresas'), self.url_lista):
+            respuesta = self.client.get(url)
+            self.assertContains(respuesta, '&lt;b&gt;Uno&lt;/b&gt;')
+            self.assertNotContains(respuesta, '<b>Uno')
+            self.assertNotContains(respuesta, '<i>Dos')
 
 
 class ProyeccionUnidadesTests(TestCase):

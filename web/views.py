@@ -43,6 +43,8 @@ from core.servicios import (
     aviso_historial,
     aviso_resumen,
     cambiar_modo_participacion,
+    categorias_con_datos_como_linea,
+    categorias_por_empresa,
     confiabilidad_guardada,
     crear_categoria,
     crear_empresa,
@@ -1314,13 +1316,24 @@ def resumen(request):
 
 # HU-03 (TI-03.2): categorias con sus productos.
 
+CATEGORIAS_VISIBLES = 5  # Nombres en la tarjeta de una empresa, al elegirla (F-A19).
+
 
 @acceso_contador
 def categoria_empresas(request):
     if request.empresa_fijada:
         return redirect('categoria_lista', empresa_pk=request.empresa_fijada.pk)
-    empresas = empresas_visibles(request.user).order_by('nombre')
-    return render(request, 'web/categorias/empresas.html', {'empresas': empresas})
+    tarjetas = categorias_por_empresa(empresas_visibles(request.user).order_by('nombre'))
+    for tarjeta in tarjetas:
+        nombres = tarjeta['categorias']
+        # Cinco caben; con más salen cuatro y "y 5 más", para no decir nunca "y 1 más".
+        cuantas = CATEGORIAS_VISIBLES if len(nombres) <= CATEGORIAS_VISIBLES else CATEGORIAS_VISIBLES - 1
+        tarjeta.update(
+            total=len(nombres), visibles=nombres[:cuantas], ocultas=len(nombres[cuantas:])
+        )
+    return render(request, 'web/categorias/empresas.html', {
+        'tarjetas': tarjetas, 'destino': 'categoria_lista',
+    })
 
 
 def _prefijo_producto(categoria):
@@ -1328,23 +1341,41 @@ def _prefijo_producto(categoria):
     return f'producto-{categoria.pk}'
 
 
+def _preparar_casilla(form, ejemplo):
+    """El texto de ejemplo de la casilla y, si hay un error, el cursor en ella: la página baja hasta ahí."""
+    form.fields['nombre'].widget.attrs.update({'placeholder': ejemplo, 'autocomplete': 'off'})
+    if form.errors:
+        form.fields['nombre'].widget.attrs['autofocus'] = True
+    return form
+
+
 def _mostrar_categorias(request, empresa, form_categoria=None, form_producto=None):
     """Arma la lista de categorias de la empresa; si un formulario tiene errores, lo muestra tal cual."""
+    categorias = list(empresa.categorias.prefetch_related('productos'))
+    con_datos = categorias_con_datos_como_linea(categorias)
     filas = []
-    for categoria in empresa.categorias.prefetch_related('productos'):
+    for categoria in categorias:
         if form_producto is not None and form_producto.categoria.pk == categoria.pk:
             formulario = form_producto
         else:
             formulario = ProductoForm(categoria, prefix=_prefijo_producto(categoria))
+        productos = list(categoria.productos.all())
+        cantidad = len(productos)
         filas.append({
             'categoria': categoria,
-            'productos': list(categoria.productos.all()),
-            'form': formulario,
+            'productos': productos,
+            'detalle': f"{cantidad} producto{'' if cantidad == 1 else 's'}" if productos else 'Se vende sola',
+            # D-H5: con datos a su nombre no acepta su primer producto. Se comprueba otra vez al enviar.
+            'admite_productos': bool(productos) or categoria.pk not in con_datos,
+            'form': _preparar_casilla(formulario, 'Nuevo producto'),
         })
     contexto = {
         'empresa': empresa,
-        'form_categoria': form_categoria or CategoriaForm(empresa),
+        'form_categoria': _preparar_casilla(
+            form_categoria or CategoriaForm(empresa), 'Por ejemplo, Riego'
+        ),
         'categorias': filas,
+        'total_productos': sum(len(fila['productos']) for fila in filas),
         # Al agregar, la dirección solo acepta POST: "Fijar esta" (base.html) vuelve a la lista.
         'volver': reverse('categoria_lista', args=[empresa.pk]),
     }
