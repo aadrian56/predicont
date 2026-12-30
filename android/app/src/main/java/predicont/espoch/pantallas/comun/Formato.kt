@@ -70,7 +70,7 @@ fun hastaDecimales(valor: BigDecimal, maximo: Int): String {
 }
 
 /**
- * "0,9907" o "1234,5000": siempre con cuatro decimales y sin separar los miles, igual que la ecuación de la API,
+ * "0,3064" o "1234,5000": siempre con cuatro decimales y sin separar los miles, igual que la ecuación de la API,
  * que se lee al lado.
  */
 fun conCuatroDecimales(valor: BigDecimal?): String {
