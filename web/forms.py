@@ -1,3 +1,4 @@
+import re
 from decimal import Decimal
 
 from django import forms
@@ -15,6 +16,7 @@ from core.servicios import (
     MENSAJE_PRIMER_PRODUCTO,
     buscar_usuario,
     categoria_tiene_datos_como_linea,
+    cuatro_decimales,
     empresa_tiene_datos,
     es_gerente_activo,
     generar_clave_temporal,
@@ -363,6 +365,50 @@ class HorizonteForm(forms.Form):
             "max_value": MENSAJE_HORIZONTE,
         },
     )
+
+
+# Valores de referencia (HU-34, TI-34.2).
+
+
+class CampoReferencia(forms.DecimalField):
+    """Casilla de un número con coma decimal: acepta "80,5", "1 000" y "−20".
+
+    Rechaza el punto: DecimalField leería "1.000" como 1, sin avisar. El
+    tamaño y los decimales los comprueba guardar_valores_referencia.
+    """
+
+    # Sin inputmode: el teclado numérico del iPhone no tiene el signo menos.
+    widget = forms.TextInput(attrs={"autocomplete": "off"})
+
+    def to_python(self, value):
+        texto = "" if value is None else "".join(str(value).split()).replace("−", "-")
+        if "." in texto:
+            raise ValidationError("Usa coma para los decimales, por ejemplo 80,5.", code="punto")
+        if texto and not re.fullmatch(r"-?[0-9]*,?[0-9]+", texto):
+            raise ValidationError("Escribe un número, por ejemplo 80,5.", code="invalid")
+        return super().to_python(texto.replace(",", "."))
+
+
+class ReferenciaForm(forms.Form):
+    """Los valores de a y b con los que se compara la proyección oficial.
+
+    proyeccion es la vigente: de ella sale el valor oficial que va debajo de
+    cada casilla, y de su presupuesto, lo ya guardado. No guarda: la vista
+    llama a guardar_valores_referencia, que exige los dos valores o ninguno.
+    """
+
+    a_referencia = CampoReferencia(label="Valor de a", required=False)
+    b_referencia = CampoReferencia(label="Valor de b", required=False)
+
+    def __init__(self, proyeccion, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for nombre, oficial in (("a_referencia", proyeccion.a), ("b_referencia", proyeccion.b)):
+            campo = self.fields[nombre]
+            campo.help_text = f"Oficial: {cuatro_decimales(oficial)}".replace("-", "−")
+            guardado = getattr(proyeccion.presupuesto, nombre)
+            if guardado is not None:
+                # normalize quita los ceros de sobra; "f" evita que 80 salga como 8E+1.
+                campo.initial = f"{guardado.normalize():f}".replace(".", ",")
 
 
 # Historial de ventas (HU-04, TI-04.2).

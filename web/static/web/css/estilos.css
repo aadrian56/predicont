@@ -1894,6 +1894,38 @@ details:not([open]) .barra-modo-cerrar {
     font-weight: 700;
 }
 
+/* Comparar con otros valores, en "Proyección de unidades" (HU-34). */
+.cuadro-comparar {
+    max-width: 720px;
+    scroll-margin-top: 74px; /* Al guardar se llega aquí: que no lo tape la barra del celular. */
+}
+
+.cuadro-comparar h2 {
+    margin-bottom: 6px;
+}
+
+.cuadro-comparar > p {
+    font-size: 14px;
+    color: var(--texto-suave);
+}
+
+.cuadro-comparar > :is(form, .aviso, .deslizable),
+.cuadro-comparar form > .boton {
+    margin-top: 18px;
+}
+
+.cuadro-comparar + h2 {
+    margin-top: 28px;
+}
+
+.cuadro-comparar tfoot > tr > * {
+    border-top: 2px solid var(--grafito);
+    border-bottom: 0;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--texto);
+}
+
 .acciones-fila {
     display: flex;
     justify-content: flex-end;

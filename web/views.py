@@ -64,6 +64,7 @@ from core.servicios import (
     guardar_porcentaje_contado,
     guardar_precios,
     guardar_proyeccion,
+    guardar_valores_referencia,
     historial_por_empresa,
     lineas_sin_precio,
     lineas_venta,
@@ -77,6 +78,7 @@ from core.servicios import (
     obtener_historial,
     obtener_participacion,
     obtener_precios,
+    obtener_proyeccion_referencia,
     periodo_anterior,
     periodos_con_ventas,
     precios_faltantes,
@@ -108,6 +110,7 @@ from .forms import (
     PeriodoHistoricoForm,
     PreciosForm,
     ProductoForm,
+    ReferenciaForm,
 )
 
 
@@ -693,10 +696,76 @@ def _datos_grafico(proyeccion):
     }
 
 
-def _datos_vigente(presupuesto):
+# Comparar con otros valores (HU-34, TI-34.2).
+
+
+def _con_menos(valor):
+    """Solo presentación: unidades con espacio de miles y el signo "−" (−1 260)."""
+    return _sin_decimales(valor).replace('-', '−')
+
+
+def _diferencia(valor):
+    """Solo presentación: con su signo, +6 o −6; un 0 va sin signo."""
+    return f"{'+' if valor > 0 else ''}{_con_menos(valor)}"
+
+
+def _datos_referencia(vigente, form=None):
+    """Lo que muestra _referencia.html: el formulario y, si hay valores guardados, la tabla.
+
+    form es el que se envió con errores; sin él, sale uno con lo guardado.
+    """
+    datos = {'form': form or ReferenciaForm(vigente)}
+    referencia = obtener_proyeccion_referencia(vigente)
+    if referencia is None:
+        return datos
+    nombres = [fila['etiqueta'] for fila in referencia['filas'] if fila['referencia'] < 0]
+    datos.update(
+        filas=[
+            {'etiqueta': fila['etiqueta'], 'oficial': _con_menos(fila['oficial']),
+             'referencia': _con_menos(fila['referencia']), 'diferencia': _diferencia(fila['diferencia'])}
+            for fila in referencia['filas']
+        ],
+        total_oficial=_con_menos(referencia['total_oficial']),
+        total_referencia=_con_menos(referencia['total_referencia']),
+        total_diferencia=_diferencia(referencia['total_diferencia']),
+        negativos=' y '.join(filter(None, [', '.join(nombres[:-1]), *nombres[-1:]])),
+    )
+    return datos
+
+
+# El texto que sale una vez en la sección después de guardar. Va en la sesión y no en los
+# mensajes de Django, porque esos salen arriba de la pantalla (base.html).
+SESION_REFERENCIA = 'referencia_guardada'
+
+
+def _aviso_referencia(request, empresa):
+    """El texto pendiente de mostrar en esta empresa, o None. Al leerlo se borra."""
+    pendiente = request.session.get(SESION_REFERENCIA)
+    if not pendiente or pendiente['empresa'] != empresa.pk:
+        return None
+    del request.session[SESION_REFERENCIA]
+    return pendiente['texto']
+
+
+def _guardar_referencia(presupuesto, form):
+    """Guarda los dos valores, o los quita. Si algo está mal, deja el error en su casilla y da False."""
+    if form.is_valid():
+        try:
+            guardar_valores_referencia(
+                presupuesto, form.cleaned_data['a_referencia'], form.cleaned_data['b_referencia']
+            )
+            return True
+        except ValidationError as error:
+            form.add_error(None, error)
+    _cursor_en_error(form)
+    return False
+
+
+def _datos_vigente(presupuesto, form_referencia=None):
     """Lo que "Proyección de unidades" muestra de la proyección vigente; {} si no hay ninguna.
 
     Solo lee lo guardado: sirve también cuando no se puede proyectar (HU-31).
+    form_referencia es el formulario de comparar que se envió con errores (HU-34).
     """
     vigente = proyeccion_vigente(presupuesto)
     if vigente is None:
@@ -714,6 +783,7 @@ def _datos_vigente(presupuesto):
         'distribucion': _filas_distribucion(periodos),
         'motivo_sin_reparto': motivo_sin_reparto(vigente),
         'grafico': _datos_grafico(vigente),
+        'referencia': _datos_referencia(vigente, form_referencia),
     }
     # HU-14 (TI-14.2): ventas brutas guardadas; la vista solo las lee.
     faltan = precios_faltantes(vigente)
@@ -735,6 +805,9 @@ def proyeccion_unidades(request):
 
     El calculo lo hacen calculos (proyectar) y el guardado core
     (guardar_proyeccion); aqui solo se leen los datos y se da formato.
+
+    La pantalla tiene dos formularios: el del horizonte y el de comparar con
+    otros valores (HU-34), que llega con accion=guardar_referencia.
     """
     id_empresa = request.GET.get('empresa')
     if not id_empresa:
@@ -754,6 +827,24 @@ def proyeccion_unidades(request):
         'pendiente_recalculo': presupuesto.pendiente_recalculo,
     }
 
+    # HU-34: va antes de validar el historial, porque solo necesita la proyeccion vigente.
+    form_referencia = None
+    if request.method == 'POST' and request.POST.get('accion') == 'guardar_referencia':
+        vigente = proyeccion_vigente(presupuesto)
+        if vigente is None:
+            messages.warning(request, 'Primero proyecta las unidades para poder comparar.')
+            return redirect(url)
+        form_referencia = ReferenciaForm(vigente, request.POST)
+        if _guardar_referencia(presupuesto, form_referencia):
+            quitados = form_referencia.cleaned_data['a_referencia'] is None
+            request.session[SESION_REFERENCIA] = {
+                'empresa': empresa.pk,
+                'texto': 'Valores quitados.' if quitados else 'Valores guardados.',
+            }
+            return redirect(f'{url}#comparar')
+    if request.method == 'GET':
+        contexto['referencia_guardada'] = _aviso_referencia(request, empresa)
+
     # La recta se calcula igual que en la vista proyeccion (TI-08.3).
     historial = obtener_historial(presupuesto)
     try:
@@ -762,10 +853,10 @@ def proyeccion_unidades(request):
         recta = calcular_recta(y)
     except HistorialInvalido as error:
         # No se puede proyectar, pero el ultimo resultado se sigue viendo (HU-31).
-        contexto.update(_datos_vigente(presupuesto), error=str(error))
+        contexto.update(_datos_vigente(presupuesto, form_referencia), error=str(error))
         return render(request, 'web/proyeccion/unidades.html', contexto)
 
-    if request.method == 'POST':
+    if request.method == 'POST' and form_referencia is None:
         form = HorizonteForm(request.POST)
         if form.is_valid():
             horizonte = form.cleaned_data['horizonte']
@@ -799,7 +890,7 @@ def proyeccion_unidades(request):
                     )
     else:
         form = HorizonteForm(initial={'horizonte': presupuesto.horizonte})
-        contexto.update(_datos_vigente(presupuesto))
+        contexto.update(_datos_vigente(presupuesto, form_referencia))
 
     contexto['form'] = form
     return render(request, 'web/proyeccion/unidades.html', contexto)

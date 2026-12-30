@@ -1,0 +1,64 @@
+{% comment %}
+Comparar con otros valores (HU-34, TI-34.2): los valores de referencia de a y b, y su proyección al lado de la oficial.
+"referencia" sale de _datos_referencia (web/views.py). Solo se incluye con proyección vigente.
+"referencia_guardada" es el texto que sale una vez, después de guardar.
+{% endcomment %}
+<section id="comparar" class="cuadro-historial cuadro-comparar" aria-labelledby="titulo-comparar">
+    <h2 id="titulo-comparar">Comparar con otros valores</h2>
+    <p>Es solo para comparar. No cambia la proyección oficial ni el presupuesto.</p>
+
+    {% if referencia_guardada %}
+        <div class="aviso aviso-exito" role="status">{{ referencia_guardada }}</div>
+    {% endif %}
+
+    <form method="post" novalidate>
+        {% csrf_token %}
+        <div class="casillas-cuadro">
+            {% include "web/_casilla.html" with campo=referencia.form.a_referencia nombre=referencia.form.a_referencia.label %}
+            {% include "web/_casilla.html" with campo=referencia.form.b_referencia nombre=referencia.form.b_referencia.label %}
+        </div>
+        <button type="submit" name="accion" value="guardar_referencia" class="boton boton-secundario">Guardar</button>
+    </form>
+
+    {% if referencia.filas %}
+        {% if referencia.negativos %}
+            <div class="aviso aviso-advertencia" role="status">
+                <span class="aviso-icono" aria-hidden="true">!</span>
+                <div>
+                    <strong>Con tus valores salen negativos: {{ referencia.negativos }}.</strong>
+                    Así la proyección no sería válida. La oficial no cambia.
+                </div>
+            </div>
+        {% endif %}
+        <div class="deslizable">
+            <table class="tabla tabla-historial">
+                <thead>
+                    <tr>
+                        <th scope="col">Periodo</th>
+                        <th scope="col" class="celda-numero">Oficial</th>
+                        <th scope="col" class="celda-numero">Con tus valores</th>
+                        <th scope="col" class="celda-numero">Diferencia</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for fila in referencia.filas %}
+                        <tr>
+                            <th scope="row">{{ fila.etiqueta }}</th>
+                            <td class="celda-numero">{{ fila.oficial }}</td>
+                            <td class="celda-numero">{{ fila.referencia }}</td>
+                            <td class="celda-numero">{{ fila.diferencia }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <th scope="row">Total</th>
+                        <td class="celda-numero">{{ referencia.total_oficial }}</td>
+                        <td class="celda-numero">{{ referencia.total_referencia }}</td>
+                        <td class="celda-numero">{{ referencia.total_diferencia }}</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    {% endif %}
+</section>

@@ -5303,6 +5303,324 @@ class AvisoRecalculoTests(DatosPresupuesto, TestCase):
         )
 
 
+class CompararReferenciaTests(DatosPresupuesto, TestCase):
+    """HU-34 (TI-34.2): "Comparar con otros valores", en "Proyección de unidades"."""
+
+    TITULO = '<h2 id="titulo-comparar">Comparar con otros valores</h2>'
+    USA_COMA = 'Usa coma para los decimales, por ejemplo 80,5.'
+    ES_UN_NUMERO = 'Escribe un número, por ejemplo 80,5.'
+    LOS_DOS = 'Escribe los dos valores, o deja los dos vacíos.'
+
+    # Acciones
+
+    def url(self):
+        return self.url_de('proyeccion_unidades')
+
+    def enviar(self, a, b, follow=True, **otros):
+        """Pulsa "Guardar" en la sección."""
+        datos = {'accion': 'guardar_referencia', 'a_referencia': a, 'b_referencia': b, **otros}
+        return self.client.post(self.url(), datos, follow=follow)
+
+    def guardados(self):
+        return Presupuesto.objects.values_list('a_referencia', 'b_referencia').get(
+            pk=self.presupuesto.pk
+        )
+
+    def referencia(self, a, b):
+        """Deja los valores ya guardados, sin pasar por la pantalla."""
+        Presupuesto.objects.filter(pk=self.presupuesto.pk).update(
+            a_referencia=a and Decimal(a), b_referencia=b and Decimal(b)
+        )
+
+    def eliminar_ultimo(self):
+        self.client.post(reverse('historial_eliminar_ultimo', args=[self.empresa.pk]))
+
+    # Lectura de la pantalla
+
+    def seccion(self, respuesta=None):
+        """El HTML de la sección; '' si no sale."""
+        html = (respuesta or self.client.get(self.url())).content.decode()
+        self.assertLessEqual(html.count('<section id="comparar"'), 1)
+        return html.partition('<section id="comparar"')[2].partition('</section>')[0]
+
+    def filas(self, respuesta=None):
+        """La tabla de la sección, fila por fila, sin los títulos; [] si no sale."""
+        cuerpo = self.seccion(respuesta).partition('<tbody>')[2].partition('</table>')[0]
+        return [
+            [' '.join(re.sub(r'<[^>]+>', '', celda).split())
+             for celda in re.findall(r'<t[hd][^>]*>(.*?)</t[hd]>', fila, re.S)]
+            for fila in re.findall(r'<tr>(.*?)</tr>', cuerpo, re.S)
+        ]
+
+    def casilla(self, campo, respuesta=None):
+        """La etiqueta <input> de una de las dos casillas."""
+        [casilla] = re.findall(rf'<input[^>]*name="{campo}"[^>]*>', self.seccion(respuesta))
+        return casilla
+
+    def oficial(self, respuesta):
+        """Las unidades de la proyección oficial, con su total."""
+        html = respuesta.content.decode()
+        tabla = html.partition('<h2>Proyección vigente</h2>')[2].partition('</table>')[0]
+        return re.findall(r'<t[hd] class="celda-numero">([\d ]+)</t[hd]>\s*</tr>', tabla)
+
+    # Lo que no puede cambiar
+
+    def test_guardar_no_proyecta_ni_cambia_el_horizonte(self):
+        self.caso_1()
+
+        def oficial():
+            presupuesto = Presupuesto.objects.get(pk=self.presupuesto.pk)
+            return (
+                presupuesto.horizonte,
+                list(Proyeccion.objects.values()),
+                list(DetalleProyeccion.objects.order_by('id').values()),
+            )
+
+        antes = oficial()
+        for a, b in (('766', '80'), ('', '')):
+            with self.subTest(a=a, b=b):
+                self.enviar(a, b, horizonte='7')
+                self.assertEqual(oficial(), antes)
+                self.assertEqual(antes[0], 3)
+
+    def test_funciona_con_cuatro_periodos(self):
+        self.caso_1()
+        self.eliminar_ultimo()
+        respuesta = self.client.get(self.url())
+        self.assertContains(respuesta, 'No se puede proyectar.')
+        self.assertIn('name="a_referencia"', self.seccion(respuesta))
+        respuesta = self.enviar('766', '80')
+        self.assertEqual(self.guardados(), (Decimal('766'), Decimal('80')))
+        self.assertEqual(self.filas(respuesta)[-1], ['Total', '3 960', '3 978', '+18'])
+        # Un error también se ve ahí.
+        respuesta = self.enviar('1.000', '80')
+        self.assertIn(self.USA_COMA, self.seccion(respuesta))
+
+    def test_con_un_error_sigue_a_la_vista_lo_escrito_y_lo_oficial(self):
+        self.caso_1()
+        self.referencia('700', '90')
+        respuesta = self.enviar('76.5', '−81', horizonte='99')
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(self.guardados(), (Decimal('700'), Decimal('90')))
+        self.assertEqual(self.oficial(respuesta), ['1 240', '1 320', '1 400', '3 960'])
+        casilla_a = self.casilla('a_referencia', respuesta)
+        self.assertIn('value="76.5"', casilla_a)
+        self.assertIn(' autofocus', casilla_a)
+        self.assertIn('aria-invalid="true"', casilla_a)
+        casilla_b = self.casilla('b_referencia', respuesta)
+        self.assertIn('value="−81"', casilla_b)
+        self.assertNotIn(' autofocus', casilla_b)
+        self.assertEqual(self.seccion(respuesta).count(self.USA_COMA), 1)
+        # El formulario del horizonte sale como al abrir la pantalla.
+        self.assertContains(respuesta, 'name="horizonte" value="3"')
+        self.assertNotContains(respuesta, 'El horizonte debe ser')
+        self.assertNotContains(respuesta, 'Valores guardados.')
+        # La tabla sigue con lo que está guardado: 700 + 90 x 6 = 1240.
+        self.assertEqual(self.filas(respuesta)[0], ['M6', '1 240', '1 240', '0'])
+
+    def test_sin_proyeccion_vigente_un_envio_no_guarda_nada(self):
+        self.crear({'General': [850, 920, 980, 1080, 1170]})
+        self.assertEqual(self.seccion(), '')
+        for a, b in (('766', '80'), ('1.000', '')):
+            with self.subTest(a=a, b=b):
+                respuesta = self.enviar(a, b, horizonte='3')
+                self.assertEqual(self.seccion(respuesta), '')
+                self.assertContains(respuesta, 'Primero proyecta')
+                self.assertEqual(self.guardados(), (None, None))
+                self.assertFalse(Proyeccion.objects.exists())
+
+    def test_el_resumen_no_cambia_y_la_recta_muestra_los_valores(self):
+        self.caso_1()
+
+        def resumen():
+            # Sin el código de seguridad de los formularios, que cambia en cada visita.
+            html = self.client.get(self.url_de('resumen')).content.decode()
+            return re.sub(r'(name="csrfmiddlewaretoken" value=)"\w+"', r'\1', html)
+
+        antes = resumen()
+        self.enviar('766', '80')
+        self.assertEqual(resumen(), antes)
+        recta = self.client.get(self.url_de('proyeccion'))
+        for texto in ('Valor de referencia', 'a = 766,0000', 'b = 80,0000', '760,0000'):
+            self.assertContains(recta, texto)
+
+    def test_con_la_proyeccion_pendiente_de_recalcular(self):
+        self.caso_1()
+        servicios.agregar_periodo(
+            self.presupuesto, 'M6', dict.fromkeys(self.claves.values(), 500)
+        )
+        for respuesta in (self.enviar('766', '80'), self.client.get(self.url())):
+            self.assertContains(respuesta, 'La proyección está pendiente de recalcular.')
+            self.assertEqual(self.filas(respuesta)[0], ['M6', '1 240', '1 246', '+6'])
+
+    # La sección
+
+    def test_cp_23(self):
+        self.caso_1()
+        respuesta = self.enviar('766', '80')
+        self.assertRedirects(respuesta, f'{self.url()}#comparar')
+        self.assertEqual(self.filas(respuesta), [
+            ['M6', '1 240', '1 246', '+6'],
+            ['M7', '1 320', '1 326', '+6'],
+            ['M8', '1 400', '1 406', '+6'],
+            ['Total', '3 960', '3 978', '+18'],
+        ])
+        self.assertEqual(self.oficial(respuesta), ['1 240', '1 320', '1 400', '3 960'])
+        self.assertNotIn('salen negativos', self.seccion(respuesta))
+
+    def test_lugar_y_textos(self):
+        self.caso_1()
+        self.enviar('766', '80')
+        respuesta = self.client.get(self.url())
+        html = respuesta.content.decode()
+        orden = [
+            '<h2>Gráfico de tendencia</h2>', self.TITULO,
+            'Es solo para comparar. No cambia la proyección oficial ni el presupuesto.',
+            'Valor de a</label>', 'Oficial: 760,0000', 'Valor de b</label>', 'Oficial: 80,0000',
+            '>Guardar</button>', 'Periodo</th>', 'Oficial</th>', 'Con tus valores</th>',
+            'Diferencia</th>', '<h2>Distribución por línea</h2>',
+        ]
+        seccion = self.seccion(respuesta)
+        for texto in orden[1:-1]:
+            with self.subTest(texto=texto):
+                self.assertEqual(seccion.count(texto), 1)
+        lugares = [html.index(orden[0])]
+        for texto in orden[1:]:
+            lugares.append(html.index(texto, lugares[-1]))
+        self.assertEqual(lugares, sorted(lugares))
+        self.assertEqual(seccion.count('<button'), 1)
+        self.assertNotIn('<a ', seccion)
+
+    def test_el_valor_oficial_es_el_guardado(self):
+        self.caso_2()
+        # El historial cambia: la recta de hoy ya no es la de la proyección.
+        periodo = self.presupuesto.periodos_historicos.get(numero=6)
+        servicios.editar_periodo(periodo, 'M6', dict.fromkeys(self.claves.values(), 0))
+        seccion = self.seccion()
+        self.assertIn('Oficial: 195,4667', seccion)
+        self.assertIn('Oficial: 14,3429', seccion)
+
+    def test_oficial_negativo_lleva_el_signo_menos(self):
+        self.crear({'General': [500, 490, 480, 470, 460]})
+        self.proyectar(1)
+        self.assertIn('Oficial: −10,0000', self.seccion())
+
+    # Quitar y completar
+
+    def test_vaciar_las_dos_quita_los_valores(self):
+        self.caso_1()
+        self.enviar('766', '80')
+        respuesta = self.enviar('', '  ')
+        self.assertEqual(self.guardados(), (None, None))
+        self.assertEqual(self.filas(respuesta), [])
+        self.assertNotIn('value=', self.casilla('a_referencia', respuesta))
+
+    def test_con_una_sola_el_error_va_en_la_vacia(self):
+        self.caso_1()
+        self.referencia('700', '90')
+        for a, b, vacia, llena in (
+            ('766', '', 'b_referencia', 'a_referencia'),
+            ('', '0', 'a_referencia', 'b_referencia'),
+        ):
+            with self.subTest(vacia=vacia):
+                respuesta = self.enviar(a, b)
+                self.assertEqual(self.seccion(respuesta).count(self.LOS_DOS), 1)
+                self.assertIn('aria-invalid="true"', self.casilla(vacia, respuesta))
+                self.assertNotIn('aria-invalid', self.casilla(llena, respuesta))
+                self.assertEqual(self.guardados(), (Decimal('700'), Decimal('90')))
+
+    def test_un_solo_valor_del_admin(self):
+        self.caso_1()
+        self.referencia('766.12345678', None)
+        self.assertIn('value="766,12345678"', self.casilla('a_referencia'))
+        self.assertNotIn('value=', self.casilla('b_referencia'))
+        self.assertEqual(self.filas(), [])
+
+    # Mensaje al guardar
+
+    def test_el_mensaje_sale_una_vez_dentro_de_la_seccion(self):
+        self.caso_1()
+        primera = self.empresa
+        for a, b, texto in (
+            ('766', '80', 'Valores guardados.'), ('', '', 'Valores quitados.')
+        ):
+            with self.subTest(texto=texto):
+                respuesta = self.enviar(a, b)
+                self.assertContains(respuesta, texto, count=1)
+                self.assertNotContains(respuesta, 'class="mensajes"')
+                seccion = self.seccion(respuesta)
+                self.assertLess(seccion.index(texto), seccion.index('name="a_referencia"'))
+                self.assertNotContains(self.client.get(self.url()), texto)
+        # Si después de guardar se abre otra empresa, ahí no sale.
+        self.assertRedirects(
+            self.enviar('766', '80', follow=False), f'{self.url()}#comparar',
+            fetch_redirect_response=False,
+        )
+        self.empresa = crear_empresa('Otra empresa', 'unidades', TipoPeriodo.MENSUAL)
+        self.assertNotContains(self.client.get(self.url()), 'Valores guardados.')
+        self.empresa = primera
+        self.assertContains(self.client.get(self.url()), 'Valores guardados.', count=1)
+
+    # Cómo se escribe
+
+    def test_formas_de_escribir_un_numero(self):
+        self.caso_1()
+        for a, b, esperado_a, esperado_b, casilla_a, casilla_b in (
+            ('80,5', '−20', '80.5', '-20', '80,5', '-20'),
+            ('1 000', '-20,25', '1000', '-20.25', '1000', '-20,25'),
+            (' 0 ', '0,0001', '0', '0.0001', '0', '0,0001'),
+            ('9999999999,9999', '− 1 500', '9999999999.9999', '-1500', '9999999999,9999', '-1500'),
+        ):
+            with self.subTest(a=a, b=b):
+                respuesta = self.enviar(a, b)
+                self.assertEqual(self.guardados(), (Decimal(esperado_a), Decimal(esperado_b)))
+                self.assertIn(f'value="{casilla_a}"', self.casilla('a_referencia', respuesta))
+                self.assertIn(f'value="{casilla_b}"', self.casilla('b_referencia', respuesta))
+
+    def test_rechaza_lo_que_no_es_un_numero_valido(self):
+        self.caso_1()
+        for valor, mensaje in (
+            ('1.000', self.USA_COMA),
+            ('766.5', self.USA_COMA),
+            ('1.000,5', self.USA_COMA),
+            ('abc', self.ES_UN_NUMERO),
+            ('1e5', self.ES_UN_NUMERO),
+            ('NaN', self.ES_UN_NUMERO),
+            ('1,000,5', self.ES_UN_NUMERO),
+            ('--5', self.ES_UN_NUMERO),
+            ('1,00001', 'El valor admite como máximo 4 decimales.'),
+            ('12345678901', 'El número es demasiado grande.'),
+        ):
+            for campo, envio in (
+                ('a_referencia', (valor, '80')), ('b_referencia', ('766', valor))
+            ):
+                with self.subTest(valor=valor, campo=campo):
+                    respuesta = self.enviar(*envio)
+                    self.assertEqual(self.seccion(respuesta).count(mensaje), 1)
+                    self.assertIn('aria-invalid="true"', self.casilla(campo, respuesta))
+                    self.assertEqual(self.guardados(), (None, None))
+
+    # Negativos
+
+    def test_los_negativos_se_ven_con_un_aviso(self):
+        self.caso_1()
+        respuesta = self.enviar('100', '−20')
+        self.assertEqual(self.filas(respuesta), [
+            ['M6', '1 240', '−20', '−1 260'],
+            ['M7', '1 320', '−40', '−1 360'],
+            ['M8', '1 400', '−60', '−1 460'],
+            ['Total', '3 960', '−120', '−4 080'],
+        ])
+        self.assertIn(
+            '<strong>Con tus valores salen negativos: M6, M7 y M8.</strong> '
+            'Así la proyección no sería válida. La oficial no cambia.',
+            ' '.join(self.seccion(respuesta).split()),
+        )
+        # 0 es válido: 120 - 20 x 6 = 0. Solo se nombran los otros dos.
+        self.assertIn('salen negativos: M7 y M8.', self.seccion(self.enviar('120', '-20')))
+        self.assertIn('salen negativos: M8.', self.seccion(self.enviar('140', '-20')))
+
+
 class GraficoTendenciaTests(DatosPresupuesto, TestCase):
     """HU-10 (TI-10.2): ventas reales, recta y proyección, en "Proyección de unidades"."""
 
