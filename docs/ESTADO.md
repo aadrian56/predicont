@@ -2,7 +2,7 @@
 
 Este archivo lo editan los tres integrantes, y también las skills. Para que no haya conflictos al unir ramas, cada persona cambia solo las filas de sus historias y escribe solo en su propia subsección de dudas y de faltas. Nadie agrega filas al final de las tablas de avance: las historias ya están listadas y solo se actualizan sus columnas.
 
-Las historias de la reserva aparecen "Por asignar": su responsable y sus tareas se reparten entre los tres en la Sprint Planning de cada sprint.
+Las historias de la reserva sin responsable aparecen "Por asignar": su responsable y sus tareas se reparten entre los tres en la Sprint Planning de cada sprint.
 
 Estados de una historia: Pendiente, Especificada, Planificada, En progreso, En revisión, Hecha y "Pasa al Sprint n". Una historia solo está Hecha cuando cumple la Definición de Hecho (sección 3.7 del PLAN).
 
@@ -48,7 +48,7 @@ Tareas comunes del sprint (no tienen ficha; se registran aquí). Responsable del
 | TI-00.4 | Prueba completa en la web y en la API con los Casos 1, 2 y 3, y correcciones | Heidy | Hecha | Hecha por Heidy el 26/12/2026 con los Casos 1, 2 y 3 (empresas 4, 5 y 11 de su base). Web: los tres casos, y `gerente_prueba` queda bloqueado. API: `/api/sesion/`, `/api/empresas/` y, en las tres empresas, `/datos/`, `/proyeccion/`, `/presupuesto/` y `/resumen/` responden 200. Los cálculos salieron bien. Al revisar la prueba se encontraron dos faltas de textos en la web (F-A5 y F-A6), que corrigió Anthony el mismo día. Pull requests #51 (prueba) y #53 (correcciones). Pruebas automáticas: 636 OK en la prueba y 642 OK después de las correcciones |
 | TI-00.5 | Cierre del Sprint 2: tablero, documento, burndown, Sprint Review 2 (conjunta con la del Sprint 3), Retrospectiva 2 y pull request a `main` | Anthony | Pendiente | — |
 
-## 3. Sprint 3 (30/12/2026 al 07/01/2027), 53 puntos
+## 3. Sprint 3 (30/12/2026 al 07/01/2027), 47 puntos
 
 | Historia | Nombre | Responsable | Puntos | Estado | Ficha | Pull requests | Fecha de cierre |
 |---|---|---|---|---|---|---|---|
@@ -58,15 +58,13 @@ Tareas comunes del sprint (no tienen ficha; se registran aquí). Responsable del
 | HU-31 | Aviso de recálculo | Heidy | 3 | Hecha | [HU-31](historias/HU-31.md) | #66 (TI-31.1), #67 (TI-31.2, revisión y cierre) | 28/12/2026 |
 | HU-10 | Gráfico de tendencia | Heidy | 3 | Hecha | [HU-10](historias/HU-10.md) | #69 (especificación, plan, TI-10.1, TI-10.2, revisión y cierre) | 28/12/2026 |
 | HU-20 | Iniciar y cerrar sesión en la app | Rosa | 3 | Hecha | [HU-20](historias/HU-20.md) | #61 (especificación, plan y TI-20.1), #64 (corrección de F-R3 y TI-20.2), #68 (pruebas de aceptación, revisión y cierre) | 28/12/2026 |
-| HU-35 | Crear la contraseña en la app | Rosa | 3 | Planificada | [HU-35](historias/HU-35.md) | — | — |
+| HU-35 | Crear la contraseña en la app | Rosa | 3 | Hecha | [HU-35](historias/HU-35.md) | #59 (especificación y plan), #65 (TI-35.1), #85 (plan de TI-35.2), #86 (TI-35.2, pruebas de aceptación, revisión y cierre) | 30/12/2026 |
 | HU-21 | Resumen en la app | Rosa | 5 | Hecha | [HU-21](historias/HU-21.md) | #72 (especificación, plan, TI-21.1 y corrección de F-R5), #73 (corrección de F-R6, TI-21.2, pruebas de aceptación, revisión y cierre) | 29/12/2026 |
 | IT-02 | Despliegue y APK | Anthony | 8 | Pendiente | — | — | — |
 | HU-22 | Detalle por categoría y producto en la app | Rosa | 3 | Hecha | [HU-22](historias/HU-22.md) | #76 (especificación, plan, TI-22.1, corrección de F-R7, pruebas de aceptación, revisión y cierre) | 29/12/2026 |
 | HU-23 | Gráficos en la app | Heidy | 5 | Hecha | [HU-23](historias/HU-23.md) | #74 (especificación, plan y TI-23.1), #75 (TI-23.2 y corrección de F-H6), #77 (resultados de tres pruebas de aceptación) y #82 (el plegable, las otras dos pruebas de aceptación, revisión y cierre) | 30/12/2026 |
 | HU-24 | Confiabilidad y cálculo en la app | Anthony | 3 | Hecha | [HU-24](historias/HU-24.md) | #78 (especificación y plan general), #79 (plan de la tarea y el plegable) y #80 (la pestaña, corrección de F-A17, pruebas de aceptación, revisión y cierre) | 29/12/2026 |
 | HU-25 | Manejo de errores y falta de conexión | Rosa | 3 | Hecha | [HU-25](historias/HU-25.md) | #85 (especificación, plan, TI-25.1, pruebas de aceptación, revisión y cierre) | 30/12/2026 |
-| HU-17 | Exportar el resumen | Heidy | 3 | En progreso | [HU-17](historias/HU-17.md) | — | — |
-| HU-16 | Gráfico de participación en la web | Heidy | 3 | Pendiente | — | — | — |
 
 Tareas comunes del sprint (no tienen ficha; se registran aquí). Responsable del cierre: Anthony.
 
@@ -79,10 +77,14 @@ Tareas comunes del sprint (no tienen ficha; se registran aquí). Responsable del
 | TI-00.9 | Informe de cierre | Anthony | Pendiente | — |
 | TI-00.10 | Cierre del Sprint 3: tablero, documento, burndown, Sprint Review 3, Retrospectiva 3 y pull request a `main` | Anthony | Pendiente | — |
 
-## 4. Reserva, 23 puntos
+## 4. Reserva, 29 puntos
+
+HU-17 y HU-16 las adelanta Heidy durante el Sprint 3. No pertenecen a ese sprint ni suman a sus puntos.
 
 | Historia | Nombre | Responsable | Puntos | Estado | Ficha | Pull requests | Fecha de cierre |
 |---|---|---|---|---|---|---|---|
+| HU-17 | Exportar el resumen | Heidy | 3 | En progreso | [HU-17](historias/HU-17.md) | — | — |
+| HU-16 | Gráfico de participación en la web | Heidy | 3 | Pendiente | — | — | — |
 | HU-26 | Desbloqueo con PIN o huella | Por asignar | 5 | Pendiente | — | — | — |
 | HU-07 | Importar historial con plantilla | Por asignar | 5 | Pendiente | — | — | — |
 | HU-27 | Historial de proyecciones y comparación con lo real | Por asignar | 5 | Pendiente | — | — | — |
@@ -96,7 +98,7 @@ No se lleva una tabla aparte: el burndown sale de las tablas de avance. Los punt
 |---|---|---|---|
 | Sprint 1 | 34 | 34 | 100 % |
 | Sprint 2 | 40 | — | — |
-| Sprint 3 | 53 | — | — |
+| Sprint 3 | 47 | — | — |
 
 ## 6. Dudas
 
@@ -164,6 +166,7 @@ Errores encontrados en código ya entregado o durante la revisión, para el aná
 | F-A18 | 29/12/2026 | Revisión de la web, `/empresas/` y las nueve opciones del menú que trabajan con una empresa | HU-02 (TI-02.1) y IT-01 (TI-01.3) | Para trabajar una empresa hay que volver a elegirla en cada opción del menú. Mejora aprobada por Anthony: en "Empresas" se fija una empresa y las opciones del menú la abren directo. Se guarda solo en la sesión. Manda siempre la dirección: al ver o guardar otra empresa se usa esa, y un aviso dice cuál es la fijada. Se quitan los botones "Cambiar de empresa", porque el menú ya tiene "Cambiar" | TI-00.6, corrección (Anthony) | Corregida |
 | F-A19 | 29/12/2026 | Revisión de la web, `/categorias/`, `/historial/`, `/precios/` y las pantallas de cada empresa | HU-03 (TI-03.2), HU-04 (TI-04.1) y HU-05 (TI-05.1) | "Categorías y productos", "Historial de ventas" y "Precios" son tablas sin contraste: no se distingue una categoría de otra ni se ve qué falta registrar. Mejora aprobada por Anthony, en tres partes: A, Categorías y productos; B, Historial de ventas; y C, Precios. La empresa se elige con tarjetas que dicen qué falta registrar, y cada categoría va en su propio cuadro. El historial lleva una gráfica y los totales. No cambian las reglas, los permisos ni los cálculos | TI-00.6, corrección (Anthony) | Corregida |
 | F-A20 | 30/12/2026 | Revisión de HU-34, `web/forms.py` y `web/views.py` | HU-34 (TI-34.2) | Cuatro comentarios del código usaban como ejemplo números de CP-23 y de las pruebas de negativos ("80", "−20", "−1 260" y "+6 o −6"). Los datos de los casos solo pueden estar en las pruebas y en `fixtures/`. No cambia lo que hace la web | TI-34.2, corrección (Anthony) | Corregida |
+| F-A21 | 30/12/2026 | Revisión de la web, `/proyeccion/` y `/proyeccion/unidades/` | HU-08 (TI-08.3), HU-09 (TI-09.2), HU-10 y HU-34 (TI-34.2) | La pantalla "Proyección" es larga y difícil de leer: el menú abre primero el procedimiento y no el resultado, y lo importante queda repartido en varias tablas. Mejora aprobada por Anthony, en seis partes: 1, entrada y dos pestañas, "Proyección" y "Cómo se calculó"; 2, "Cómo se calculó"; 3, avisos, tarjetas y casilla para proyectar; 4, gráfico y lista por periodo; 5, tabla por categoría y comparación; y 6, revisión final. No cambian los cálculos, los permisos, las direcciones ni lo que se guarda | TI-00.6, corrección (Anthony) | Corregida |
 
 ### Faltas encontradas por Heidy
 

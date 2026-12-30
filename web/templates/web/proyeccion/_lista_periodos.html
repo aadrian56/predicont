@@ -1,0 +1,40 @@
+{% comment %}
+Las unidades de cada periodo y su total (F-A21): una tabla, o filas cortas si "filas_cortas".
+"filas" y "total" son los de la proyección vigente o, con negativos, los que no se guardaron.
+{% endcomment %}
+<section class="cuadro-periodos" aria-labelledby="titulo-periodos">
+    <h2 id="titulo-periodos">{% if negativos %}Proyección calculada, sin guardar{% else %}{{ empresa.unidad_medida|capfirst }} por {{ palabras.uno }}{% endif %}</h2>
+    {% if filas_cortas %}
+        <p>{% if negativos %}{{ empresa.unidad_medida|capfirst }} por {{ palabras.uno }}. {% endif %}{{ aviso_incertidumbre }}</p>
+        <dl class="filas-cortas">
+            {% for fila in filas %}
+            <div><dt>{{ fila.corta }}</dt><dd{% if fila.negativo %} class="valor-negativo"{% endif %}>{{ fila.unidades }}</dd></div>
+            {% endfor %}
+            <div class="fila-total"><dt>Total</dt><dd{% if total_negativo %} class="valor-negativo"{% endif %}>{{ total }}</dd></div>
+        </dl>
+    {% else %}
+        <table class="tabla tabla-historial tabla-calculo{% if filas|length > 4 %} lista-larga{% endif %}">
+            <thead>
+                <tr>
+                    <th scope="col">{{ palabras.uno|capfirst }}</th>
+                    <th scope="col" class="celda-numero">{{ empresa.unidad_medida|capfirst }}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for fila in filas %}
+                <tr>
+                    <th scope="row">{{ fila.etiqueta }}</th>
+                    <td class="celda-numero{% if fila.negativo %} valor-negativo{% endif %}">{{ fila.unidades }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            <tfoot>
+                <tr>
+                    <th scope="row">Total</th>
+                    <td class="celda-numero{% if total_negativo %} valor-negativo{% endif %}">{{ total }}</td>
+                </tr>
+            </tfoot>
+        </table>
+        <p>{{ aviso_incertidumbre }}</p>
+    {% endif %}
+</section>

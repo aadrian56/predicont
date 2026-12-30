@@ -1,23 +1,17 @@
 {% extends "web/base.html" %}
 
-{% block titulo %}Proyección de unidades de {{ empresa.nombre }} | Predicont{% endblock %}
+{% block titulo %}Proyección de {{ empresa.nombre }} | Predicont{% endblock %}
 
 {% block ruta %}Proyección{% endblock %}
 
 {% block contenido %}
 
-<div class="encabezado-pagina">
-    <div>
-        <span class="antetitulo">Presupuesto de ventas</span>
-        <h1 class="titulo-pagina">Proyección de unidades de {{ empresa.nombre }}</h1>
-        <p class="descripcion-pagina">Unidades = redondeo(a + b·X) para los periodos siguientes al historial.</p>
-    </div>
-    <div>
-        <a class="boton boton-secundario boton-pequeno" href="{% url 'proyeccion' %}?empresa={{ empresa.pk }}">Ver la recta</a>
-    </div>
-</div>
+{% include "web/proyeccion/_encabezado.html" with actual='proyeccion_unidades' %}
 
-{% if error %}
+{% if presupuesto %}
+<div class="proyeccion-arriba">
+    {# Los avisos: primero lo que impidió proyectar o guardar, después lo que hay que saber de lo guardado. #}
+    {% if error %}
     <div class="aviso aviso-error" role="alert">
         <span class="aviso-icono" aria-hidden="true">!</span>
         <div>
@@ -25,174 +19,70 @@
             {{ error }}
         </div>
     </div>
-{% else %}
-
-    <div class="tarjeta">
-        <form method="post" novalidate>
-            {% csrf_token %}
-            <div class="grupo-formulario">
-                <label for="{{ form.horizonte.id_for_label }}">{{ form.horizonte.label }}</label>
-                {{ form.horizonte }}
-                {% if form.horizonte.help_text %}<small class="ayuda-campo">{{ form.horizonte.help_text }}</small>{% endif %}
-                {% for error in form.horizonte.errors %}<small class="error-campo">{{ error }}</small>{% endfor %}
-            </div>
-            <button type="submit" class="boton">Proyectar y guardar</button>
-        </form>
-    </div>
-
+    {% endif %}
     {% if cifras_grandes %}
-        <div class="aviso aviso-error" role="alert">
-            <span class="aviso-icono" aria-hidden="true">!</span>
-            <div>
-                <strong>La proyección no se guardó: hay cifras demasiado grandes.</strong>
-                Revisa si hay un número mal escrito en el historial o en los precios.
-                {% if vigente %}Sigue guardada la proyección anterior.{% endif %}
-                <a class="boton boton-secundario boton-pequeno" href="{% url 'historial_lista' empresa.pk %}">Ir al historial</a>
-                <a class="boton boton-secundario boton-pequeno" href="{% url 'precio_lista' empresa.pk %}">Ir a los precios</a>
-            </div>
+    <div class="aviso aviso-error" role="alert">
+        <span class="aviso-icono" aria-hidden="true">!</span>
+        <div>
+            <strong>La proyección no se guardó: hay cifras demasiado grandes.</strong>
+            Revisa si hay un número mal escrito en el historial o en los precios.
+            {% if vigente %}Sigue guardada la proyección anterior.{% endif %}
+            <a class="boton boton-secundario boton-pequeno" href="{% url 'historial_lista' empresa.pk %}">Ir al historial</a>
+            <a class="boton boton-secundario boton-pequeno" href="{% url 'precio_lista' empresa.pk %}">Ir a los precios</a>
         </div>
+    </div>
     {% endif %}
-
-    {% if advertencias %}
-        <div class="aviso aviso-error" role="alert">
-            <span class="aviso-icono" aria-hidden="true">!</span>
-            <div>
-                <strong>La proyección tiene valores negativos y no se guardó.</strong>
-                {% for advertencia in advertencias %}<p>{{ advertencia }}</p>{% endfor %}
-            </div>
+    {% if negativos %}
+    <div class="aviso aviso-error" role="alert">
+        <span class="aviso-icono" aria-hidden="true">!</span>
+        <div>
+            <strong>La proyección tiene valores negativos y no se guardó.</strong>
+            {{ negativos }}
+            {# Si está pendiente de recalcular, eso ya lo dice el aviso que sigue. #}
+            {% if hay_guardada and not pendiente_recalculo %}Sigue guardada la proyección anterior.{% endif %}
         </div>
+    </div>
     {% endif %}
-
-{% endif %}
-
     {# HU-31: el aviso y el último resultado también se ven cuando no se puede proyectar. #}
     {% include "web/proyeccion/_pendiente_recalculo.html" with en_proyeccion=True %}
+    {% if vigente %}{% include "web/proyeccion/_aviso_confiabilidad.html" with en_proyeccion=True %}{% endif %}
+
+    {% if tarjetas %}
+    <div class="tarjetas-dato">
+        {% for tarjeta in tarjetas %}
+        <div class="tarjeta-dato">
+            <strong>{{ tarjeta.valor }}</strong>
+            <span>{{ tarjeta.detalle }}</span>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if error %}
+        {% if vigente %}<p class="descripcion-pagina">Guardada el {{ vigente.fecha_calculo|date:"d/m/Y" }} a las {{ vigente.fecha_calculo|date:"H:i" }}</p>{% endif %}
+    {% elif vigente or negativos %}
+    <div class="cuadro-proyectar">{% include "web/proyeccion/_fila_proyectar.html" %}</div>
+    {% else %}
+    <section class="cuadro-proyectar cuadro-primera" aria-labelledby="titulo-primera">
+        <h2 id="titulo-primera">Todavía no hay una proyección</h2>
+        <p>Se calcula con las {{ registradas.cantidad }} ventas {{ palabras.ventas }} que registraste, de {{ registradas.desde }} a {{ registradas.hasta }}.</p>
+        {% include "web/proyeccion/_fila_proyectar.html" %}
+        <p>{{ aviso_incertidumbre }}</p>
+    </section>
+    {% endif %}
+</div>
+{% endif %}
 
     {% if filas %}
-        <h2>{% if vigente %}Proyección vigente{% else %}Proyección calculada{% endif %}</h2>
-        {% if vigente %}
-            <p class="descripcion-pagina">Guardada el {{ vigente.fecha_calculo|date:"d/m/Y" }} a las {{ vigente.fecha_calculo|date:"H:i" }}.{% if not error %} Para actualizarla, presiona "Proyectar y guardar".{% endif %}</p>
-        {% endif %}
-        <div class="tabla-contenedor">
-            <table class="tabla">
-                <thead>
-                    <tr>
-                        <th scope="col">Periodo</th>
-                        <th scope="col" class="celda-numero">X</th>
-                        <th scope="col" class="celda-numero">Unidades</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for fila in filas %}
-                        <tr>
-                            <td>{{ fila.etiqueta }}</td>
-                            <td class="celda-numero">{{ fila.x }}</td>
-                            <td class="celda-numero">{% if fila.negativo %}<strong class="error-campo">{{ fila.unidades }}</strong>{% else %}{{ fila.unidades }}{% endif %}</td>
-                        </tr>
-                    {% endfor %}
-                </tbody>
-                <tfoot>
-                    <tr>
-                        <th scope="row" colspan="2">Total</th>
-                        <th class="celda-numero">{{ total }}</th>
-                    </tr>
-                </tfoot>
-            </table>
-        </div>
-
-        <div class="aviso aviso-info">
-            <span class="aviso-icono" aria-hidden="true">i</span>
-            <div>{{ aviso_incertidumbre }}</div>
+        <div class="grafico-y-lista{% if grafico.al_lado %} con-lista-al-lado{% endif %}">
+            {% if vigente %}{% include "web/proyeccion/_grafico.html" %}{% endif %}
+            {% include "web/proyeccion/_lista_periodos.html" %}
+            {% if vigente %}{% include "web/proyeccion/_valores_grafico.html" %}{% endif %}
         </div>
 
         {% if vigente %}
-            {% include "web/proyeccion/_grafico.html" %}
+            {% include "web/proyeccion/_por_categoria.html" %}
             {% include "web/proyeccion/_referencia.html" %}
-            <h2>Distribución por línea</h2>
-            {% if motivo_sin_reparto %}
-                <div class="aviso aviso-advertencia" role="status">
-                    <span class="aviso-icono" aria-hidden="true">!</span>
-                    <div>
-                        <strong>No se pudieron repartir las unidades por línea.</strong>
-                        {{ motivo_sin_reparto }}
-                        <a class="boton boton-secundario boton-pequeno" href="{% url 'participacion' %}?empresa={{ empresa.pk }}">Ver la participación</a>
-                    </div>
-                </div>
-            {% else %}
-                <div class="tabla-contenedor">
-                    <table class="tabla">
-                        <thead>
-                            <tr>
-                                <th scope="col">Línea</th>
-                                {% for fila in filas %}<th scope="col" class="celda-numero">{{ fila.etiqueta }}</th>{% endfor %}
-                                <th scope="col" class="celda-numero">Total</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for linea in distribucion %}
-                                <tr>
-                                    <td>{% if linea.es_producto %}&nbsp;&nbsp;↳ {% endif %}{{ linea.nombre }}</td>
-                                    {% for valor in linea.unidades %}<td class="celda-numero">{{ valor }}</td>{% endfor %}
-                                    <td class="celda-numero">{{ linea.total }}</td>
-                                </tr>
-                            {% endfor %}
-                        </tbody>
-                        <tfoot>
-                            <tr>
-                                <th scope="row">Total</th>
-                                {% for fila in filas %}<th class="celda-numero">{{ fila.unidades }}</th>{% endfor %}
-                                <th class="celda-numero">{{ total }}</th>
-                            </tr>
-                        </tfoot>
-                    </table>
-                </div>
-
-                {# HU-14 (TI-14.2): ventas brutas = unidades de la línea × su precio. #}
-                <h2>Ventas brutas ({{ empresa.moneda }})</h2>
-                {% if faltan_precios %}
-                    <div class="aviso aviso-advertencia" role="status">
-                        <span class="aviso-icono" aria-hidden="true">!</span>
-                        <div>
-                            <strong>Falta el precio de {{ faltan_precios|join:", " }}.</strong>
-                            Sin todos los precios no se calcula ningún monto; las unidades sí se proyectan.
-                            <a class="boton boton-secundario boton-pequeno" href="{% url 'precio_lista' empresa.pk %}">Registrar los precios</a>
-                        </div>
-                    </div>
-                {% elif brutas_sin_calcular %}
-                    <div class="aviso aviso-info" role="status">
-                        <span class="aviso-icono" aria-hidden="true">i</span>
-                        <div>Esta proyección se guardó antes de calcular las ventas brutas. Guarda los precios o proyecta otra vez para verlas.</div>
-                    </div>
-                {% else %}
-                    <div class="tabla-contenedor">
-                        <table class="tabla">
-                            <thead>
-                                <tr>
-                                    <th scope="col">Línea</th>
-                                    {% for fila in filas %}<th scope="col" class="celda-numero">{{ fila.etiqueta }}</th>{% endfor %}
-                                    <th scope="col" class="celda-numero">Total</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for linea in ventas_brutas %}
-                                    <tr>
-                                        <td>{% if linea.es_producto %}&nbsp;&nbsp;↳ {% endif %}{{ linea.nombre }}</td>
-                                        {% for monto in linea.montos %}<td class="celda-numero">{{ monto }}</td>{% endfor %}
-                                        <td class="celda-numero">{{ linea.total }}</td>
-                                    </tr>
-                                {% endfor %}
-                            </tbody>
-                            <tfoot>
-                                <tr>
-                                    <th scope="row">Total</th>
-                                    {% for monto in brutas_periodos %}<th class="celda-numero">{{ monto }}</th>{% endfor %}
-                                    <th class="celda-numero">{{ brutas_total }}</th>
-                                </tr>
-                            </tfoot>
-                        </table>
-                    </div>
-                {% endif %}
-            {% endif %}
         {% endif %}
     {% endif %}
 

@@ -3,6 +3,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from functools import wraps
 from itertools import count, groupby
 from math import ceil, floor
+from types import SimpleNamespace
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -22,12 +23,12 @@ from django.views.decorators.http import require_POST, require_safe
 from calculos.servicios import (
     AVISO_INCERTIDUMBRE,
     MESES,
+    MINIMO_PERIODOS,
     R2_MINIMO_ALTA,
     R2_MINIMO_MEDIA,
     HistorialInvalido,
     HorizonteInvalido,
     ParticipacionInvalida,
-    advertencias_proyeccion,
     calcular_r2,
     calcular_recta,
     interpretar_recta,
@@ -37,6 +38,7 @@ from calculos.servicios import (
     serie_total,
     ultima_con_ventas,
     validar_historial,
+    valores_tendencia,
 )
 from core.models import Categoria, Presupuesto, Proyeccion, Rol, TipoPeriodo, UsuarioEmpresa
 from core.servicios import (
@@ -410,7 +412,7 @@ def _sin_decimales(valor):
     return f'{int(valor):,}'.replace(',', ' ')
 
 
-# R² y confiabilidad (HU-11, TI-11.2): los usan "Proyección" y "Resumen".
+# R² y confiabilidad (HU-11, TI-11.2): los usan "Cómo se calculó" y "Resumen".
 
 
 def _suma_de_cuadrados(valor):
@@ -434,31 +436,75 @@ def _datos_confiabilidad(r2, nivel):
     }
 
 
+def _sin_cero_negativo(valor):
+    """El mismo valor, o 0 si con 4 decimales se vería 0,0000: así nunca sale "−0,0000".
+
+    Al dividir, un 0 puede quedar como −0,00…01 por la precisión de Decimal.
+    """
+    return Decimal(0) if Decimal(cuatro_decimales(valor).replace(',', '.')) == 0 else valor
+
+
+def _coeficiente(valor):
+    """Solo presentación: a o b con 4 decimales, como en la ecuación, y el signo "−"."""
+    return cuatro_decimales(_sin_cero_negativo(valor)).replace('-', '−')
+
+
+def _ecuacion(recta):
+    """texto_ecuacion con el signo "−" y sin ceros negativos. Recibe la recta o la proyección guardada."""
+    return texto_ecuacion(SimpleNamespace(
+        a=_sin_cero_negativo(recta.a), b=_sin_cero_negativo(recta.b)
+    )).replace('-', '−')
+
+
+def _ejemplo_proyeccion(recta, etiquetas):
+    """El primer periodo por proyectar, paso a paso (F-A21).
+
+    El resultado y su redondeo salen de calculos, con la a y la b completas; los 4
+    decimales son solo para mostrarlas. Un resultado negativo se muestra tal cual.
+    """
+    (proyectado,) = proyectar(recta.a, recta.b, recta.n, 1, etiquetas)
+    exacto = _sin_cero_negativo(valores_tendencia(recta.a, recta.b, proyectado.numero)[-1])
+    b = _sin_cero_negativo(recta.b)
+    # El signo va aparte: entre −1 y 0 la parte entera es 0 y no lo lleva.
+    signo = '−' if exacto < 0 else ''
+    return {
+        'periodo': _en_frase(proyectado.etiqueta),
+        'x': proyectado.numero,
+        'cuenta': (
+            f"{_coeficiente(recta.a)} {'−' if b < 0 else '+'} "
+            f"{cuatro_decimales(abs(b))} × {proyectado.numero}"
+        ),
+        'exacto': f'{signo}{_suma_de_cuadrados(abs(exacto))}',
+        'unidades': _con_menos(proyectado.unidades),
+    }
+
+
 @acceso_contador
 def proyeccion(request):
     """Procedimiento de la recta del "Presupuesto principal" de una empresa.
 
-    Sin ?empresa= muestra la lista de empresas. El cálculo lo hacen las
-    funciones de calculos; aquí solo se leen los datos y se da formato.
+    Es la pestaña "Cómo se calculó" (F-A21); sin ?empresa= se elige una en
+    "Proyección". El cálculo lo hacen las funciones de calculos; aquí solo se
+    leen los datos y se da formato.
     """
-    contexto = {'empresa': None, 'recta': None, 'filas': [], 'error': None}
     id_empresa = request.GET.get('empresa')
-
     if not id_empresa:
-        if request.empresa_fijada:
-            return _abrir_empresa('proyeccion', request.empresa_fijada)
-        contexto['empresas'] = empresas_visibles(request.user).order_by('nombre')
-        return render(request, 'web/proyeccion/recta.html', contexto)
-
+        return redirect('proyeccion_unidades')
     if not id_empresa.isdigit():
         raise Http404('Empresa no encontrada.')
     empresa = get_object_or_404(empresas_visibles(request.user), pk=id_empresa)
-    contexto['empresa'] = empresa
-
     presupuesto = presupuesto_principal(empresa)
-    contexto['presupuesto'] = presupuesto
+    contexto = {
+        'empresa': empresa,
+        'presupuesto': presupuesto,
+        'palabras': PALABRAS_PERIODO[empresa.tipo_periodo],
+        'recta': None,
+        'filas': [],
+        'error': None,
+    }
     if presupuesto is None:
         return render(request, 'web/proyeccion/recta.html', contexto)
+    contexto['pendiente_recalculo'] = presupuesto.pendiente_recalculo
 
     historial = obtener_historial(presupuesto)
     try:
@@ -488,21 +534,22 @@ def proyeccion(request):
             'x2': _sin_decimales(recta.suma_x2),
             'xy': _sin_decimales(recta.suma_xy),
         },
-        a_texto=cuatro_decimales(recta.a),
-        b_texto=cuatro_decimales(recta.b),
-        ecuacion=texto_ecuacion(recta),
-        interpretacion=interpretar_recta(recta.b),
+        a_texto=_coeficiente(recta.a),
+        b_texto=_coeficiente(recta.b),
+        ecuacion=_ecuacion(recta),
+        ejemplo=_ejemplo_proyeccion(recta, historial['etiquetas']),
+        interpretacion=interpretar_recta(_sin_cero_negativo(recta.b)),
         confiabilidad={
             **_datos_confiabilidad(resultado_r2.r2, resultado_r2.confiabilidad),
             'suma_residuos': _suma_de_cuadrados(resultado_r2.suma_residuos),
             'suma_total': _suma_de_cuadrados(resultado_r2.suma_total),
         },
         a_referencia=(
-            cuatro_decimales(presupuesto.a_referencia)
+            _coeficiente(presupuesto.a_referencia)
             if presupuesto.a_referencia is not None else None
         ),
         b_referencia=(
-            cuatro_decimales(presupuesto.b_referencia)
+            _coeficiente(presupuesto.b_referencia)
             if presupuesto.b_referencia is not None else None
         ),
     )
@@ -584,9 +631,12 @@ def _filas_ventas_brutas(periodos):
 
 # Gráfico de tendencia (HU-10, TI-10.2). Las medidas son las del dibujo: la pantalla lo estira.
 
-GRAFICO_ANCHO, GRAFICO_ALTO = 900, 340
+# Con el angosto, la lista por periodo va al lado; con el ancho, va debajo (F-A21).
+GRAFICO_ANGOSTO, GRAFICO_ANCHO, GRAFICO_ALTO = 600, 900, 300
+# Con más periodos proyectados, la lista va debajo, en filas cortas, y las tablas se compactan.
+PERIODOS_AL_LADO = 6
 GRAFICO_ARRIBA, GRAFICO_ABAJO = 44, 52  # Márgenes para los títulos de los ejes y los nombres.
-ANCHO_LETRA = Decimal('6.5')  # Aproximado, para los textos de los ejes.
+ANCHO_LETRA = Decimal('7.5')  # Aproximado, para la letra de 13 del dibujo.
 LETRAS_NOMBRE = 16  # Un nombre más largo se corta en el eje.
 
 
@@ -610,6 +660,20 @@ def _unidades_o_vacio(valor):
     return '—' if valor is None else _sin_decimales(valor)
 
 
+def _partes_mes(etiqueta):
+    """("Septiembre", " 2026") si el nombre es un mes, solo o con su año; None si no lo es."""
+    partes = re.fullmatch(r'([A-Za-z]+)( [0-9]{4})?', etiqueta)
+    if partes and partes[1].lower() in (*MESES, *(mes[:3] for mes in MESES)):
+        return partes[1], partes[2] or ''
+    return None
+
+
+def _abreviar_mes(etiqueta):
+    """Para donde falta espacio: "Sep 2026". Un nombre que no es un mes queda igual (F-A21)."""
+    partes = _partes_mes(etiqueta)
+    return partes[0][:3] + partes[1] if partes else etiqueta
+
+
 def _datos_grafico(proyeccion):
     """El gráfico de tendencia listo para dibujar: posiciones y textos (HU-10).
 
@@ -620,7 +684,7 @@ def _datos_grafico(proyeccion):
     nombres = [punto['etiqueta'] or '—' for punto in puntos]
     cortos = [
         nombre if len(nombre) <= LETRAS_NOMBRE else f'{nombre[:LETRAS_NOMBRE - 1].rstrip()}…'
-        for nombre in nombres
+        for nombre in map(_abreviar_mes, nombres)
     ]
     marcas = _marcas_eje([
         punto[campo] for punto in puntos for campo in ('real', 'recta', 'proyectado')
@@ -635,11 +699,21 @@ def _datos_grafico(proyeccion):
     ancho_valor = ancho(
         _sin_decimales(punto['proyectado']) for punto in puntos if punto['proyectado'] is not None
     ) + 6
-    izquierda, derecha = ancho(map(_sin_decimales, marcas)) + 14, 12
-    columna = (GRAFICO_ANCHO - izquierda - derecha) / len(puntos)
-    sobra = (max(ancho_nombre, ancho_valor) - columna) / 2
-    izquierda, derecha = max(izquierda, sobra), max(derecha, sobra)
-    columna = (GRAFICO_ANCHO - izquierda - derecha) / len(puntos)
+
+    def repartir(total):
+        """Márgenes y ancho de cada periodo en un dibujo de ese ancho."""
+        izquierda, derecha = ancho(map(_sin_decimales, marcas)) + 14, 12
+        columna = (total - izquierda - derecha) / len(puntos)
+        sobra = (max(ancho_nombre, ancho_valor) - columna) / 2
+        izquierda, derecha = max(izquierda, sobra), max(derecha, sobra)
+        return izquierda, derecha, (total - izquierda - derecha) / len(puntos)
+
+    # El angosto, solo si se proyectan pocos periodos y entran todos sus números.
+    total = GRAFICO_ANGOSTO
+    izquierda, derecha, columna = repartir(total)
+    if len(puntos) - proyeccion.n > PERIODOS_AL_LADO or ancho_valor > columna:
+        total = GRAFICO_ANCHO
+        izquierda, derecha, columna = repartir(total)
     cada = ceil(ancho_nombre / columna)  # Cada cuántos periodos se escribe un nombre.
 
     def x(numero):
@@ -661,15 +735,16 @@ def _datos_grafico(proyeccion):
     base = GRAFICO_ALTO - GRAFICO_ABAJO
     futuro = izquierda + columna * proyeccion.n
     return {
-        'ancho': GRAFICO_ANCHO,
+        'ancho': total,
+        'al_lado': total == GRAFICO_ANGOSTO,
         'alto': GRAFICO_ALTO,
         'izquierda': f'{izquierda:.1f}',
-        'derecha': f'{GRAFICO_ANCHO - derecha:.1f}',
-        'centro': f'{(GRAFICO_ANCHO + izquierda - derecha) / 2:.1f}',
+        'derecha': f'{total - derecha:.1f}',
+        'centro': f'{(total + izquierda - derecha) / 2:.1f}',
         'base': base,
         # El fondo de los periodos proyectados sube un poco más, por el número del último.
         'futuro': {'x': f'{futuro:.1f}', 'y': GRAFICO_ARRIBA - 24,
-                   'ancho': f'{GRAFICO_ANCHO - derecha - futuro:.1f}', 'alto': base - GRAFICO_ARRIBA + 24},
+                   'ancho': f'{total - derecha - futuro:.1f}', 'alto': base - GRAFICO_ARRIBA + 24},
         # La línea más marcada es la de abajo, o la de 0 si la recta baja de 0.
         'marcas': [
             {'y': y(marca), 'texto': _sin_decimales(marca), 'principal': marca == max(marcas[0], 0)}
@@ -684,7 +759,8 @@ def _datos_grafico(proyeccion):
         'reales': dibujar('real'),
         'proyectados': dibujar('proyectado'),
         'escala': '1' if columna > 14 else '0.6',  # Con muchos periodos, puntos más pequeños.
-        'ecuacion': texto_ecuacion(proyeccion),
+        # En una pantalla angosta se empieza a ver desde aquí (principal.js).
+        'desde': f'{futuro / total:.3f}',
         'filas': [
             {'nombre': nombre, 'x': punto['numero'], 'real': _unidades_o_vacio(punto['real']),
              # En un periodo proyectado, lo que marca la recta es lo proyectado: redondearla
@@ -697,6 +773,28 @@ def _datos_grafico(proyeccion):
             for punto, nombre in zip(puntos, nombres)
         ],
     }
+
+
+def _filas_periodos(valores):
+    """La lista por periodo (F-A21), con lo proyectado, esté guardado o no."""
+    return [
+        {'etiqueta': valor.etiqueta, 'corta': _abreviar_mes(valor.etiqueta),
+         'unidades': _con_menos(valor.unidades), 'negativo': valor.unidades < 0}
+        for valor in valores
+    ]
+
+
+def _unir_nombres(nombres):
+    """"T2", "T2 y T3" o "T2, T3 y T4"."""
+    return ' y '.join(filter(None, [', '.join(nombres[:-1]), *nombres[-1:]]))
+
+
+def _frase_negativos(valores):
+    """El aviso de los periodos que dan negativo, en una sola frase (CP-05)."""
+    nombres = [_en_frase(valor.etiqueta) for valor in valores if valor.unidades < 0]
+    if len(nombres) == 1:
+        return f'Sale negativo: {nombres[0]}. No se reemplaza por 0.'
+    return f'Salen negativos: {_unir_nombres(nombres)}. No se reemplazan por 0.'
 
 
 # Comparar con otros valores (HU-34, TI-34.2).
@@ -725,8 +823,8 @@ def _datos_referencia(vigente, form=None):
     """
     datos = {
         'form': form or ReferenciaForm(vigente.presupuesto),
-        'a_oficial': cuatro_decimales(vigente.a).replace('-', '−'),
-        'b_oficial': cuatro_decimales(vigente.b).replace('-', '−'),
+        'a_oficial': _coeficiente(vigente.a),
+        'b_oficial': _coeficiente(vigente.b),
         'hay_guardados': _hay_referencia(vigente.presupuesto),
     }
     referencia = obtener_proyeccion_referencia(vigente)
@@ -742,7 +840,7 @@ def _datos_referencia(vigente, form=None):
         total_oficial=_con_menos(referencia['total_oficial']),
         total_referencia=_con_menos(referencia['total_referencia']),
         total_diferencia=_diferencia(referencia['total_diferencia']),
-        negativos=' y '.join(filter(None, [', '.join(nombres[:-1]), *nombres[-1:]])),
+        negativos=_unir_nombres(nombres),
     )
     return datos
 
@@ -780,6 +878,47 @@ def _guardar_referencia(presupuesto, form):
     return False
 
 
+def _pendiente_corta(b):
+    """Solo presentación: b con su signo y 1 decimal (+7,3). Un 0 va sin signo ni decimales.
+
+    Con una b tan pequeña que se vería 0,0 van 4 decimales, para no decir que no cambia.
+    """
+    if _sin_cero_negativo(b) == 0:
+        return '0'
+    corta = abs(b).quantize(Decimal('0.1'), rounding=ROUND_HALF_UP)
+    if corta:
+        entero, decimal = str(corta).split('.')
+        texto = f'{_sin_decimales(entero)},{decimal}'
+    else:
+        texto = cuatro_decimales(abs(b))
+    return f"{'−' if b < 0 else '+'}{texto}"
+
+
+def _tarjetas_resultado(vigente, detalles, confiabilidad):
+    """Las tres tarjetas de arriba: total, cambio por periodo y confiabilidad (F-A21).
+
+    Todo sale de la proyección guardada, no del historial de hoy.
+    """
+    empresa = vigente.presupuesto.empresa
+    primero, ultimo = _en_frase(detalles[0].etiqueta), _en_frase(detalles[-1].etiqueta)
+    r2 = confiabilidad['r2']
+    return [
+        {
+            'valor': f'{_sin_decimales(sum(d.unidades for d in detalles))} {empresa.unidad_medida}',
+            'detalle': f'en total, en {primero}' if len(detalles) == 1
+            else f'en total, de {primero} a {ultimo}',
+        },
+        {
+            'valor': f'{_pendiente_corta(vigente.b)} {empresa.unidad_medida}',
+            'detalle': f"cada {PALABRAS_PERIODO[empresa.tipo_periodo]['uno']}, en promedio",
+        },
+        {
+            'valor': confiabilidad['nombre'] or 'Sin calcular',
+            'detalle': f'confiabilidad (R² = {r2})' if r2 else 'confiabilidad',
+        },
+    ]
+
+
 def _datos_vigente(presupuesto, form_referencia=None):
     """Lo que "Proyección de unidades" muestra de la proyección vigente; {} si no hay ninguna.
 
@@ -791,17 +930,20 @@ def _datos_vigente(presupuesto, form_referencia=None):
         return {}
     periodos = obtener_distribucion(vigente)
     detalles = [periodo['total'] for periodo in periodos]
+    confiabilidad = _datos_confiabilidad(vigente.r2, confiabilidad_guardada(vigente))
+    grafico = _datos_grafico(vigente)
     datos = {
-        'filas': [
-            {'etiqueta': d.etiqueta, 'x': d.numero_periodo,
-             'unidades': _sin_decimales(d.unidades), 'negativo': False}
-            for d in detalles
-        ],
+        'tarjetas': _tarjetas_resultado(vigente, detalles, confiabilidad),
+        'confiabilidad': confiabilidad,
+        'filas': _filas_periodos(detalles),
+        'filas_cortas': not grafico['al_lado'],
+        'muchos_periodos': len(detalles) > PERIODOS_AL_LADO,
         'total': _sin_decimales(sum(d.unidades for d in detalles)),
         'vigente': vigente,
         'distribucion': _filas_distribucion(periodos),
+        'unidades_periodos': [_sin_decimales(d.unidades) for d in detalles],
         'motivo_sin_reparto': motivo_sin_reparto(vigente),
-        'grafico': _datos_grafico(vigente),
+        'grafico': grafico,
         'referencia': _datos_referencia(vigente, form_referencia),
     }
     # HU-14 (TI-14.2): ventas brutas guardadas; la vista solo las lee.
@@ -818,6 +960,20 @@ def _datos_vigente(presupuesto, form_referencia=None):
     return datos
 
 
+def _elegir_empresa_proyeccion(request):
+    """Las tarjetas para elegir la empresa que se va a proyectar (F-A21).
+
+    Los periodos registrados son los del historial de hoy. Los de tarjetas_empresas
+    no sirven para contarlos: siguen a la proyección guardada, que puede ser anterior.
+    """
+    empresas = list(empresas_visibles(request.user).order_by('nombre'))
+    tarjetas = _tarjetas_historial(empresas)
+    for tarjeta, estado in zip(tarjetas, tarjetas_empresas(empresas)):
+        tarjeta['con_proyeccion'] = estado['con_proyeccion']
+        tarjeta['faltan'] = _periodos_que_faltan(tarjeta['empresa'], tarjeta['cantidad'])
+    return render(request, 'web/proyeccion/empresas.html', {'tarjetas': tarjetas})
+
+
 @acceso_contador
 def proyeccion_unidades(request):
     """Proyecta las unidades de 1 a 12 periodos y guarda la proyeccion si es valida.
@@ -827,24 +983,32 @@ def proyeccion_unidades(request):
 
     La pantalla tiene dos formularios: el del horizonte y el de comparar con
     otros valores (HU-34), que llega con accion=guardar_referencia.
+
+    Sin ?empresa= abre la empresa fijada o muestra las tarjetas para elegir una.
     """
     id_empresa = request.GET.get('empresa')
     if not id_empresa:
-        return redirect('proyeccion')
+        if request.empresa_fijada:
+            return _abrir_empresa('proyeccion_unidades', request.empresa_fijada)
+        return _elegir_empresa_proyeccion(request)
     if not id_empresa.isdigit():
         raise Http404('Empresa no encontrada.')
     empresa = get_object_or_404(empresas_visibles(request.user), pk=id_empresa)
-    presupuesto = get_object_or_404(empresa.presupuestos, nombre=PRESUPUESTO_PRINCIPAL)
+    presupuesto = presupuesto_principal(empresa)
     url = f"{reverse('proyeccion_unidades')}?empresa={empresa.pk}"
     contexto = {
         'empresa': empresa,
+        'presupuesto': presupuesto,
+        'palabras': PALABRAS_PERIODO[empresa.tipo_periodo],
         'error': None,
         'filas': [],
         'total': None,
-        'advertencias': [],
+        'negativos': None,
         'aviso_incertidumbre': AVISO_INCERTIDUMBRE,
-        'pendiente_recalculo': presupuesto.pendiente_recalculo,
     }
+    if presupuesto is None:
+        return render(request, 'web/proyeccion/unidades.html', contexto)
+    contexto['pendiente_recalculo'] = presupuesto.pendiente_recalculo
 
     # HU-34: va antes de validar el historial, porque solo necesita la proyeccion vigente.
     form_referencia = None
@@ -874,6 +1038,11 @@ def proyeccion_unidades(request):
         contexto.update(_datos_vigente(presupuesto, form_referencia), error=str(error))
         return render(request, 'web/proyeccion/unidades.html', contexto)
 
+    contexto['registradas'] = {
+        'cantidad': len(y),
+        'desde': _en_frase(historial['etiquetas'][0]),
+        'hasta': _en_frase(historial['etiquetas'][-1]),
+    }
     if request.method == 'POST' and form_referencia is None:
         form = HorizonteForm(request.POST)
         if form.is_valid():
@@ -898,14 +1067,17 @@ def proyeccion_unidades(request):
                 else:
                     # Con negativos no se guarda: se muestran los valores tal cual.
                     contexto.update(
-                        filas=[
-                            {'etiqueta': v.etiqueta, 'x': v.numero,
-                             'unidades': _sin_decimales(v.unidades), 'negativo': v.unidades < 0}
-                            for v in valores
-                        ],
-                        total=_sin_decimales(sum(v.unidades for v in valores)),
-                        advertencias=advertencias_proyeccion(valores),
+                        filas=_filas_periodos(valores),
+                        filas_cortas=len(valores) > PERIODOS_AL_LADO,
+                        total=_con_menos(sum(v.unidades for v in valores)),
+                        total_negativo=sum(v.unidades for v in valores) < 0,
+                        negativos=_frase_negativos(valores),
+                        hay_guardada=proyeccion_vigente(presupuesto) is not None,
                     )
+        if form.errors:
+            # El ultimo resultado se sigue viendo, y la casilla conserva lo que se escribio (F-A21).
+            contexto.update(_datos_vigente(presupuesto))
+            _cursor_en_error(form)
     else:
         form = HorizonteForm(initial={'horizonte': presupuesto.horizonte})
         contexto.update(_datos_vigente(presupuesto, form_referencia))
@@ -1402,7 +1574,7 @@ def _datos_resumen(empresa, presupuesto, vigente):
         aviso=aviso,
         detalle_aviso=detalle,
         faltantes=_faltantes(datos['periodos']),
-        ecuacion=texto_ecuacion(vigente),
+        ecuacion=_ecuacion(vigente),
         confiabilidad=_datos_confiabilidad(vigente.r2, confiabilidad_guardada(vigente)),
         filas=[
             {
@@ -1710,10 +1882,10 @@ def _clave_campo(clave):
 
 # Cómo se nombra cada tipo de periodo en los textos de las pantallas (F-A19).
 PALABRAS_PERIODO = {
-    TipoPeriodo.SEMANAL: {'uno': 'semana', 'varios': 'semanas', 'femenino': True, 'ejemplo': 'Semana 1'},
-    TipoPeriodo.MENSUAL: {'uno': 'mes', 'varios': 'meses', 'femenino': False, 'ejemplo': 'Enero'},
-    TipoPeriodo.TRIMESTRAL: {'uno': 'trimestre', 'varios': 'trimestres', 'femenino': False, 'ejemplo': 'T1'},
-    TipoPeriodo.ANUAL: {'uno': 'año', 'varios': 'años', 'femenino': False, 'ejemplo': '2026'},
+    TipoPeriodo.SEMANAL: {'uno': 'semana', 'varios': 'semanas', 'ventas': 'semanales', 'femenino': True, 'ejemplo': 'Semana 1'},
+    TipoPeriodo.MENSUAL: {'uno': 'mes', 'varios': 'meses', 'ventas': 'mensuales', 'femenino': False, 'ejemplo': 'Enero'},
+    TipoPeriodo.TRIMESTRAL: {'uno': 'trimestre', 'varios': 'trimestres', 'ventas': 'trimestrales', 'femenino': False, 'ejemplo': 'T1'},
+    TipoPeriodo.ANUAL: {'uno': 'año', 'varios': 'años', 'ventas': 'anuales', 'femenino': False, 'ejemplo': '2026'},
 }
 
 
@@ -1724,15 +1896,21 @@ def _periodos_registrados(empresa, cantidad):
     return f"{palabras['uno']} {registrado}" if cantidad == 1 else f"{palabras['varios']} {registrado}s"
 
 
+def _periodos_que_faltan(empresa, cantidad):
+    """Lo que falta para poder proyectar: "Falta 1 mes", "Faltan 3 semanas"; None si ya alcanza."""
+    faltan = MINIMO_PERIODOS - cantidad
+    if faltan <= 0:
+        return None
+    palabras = PALABRAS_PERIODO[empresa.tipo_periodo]
+    return f"Falta 1 {palabras['uno']}" if faltan == 1 else f"Faltan {faltan} {palabras['varios']}"
+
+
 def _en_frase(etiqueta):
     """El nombre de un periodo dentro de una frase: los meses van en minúscula ("junio 2026").
 
     Los nombres los escribe el usuario: "T3" o "Feria" quedan como están.
     """
-    partes = re.fullmatch(r'([A-Za-z]+)( [0-9]{4})?', etiqueta)
-    if partes and partes[1].lower() in (*MESES, *(mes[:3] for mes in MESES)):
-        return etiqueta.lower()
-    return etiqueta
+    return etiqueta.lower() if _partes_mes(etiqueta) else etiqueta
 
 
 def _mostrar_periodo(request, empresa, form, numero, periodo=None):
@@ -1765,11 +1943,9 @@ def _mostrar_periodo(request, empresa, form, numero, periodo=None):
     })
 
 
-@acceso_contador
-def historial_empresas(request):
-    if request.empresa_fijada:
-        return redirect('historial_lista', empresa_pk=request.empresa_fijada.pk)
-    tarjetas = historial_por_empresa(empresas_visibles(request.user).order_by('nombre'))
+def _tarjetas_historial(empresas):
+    """historial_por_empresa con la cantidad de periodos y las barras listas para la plantilla."""
+    tarjetas = historial_por_empresa(empresas)
     for tarjeta in tarjetas:
         vendido = tarjeta['vendido']
         tarjeta['cantidad'] = len(vendido)
@@ -1777,8 +1953,16 @@ def historial_empresas(request):
         tarjeta['barras'] = _datos_barras(
             [{'unidades': unidades, 'proyectado': False} for unidades in vendido]
         )
+    return tarjetas
+
+
+@acceso_contador
+def historial_empresas(request):
+    if request.empresa_fijada:
+        return redirect('historial_lista', empresa_pk=request.empresa_fijada.pk)
     return render(request, 'web/historial/empresas.html', {
-        'tarjetas': tarjetas, 'destino': 'historial_lista',
+        'tarjetas': _tarjetas_historial(empresas_visibles(request.user).order_by('nombre')),
+        'destino': 'historial_lista',
     })
 
 

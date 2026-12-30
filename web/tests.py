@@ -2,6 +2,7 @@
 
 import re
 import sys
+from dataclasses import replace
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -59,6 +60,18 @@ def crear_usuario(rol=Rol.SUPERADMIN, username='usuario_prueba'):
     )
     PerfilUsuario.objects.create(usuario=usuario, rol=rol)
     return usuario
+
+
+# "Proyección": donde empieza la lista por periodo, debajo de los avisos y del gráfico (F-A21).
+LISTA = '<h2 id="titulo-periodos">'
+
+
+def leer_lista(respuesta):
+    """La lista por periodo: [(nombre, unidades), ..., ('Total', unidades)], en tabla o en filas cortas."""
+    html = respuesta.content.decode().split(LISTA)[1].split('</section>')[0]
+    return re.findall(
+        r'<(?:th scope="row"|dt)>(.*?)</(?:th|dt)>\s*<(?:td|dd)[^>]*>(.*?)</(?:td|dd)>', html, re.S
+    )
 
 
 class RutasYConfiguracionTests(SimpleTestCase):
@@ -182,7 +195,7 @@ class PlantillaBaseYMenuTests(TestCase):
         self.assertIn('href="/categorias/"', enlaces[2])
         self.assertIn('href="/historial/"', enlaces[3])
         self.assertIn('href="/precios/"', enlaces[4])
-        self.assertIn('href="/proyeccion/"', enlaces[5])
+        self.assertIn('href="/proyeccion/unidades/"', enlaces[5])  # F-A21: antes abría la recta.
         self.assertIn('href="/participacion/"', enlaces[6])
         self.assertIn('href="/descuentos/"', enlaces[7])
         self.assertIn('href="/contado-credito/"', enlaces[8])
@@ -231,7 +244,7 @@ class InicioPantallaTests(TestCase):
     ]
     ACCESOS = [
         ('Registrar empresa', 'empresa_crear', 'web/empresas/formulario.html'),
-        ('Proyectar ventas', 'proyeccion', 'web/proyeccion/recta.html'),
+        ('Proyectar ventas', 'proyeccion_unidades', 'web/proyeccion/empresas.html'),
         ('Ver un resumen', 'resumen', 'web/resumen/resumen.html'),
     ]
     ACCESO_CONTADOR = ('Administrar gerentes', 'gerente_lista', 'web/gerentes/lista.html')
@@ -331,7 +344,7 @@ class InicioPantallaTests(TestCase):
 
 
 class SeccionConfiabilidad:
-    """Lo que se lee en la sección del R² (HU-11): la misma en "Proyección" y en "Resumen"."""
+    """Lo que se lee del R² (HU-11) en "Cómo se calculó" y en "Resumen": lo mismo, con otro diseño (F-A21)."""
 
     AVISOS = {
         'baja': 'La confiabilidad es baja. Las ventas se alejan mucho de la recta: '
@@ -350,13 +363,14 @@ class SeccionConfiabilidad:
     )
 
     def comprobar_confiabilidad(self, respuesta, r2, nivel, aviso=None):
-        """Las dos tarjetas (ninguna si nivel es None) y el único aviso de la sección."""
+        """El R² y su nivel (ninguno si nivel es None) y el único aviso de la sección."""
         html = respuesta.content.decode()
-        tarjetas = re.findall(
-            r'<span class="antetitulo">(Coeficiente R²|Confiabilidad)</span>\s*<h3>(.*?)</h3>', html
+        datos = re.findall(
+            r'<span class="antetitulo">(?:Coeficiente R²|Confiabilidad)</span>\s*<h3>(.*?)</h3>', html
+        ) + re.findall(
+            r'<span>(?:Coeficiente|Resultado)</span>\s*<strong>(.*?)</strong>', html
         )
-        esperadas = [('Coeficiente R²', r2), ('Confiabilidad', nivel)] if nivel else []
-        self.assertEqual(tarjetas, esperadas)
+        self.assertEqual(datos, [r2, nivel] if nivel else [])
         texto = ' '.join(re.sub(r'<[^>]+>', ' ', html).split())
         for nombre, frase in self.AVISOS.items():
             with self.subTest(aviso=nombre):
@@ -424,19 +438,9 @@ class PantallaRectaTests(SeccionConfiabilidad, TestCase):
         respuesta = self.client.get(reverse('proyeccion'))
         self.assertRedirects(respuesta, '/login/?next=/proyeccion/')
 
-    def test_sin_empresa_muestra_la_lista(self):
-        empresa, _ = self.crear_empresa('Empresa Uno', [('Linea', None, self.CASO_1)])
-        respuesta = self.client.get(reverse('proyeccion'))
-        self.assertEqual(respuesta.status_code, 200)
-        self.assertTemplateUsed(respuesta, 'web/proyeccion/recta.html')
-        self.assertTemplateUsed(respuesta, 'web/base.html')
-        self.assertContains(respuesta, 'Empresa Uno')
-        self.assertContains(respuesta, f'href="?empresa={empresa.id}"')
-
-    def test_sin_empresas_registradas(self):
-        respuesta = self.client.get(reverse('proyeccion'))
-        self.assertContains(respuesta, 'No hay empresas registradas')
-        self.assertContains(respuesta, f'href="{reverse("empresa_lista")}"')
+    def test_sin_empresa_lleva_a_elegirla(self):
+        """F-A21: la empresa se elige en "Proyección"; la recta es su segunda pestaña."""
+        self.assertRedirects(self.client.get(reverse('proyeccion')), reverse('proyeccion_unidades'))
 
     def test_empresa_inexistente_da_404(self):
         respuesta = self.client.get(reverse('proyeccion'), {'empresa': 999999})
@@ -540,7 +544,7 @@ class PantallaRectaTests(SeccionConfiabilidad, TestCase):
                     'R² = 1 − Σ(Y − Ŷ)² / Σ(Y − Ȳ)²',
                     f'Σ(Y − Ŷ)² = {residuos}',
                     f'Σ(Y − Ȳ)² = {total}',
-                    'Alta si R² ≥ 0,90; Media de 0,70 a menos de 0,90; Baja si es menor a 0,70.',
+                    'Alta: 0,90 o más. Media: de 0,70 a menos de 0,90. Baja: menos de 0,70.',
                 ):
                     self.assertContains(respuesta, texto)
 
@@ -2024,13 +2028,10 @@ class ProyeccionUnidadesTests(TestCase):
 
     def unidades_en_tabla(self, respuesta):
         """Unidades de cada periodo. Solo lee las que llevan su espacio de miles (F-A10)."""
-        html = respuesta.content.decode()
-        cuerpo = html.split('<tbody>')[1].split('</tbody>')[0]
-        numero = r'(-?\d{1,3}(?: \d{3})*)'
-        valores = re.findall(
-            rf'<td class="celda-numero">(?:<strong[^>]*>)?{numero}(?:</strong>)?</td>\s*</tr>', cuerpo
-        )
-        return [int(valor.replace(' ', '')) for valor in valores]
+        valores = [valor for _, valor in leer_lista(respuesta)[:-1]]
+        for valor in valores:
+            self.assertRegex(valor, r'^−?\d{1,3}( \d{3})*$')
+        return [int(valor.replace(' ', '').replace('−', '-')) for valor in valores]
 
     # Rutas y acceso
 
@@ -2041,10 +2042,6 @@ class ProyeccionUnidadesTests(TestCase):
         self.client.logout()
         respuesta = self.client.get(reverse('proyeccion_unidades'))
         self.assertRedirects(respuesta, '/login/?next=/proyeccion/unidades/')
-
-    def test_sin_empresa_redirige_a_la_recta(self):
-        respuesta = self.client.get(reverse('proyeccion_unidades'))
-        self.assertRedirects(respuesta, reverse('proyeccion'))
 
     def test_empresa_inexistente_o_no_numerica_da_404(self):
         for valor in ('99999', 'abc'):
@@ -2065,8 +2062,8 @@ class ProyeccionUnidadesTests(TestCase):
         respuesta = self.proyectar(empresa, 3)
         self.assertContains(respuesta, 'Proyección guardada.')
         self.assertEqual(self.unidades_en_tabla(respuesta), [1240, 1320, 1400])
-        self.assertContains(respuesta, '<th class="celda-numero">3 960</th>')
-        self.assertContains(respuesta, '<td>M6</td>')
+        self.assertEqual(leer_lista(respuesta)[0], ('M6', '1 240'))
+        self.assertEqual(leer_lista(respuesta)[-1], ('Total', '3 960'))
         proyeccion = presupuesto.proyecciones.get()
         self.assertTrue(proyeccion.vigente)
         # Por periodo: la fila del total y la de su unica linea (HU-13).
@@ -2078,7 +2075,7 @@ class ProyeccionUnidadesTests(TestCase):
         empresa, presupuesto = self.caso_2()
         respuesta = self.proyectar(empresa, 4)
         self.assertEqual(self.unidades_en_tabla(respuesta), [296, 310, 325, 339])
-        self.assertContains(respuesta, '<th class="celda-numero">1 270</th>')
+        self.assertEqual(leer_lista(respuesta)[-1], ('Total', '1 270'))
         respuesta = self.proyectar(empresa, 3)
         self.assertEqual(self.unidades_en_tabla(respuesta), [296, 310, 325])
 
@@ -2089,7 +2086,7 @@ class ProyeccionUnidadesTests(TestCase):
         for valor in ('0', '13', 'abc', ''):
             with self.subTest(valor=valor):
                 respuesta = self.proyectar(empresa, valor)
-                self.assertContains(respuesta, 'El horizonte debe ser de 1 a 12 periodos.')
+                self.assertContains(respuesta, 'Escribe un número entero de 1 a 12.')
                 self.assertFalse(presupuesto.proyecciones.exists())
 
     def test_horizonte_12_y_aviso_de_incertidumbre(self):
@@ -2106,9 +2103,8 @@ class ProyeccionUnidadesTests(TestCase):
         self.assertEqual(respuesta.status_code, 200)
         self.assertEqual(self.unidades_en_tabla(respuesta), [0, -100, -200])
         self.assertContains(respuesta, 'no se guardó')
-        self.assertContains(respuesta, 'El periodo X = 7 da -100 unidades')
-        self.assertContains(respuesta, 'El periodo X = 8 da -200 unidades')
-        self.assertNotContains(respuesta, 'El periodo X = 6')
+        # Los periodos X = 7 y X = 8; el 0 de X = 6 es válido y no se nombra.
+        self.assertContains(respuesta, 'Salen negativos: M7 y M8. No se reemplazan por 0.', count=1)
         self.assertContains(respuesta, 'Mientras más lejana es la proyección')
         self.assertFalse(presupuesto.proyecciones.exists())
 
@@ -2158,7 +2154,7 @@ class ProyeccionUnidadesTests(TestCase):
         respuesta = self.proyectar(empresa, 3, follow=False)
         self.assertContains(respuesta, self.NO_SE_GUARDO, count=1)
         self.assertContains(respuesta, self.SIGUE_LA_ANTERIOR, count=1)
-        self.assertContains(respuesta, 'Proyección vigente')
+        self.assertContains(respuesta, 'Tendencia de las ventas')
         self.assertEqual(self.unidades_en_tabla(respuesta), [1240, 1320, 1400])
         self.assertEqual(presupuesto.proyecciones.get(), anterior)
         # Al volver a abrir la pantalla ya no sale el mensaje.
@@ -2171,7 +2167,7 @@ class ProyeccionUnidadesTests(TestCase):
         self.proyectar(empresa, 3)
         self.proyectar(empresa, 2)
         respuesta = self.client.get(self.url(empresa))
-        self.assertContains(respuesta, 'Proyección vigente')
+        self.assertContains(respuesta, 'Tendencia de las ventas')
         self.assertEqual(self.unidades_en_tabla(respuesta), [1240, 1320])
         self.assertEqual(presupuesto.proyecciones.filter(vigente=True).count(), 1)
         self.assertEqual(presupuesto.proyecciones.count(), 2)
@@ -2188,9 +2184,9 @@ class ProyeccionUnidadesTests(TestCase):
         empresa, presupuesto = self.caso_1()
         self.proyectar(empresa, 1)
         self.nombrar(presupuesto, 'Noviembre 2026', 'Diciembre 2026')
-        self.assertContains(self.client.get(self.url(empresa)), '<td>M6</td>')
+        self.assertEqual(leer_lista(self.client.get(self.url(empresa)))[0][0], 'M6')
         respuesta = self.proyectar(empresa, 1)
-        self.assertContains(respuesta, '<td>Enero 2027</td>')
+        self.assertEqual(leer_lista(respuesta)[0][0], 'Enero 2027')
         self.assertNotContains(respuesta, '<td>M6</td>')
 
     def test_un_nombre_de_60_caracteres_se_guarda(self):
@@ -2200,16 +2196,15 @@ class ProyeccionUnidadesTests(TestCase):
         self.nombrar(presupuesto, f'{texto}7', f'{texto}8')
         respuesta = self.proyectar(empresa, 2)
         self.assertContains(respuesta, 'Proyección guardada.')
-        for nombre in (f'{texto}9', 'Periodo 7'):
-            self.assertContains(respuesta, f'<td>{nombre}</td>')
+        self.assertEqual([nombre for nombre, _ in leer_lista(respuesta)[:-1]], [f'{texto}9', 'Periodo 7'])
 
     def test_los_negativos_que_no_se_guardan_tambien_llevan_el_nombre(self):
         empresa, presupuesto = self.crear('Empresa en baja', [('Linea', None, self.NEGATIVO)])
         self.nombrar(presupuesto, 'Abril', 'Mayo')
         respuesta = self.proyectar(empresa, 3, follow=False)
         self.assertContains(respuesta, 'no se guardó')
-        for nombre in ('Junio', 'Julio', 'Agosto'):
-            self.assertContains(respuesta, f'<td>{nombre}</td>')
+        self.assertEqual([nombre for nombre, _ in leer_lista(respuesta)[:-1]], ['Junio', 'Julio', 'Agosto'])
+        self.assertContains(respuesta, 'Salen negativos: julio y agosto.')
 
     # Historial invalido
 
@@ -2226,15 +2221,8 @@ class ProyeccionUnidadesTests(TestCase):
         empresa, presupuesto = self.caso_1()
         respuesta = self.client.get(self.url(empresa))
         self.assertContains(
-            respuesta, '<a href="/proyeccion/" class="menu-opcion activa" aria-current="page">'
+            respuesta, '<a href="/proyeccion/unidades/" class="menu-opcion activa" aria-current="page">'
         )
-
-    # Enlace desde la recta
-
-    def test_la_recta_enlaza_a_la_proyeccion(self):
-        empresa, presupuesto = self.caso_1()
-        respuesta = self.client.get(reverse('proyeccion'), {'empresa': empresa.pk})
-        self.assertContains(respuesta, f'href="/proyeccion/unidades/?empresa={empresa.pk}"')
 
     # Textos (F-A6)
 
@@ -2243,15 +2231,14 @@ class ProyeccionUnidadesTests(TestCase):
         empresa, presupuesto = self.caso_1()
         # Cada pantalla con un texto propio, para saber que se abrió la parte que se revisa.
         pantallas = [
-            (reverse('proyeccion'), 'Periodo mensual'),
-            (f"{reverse('proyeccion')}?empresa={empresa.pk}", '<th>Periodo</th>'),
-            (self.url(empresa), 'Proyección de unidades de Empresa impar'),
+            (reverse('proyeccion_unidades'), '5 meses registrados'),
+            (f"{reverse('proyeccion')}?empresa={empresa.pk}", 'Historial y sumas'),
+            (self.url(empresa), 'name="horizonte"'),
         ]
         for url, propio in pantallas:
             respuesta = self.client.get(url)
             with self.subTest(url=url):
                 self.assertContains(respuesta, propio)
-                self.assertContains(respuesta, '<span class="antetitulo">Presupuesto de ventas</span>')
             for texto in ('Paso 1', 'Paso 2', 'período', 'Período'):
                 with self.subTest(url=url, texto=texto):
                     self.assertNotContains(respuesta, texto)
@@ -2267,10 +2254,10 @@ class ProyeccionUnidadesTests(TestCase):
                 respuesta = self.client.get(reverse(nombre), {'empresa': empresa.pk})
                 self.assertContains(respuesta, f'href="{self.url(empresa)}">{texto}</a>', count=1)
 
-        for nombre in ('proyeccion', 'descuentos', 'contado_credito', 'resumen'):
+        for nombre in ('descuentos', 'contado_credito', 'resumen'):
             comprobar_enlace(nombre, 'Ir a proyectar')
         with self.subTest('el que guarda'):
-            guardar = '<button type="submit" class="boton">Proyectar y guardar</button>'
+            guardar = '<button type="submit" class="boton boton-amarillo">Proyectar y guardar</button>'
             self.assertContains(self.client.get(self.url(empresa)), guardar, count=1)
 
         self.proyectar(empresa, 3)
@@ -2279,10 +2266,8 @@ class ProyeccionUnidadesTests(TestCase):
             fecha_calculo=datetime(2026, 12, 25, 3, 15, tzinfo=timezone.utc)
         )
         with self.subTest('fecha de la vigente'):
-            self.assertRegex(
-                self.client.get(self.url(empresa)).content.decode(),
-                r'<h2>Proyección vigente</h2>\s*<p class="descripcion-pagina">Guardada el '
-                r'24/12/2026 a las 22:15\. Para actualizarla, presiona "Proyectar y guardar"\.</p>',
+            self.assertContains(
+                self.client.get(self.url(empresa)), '>Guardada el 24/12/2026 a las 22:15</span>', count=1
             )
         # Con precio y sin montos guardados, el resumen también lleva a proyectar otra vez.
         PrecioLinea.objects.create(
@@ -2293,7 +2278,7 @@ class ProyeccionUnidadesTests(TestCase):
         # Una proyección con negativos no se guarda: no hay fecha que mostrar.
         negativa, _ = self.crear('Empresa negativa', [('Linea', None, self.NEGATIVO)])
         respuesta = self.proyectar(negativa, 3)
-        self.assertContains(respuesta, '<h2>Proyección calculada</h2>')
+        self.assertContains(respuesta, '>Proyección calculada, sin guardar</h2>')
         self.assertNotContains(respuesta, 'Guardada el')
 
 
@@ -2980,17 +2965,17 @@ class DistribucionPantallaTests(TestCase):
 
     def tabla(self, respuesta):
         """Filas de la tabla de distribucion: [[nombre, valores...], ...]."""
-        html = respuesta.content.decode().split('Distribución por línea')[1].split('</table>')[0]
+        html = respuesta.content.decode().split('id="por-unidades"')[1].split('</table>')[0]
         filas = []
         for fila in re.findall(r'<tr[^>]*>(.*?)</tr>', html, re.S):
             celdas = re.findall(r'<t[hd][^>]*>(.*?)</t[hd]>', fila, re.S)
-            filas.append([re.sub(r'<[^>]+>|&nbsp;|↳', '', celda).strip() for celda in celdas])
+            filas.append([re.sub(r'<[^>]+>', '', celda).strip() for celda in celdas])
         return filas
 
     def test_tabla_del_caso_2_con_subtotal_y_totales(self):
         self.caso_2()
         self.assertEqual(self.tabla(self.proyectar(4)), [
-            ['Línea', 'M7', 'M8', 'M9', 'M10', 'Total'],
+            ['Categoría', 'M7', 'M8', 'M9', 'M10', 'Total'],
             ['Bebidas', '178', '186', '195', '204', '763'],
             ['Jugo', '118', '124', '130', '136', '508'],
             ['Agua', '60', '62', '65', '68', '255'],
@@ -3004,8 +2989,12 @@ class DistribucionPantallaTests(TestCase):
         self.assertContains(respuesta, 'Proyección guardada.')
         self.assertContains(respuesta, 'No se pudieron repartir las unidades por línea.')
         self.assertContains(respuesta, 'usa la participación manual')
-        self.assertContains(respuesta, '<th class="celda-numero">9</th>')
-        self.assertNotContains(respuesta, '<th scope="col">Línea</th>')
+        self.assertEqual(leer_lista(respuesta)[-1], ('Total', '9'))
+        # Sin reparto no hay tablas ni nada que elegir.
+        self.assertContains(respuesta, 'Por categoría y producto</h2>', count=1)
+        self.assertContains(respuesta, 'Ver la participación</a>', count=1)
+        for ajeno in ('<th scope="col">Categoría</th>', 'data-elegir-tabla', 'id="por-brutas"'):
+            self.assertNotContains(respuesta, ajeno)
         self.assertEqual(self.modo(), 'CALCULADA')
 
     def test_cp_17_empresa_sin_ventas_dice_que_no_se_puede_repartir(self):
@@ -3019,7 +3008,7 @@ class DistribucionPantallaTests(TestCase):
         self.crear([('Linea', None, [500, 400, 300, 200, 100])])
         respuesta = self.proyectar()
         self.assertContains(respuesta, 'no se guardó')
-        self.assertNotContains(respuesta, 'Distribución por línea')
+        self.assertNotContains(respuesta, 'Por categoría y producto')
 
     def test_los_botones_recalculan(self):
         self.tres_iguales()
@@ -3128,20 +3117,20 @@ class VentasBrutasPantallaTests(TestCase):
     def proyectar(self, horizonte):
         return self.client.post(self.url(), {'horizonte': horizonte}, follow=True)
 
-    def tabla(self, respuesta):
+    def tabla(self, respuesta, inicio='Ventas brutas (USD)'):
         """Filas de la tabla de ventas brutas: [[nombre, valores...], ...]."""
-        html = respuesta.content.decode().split('Ventas brutas (USD)')[1].split('</table>')[0]
+        html = respuesta.content.decode().split(inicio)[1].split('</table>')[0]
         filas = []
         for fila in re.findall(r'<tr[^>]*>(.*?)</tr>', html, re.S):
             celdas = re.findall(r'<t[hd][^>]*>(.*?)</t[hd]>', fila, re.S)
-            filas.append([re.sub(r'<[^>]+>|&nbsp;|↳', '', celda).strip() for celda in celdas])
+            filas.append([re.sub(r'<[^>]+>', '', celda).strip() for celda in celdas])
         return filas
 
     def test_tabla_de_ventas_brutas_caso_2(self):
         self.caso_2()
         respuesta = self.proyectar(4)
         self.assertEqual(self.tabla(respuesta), [
-            ['Línea', 'T7', 'T8', 'T9', 'T10', 'Total'],
+            ['Categoría', 'T7', 'T8', 'T9', 'T10', 'Total'],
             ['Bebidas', '195,50', '204,60', '214,50', '224,40', '839,00'],
             ['Jugo', '147,50', '155,00', '162,50', '170,00', '635,00'],
             ['Agua', '48,00', '49,60', '52,00', '54,40', '204,00'],
@@ -3157,12 +3146,14 @@ class VentasBrutasPantallaTests(TestCase):
         self.crear([('Linea', None, [850, 920, 980, 1080, 1170])])
         self.precios({'Linea': '2.00'})
         html = self.proyectar(3).content.decode()
-        tablas = [t.split('</table>')[0] for t in html.split('<table class="tabla">')[1:]]
+        tablas = [t.split('</table>')[0] for t in re.split('<table class="tabla[ "]', html)[1:]]
+        # La de comparar no lleva números en sus celdas todavía: solo los valores de a y b.
+        tablas = [t for t in tablas if 'Valor de a' not in t]
         titulos = ['T6', 'T7', 'T8', 'Total']
         self.assertEqual(
             [re.findall(r'<t[hd][^>]*class="celda-numero">(.*?)</t[hd]>', t) for t in tablas],
             [
-                ['X', 'Unidades', '6', '1 240', '7', '1 320', '8', '1 400', '3 960'],
+                ['Unidades', '1 240', '1 320', '1 400', '3 960'],
                 ['X', 'Ventas reales', 'Recta', 'Proyección', '1', '850', '840', '—',
                  '2', '920', '920', '—', '3', '980', '1 000', '—', '4', '1 080', '1 080', '—',
                  '5', '1 170', '1 160', '—', '6', '—', '1 240', '1 240',
@@ -3180,7 +3171,12 @@ class VentasBrutasPantallaTests(TestCase):
         self.assertContains(respuesta, f'href="{reverse("precio_lista", args=[self.empresa.pk])}"')
         self.assertNotContains(respuesta, '443,30')
         # Las unidades por línea se siguen viendo.
-        self.assertContains(respuesta, 'Distribución por línea')
+        self.assertEqual(self.tabla(respuesta, 'id="por-unidades"')[-1][-1], '1 270')
+        # El aviso está en lo que se ve al elegir "Ventas brutas", no en "Unidades".
+        unidades, _, brutas = respuesta.content.decode().partition('id="por-brutas"')
+        self.assertNotIn('Falta el precio de', unidades)
+        self.assertIn('Falta el precio de Snacks.', brutas)
+        self.assertContains(respuesta, 'data-elegir-tabla', count=1)
 
     def test_sin_reparto_no_hay_ventas_brutas(self):
         self.crear([
@@ -3683,7 +3679,7 @@ class AccesoPorEmpresaTests(TestCase):
 
     LISTAS = [
         'empresa_lista', 'categoria_empresas', 'historial_empresas',
-        'precio_empresas', 'proyeccion', 'participacion',
+        'precio_empresas', 'proyeccion_unidades', 'participacion',
     ]
 
     def test_contador_recibe_404_con_la_empresa_de_otro(self):
@@ -5479,7 +5475,7 @@ class AvisoRecalculoTests(DatosPresupuesto, TestCase):
     CAMBIO = 'El historial, las categorías o los productos cambiaron después de guardarla.'
     RESULTADO = 'El presupuesto muestra el último resultado guardado hasta que'
     # Donde empieza lo que se ve de la proyección guardada, debajo de los avisos.
-    INICIO = {'proyeccion_unidades': '<h2>Proyección vigente</h2>', 'resumen': 'Ecuación de la recta'}
+    INICIO = {'proyeccion_unidades': LISTA, 'resumen': 'Ecuación de la recta'}
 
     # Acciones, con los formularios de la web
 
@@ -5534,12 +5530,14 @@ class AvisoRecalculoTests(DatosPresupuesto, TestCase):
         """Todo lo que se ve de la proyección guardada: unidades, montos y ecuación."""
         _, inicio, resto = self.ver(pantalla).content.decode().partition(self.INICIO[pantalla])
         self.assertTrue(inicio)
-        # Sin el gráfico: sus ventas reales son las de hoy, y lo comprueba GraficoTendenciaTests.
-        return re.sub(r'<h2>Gráfico de tendencia</h2>.*?(?=<h2>)', '', resto, flags=re.S)
+        # Sin el gráfico, que va antes de la lista, ni sus valores: sus ventas reales son las de hoy,
+        # y lo comprueba GraficoTendenciaTests.
+        resto = re.sub(r'<details.*?</details>', '', resto, flags=re.S)
+        return re.sub(r'<input[^>]*csrfmiddlewaretoken[^>]*>', '', resto)
 
-    def unidades(self, respuesta, titulo='<h2>Proyección vigente</h2>'):
-        """Las unidades de cada periodo y su total, en "Proyección de unidades"."""
-        return [fila[-1] for fila in self.tabla(respuesta, titulo)[1:]]
+    def unidades(self, respuesta):
+        """Las unidades de cada periodo y su total, en "Proyección"."""
+        return [valor for _, valor in leer_lista(respuesta)]
 
     # Criterios 1 y 2
 
@@ -5608,7 +5606,7 @@ class AvisoRecalculoTests(DatosPresupuesto, TestCase):
             self.aviso(respuesta), f'{self.CAMBIO} {self.RESULTADO} presiones "Proyectar y guardar".'
         )
         self.comprobar_orden(
-            respuesta, 'Proyectar y guardar</button>', self.TITULO, '<h2>Proyección vigente</h2>'
+            respuesta, self.TITULO, 'Proyectar y guardar</button>', LISTA
         )
 
     def test_guardar_otros_datos_no_lo_quita(self):
@@ -5646,7 +5644,7 @@ class AvisoRecalculoTests(DatosPresupuesto, TestCase):
             with self.subTest(momento=momento):
                 self.comprobar_orden(
                     respuesta, 'No se puede proyectar.', 'hay 4.', self.TITULO,
-                    '<h2>Proyección vigente</h2>',
+                    LISTA,
                 )
                 self.assertEqual(
                     self.aviso(respuesta),
@@ -5660,9 +5658,7 @@ class AvisoRecalculoTests(DatosPresupuesto, TestCase):
                 self.assertNotContains(respuesta, 'name="horizonte"')
                 self.assertNotContains(respuesta, 'Proyectar y guardar')
                 self.assertEqual(self.unidades(respuesta), ['1 240', '1 320', '1 400', '3 960'])
-        frase = ' Para actualizarla, presiona "Proyectar y guardar".'
-        self.assertIn(frase, antes)
-        self.assertEqual(self.resultado('proyeccion_unidades'), antes.replace(frase, ''))
+        self.assertEqual(self.resultado('proyeccion_unidades'), antes)
         self.presupuesto.refresh_from_db()
         self.assertEqual(self.presupuesto.horizonte, 3)
 
@@ -5672,20 +5668,22 @@ class AvisoRecalculoTests(DatosPresupuesto, TestCase):
         self.proyectar(1)
         url = self.url_de('proyeccion_unidades')
         # Si el historial no cambió, los negativos no sacan el aviso.
-        self.assertEqual(self.aviso(self.client.post(url, {'horizonte': 3})), '')
+        respuesta = self.client.post(url, {'horizonte': 3})
+        self.assertEqual(self.aviso(respuesta), '')
+        self.assertContains(respuesta, 'Sigue guardada la proyección anterior.', count=1)
         self.editar(5, [90], 'M5')
         respuesta = self.client.post(url, {'horizonte': 3})
         self.comprobar_orden(
             respuesta, 'La proyección tiene valores negativos y no se guardó.', self.TITULO,
-            '<h2>Proyección calculada</h2>',
+            '>Proyección calculada, sin guardar</h2>',
         )
         self.assertEqual(
             self.aviso(respuesta),
             f'{self.CAMBIO} Estos valores no se guardaron: sigue guardada la proyección anterior.',
         )
-        self.assertEqual(
-            self.unidades(respuesta, '<h2>Proyección calculada</h2>'), ['-8', '-110', '-212', '-330']
-        )
+        # Lo dice el aviso de pendiente: el de negativos no lo repite.
+        self.assertNotContains(respuesta, 'Sigue guardada la proyección anterior.')
+        self.assertEqual(self.unidades(respuesta), ['−8', '−110', '−212', '−330'])
         self.assertEqual(self.unidades(self.ver('proyeccion_unidades')), ['0', '0'])
         self.comprobar_aviso(True)
 
@@ -5694,9 +5692,12 @@ class AvisoRecalculoTests(DatosPresupuesto, TestCase):
     def test_con_un_horizonte_no_valido(self):
         self.caso_1_pendiente()
         respuesta = self.client.post(self.url_de('proyeccion_unidades'), {'horizonte': 0})
-        self.comprobar_orden(respuesta, 'El horizonte debe ser de 1 a 12 periodos.', self.TITULO)
+        # Desde F-A21 se sigue viendo el último resultado.
+        self.comprobar_orden(
+            respuesta, self.TITULO, 'Escribe un número entero de 1 a 12.', LISTA
+        )
         self.assertIn('hasta que presiones "Proyectar y guardar".', self.aviso(respuesta))
-        self.assertNotContains(respuesta, '<h2>')
+        self.assertEqual(self.unidades(respuesta), ['1 240', '1 320', '1 400', '3 960'])
 
     def test_en_el_resumen_sale_antes_que_los_otros_avisos(self):
         self.caso_1_pendiente()
@@ -5717,7 +5718,7 @@ class CompararReferenciaTests(DatosPresupuesto, TestCase):
     LOS_DOS = 'Escribe los dos valores, o deja los dos vacíos.'
     PARA_COMPARAR = 'Escribe los dos valores para comparar.'
     SIN_TABLA = (
-        'Escribe los dos valores y presiona "Comparar" para ver la diferencia de cada periodo.'
+        'Escribe los dos valores y presiona "Comparar" para ver la diferencia de cada mes.'
     )
     PARA_QUITAR = 'Para quitar la comparación, vacía las dos casillas y presiona "Comparar".'
 
@@ -5781,9 +5782,7 @@ class CompararReferenciaTests(DatosPresupuesto, TestCase):
 
     def oficial(self, respuesta):
         """Las unidades de la proyección oficial, con su total."""
-        html = respuesta.content.decode()
-        tabla = html.partition('<h2>Proyección vigente</h2>')[2].partition('</table>')[0]
-        return re.findall(r'<t[hd] class="celda-numero">([\d ]+)</t[hd]>\s*</tr>', tabla)
+        return [valor for _, valor in leer_lista(respuesta)]
 
     # Lo que no puede cambiar
 
@@ -5835,7 +5834,7 @@ class CompararReferenciaTests(DatosPresupuesto, TestCase):
         self.assertEqual(self.seccion(respuesta).count(self.USA_COMA), 1)
         # El formulario del horizonte sale como al abrir la pantalla.
         self.assertContains(respuesta, 'name="horizonte" value="3"')
-        self.assertNotContains(respuesta, 'El horizonte debe ser')
+        self.assertNotContains(respuesta, 'Escribe un número entero')
         self.assertNotContains(respuesta, 'Comparación actualizada.')
         # La tabla sigue con lo que está guardado: 700 + 90 x 6 = 1240.
         self.assertEqual(self.filas(respuesta)[0], ['M6', '1 240', '1 240', '0'])
@@ -5896,17 +5895,17 @@ class CompararReferenciaTests(DatosPresupuesto, TestCase):
         respuesta = self.client.get(self.url())
         html = respuesta.content.decode()
         orden = [
-            '<h2>Gráfico de tendencia</h2>', self.TITULO,
+            'Tendencia de las ventas</h2>', 'Por categoría y producto</h2>', self.TITULO,
             'Es solo para comparar. No cambia la proyección oficial ni el presupuesto.',
             '<th scope="col">Valor de a</th>', '<th scope="col">Valor de b</th>',
             '<th scope="row">Oficial</th>', '<td>760,0000</td>', '<td>80,0000</td>',
             '<th scope="row">Tus valores</th>', 'aria-label="Tu valor de a"',
             'aria-label="Tu valor de b"', '>Comparar</button>', self.PARA_QUITAR,
-            'Periodo</th>', 'class="celda-numero">Oficial</th>', 'Con tus valores</th>',
-            'Diferencia</th>', '<h2>Distribución por línea</h2>',
+            'Mes</th>', 'class="celda-numero">Oficial</th>', 'Con tus valores</th>',
+            'Diferencia</th>', '</main>',
         ]
         seccion = self.seccion(respuesta)
-        for texto in orden[1:-1]:
+        for texto in orden[2:-1]:
             with self.subTest(texto=texto):
                 self.assertEqual(seccion.count(texto), 1)
         lugares = [html.index(orden[0])]
@@ -6125,6 +6124,255 @@ class CompararReferenciaTests(DatosPresupuesto, TestCase):
         self.assertIn('salen negativos: M8.', self.seccion(self.enviar('140', '-20')))
 
 
+class ListaPorPeriodoTests(DatosPresupuesto, TestCase):
+    """F-A21 (TI-00.6), parte 4: el ancho del gráfico y la lista por periodo."""
+
+    def una_linea(self, ventas, horizonte=3, nombres=(), **cambios):
+        self.crear({'General': ventas})
+        Empresa.objects.filter(pk=self.empresa.pk).update(**cambios)
+        for numero, nombre in enumerate(nombres, start=1):
+            self.presupuesto.periodos_historicos.filter(numero=numero).update(etiqueta=nombre)
+        return self.client.post(
+            self.url_de('proyeccion_unidades'), {'horizonte': horizonte}, follow=True
+        )
+
+    def leer_dibujo(self, respuesta):
+        """(ancho, [(x, número escrito)], x del último punto, nombres del eje)."""
+        html = respuesta.content.decode()
+        inicio = html.index('<svg class="tendencia-dibujo')
+        dibujo = ElementTree.fromstring(html[inicio:html.index('</svg>', inicio) + len('</svg>')])
+        textos = list(dibujo.iter('text'))
+        return (
+            int(dibujo.get('viewBox').split()[2]),
+            [(float(e.get('x')), e.text) for e in textos if e.get('class') == 'tendencia-valor'],
+            [e.text for e in textos if e.get('class') is None and e.get('text-anchor') == 'middle'],
+        )
+
+    def test_ancho_y_lista_segun_los_periodos(self):
+        """(historial, proyectados): 600 con tabla al lado, o 900 con filas cortas debajo."""
+        casos = {
+            (5, 1): 600, (5, 3): 600, (5, 6): 600, (5, 7): 900, (5, 12): 900,
+            (24, 1): 900, (24, 3): 900, (24, 7): 900, (24, 12): 900,
+            (60, 1): 900, (60, 3): 900, (60, 12): 900,
+        }
+        for (historial, horizonte), esperado in casos.items():
+            with self.subTest(historial=historial, horizonte=horizonte):
+                respuesta = self.una_linea([200 + 5 * n for n in range(historial)], horizonte)
+                ancho, numeros, _ = self.leer_dibujo(respuesta)
+                self.assertEqual(ancho, esperado)
+                self.assertContains(respuesta, 'con-lista-al-lado', count=int(ancho == 600))
+                self.assertContains(respuesta, '<dl', count=int(ancho == 900))
+                self.assertContains(respuesta, 'lista-larga', count=int((historial, horizonte) == (5, 6)))
+                # Salen todos los números, o solo el último si no entran ni con 900.
+                self.assertIn(len(numeros), (horizonte, 1))
+                if historial == 5 or (historial, horizonte) in ((24, 1), (24, 3)):
+                    self.assertEqual(len(numeros), horizonte)
+                for (x, texto), (siguiente, _) in zip(numeros, numeros[1:]):
+                    self.assertGreater(siguiente - x, 7.5 * len(texto))
+                lista = leer_lista(respuesta)
+                self.assertEqual(len(lista), horizonte + 1)
+                self.assertEqual(lista[-2][1], numeros[-1][1])
+                self.empresa.delete()
+
+    def test_con_numeros_largos_tambien_usa_el_ancho_grande(self):
+        """El mismo historial y los mismos 3 periodos: decide si entran los números."""
+        for inicio, esperado in ((100, 600), (1000000, 900)):
+            with self.subTest(inicio=inicio):
+                respuesta = self.una_linea([inicio + 7 * n for n in range(7)])
+                ancho, numeros, _ = self.leer_dibujo(respuesta)
+                self.assertEqual((ancho, len(numeros)), (esperado, 3))
+                self.empresa.delete()
+
+    def test_lista_al_lado(self):
+        respuesta = self.una_linea(
+            [10, 20, 30, 40, 50], 3, ['Mayo 2026', 'Junio 2026', 'Julio 2026', 'Agosto 2026', 'Septiembre 2026'],
+            unidad_medida='cajas',
+        )
+        self.assertContains(respuesta, '<h2 id="titulo-periodos">Cajas por mes</h2>', count=1)
+        # Los nombres van completos en la lista y abreviados en el dibujo.
+        self.assertEqual(leer_lista(respuesta), [
+            ('Octubre 2026', '60'), ('Noviembre 2026', '70'), ('Diciembre 2026', '80'), ('Total', '210'),
+        ])
+        self.assertIn('Sep 2026', self.leer_dibujo(respuesta)[2])
+        self.assertContains(respuesta, 'Mientras más lejana es la proyección', count=1)
+        # La X solo está en los valores del gráfico.
+        self.assertContains(respuesta, '<th scope="col" class="celda-numero">X</th>', count=1)
+        self.assertContains(respuesta, 'Ver los valores del gráfico', count=1)
+
+    def test_los_valores_del_grafico_van_en_su_propio_cuadro(self):
+        """Fuera del cuadro del gráfico: gráfico, lista y valores, cerrados al entrar."""
+        for horizonte in (3, 7):
+            with self.subTest(horizonte=horizonte):
+                html = self.una_linea([10, 20, 30, 40, 50], horizonte).content.decode()
+                orden = ['class="grafico-y-lista', '<svg class="tendencia-dibujo', LISTA,
+                         '<details class="cuadro-periodos tendencia-valores">', 'id="comparar"']
+                self.assertEqual([html.count(texto) for texto in orden], [1] * len(orden))
+                self.assertEqual(sorted(orden, key=html.index), orden)
+                grafico = html.partition('<svg class="tendencia-dibujo')[2].partition('</section>')[0]
+                self.assertNotIn('<details', grafico)
+                # Donde el gráfico dice que están los números.
+                self.assertIn('Los números están en los valores del gráfico, más abajo.', grafico)
+                self.empresa.delete()
+
+    def test_filas_cortas(self):
+        respuesta = self.una_linea(
+            [10, 20, 30, 40, 50], 12, ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo'],
+            tipo_periodo=TipoPeriodo.MENSUAL,
+        )
+        self.assertEqual(
+            leer_lista(respuesta),
+            [(nombre, str(60 + 10 * n)) for n, nombre in enumerate(
+                ['Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic', 'Ene', 'Feb', 'Mar', 'Abr', 'May']
+            )] + [('Total', '1 380')],
+        )
+        self.assertContains(respuesta, 'Mientras más lejana es la proyección', count=1)
+
+    def test_solo_se_abrevian_los_meses(self):
+        casos = {
+            'Septiembre 2026': 'Sep 2026', 'Mayo': 'May', 'OCTUBRE': 'OCT', 'enero 2027': 'ene 2027',
+            'Sep 2026': 'Sep 2026', 'Periodo 7': 'Periodo 7', 'T7': 'T7', '2026': '2026',
+            'Semana 12': 'Semana 12', 'Marzo Norte': 'Marzo Norte', 'Marzo 26': 'Marzo 26', '': '',
+        }
+        for nombre, corto in casos.items():
+            with self.subTest(nombre=nombre):
+                self.assertEqual(views._abreviar_mes(nombre), corto)
+
+    def test_titulos_con_otros_tipos_de_periodo(self):
+        for tipo, uno in ((TipoPeriodo.SEMANAL, 'semana'), (TipoPeriodo.TRIMESTRAL, 'trimestre'),
+                          (TipoPeriodo.ANUAL, 'año')):
+            with self.subTest(tipo=tipo):
+                respuesta = self.una_linea([10, 20, 30, 40, 50], tipo_periodo=tipo, unidad_medida='kg')
+                self.assertContains(respuesta, f'>Kg por {uno}</h2>', count=1)
+                self.assertContains(respuesta, f'text-anchor="middle">{uno.capitalize()}</text>', count=1)
+                self.empresa.delete()
+
+    def test_con_negativos(self):
+        """Una sola frase con los periodos negativos, y la lista con su signo."""
+        casos = {
+            2: ('Sale negativo: T7. No se reemplaza por 0.', ['0', '−100']),
+            4: ('Salen negativos: T7, T8 y T9. No se reemplazan por 0.', ['0', '−100', '−200', '−300']),
+            7: ('Salen negativos: T7, T8, T9, T10, T11 y T12. No se reemplazan por 0.',
+                ['0', '−100', '−200', '−300', '−400', '−500', '−600']),
+        }
+        for horizonte, (frase, valores) in casos.items():
+            with self.subTest(horizonte=horizonte):
+                respuesta = self.una_linea(
+                    [500, 400, 300, 200, 100], horizonte, ['T1', 'T2', 'T3', 'T4', 'T5']
+                )
+                self.assertContains(respuesta, frase, count=1)
+                self.assertContains(respuesta, '>Proyección calculada, sin guardar</h2>', count=1)
+                self.assertEqual([valor for _, valor in leer_lista(respuesta)[:-1]], valores)
+                rojos = re.findall(r'valor-negativo">([^<]+)<', respuesta.content.decode())
+                self.assertEqual(rojos, valores[1:] + [leer_lista(respuesta)[-1][1]])
+                self.assertContains(respuesta, '<dl', count=int(horizonte > 6))
+                self.assertNotContains(respuesta, 'tendencia-dibujo')
+                self.assertNotContains(respuesta, 'Ver los valores del gráfico')
+                self.empresa.delete()
+
+
+class PorCategoriaYComparacionTests(DatosPresupuesto, TestCase):
+    """F-A21 (TI-00.6), parte 5: la tabla por categoría y producto, y el lugar de la comparación."""
+
+    MESES = ['Abril 2026', 'Mayo 2026', 'Junio 2026', 'Julio 2026', 'Agosto 2026']
+
+    def preparar(self, horizonte=3, con_precio=True, nombres=(), **cambios):
+        self.crear({
+            'Bebidas / Jugo': [10, 20, 30, 40, 50], 'Bebidas / Agua': [20, 20, 20, 20, 20],
+            'Snacks': [5, 5, 5, 5, 5],
+        })
+        Empresa.objects.filter(pk=self.empresa.pk).update(**cambios)
+        for numero, nombre in enumerate(nombres, start=1):
+            self.presupuesto.periodos_historicos.filter(numero=numero).update(etiqueta=nombre)
+        if con_precio:
+            self.precios({'Bebidas / Jugo': '2', 'Bebidas / Agua': '1', 'Snacks': '3'})
+        self.proyectar(horizonte)
+        return self.ver()
+
+    def ver(self):
+        return self.client.get(self.url_de('proyeccion_unidades'))
+
+    def parte(self, respuesta, inicio):
+        """El HTML de una de las dos tablas, con su título y su aviso."""
+        return respuesta.content.decode().split(f'id="{inicio}"')[1].split('</section>')[0].split(
+            'id="por-brutas"')[0]
+
+    def test_botones_y_titulos(self):
+        """Los botones llegan ocultos: sin JavaScript se ven las dos tablas, cada una con su título."""
+        respuesta = self.preparar()
+        self.assertContains(respuesta, 'data-elegir-tabla hidden>', count=1)
+        botones = re.findall(
+            r'<button type="button" aria-controls="([^"]+)" aria-pressed="([^"]+)">(.*?)</button>',
+            respuesta.content.decode(),
+        )
+        self.assertEqual(
+            botones, [('por-unidades', 'true', 'Unidades'), ('por-brutas', 'false', 'Ventas brutas')]
+        )
+        for inicio, titulo in (('por-unidades', 'Unidades'), ('por-brutas', 'Ventas brutas (USD)')):
+            self.assertContains(respuesta, f'<div id="{inicio}">', count=1)
+            self.assertIn(f'<h3>{titulo}</h3>', self.parte(respuesta, inicio))
+            self.assertIn('<table', self.parte(respuesta, inicio))
+
+    def test_dicen_la_unidad_la_moneda_y_el_tipo_de_periodo(self):
+        respuesta = self.preparar(moneda='PEN', unidad_medida='cajas', tipo_periodo=TipoPeriodo.SEMANAL)
+        self.assertIn('Cajas de cada semana', self.parte(respuesta, 'por-unidades'))
+        brutas = self.parte(respuesta, 'por-brutas')
+        self.assertIn('<h3>Ventas brutas (PEN)</h3>', brutas)
+        self.assertIn('En PEN: cajas por precio', brutas)
+        self.assertNotContains(respuesta, 'USD')
+        self.assertContains(respuesta, 'para ver la diferencia de cada semana.', count=1)
+        Presupuesto.objects.filter(pk=self.presupuesto.pk).update(a_referencia=1, b_referencia=2)
+        comparar = self.ver().content.decode().partition('<section id="comparar"')[2]
+        self.assertIn('<th scope="col">Semana</th>', comparar)
+        self.assertNotIn('Periodo</th>', comparar)
+
+    def test_categorias_y_productos(self):
+        respuesta = self.preparar()
+        for inicio in ('por-unidades', 'por-brutas'):
+            with self.subTest(tabla=inicio):
+                filas = re.findall(
+                    r'<tr class="fila-(categoria|producto)">\s*<th scope="row"><span>(.*?)</span></th>',
+                    self.parte(respuesta, inicio),
+                )
+                self.assertEqual(filas, [
+                    ('categoria', 'Bebidas'), ('producto', 'Jugo'), ('producto', 'Agua'),
+                    ('categoria', 'Snacks'),
+                ])
+
+    def test_los_meses_se_abrevian_si_falta_espacio(self):
+        """Hasta 6 van los dos nombres y el ancho de la pantalla decide; con más, solo el corto."""
+        largo, corto = 'Septiembre 2026', 'Sep 2026'
+        doble = f'<span class="mes-largo">{largo}</span><span class="mes-corto">{corto}</span>'
+        for horizonte, veces in ((1, 2), (6, 2), (7, 0), (12, 0)):
+            with self.subTest(horizonte=horizonte):
+                respuesta = self.preparar(horizonte, nombres=self.MESES)
+                tablas = self.parte(respuesta, 'por-unidades') + self.parte(respuesta, 'por-brutas')
+                self.assertEqual(tablas.count(doble), veces)
+                self.assertEqual(tablas.count(f'class="celda-numero">{corto}</th>'), 2 - veces)
+                # Desde 4, el nombre corto sale también en una pantalla mediana.
+                self.assertEqual(tablas.count('varios-periodos'), 2 if horizonte > 3 else 0)
+                self.empresa.delete()
+        # Un nombre que no es un mes sale una sola vez.
+        self.assertNotContains(self.preparar(3), 'mes-corto')
+
+    def test_ventas_brutas_sin_calcular(self):
+        respuesta = self.preparar()
+        DetalleProyeccion.objects.filter(proyeccion__presupuesto=self.presupuesto).update(ventas_brutas=None)
+        respuesta = self.ver()
+        aviso = 'Esta proyección se guardó antes de calcular las ventas brutas.'
+        self.assertIn(aviso, self.parte(respuesta, 'por-brutas'))
+        self.assertNotIn('<table', self.parte(respuesta, 'por-brutas'))
+        self.assertIn('<table', self.parte(respuesta, 'por-unidades'))
+
+    def test_comparar_con_muchos_periodos_usa_filas_bajas(self):
+        """Así la tabla no queda mucho más alta que las casillas de al lado."""
+        for horizonte, veces in ((6, 0), (7, 1)):
+            with self.subTest(horizonte=horizonte):
+                self.preparar(horizonte)
+                Presupuesto.objects.filter(pk=self.presupuesto.pk).update(a_referencia=1, b_referencia=2)
+                self.assertContains(self.ver(), 'tabla-baja', count=veces)
+                self.empresa.delete()
+
+
 class GraficoTendenciaTests(DatosPresupuesto, TestCase):
     """HU-10 (TI-10.2): ventas reales, recta y proyección, en "Proyección de unidades"."""
 
@@ -6153,7 +6401,7 @@ class GraficoTendenciaTests(DatosPresupuesto, TestCase):
     def dibujo(self, respuesta=None):
         """El SVG de la página. Leerlo como XML comprueba que está bien escrito."""
         html = (respuesta or self.ver()).content.decode()
-        inicio = html.index('<svg class="tendencia-dibujo"')
+        inicio = html.index('<svg class="tendencia-dibujo')
         return ElementTree.fromstring(html[inicio:html.index('</svg>', inicio) + len('</svg>')])
 
     def con_clase(self, dibujo, etiqueta, clase):
@@ -6205,12 +6453,11 @@ class GraficoTendenciaTests(DatosPresupuesto, TestCase):
             list(self.puntos(dibujo, 'tendencia-proyectado')),
             ['Junio: 1 240', 'Julio: 1 320', 'Agosto: 1 400'],
         )
-        self.assertContains(respuesta, 'Recta: Y = 760,0000 + 80,0000X.')
         # Los ejes: el periodo y la unidad de medida.
-        self.assertEqual(self.textos(dibujo, 'middle'), self.MESES + ['Junio', 'Julio', 'Agosto'])
+        self.assertEqual(self.textos(dibujo, 'middle'), ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago'])
         self.assertEqual(self.textos(dibujo, 'end'), ['800', '1 000', '1 200', '1 400'])
         titulos = [e.text for e in self.con_clase(dibujo, 'text', 'tendencia-titulo')]
-        self.assertEqual(titulos, ['Ventas en pares', 'Periodo'])
+        self.assertEqual(titulos, ['Pares', 'Mes'])
         numeros = [e.text for e in self.con_clase(dibujo, 'text', 'tendencia-valor')]
         self.assertEqual(numeros, ['1 240', '1 320', '1 400'])
 
@@ -6248,9 +6495,10 @@ class GraficoTendenciaTests(DatosPresupuesto, TestCase):
         dibujo = self.dibujo(respuesta)
         self.assertEqual(len(self.puntos(dibujo, 'tendencia-real')), 6)
         self.assertEqual(len(self.puntos(dibujo, 'tendencia-proyectado')), 4)
-        self.assertContains(respuesta, 'Ventas en unidades')
+        titulos = [e.text for e in self.con_clase(dibujo, 'text', 'tendencia-titulo')]
+        self.assertEqual(titulos, ['Unidades', 'Mes'])
         self.assertEqual(self.tabla(respuesta, 'Ver los valores'), [
-            ['Periodo', 'X', 'Ventas reales', 'Recta', 'Proyección'],
+            ['Mes', 'X', 'Ventas reales', 'Recta', 'Proyección'],
             ['M1', '1', '210', '210', '—'],
             ['M2', '2', '230', '224', '—'],
             ['M3', '3', '228', '238', '—'],
@@ -6272,22 +6520,24 @@ class GraficoTendenciaTests(DatosPresupuesto, TestCase):
 
     def test_va_entre_la_proyeccion_y_la_distribucion(self):
         self.caso_1()
-        titulos = re.findall(r'<h2>(.*?)</h2>', self.ver().content.decode())
-        self.assertEqual(
-            titulos[:3], ['Proyección vigente', 'Gráfico de tendencia', 'Distribución por línea']
-        )
+        titulos = re.findall(r'<h2[^>]*>(.*?)</h2>', self.ver().content.decode())
+        self.assertEqual(titulos[:4], [
+            'Tendencia de las ventas', 'Unidades por mes', 'Por categoría y producto',
+            'Comparar con otros valores',
+        ])
 
     def test_cuando_no_sale(self):
         self.crear({'General': [500, 400, 300, 200, 100]})
-        self.assertNotContains(self.ver(), 'Gráfico de tendencia')  # Todavía no hay una proyección.
+        self.assertNotContains(self.ver(), 'Tendencia de las ventas')  # Todavía no hay una proyección.
         self.proyectar(1)
-        self.assertContains(self.ver(), 'Gráfico de tendencia', count=1)
-        for horizonte in (3, 13):  # Con negativos (CP-05) y fuera de rango.
+        self.assertContains(self.ver(), 'Tendencia de las ventas', count=1)
+        # Con negativos no sale (CP-05); fuera de rango se sigue viendo el de la guardada (F-A21).
+        for horizonte, veces in ((3, 0), (13, 1)):
             with self.subTest(horizonte=horizonte):
                 respuesta = self.client.post(
                     self.url_de('proyeccion_unidades'), {'horizonte': horizonte}
                 )
-                self.assertNotContains(respuesta, 'Gráfico de tendencia')
+                self.assertContains(respuesta, 'Tendencia de las ventas', count=veces)
 
     def test_si_cambia_el_historial_solo_se_mueve_la_venta_real(self):
         """CP-27 y CP-34: la recta y la proyección siguen siendo las guardadas."""
@@ -6316,7 +6566,7 @@ class GraficoTendenciaTests(DatosPresupuesto, TestCase):
         dibujo = self.dibujo(respuesta)
         self.assertContains(respuesta, 'No se puede proyectar.')
         self.assertEqual(len(self.puntos(dibujo, 'tendencia-real')), 4)
-        self.assertEqual(self.textos(dibujo, 'middle')[3:6], ['Abril', '—', 'Junio'])
+        self.assertEqual(self.textos(dibujo, 'middle')[3:6], ['Abr', '—', 'Jun'])
         self.assertEqual(self.recta(dibujo), recta)
         self.assertEqual(self.tabla(respuesta, 'Ver los valores')[5], ['—', '5', '—', '1 160', '—'])
 
@@ -6353,7 +6603,7 @@ class GraficoTendenciaTests(DatosPresupuesto, TestCase):
                 dibujo = self.dibujo()
                 self.assertEqual(len(self.puntos(dibujo, 'tendencia-real')), cantidad)
                 self.assertTrue(all(g.get('transform').endswith(tamano) for g in dibujo.iter('g')))
-                nombres = [(float(e.get('x')), 6.5 * len(e.text)) for e in self.eje(dibujo, 'middle')]
+                nombres = [(float(e.get('x')), 7.5 * len(e.text)) for e in self.eje(dibujo, 'middle')]
                 self.assertGreater(len(nombres), 3)
                 for (x, ancho), (siguiente, _) in zip(nombres, nombres[1:]):
                     self.assertGreater(siguiente - x, ancho)
@@ -6366,7 +6616,7 @@ class GraficoTendenciaTests(DatosPresupuesto, TestCase):
 
     def test_un_nombre_largo_se_corta_solo_en_el_eje(self):
         largo = 'Ventas de <enero> & febrero'
-        self.una_linea([10, 20, 30, 40, 50], 1, [largo])
+        self.una_linea([10, 20, 30, 40, 50], 2, [largo])
         respuesta = self.ver()
         dibujo = self.dibujo(respuesta)
         self.assertEqual(self.textos(dibujo, 'middle')[0], 'Ventas de <ener…')
@@ -6750,7 +7000,7 @@ class EmpresaFijadaTests(DatosPresupuesto, TestCase):
         'categoria_empresas': '/empresas/{}/categorias/',
         'historial_empresas': '/empresas/{}/historial/',
         'precio_empresas': '/empresas/{}/precios/',
-        'proyeccion': '/proyeccion/?empresa={}',
+        'proyeccion_unidades': '/proyeccion/unidades/?empresa={}',
         'participacion': '/participacion/?empresa={}',
         'descuentos': '/descuentos/?empresa={}',
         'contado_credito': '/contado-credito/?empresa={}',
@@ -6758,7 +7008,7 @@ class EmpresaFijadaTests(DatosPresupuesto, TestCase):
         'resumen': '/resumen/?empresa={}',
     }
     # Las diez pantallas que tenían "Cambiar de empresa".
-    PANTALLAS = [*OPCIONES.values(), '/proyeccion/unidades/?empresa={}']
+    PANTALLAS = [*OPCIONES.values(), '/proyeccion/?empresa={}']
 
     @classmethod
     def setUpTestData(cls):
@@ -6961,9 +7211,11 @@ class EmpresaFijadaTests(DatosPresupuesto, TestCase):
             with self.subTest(opcion=nombre):
                 respuesta = self.client.get(reverse(nombre))
                 self.assertRedirects(respuesta, direccion.format(self.alfa.pk))
-        # Los accesos rápidos de Inicio usan "proyeccion" y "resumen": abren lo mismo.
-        respuesta = self.client.get(reverse('proyeccion_unidades'), follow=True)
-        self.assertEqual(respuesta.redirect_chain[-1][0], self.OPCIONES['proyeccion'].format(self.alfa.pk))
+        # La dirección de la recta sin empresa abre "Proyección" (F-A21).
+        respuesta = self.client.get(reverse('proyeccion'), follow=True)
+        self.assertEqual(
+            respuesta.redirect_chain[-1][0], self.OPCIONES['proyeccion_unidades'].format(self.alfa.pk)
+        )
 
     def test_sin_fijada_las_opciones_piden_elegir(self):
         for nombre in self.OPCIONES:
@@ -7175,3 +7427,563 @@ class EmpresaFijadaTests(DatosPresupuesto, TestCase):
                 with self.subTest(url=nombre, valor=valor):
                     respuesta = self.client.get(reverse(nombre), {'empresa': valor})
                     self.assertEqual(respuesta.status_code, 404)
+
+
+class PestanasProyeccionTests(DatosPresupuesto, TestCase):
+    """F-A21 (TI-00.6): "Proyección" y "Cómo se calculó" son dos pestañas de la misma empresa."""
+
+    PESTANAS = [('proyeccion_unidades', 'Proyección'), ('proyeccion', 'Cómo se calculó')]
+    VENTAS = {'General': [10, 20, 30, 40, 50]}
+
+    def pestanas(self, respuesta):
+        """(dirección, texto, si es la activa) de cada pestaña."""
+        html = respuesta.content.decode()
+        (barra,) = re.findall(r'<nav class="pestanas"[^>]*>(.*?)</nav>', html, re.S)
+        return [
+            (direccion, texto, 'aria-current="page"' in otros)
+            for direccion, otros, texto in re.findall(r'<a href="([^"]+)"([^>]*)>([^<]+)</a>', barra)
+        ]
+
+    def comprobar_pestanas(self, activa):
+        """Abre la pestaña y comprueba las dos: la activa y a dónde lleva cada una."""
+        respuesta = self.client.get(self.url_de(activa))
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(self.pestanas(respuesta), [
+            (self.url_de(nombre), texto, nombre == activa) for nombre, texto in self.PESTANAS
+        ])
+        return respuesta
+
+    def tarjetas(self):
+        """{dirección: texto} de las tarjetas para elegir empresa."""
+        html = self.client.get(reverse('proyeccion_unidades')).content.decode()
+        return {
+            direccion: ' '.join(re.sub(r'<[^>]+>', ' ', tarjeta).split())
+            for direccion, tarjeta in re.findall(
+                r'<a class="tarjeta-elegir" href="([^"]+)">(.*?)</a>', html, re.S
+            )
+        }
+
+    def test_las_dos_pestanas_llevan_a_la_misma_empresa(self):
+        self.crear(self.VENTAS)
+        for momento in ('sin proyectar', 'proyectada'):
+            for nombre, _ in self.PESTANAS:
+                with self.subTest(momento=momento, pestana=nombre):
+                    respuesta = self.comprobar_pestanas(nombre)
+                    self.assertContains(
+                        respuesta, '<h1 class="titulo-pagina">Proyección de Empresa de prueba</h1>', count=1
+                    )
+                    # Los botones que cambiaban de pantalla ya no hacen falta.
+                    self.assertNotContains(respuesta, 'Ver la recta')
+                    self.assertNotContains(respuesta, 'Ir a proyectar')
+                    # El menú sigue marcando "Proyección" en las dos.
+                    self.assertContains(
+                        respuesta,
+                        '<a href="/proyeccion/unidades/" class="menu-opcion activa" aria-current="page">',
+                        count=1,
+                    )
+            self.proyectar()
+
+    def test_con_menos_de_5_periodos_tambien_salen(self):
+        self.crear({'General': [10, 20, 30, 40]})
+        for nombre, _ in self.PESTANAS:
+            with self.subTest(pestana=nombre):
+                self.assertContains(self.comprobar_pestanas(nombre), 'hay 4.')
+
+    def test_la_descripcion_usa_el_periodo_y_la_unidad_de_la_empresa(self):
+        self.crear(self.VENTAS)
+        casos = {
+            TipoPeriodo.SEMANAL: 'las próximas semanas',
+            TipoPeriodo.MENSUAL: 'los próximos meses',
+            TipoPeriodo.TRIMESTRAL: 'los próximos trimestres',
+            TipoPeriodo.ANUAL: 'los próximos años',
+        }
+        for tipo, periodos in casos.items():
+            Empresa.objects.filter(pk=self.empresa.pk).update(tipo_periodo=tipo, unidad_medida='litros')
+            for nombre, _ in self.PESTANAS:
+                with self.subTest(tipo=tipo, pestana=nombre):
+                    self.assertContains(
+                        self.client.get(self.url_de(nombre)),
+                        f'Ventas esperadas en {periodos}, en litros, según las ventas registradas.',
+                    )
+
+    def test_empresa_sin_presupuesto_principal(self):
+        """El menú entra por "Proyección": avisa, igual que la recta, en lugar de dar 404."""
+        self.empresa = Empresa.objects.create(nombre='Sin presupuesto')
+        for nombre, _ in self.PESTANAS:
+            with self.subTest(pestana=nombre):
+                respuesta = self.comprobar_pestanas(nombre)
+                self.assertContains(respuesta, 'no tiene un «Presupuesto principal»', count=1)
+                self.assertNotContains(respuesta, 'name="horizonte"')
+        for datos in ({'horizonte': 3}, {'accion': 'guardar_referencia'}):
+            with self.subTest(datos=datos):
+                respuesta = self.client.post(self.url_de('proyeccion_unidades'), datos)
+                self.assertContains(respuesta, 'no tiene un «Presupuesto principal»', count=1)
+
+    # Elegir una empresa
+
+    def test_elegir_empresa(self):
+        self.crear(self.VENTAS)
+        proyectada = self.url_de('proyeccion_unidades')
+        self.proyectar()
+        Empresa.objects.filter(pk=self.empresa.pk).update(nombre='Norte')
+        self.crear({'General': [7]})
+        sin_proyectar = self.url_de('proyeccion_unidades')
+        Empresa.objects.filter(pk=self.empresa.pk).update(nombre='Sur', tipo_periodo=TipoPeriodo.SEMANAL)
+        nueva = crear_empresa('Zona', 'cajas', TipoPeriodo.ANUAL)
+        self.assertEqual(self.tarjetas(), {
+            proyectada: 'N Norte 5 meses registrados Con proyección',
+            sin_proyectar: 'S Sur 1 semana registrada Faltan 4 semanas',
+            f"{reverse('proyeccion_unidades')}?empresa={nueva.pk}": 'Z Zona Anual Falta registrar el historial',
+        })
+
+    def test_elegir_empresa_dice_cuantos_periodos_faltan(self):
+        """Con historial pero sin el mínimo para proyectar; con el mínimo, "Sin proyección"."""
+        casos = [
+            (TipoPeriodo.SEMANAL, 2, '2 semanas registradas Faltan 3 semanas'),
+            (TipoPeriodo.MENSUAL, 4, '4 meses registrados Falta 1 mes'),
+            (TipoPeriodo.ANUAL, 1, '1 año registrado Faltan 4 años'),
+            (TipoPeriodo.TRIMESTRAL, 5, '5 trimestres registrados Sin proyección'),
+        ]
+        for numero, (tipo, cantidad, texto) in enumerate(casos):
+            with self.subTest(tipo=tipo, cantidad=cantidad):
+                self.crear({'General': [10] * cantidad})
+                Empresa.objects.filter(pk=self.empresa.pk).update(nombre=f'E{numero}', tipo_periodo=tipo)
+                self.assertEqual(
+                    self.tarjetas()[self.url_de('proyeccion_unidades')], f'E E{numero} {texto}'
+                )
+
+    def test_elegir_empresa_con_proyeccion_y_pocos_periodos(self):
+        """Si ya hay una proyección guardada, se dice eso aunque después se quiten periodos."""
+        self.crear(self.VENTAS)
+        self.proyectar()
+        servicios.eliminar_ultimo_periodo(self.presupuesto)
+        (texto,) = self.tarjetas().values()
+        self.assertEqual(texto, 'E Empresa de prueba 4 meses registrados Con proyección')
+
+    def test_elegir_empresa_cuenta_el_historial_de_hoy(self):
+        """Un periodo registrado después de proyectar también cuenta."""
+        self.crear(self.VENTAS)
+        self.proyectar()
+        self.presupuesto.periodos_historicos.create(numero=6, etiqueta='Periodo 6')
+        (texto,) = self.tarjetas().values()
+        self.assertEqual(texto, 'E Empresa de prueba 6 meses registrados Con proyección')
+
+    def test_elegir_empresa_sin_empresas(self):
+        respuesta = self.client.get(reverse('proyeccion_unidades'))
+        self.assertContains(respuesta, 'Todavía no hay empresas registradas.')
+        self.assertContains(respuesta, f'href="{reverse("empresa_crear")}"')
+
+
+class ComoSeCalculoTests(DatosPresupuesto, TestCase):
+    """F-A21 (TI-00.6), parte 2: los cuatro cuadros de "Cómo se calculó"."""
+
+    def ver(self):
+        return self.client.get(self.url_de('proyeccion'))
+
+    def texto(self, respuesta=None):
+        """Lo que se lee en la pantalla, sin etiquetas y con un solo espacio."""
+        html = (respuesta or self.ver()).content.decode()
+        return ' '.join(re.sub(r'<[^>]+>', ' ', html).split())
+
+    def empresa_con(self, **cambios):
+        Empresa.objects.filter(pk=self.empresa.pk).update(**cambios)
+
+    def test_cuatro_cuadros_numerados(self):
+        self.crear({'General': [10, 20, 30, 40, 50]})
+        self.assertEqual(
+            re.findall(
+                r'<span class="cuadro-numero" aria-hidden="true">(\d)</span>.*?<h2[^>]*>(.*?)</h2>',
+                self.ver().content.decode(), re.S,
+            ),
+            [('1', 'Historial y sumas'), ('2', 'Pendiente e intercepto'),
+             ('3', 'Ecuación de la recta'), ('4', 'Confiabilidad')],
+        )
+
+    def test_palabras_del_periodo_y_unidad_de_la_empresa(self):
+        self.crear({'General': [10, 20, 30, 40, 50]})
+        for tipo, uno in ((TipoPeriodo.SEMANAL, 'semana'), (TipoPeriodo.MENSUAL, 'mes'),
+                          (TipoPeriodo.TRIMESTRAL, 'trimestre'), (TipoPeriodo.ANUAL, 'año')):
+            self.empresa_con(tipo_periodo=tipo, unidad_medida='litros')
+            respuesta = self.ver()
+            texto = self.texto(respuesta)
+            self.assertContains(respuesta, f'<th scope="col">{uno.capitalize()}</th>')
+            for frase in (
+                f'Y es el total de litros de cada {uno}. X es su número de orden.',
+                f'Con ella se proyecta cada {uno}.',
+                f'Ŷ es lo que marca la recta en cada {uno}.',
+                # La interpretación es la de calculos, sin cambiar palabras (D-A1).
+                'Cada periodo se venden en promedio 10,0000 unidades más.',
+            ):
+                with self.subTest(tipo=tipo, frase=frase):
+                    self.assertIn(frase, texto)
+
+    # El ejemplo
+
+    def test_ejemplo_con_cp_01(self):
+        """El primer periodo por proyectar, con el valor de CP-03."""
+        self.caso_1()
+        for numero, mes in ((4, 'Abril 2026'), (5, 'Mayo 2026')):
+            self.presupuesto.periodos_historicos.filter(numero=numero).update(etiqueta=mes)
+        self.assertIn(
+            'Ejemplo, junio 2026 (X = 6): 760,0000 + 80,0000 × 6 = 1 240,0000, '
+            'que se redondea a 1 240 unidades.',
+            self.texto(),
+        )
+
+    def test_ejemplo_con_los_signos(self):
+        """Con b o a negativas y con un resultado negativo no queda "+ −" ni el guion del teclado."""
+        casos = [
+            # b negativa y resultado negativo: se muestra tal cual, sin cambiarlo por 0.
+            ([90, 70, 50, 30, 10], '110,0000 − 20,0000 × 6 = −10,0000, que se redondea a −10 unidades.'),
+            # a negativa.
+            ([0, 0, 0, 10, 10], '−5,0000 + 3,0000 × 6 = 13,0000, que se redondea a 13 unidades.'),
+            # b = 0.
+            ([10] * 5, '10,0000 + 0,0000 × 6 = 10,0000, que se redondea a 10 unidades.'),
+            # Entre −1 y 0: el signo no se pierde.
+            ([8, 6, 5, 3, 1], '9,7000 − 1,7000 × 6 = −0,5000, que se redondea a −1 unidades.'),
+        ]
+        for serie, ejemplo in casos:
+            with self.subTest(serie=serie):
+                self.crear({'General': serie})
+                self.empresa_con(nombre=f'Empresa {serie}')
+                texto = self.texto()
+                self.assertIn(ejemplo, texto)
+                self.assertNotIn('+ −', texto)
+                self.assertNotRegex(texto, r'[=ab] ?-\d|= -')
+
+    def test_pendiente_intercepto_y_ecuacion_con_signo_menos(self):
+        self.crear({'General': [0, 0, 0, 10, 10]})
+        self.assertIn('a = −5,0000', self.texto())
+        self.assertIn('Y = −5,0000 + 3,0000X', self.texto())
+        self.empresa_con(nombre='Otra')
+        self.crear({'General': [90, 70, 50, 30, 10]})
+        self.assertIn('b = −20,0000', self.texto())
+        self.assertIn('Y = 110,0000 − 20,0000X', self.texto())
+
+    def test_ejemplo_con_a_y_b_completos(self):
+        """Con a y b de 4 decimales daría otro resultado; el ejemplo da el que se proyecta."""
+        self.crear({'General': [10000, 10000, 10000, 10000, 10000, 10001]})
+        # b = 1/7 y a = 9999,6667: a mano, con 4 decimales, saldría 10 000,6670.
+        self.assertIn('× 7 = 10 000,6667, que se redondea a 10 001 unidades.', self.texto())
+        self.proyectar(horizonte=1)
+        self.assertEqual(
+            DetalleProyeccion.objects.get(proyeccion__presupuesto=self.presupuesto, categoria=None).unidades,
+            10001,
+        )
+
+    # Avisos
+
+    def test_aviso_de_pendiente_de_recalcular(self):
+        self.crear({'General': [10, 20, 30, 40, 50]})
+        titulo = 'La proyección está pendiente de recalcular.'
+        propio = (
+            'Estos números salen del historial de hoy y pueden no coincidir con los de "Proyección", '
+            'que muestra la última guardada.'
+        )
+        self.assertNotIn(titulo, self.texto())
+        self.proyectar()
+        self.assertNotIn(titulo, self.texto())
+        servicios.eliminar_ultimo_periodo(self.presupuesto)
+        # Sin recta no hay números que comparar: solo dice dónde está lo guardado.
+        texto = self.texto()
+        self.assertEqual(texto.count(titulo), 1)
+        self.assertNotIn(propio, texto)
+        self.assertIn('En "Proyección" se sigue viendo la última guardada.', texto)
+        self.assertIn('hay 4.', texto)
+        servicios.agregar_periodo(self.presupuesto, 'M5', dict.fromkeys(self.claves.values(), 70))
+        respuesta = self.ver()
+        texto = self.texto(respuesta)
+        self.assertEqual(texto.count(titulo), 1)
+        self.assertIn(propio, texto)
+        self.assertNotIn('Ir a proyectar otra vez', texto)
+
+    def test_valor_de_referencia_al_final(self):
+        self.crear({'General': [10, 20, 30, 40, 50]})
+        self.assertNotIn('Valor de referencia', self.texto())
+        nota = 'Se muestra aparte y no reemplaza los valores calculados.'
+        for a, b, esperado in ((Decimal('3'), Decimal('-2.5'), 'a = 3,0000 y b = −2,5000.'),
+                               (Decimal('3'), None, 'a = 3,0000.'),
+                               (None, Decimal('0'), 'b = 0,0000.')):
+            with self.subTest(a=a, b=b):
+                Presupuesto.objects.filter(pk=self.presupuesto.pk).update(a_referencia=a, b_referencia=b)
+                self.assertIn(f'Valor de referencia: {esperado} {nota}', self.texto())
+
+    # b o a que son 0 salvo por la precisión
+
+    def test_un_cero_no_lleva_signo_menos(self):
+        """Con estas ventas a vale 0, pero la división da −0,00…01."""
+        self.crear({'General': [0, 2, 0, 9, 9, 3, 6]})
+        self.proyectar()
+        texto = self.texto()
+        for frase in ('a = 0,0000', 'Y = 0,0000 + 1,0357X', '0,0000 + 1,0357 × 8 = 8,2857'):
+            self.assertIn(frase, texto)
+        # "Proyección" ya no escribe la ecuación (F-A21): ahí la a se ve en la comparación.
+        for pantalla, frase in (('proyeccion', '0,0000 + 1,0357X'), ('resumen', '0,0000 + 1,0357X'),
+                                ('proyeccion_unidades', 'Oficial 0,0000 1,0357')):
+            with self.subTest(pantalla=pantalla):
+                texto = ' '.join(self.texto(self.client.get(self.url_de(pantalla))).split())
+                self.assertNotRegex(texto, '[-−]0,0000')
+                self.assertIn(frase, texto)
+
+    def test_una_pendiente_casi_cero_y_negativa(self):
+        """La ecuación, el ejemplo y la interpretación dicen lo mismo: ni "−0,0000" ni "menos"."""
+        casi = replace(views.calcular_recta([10] * 5), b=Decimal('-1E-27'))
+        self.crear({'General': [10] * 5})
+        with patch('web.views.calcular_recta', return_value=casi):
+            texto = self.texto()
+        for frase in ('b = 0,0000', 'Y = 10,0000 + 0,0000X', '10,0000 + 0,0000 × 6 = 10,0000',
+                      'Cada periodo se venden en promedio 0,0000 unidades más.'):
+            self.assertIn(frase, texto)
+
+
+class ParteDeArribaProyeccionTests(DatosPresupuesto, TestCase):
+    """F-A21 (TI-00.6), parte 3: avisos, tarjetas, fila para proyectar y primera vez."""
+
+    PENDIENTE = 'La proyección está pendiente de recalcular.'
+    BAJA = 'La confiabilidad es baja.'
+    NEGATIVOS = 'La proyección tiene valores negativos y no se guardó.'
+    GRANDES = 'La proyección no se guardó: hay cifras demasiado grandes.'
+    CORTO = 'No se puede proyectar.'
+    PRIMERA = 'Todavía no hay una proyección'
+
+    def ver(self):
+        return self.client.get(self.url_de('proyeccion_unidades'))
+
+    def enviar(self, horizonte):
+        return self.client.post(self.url_de('proyeccion_unidades'), {'horizonte': horizonte})
+
+    def texto(self, respuesta):
+        html = respuesta.content.decode()
+        return ' '.join(re.sub(r'<[^>]+>', ' ', html).split())
+
+    def tarjetas(self, respuesta=None):
+        """[(valor, detalle)] de las tarjetas, en orden."""
+        return re.findall(
+            r'<div class="tarjeta-dato">\s*<strong>(.*?)</strong>\s*<span>(.*?)</span>\s*</div>',
+            (respuesta or self.ver()).content.decode(), re.S,
+        )
+
+    def avisos(self, respuesta):
+        """Los títulos de los avisos, en el orden en que se leen."""
+        return re.findall(
+            r'<div class="aviso aviso-(?:error|advertencia)"[^>]*>.*?<strong>(.*?)</strong>',
+            respuesta.content.decode(), re.S,
+        )
+
+    def empresa_con(self, **cambios):
+        Empresa.objects.filter(pk=self.empresa.pk).update(**cambios)
+
+    def nombrar(self, *nombres):
+        for numero, nombre in enumerate(nombres, start=1):
+            self.presupuesto.periodos_historicos.filter(numero=numero).update(etiqueta=nombre)
+
+    def pendiente(self):
+        """Quita y agrega un periodo: queda pendiente, con el mismo mínimo de periodos."""
+        servicios.eliminar_ultimo_periodo(self.presupuesto)
+        servicios.agregar_periodo(self.presupuesto, 'M5', dict.fromkeys(self.claves.values(), 70))
+
+    # Tarjetas
+
+    def test_tarjetas_con_cp_01_y_cp_03(self):
+        self.caso_1()
+        self.nombrar('Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo')
+        self.proyectar()
+        self.assertEqual(self.tarjetas(), [
+            ('3 960 unidades', 'en total, de junio a agosto'),
+            ('+80,0 unidades', 'cada mes, en promedio'),
+            ('Alta', 'confiabilidad (R² = 0,9907)'),
+        ])
+
+    def test_tarjetas_con_un_solo_periodo_y_otro_tipo(self):
+        self.crear({'General': [10, 20, 30, 40, 50]})
+        self.empresa_con(tipo_periodo=TipoPeriodo.SEMANAL, unidad_medida='cajas')
+        self.nombrar('Semana 1', 'Semana 2', 'Semana 3', 'Semana 4', 'Semana 5')
+        self.proyectar(1)
+        self.assertEqual(self.tarjetas()[:2], [
+            ('60 cajas', 'en total, en Semana 6'), ('+10,0 cajas', 'cada semana, en promedio'),
+        ])
+        self.empresa_con(tipo_periodo=TipoPeriodo.MENSUAL)
+        self.nombrar('Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio')
+        self.proyectar(1)
+        self.assertEqual(self.tarjetas()[0], ('60 cajas', 'en total, en julio'))
+
+    def test_tarjeta_de_la_pendiente(self):
+        """Signo y 1 decimal; 0 sin signo; 4 decimales si con 1 se vería 0,0 sin serlo."""
+        self.crear({'General': [10, 20, 30, 40, 50]})
+        self.proyectar()
+        casos = [
+            ('-5.88571429', '−5,9'), ('8.65', '+8,7'), ('1234.56', '+1 234,6'), ('0.05', '+0,1'),
+            ('0', '0'), ('0.0412', '+0,0412'), ('-0.0412', '−0,0412'), ('-0.00000001', '0'),
+        ]
+        for b, texto in casos:
+            with self.subTest(b=b):
+                self.presupuesto.proyecciones.update(b=Decimal(b))
+                self.assertEqual(self.tarjetas()[1], (f'{texto} unidades', 'cada mes, en promedio'))
+
+    def test_tarjeta_de_la_confiabilidad(self):
+        for numero, (serie, r2, nivel, _) in enumerate(SeccionConfiabilidad.NIVELES):
+            with self.subTest(serie=serie):
+                self.crear({'General': serie})
+                self.empresa_con(nombre=f'E{numero}')
+                self.proyectar()
+                detalle = 'confiabilidad' if r2 == 'No aplica' else f'confiabilidad ({r2})'
+                self.assertEqual(self.tarjetas()[2], (nivel, detalle))
+        # Guardada antes de que existiera el R².
+        self.presupuesto.proyecciones.update(
+            r2=None, confiabilidad=Proyeccion.Confiabilidad.NO_APLICA, b=Decimal('3')
+        )
+        self.assertEqual(self.tarjetas()[2], ('Sin calcular', 'confiabilidad'))
+
+    def test_tarjetas_de_la_guardada_y_no_del_historial_de_hoy(self):
+        self.caso_1()
+        antes = self.tarjetas()
+        self.assertEqual(len(antes), 3)
+        self.pendiente()
+        self.assertEqual(self.tarjetas(), antes)
+
+    # Avisos
+
+    def test_sin_nada_que_avisar(self):
+        self.caso_1()
+        self.assertEqual(self.avisos(self.ver()), [])
+
+    def test_varios_avisos_juntos_y_sin_repetir(self):
+        self.crear({'General': [200, 230, 210, 250, 240]})
+        self.precios({'General': '1'})  # Sin precio saldría también su aviso, más abajo.
+        self.proyectar()
+        self.assertEqual(self.avisos(self.ver()), [self.BAJA])
+        servicios.eliminar_ultimo_periodo(self.presupuesto)
+        self.assertEqual(self.avisos(self.ver()), [self.CORTO, self.PENDIENTE, self.BAJA])
+        servicios.agregar_periodo(self.presupuesto, 'M5', dict.fromkeys(self.claves.values(), 2147483647))
+        respuesta = self.enviar(3)
+        self.assertEqual(self.avisos(respuesta), [self.GRANDES, self.PENDIENTE, self.BAJA])
+        self.assertEqual(self.texto(respuesta).count('Sigue guardada la proyección anterior.'), 1)
+        self.assertEqual(len(self.tarjetas(respuesta)), 3)
+
+    def test_aviso_sin_confiabilidad_guardada_no_lleva_boton(self):
+        """El botón abriría esta misma pantalla; en "Resumen" sí hace falta."""
+        self.caso_1()
+        self.presupuesto.proyecciones.update(r2=None, confiabilidad=Proyeccion.Confiabilidad.NO_APLICA)
+        titulo = 'Esta proyección no tiene su confiabilidad calculada.'
+        respuesta = self.ver()
+        self.assertEqual(self.avisos(respuesta), [titulo])
+        self.assertNotContains(respuesta, 'Ir a proyectar otra vez')
+        self.assertContains(self.client.get(self.url_de('resumen')), 'Ir a proyectar otra vez', count=1)
+
+    # Fila para proyectar
+
+    def casilla(self, respuesta):
+        (casilla,) = re.findall(r'<input[^>]*name="horizonte"[^>]*>', respuesta.content.decode())
+        return casilla
+
+    def test_fila_para_proyectar(self):
+        self.crear({'General': [10, 20, 30, 40, 50]})
+        self.proyectar()
+        for tipo, varios in ((TipoPeriodo.SEMANAL, 'Semanas'), (TipoPeriodo.MENSUAL, 'Meses'),
+                             (TipoPeriodo.TRIMESTRAL, 'Trimestres'), (TipoPeriodo.ANUAL, 'Años')):
+            with self.subTest(tipo=tipo):
+                self.empresa_con(tipo_periodo=tipo)
+                respuesta = self.ver()
+                self.assertContains(
+                    respuesta, f'<label for="id_horizonte">{varios} a proyectar</label>', count=1
+                )
+                self.assertContains(respuesta, '>De 1 a 12</small>', count=1)
+                self.assertContains(respuesta, 'Guardada el ', count=1)
+                self.assertNotContains(respuesta, self.PRIMERA)
+
+    def test_horizonte_no_valido(self):
+        """El error junto a la casilla, lo escrito y el último resultado; no se guarda nada."""
+        self.caso_1()
+        antes = self.tarjetas()
+        for valor in ('0', '13', '2.5', 'abc', ''):
+            with self.subTest(valor=valor):
+                respuesta = self.enviar(valor)
+                self.assertContains(
+                    respuesta,
+                    '<small class="error-campo" id="id_horizonte_error">'
+                    'Escribe un número entero de 1 a 12.</small>', count=1,
+                )
+                casilla = self.casilla(respuesta)
+                if valor:
+                    self.assertIn(f'value="{valor}"', casilla)
+                else:
+                    self.assertNotIn('value=', casilla)
+                self.assertIn('aria-invalid="true"', casilla)
+                self.assertIn('id_horizonte_error', casilla)
+                self.assertIn(' autofocus', casilla)
+                # Con type="number" el navegador borraría lo que no es un número.
+                self.assertIn('type="text"', casilla)
+                self.assertEqual(self.tarjetas(respuesta), antes)
+                self.assertContains(respuesta, LISTA, count=1)
+                self.assertContains(respuesta, 'id="comparar"')
+                self.assertEqual(self.presupuesto.proyecciones.count(), 1)
+                self.presupuesto.refresh_from_db()
+                self.assertEqual(self.presupuesto.horizonte, 3)
+        self.assertNotIn('autofocus', self.casilla(self.ver()))
+
+    # Primera vez
+
+    def test_primera_vez(self):
+        self.crear({'General': [10, 20, 30, 40, 50, 60]})
+        self.nombrar('Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio')
+        respuesta = self.ver()
+        texto = self.texto(respuesta)
+        self.assertContains(respuesta, f'<h2 id="titulo-primera">{self.PRIMERA}</h2>', count=1)
+        self.assertIn('Se calcula con las 6 ventas mensuales que registraste, de enero a junio.', texto)
+        self.assertIn('Mientras más lejana es la proyección, mayor es la incertidumbre.', texto)
+        self.assertIn('value="3"', self.casilla(respuesta))
+        for ajeno in ('Guardada el', LISTA, 'tarjeta-dato', '<table'):
+            self.assertNotContains(respuesta, ajeno)
+        self.assertEqual(self.avisos(respuesta), [])
+        for tipo, ventas in ((TipoPeriodo.SEMANAL, 'semanales'), (TipoPeriodo.TRIMESTRAL, 'trimestrales'),
+                             (TipoPeriodo.ANUAL, 'anuales')):
+            with self.subTest(tipo=tipo):
+                self.empresa_con(tipo_periodo=tipo)
+                self.assertIn(f'las 6 ventas {ventas} que registraste', self.texto(self.ver()))
+
+    def test_primera_vez_con_un_error(self):
+        self.crear({'General': [10, 20, 30, 40, 50]})
+        respuesta = self.enviar('13')
+        self.assertContains(respuesta, self.PRIMERA, count=1)
+        self.assertContains(respuesta, 'Escribe un número entero de 1 a 12.', count=1)
+        self.assertIn('value="13"', self.casilla(respuesta))
+        self.assertFalse(self.presupuesto.proyecciones.exists())
+
+    # Lo que no se guarda
+
+    def test_con_negativos_solo_avisos_y_tabla(self):
+        self.crear({'General': [500, 400, 300, 200, 100]})
+        for momento in ('sin guardada', 'con guardada'):
+            with self.subTest(momento=momento):
+                cuantas = self.presupuesto.proyecciones.count()
+                respuesta = self.enviar(3)
+                self.assertEqual(self.avisos(respuesta), [self.NEGATIVOS])
+                self.assertEqual(self.tarjetas(respuesta), [])
+                self.assertContains(respuesta, '<td class="celda-numero valor-negativo">−100</td>', count=1)
+                self.assertContains(
+                    respuesta, 'Sigue guardada la proyección anterior.', count=int(cuantas > 0)
+                )
+                for ajeno in (self.PRIMERA, 'Guardada el', 'Tendencia de las ventas', 'id="comparar"',
+                              'Por categoría y producto'):
+                    self.assertNotContains(respuesta, ajeno)
+                # La casilla sigue, para probar con menos periodos.
+                self.assertIn('value="3"', self.casilla(respuesta))
+                self.assertEqual(self.presupuesto.proyecciones.count(), cuantas)
+            self.proyectar(1)
+
+    # Menos de 5 periodos
+
+    def test_con_menos_de_5_periodos(self):
+        self.caso_1()
+        antes = self.tarjetas()
+        servicios.eliminar_ultimo_periodo(self.presupuesto)
+        respuesta = self.ver()
+        self.assertNotContains(respuesta, 'name="horizonte"')
+        self.assertEqual(self.tarjetas(respuesta), antes)
+        self.assertContains(respuesta, 'Guardada el ', count=1)
+        # Sin una guardada: solo el motivo.
+        self.presupuesto.proyecciones.all().delete()
+        respuesta = self.ver()
+        self.assertEqual(self.tarjetas(respuesta), [])
+        self.assertNotContains(respuesta, self.PRIMERA)
+        self.assertContains(respuesta, self.CORTO, count=1)

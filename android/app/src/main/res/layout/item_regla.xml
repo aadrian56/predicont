@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Una regla de la contraseña nueva, con su signo. Lo pone todo CrearClaveFragment. -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:accessibilityLiveRegion="polite"
+    android:drawablePadding="10dp"
+    android:gravity="center_vertical"
+    android:includeFontPadding="false"
+    android:textSize="15sp"
+    tools:drawableStart="@drawable/regla_pendiente"
+    tools:text="@string/regla_largo"
+    tools:textColor="@color/texto_ayuda" />

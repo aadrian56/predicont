@@ -1,0 +1,10 @@
+{# F-A21: la casilla y el botón para proyectar. Recibe form y palabras (las del tipo de periodo). #}
+<form method="post" class="fila-proyectar" novalidate>
+    {% csrf_token %}
+    <label for="{{ form.horizonte.id_for_label }}">{{ palabras.varios|capfirst }} a proyectar</label>
+    {{ form.horizonte }}
+    <small id="{{ form.horizonte.id_for_label }}_helptext">{{ form.horizonte.help_text }}</small>
+    {% if form.horizonte.errors %}<small class="error-campo" id="{{ form.horizonte.id_for_label }}_error">{{ form.horizonte.errors|join:" " }}</small>{% endif %}
+    <button type="submit" class="boton boton-amarillo">Proyectar y guardar</button>
+    {% if vigente %}<span class="fila-proyectar-fecha">Guardada el {{ vigente.fecha_calculo|date:"d/m/Y" }} a las {{ vigente.fecha_calculo|date:"H:i" }}</span>{% endif %}
+</form>
