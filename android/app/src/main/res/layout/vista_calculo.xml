@@ -10,11 +10,12 @@
     android:paddingBottom="14dp">
 
     <TextView
+        android:id="@+id/que_es_r2"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="@string/calculo_que_es_r2"
         android:textColor="@color/texto_ayuda"
-        android:textSize="14sp" />
+        android:textSize="14sp"
+        tools:text="@string/calculo_que_es_r2" />
 
     <TextView
         android:id="@+id/r2"

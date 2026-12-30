@@ -44,7 +44,7 @@
     <string name="confiabilidad_significa_media">Siguen la tendencia, con algunas variaciones.</string>
 
     <!-- "Ver cómo se calculó". Las fórmulas son las de la web. -->
-    <string name="calculo_que_es_r2">Coeficiente R² (es Alta desde 0,90 y Media desde 0,70)</string>
+    <string name="calculo_que_es_r2">Coeficiente R² (es Alta desde %1$s y Media desde %2$s)</string>
     <string name="calculo_ecuacion">Ecuación de la tendencia</string>
     <string name="calculo_formula_b">b = (n·ΣXY − ΣX·ΣY) / (n·ΣX² − (ΣX)²)</string>
     <string name="calculo_formula_a">a = (ΣY − b·ΣX) / n</string>

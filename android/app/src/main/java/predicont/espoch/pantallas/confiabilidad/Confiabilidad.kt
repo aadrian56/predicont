@@ -13,6 +13,7 @@ import predicont.espoch.pantallas.comun.Texto
 import predicont.espoch.pantallas.comun.conCuatroDecimales
 import predicont.espoch.pantallas.comun.entero
 import predicont.espoch.pantallas.comun.hastaDecimales
+import predicont.espoch.pantallas.comun.monto
 import predicont.espoch.pantallas.comun.porcentaje
 import predicont.espoch.pantallas.comun.porcentajeCorto
 import predicont.espoch.pantallas.comun.unidades
@@ -174,11 +175,20 @@ fun escala(tendencia: List<PeriodoTendencia>): Escala {
 data class Suma(val nombre: Texto, val valor: String)
 
 /** Lo que se lee en "Ver cómo se calculó". */
-data class Calculo(val r2: Texto, val ecuacion: String, val sumas: List<Suma>, val b: Texto, val a: Texto)
+data class Calculo(
+    /** "Coeficiente R² (es Alta desde 0,90 y Media desde 0,70)", con los límites de [Nivel]. */
+    val queEsR2: Texto,
+    val r2: Texto,
+    val ecuacion: String,
+    val sumas: List<Suma>,
+    val b: Texto,
+    val a: Texto,
+)
 
 fun calculo(proyeccion: Proyeccion): Calculo = with(proyeccion) {
     fun suma(@StringRes nombre: Int, valor: BigDecimal) = Suma(Texto.Propio(nombre), hastaDecimales(valor, 4))
     Calculo(
+        Texto.Propio(R.string.calculo_que_es_r2, listOf(Nivel.ALTA, Nivel.MEDIA).map { monto(it.desde) }),
         when {
             confiabilidad == NO_APLICA -> Texto.Propio(R.string.calculo_r2_no_aplica)
             r2 == null -> Texto.DeLaApi(SIN_DATO)

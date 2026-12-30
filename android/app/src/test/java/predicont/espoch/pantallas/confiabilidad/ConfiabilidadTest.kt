@@ -272,6 +272,16 @@ class ConfiabilidadTest {
     }
 
     @Test
+    fun `el calculo dice desde que R2 es alta y media`() {
+        val esperado = "Coeficiente R² (es Alta desde 0,90 y Media desde 0,70)"
+
+        // También se lee si no hay R².
+        for (proyeccion in listOf(caso1, Casos.ventasConstantes.proyeccion)) {
+            assertEquals(esperado, Textos.leer(calculo(proyeccion).queEsR2))
+        }
+    }
+
+    @Test
     fun `sin R2 el calculo conserva los demas valores`() {
         val constantes = calculo(Casos.ventasConstantes.proyeccion).leido()
         assertEquals(listOf("No aplica", "Y = 100,0000 + 0,0000X", "b = 0,0000", "a = 100,0000"), constantes.take(4))

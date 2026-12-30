@@ -153,6 +153,7 @@ class ConfiabilidadFragment : Fragment(R.layout.fragment_confiabilidad) {
     }
 
     private fun mostrarCalculo(vista: FragmentConfiabilidadBinding, calculo: Calculo) = with(vista.calculo) {
+        queEsR2.mostrar(calculo.queEsR2)
         r2.mostrar(calculo.r2)
         ecuacion.text = calculo.ecuacion
         sumas.removeAllViews()
