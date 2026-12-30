@@ -963,18 +963,106 @@ details:not([open]) .barra-modo-cerrar {
 
 /* ---------- Gráfico de tendencia (HU-10) ---------- */
 
-.tendencia {
+/* El gráfico y la lista por periodo: uno al lado del otro solo si caben (F-A21). */
+.grafico-y-lista {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    margin-top: 16px;
+}
+
+.grafico-y-lista + h2 {
+    margin-top: 28px;
+}
+
+.cuadro-periodos {
+    min-width: 0;
+    padding: 20px 22px;
+    background: var(--blanco);
+    border: 1px solid var(--borde);
+    border-radius: var(--radio-grande);
+}
+
+.cuadro-periodos h2 {
+    font-size: 18px;
+    overflow-wrap: anywhere;
+}
+
+.cuadro-periodos > p {
     margin-top: 10px;
+    font-size: 14px;
+    color: var(--texto-suave);
+}
+
+.cuadro-periodos > .tabla-calculo {
+    margin-top: 6px;
+}
+
+.cuadro-periodos > .tabla-calculo th {
+    overflow-wrap: anywhere;
+}
+
+.cuadro-periodos > .tabla-calculo tbody td {
+    font-weight: 700;
+    color: var(--texto);
+}
+
+/* De 1 a 6 columnas, según el espacio. */
+.filas-cortas {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(max(120px, (100% - 90px) / 6), 1fr));
+    column-gap: 18px;
+    margin-top: 12px;
+}
+
+.filas-cortas > div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 10px;
+    padding: 9px 0;
+    border-top: 1px solid var(--borde);
+    font-size: 15px;
+}
+
+.filas-cortas dt {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.filas-cortas dd {
+    margin: 0 0 0 auto;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.filas-cortas > .fila-total {
+    grid-column: 1 / -1;
+    border-top: 2px solid var(--grafito);
+    font-weight: 700;
+}
+
+.cuadro-periodos .filas-cortas .valor-negativo,
+.cuadro-periodos > .tabla-calculo .valor-negativo {
+    color: var(--error);
+}
+
+.tendencia-encabezado {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 20px;
+    margin-bottom: 14px;
 }
 
 .tendencia-leyenda {
     display: flex;
     flex-wrap: wrap;
     gap: 6px 20px;
-    margin-bottom: 12px;
     list-style: none;
     color: var(--texto-suave);
-    font-size: 12.5px;
+    font-size: 14px;
 }
 
 .tendencia-leyenda li {
@@ -988,16 +1076,24 @@ details:not([open]) .barra-modo-cerrar {
     overflow-x: auto;
 }
 
+/* Nunca más pequeño que su propio ancho: así la letra no baja de 13 px. */
 .tendencia-dibujo {
     display: block;
     width: 100%;
-    min-width: 760px;
+    min-width: 600px;
+    max-width: 780px;
     height: auto;
+    margin: 0 auto;
+}
+
+.tendencia-dibujo.tendencia-ancho {
+    min-width: 900px;
+    max-width: none;
 }
 
 .tendencia-dibujo text {
     fill: var(--texto-suave);
-    font-size: 12px;
+    font-size: 13px;
 }
 
 .tendencia-dibujo .tendencia-titulo,
@@ -1051,14 +1147,16 @@ details:not([open]) .barra-modo-cerrar {
     fill: transparent;
 }
 
+/* A todo el ancho y con el relleno en la franja, para que toda ella abra y cierre. */
 .tendencia-valores {
-    margin-top: 12px;
-    padding-top: 12px;
-    border-top: 1px solid var(--borde);
+    grid-column: 1 / -1;
+    padding: 0;
 }
 
 .tendencia-valores summary {
-    font-size: 12.5px;
+    padding: 14px 22px;
+    border-radius: var(--radio-grande);
+    font-size: 14px;
     font-weight: 600;
     cursor: pointer;
 }
@@ -1068,8 +1166,8 @@ details:not([open]) .barra-modo-cerrar {
     outline-offset: 2px;
 }
 
-.tendencia-valores .tabla {
-    margin-top: 10px;
+.tendencia-valores .tendencia-marco {
+    margin: 0 22px 14px;
 }
 
 /* ---------- Inicio: panel de control (F-A15) ---------- */
@@ -2717,6 +2815,13 @@ p.cuadro-calculo {
    PANTALLAS PEQUEÑAS
 ========================================================== */
 
+/* Desde aquí el dibujo de 600 entra completo con la lista al lado. */
+@media (min-width: 1240px) {
+    .con-lista-al-lado {
+        grid-template-columns: minmax(0, 1fr) minmax(250px, 27%);
+    }
+}
+
 @media (max-width: 1200px) {
     .atajos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -2837,6 +2942,16 @@ p.cuadro-calculo {
 
     .cuadro-calculo {
         padding: 18px;
+    }
+
+    /* Las cinco columnas entran en un celular de 390. */
+    .tendencia-valores .tendencia-marco {
+        margin: 0 14px 12px;
+    }
+
+    .tendencia-valores .tabla-historial :is(th, td) {
+        padding-left: 5px;
+        padding-right: 5px;
     }
 
     /* "Tus valores" pasa a dos líneas y deja más sitio a las casillas (HU-34). */

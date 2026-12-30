@@ -1,0 +1,31 @@
+{% comment %}
+"Ver los valores del gráfico" (HU-10 y F-A21), en su propio cuadro, debajo del gráfico y de la lista.
+Es para pantallas táctiles y lectores de pantalla. "grafico" sale de _datos_grafico (web/views.py).
+{% endcomment %}
+<details class="cuadro-periodos tendencia-valores">
+    <summary>Ver los valores del gráfico</summary>
+    <div class="tendencia-marco" tabindex="0" role="group" aria-label="Valores del gráfico">
+        <table class="tabla tabla-historial tabla-calculo">
+            <thead>
+                <tr>
+                    <th scope="col">{{ palabras.uno|capfirst }}</th>
+                    <th scope="col" class="celda-numero">X</th>
+                    <th scope="col" class="celda-numero">Ventas reales</th>
+                    <th scope="col" class="celda-numero">Recta</th>
+                    <th scope="col" class="celda-numero">Proyección</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for fila in grafico.filas %}
+                    <tr>
+                        <td>{{ fila.nombre }}</td>
+                        <td class="celda-numero">{{ fila.x }}</td>
+                        <td class="celda-numero">{{ fila.real }}</td>
+                        <td class="celda-numero">{{ fila.recta }}</td>
+                        <td class="celda-numero">{{ fila.proyectado }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</details>

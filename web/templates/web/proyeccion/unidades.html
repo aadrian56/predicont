@@ -32,12 +32,14 @@
         </div>
     </div>
     {% endif %}
-    {% if advertencias %}
+    {% if negativos %}
     <div class="aviso aviso-error" role="alert">
         <span class="aviso-icono" aria-hidden="true">!</span>
         <div>
             <strong>La proyección tiene valores negativos y no se guardó.</strong>
-            {% for advertencia in advertencias %}<p>{{ advertencia }}</p>{% endfor %}
+            {{ negativos }}
+            {# Si está pendiente de recalcular, eso ya lo dice el aviso que sigue. #}
+            {% if hay_guardada and not pendiente_recalculo %}Sigue guardada la proyección anterior.{% endif %}
         </div>
     </div>
     {% endif %}
@@ -58,7 +60,7 @@
 
     {% if error %}
         {% if vigente %}<p class="descripcion-pagina">Guardada el {{ vigente.fecha_calculo|date:"d/m/Y" }} a las {{ vigente.fecha_calculo|date:"H:i" }}</p>{% endif %}
-    {% elif vigente or advertencias %}
+    {% elif vigente or negativos %}
     <div class="cuadro-proyectar">{% include "web/proyeccion/_fila_proyectar.html" %}</div>
     {% else %}
     <section class="cuadro-proyectar cuadro-primera" aria-labelledby="titulo-primera">
@@ -72,41 +74,13 @@
 {% endif %}
 
     {% if filas %}
-        <h2>{% if vigente %}Proyección vigente{% else %}Proyección calculada{% endif %}</h2>
-        <div class="tabla-contenedor">
-            <table class="tabla">
-                <thead>
-                    <tr>
-                        <th scope="col">Periodo</th>
-                        <th scope="col" class="celda-numero">X</th>
-                        <th scope="col" class="celda-numero">Unidades</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for fila in filas %}
-                        <tr>
-                            <td>{{ fila.etiqueta }}</td>
-                            <td class="celda-numero">{{ fila.x }}</td>
-                            <td class="celda-numero">{% if fila.negativo %}<strong class="error-campo">{{ fila.unidades }}</strong>{% else %}{{ fila.unidades }}{% endif %}</td>
-                        </tr>
-                    {% endfor %}
-                </tbody>
-                <tfoot>
-                    <tr>
-                        <th scope="row" colspan="2">Total</th>
-                        <th class="celda-numero">{{ total }}</th>
-                    </tr>
-                </tfoot>
-            </table>
-        </div>
-
-        <div class="aviso aviso-info">
-            <span class="aviso-icono" aria-hidden="true">i</span>
-            <div>{{ aviso_incertidumbre }}</div>
+        <div class="grafico-y-lista{% if grafico.al_lado %} con-lista-al-lado{% endif %}">
+            {% if vigente %}{% include "web/proyeccion/_grafico.html" %}{% endif %}
+            {% include "web/proyeccion/_lista_periodos.html" %}
+            {% if vigente %}{% include "web/proyeccion/_valores_grafico.html" %}{% endif %}
         </div>
 
         {% if vigente %}
-            {% include "web/proyeccion/_grafico.html" %}
             {% include "web/proyeccion/_referencia.html" %}
             <h2>Distribución por línea</h2>
             {% if motivo_sin_reparto %}

@@ -229,6 +229,11 @@ document.addEventListener('DOMContentLoaded', function () {
         cuadro.scrollLeft = cuadro.scrollWidth;
     });
 
+    // El gráfico de "Proyección" empieza en lo proyectado; si entra completo, no se mueve.
+    document.querySelectorAll('[data-desde]').forEach(function (cuadro) {
+        cuadro.scrollLeft = cuadro.scrollWidth * Number(cuadro.dataset.desde);
+    });
+
     // Abrir y cerrar el menú lateral en pantallas pequeñas.
     var botonMenu = document.querySelector('[data-abrir-menu]');
 

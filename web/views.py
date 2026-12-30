@@ -27,7 +27,6 @@ from calculos.servicios import (
     HistorialInvalido,
     HorizonteInvalido,
     ParticipacionInvalida,
-    advertencias_proyeccion,
     calcular_r2,
     calcular_recta,
     interpretar_recta,
@@ -629,9 +628,11 @@ def _filas_ventas_brutas(periodos):
 
 # Gráfico de tendencia (HU-10, TI-10.2). Las medidas son las del dibujo: la pantalla lo estira.
 
-GRAFICO_ANCHO, GRAFICO_ALTO = 900, 340
+# Con el angosto, la lista por periodo va al lado; con el ancho, va debajo (F-A21).
+GRAFICO_ANGOSTO, GRAFICO_ANCHO, GRAFICO_ALTO = 600, 900, 300
+PERIODOS_AL_LADO = 6  # Con más periodos proyectados, la lista va debajo, en filas cortas.
 GRAFICO_ARRIBA, GRAFICO_ABAJO = 44, 52  # Márgenes para los títulos de los ejes y los nombres.
-ANCHO_LETRA = Decimal('6.5')  # Aproximado, para los textos de los ejes.
+ANCHO_LETRA = Decimal('7.5')  # Aproximado, para la letra de 13 del dibujo.
 LETRAS_NOMBRE = 16  # Un nombre más largo se corta en el eje.
 
 
@@ -655,6 +656,20 @@ def _unidades_o_vacio(valor):
     return '—' if valor is None else _sin_decimales(valor)
 
 
+def _partes_mes(etiqueta):
+    """("Septiembre", " 2026") si el nombre es un mes, solo o con su año; None si no lo es."""
+    partes = re.fullmatch(r'([A-Za-z]+)( [0-9]{4})?', etiqueta)
+    if partes and partes[1].lower() in (*MESES, *(mes[:3] for mes in MESES)):
+        return partes[1], partes[2] or ''
+    return None
+
+
+def _abreviar_mes(etiqueta):
+    """Para donde falta espacio: "Sep 2026". Un nombre que no es un mes queda igual (F-A21)."""
+    partes = _partes_mes(etiqueta)
+    return partes[0][:3] + partes[1] if partes else etiqueta
+
+
 def _datos_grafico(proyeccion):
     """El gráfico de tendencia listo para dibujar: posiciones y textos (HU-10).
 
@@ -665,7 +680,7 @@ def _datos_grafico(proyeccion):
     nombres = [punto['etiqueta'] or '—' for punto in puntos]
     cortos = [
         nombre if len(nombre) <= LETRAS_NOMBRE else f'{nombre[:LETRAS_NOMBRE - 1].rstrip()}…'
-        for nombre in nombres
+        for nombre in map(_abreviar_mes, nombres)
     ]
     marcas = _marcas_eje([
         punto[campo] for punto in puntos for campo in ('real', 'recta', 'proyectado')
@@ -680,11 +695,21 @@ def _datos_grafico(proyeccion):
     ancho_valor = ancho(
         _sin_decimales(punto['proyectado']) for punto in puntos if punto['proyectado'] is not None
     ) + 6
-    izquierda, derecha = ancho(map(_sin_decimales, marcas)) + 14, 12
-    columna = (GRAFICO_ANCHO - izquierda - derecha) / len(puntos)
-    sobra = (max(ancho_nombre, ancho_valor) - columna) / 2
-    izquierda, derecha = max(izquierda, sobra), max(derecha, sobra)
-    columna = (GRAFICO_ANCHO - izquierda - derecha) / len(puntos)
+
+    def repartir(total):
+        """Márgenes y ancho de cada periodo en un dibujo de ese ancho."""
+        izquierda, derecha = ancho(map(_sin_decimales, marcas)) + 14, 12
+        columna = (total - izquierda - derecha) / len(puntos)
+        sobra = (max(ancho_nombre, ancho_valor) - columna) / 2
+        izquierda, derecha = max(izquierda, sobra), max(derecha, sobra)
+        return izquierda, derecha, (total - izquierda - derecha) / len(puntos)
+
+    # El angosto, solo si se proyectan pocos periodos y entran todos sus números.
+    total = GRAFICO_ANGOSTO
+    izquierda, derecha, columna = repartir(total)
+    if len(puntos) - proyeccion.n > PERIODOS_AL_LADO or ancho_valor > columna:
+        total = GRAFICO_ANCHO
+        izquierda, derecha, columna = repartir(total)
     cada = ceil(ancho_nombre / columna)  # Cada cuántos periodos se escribe un nombre.
 
     def x(numero):
@@ -706,15 +731,16 @@ def _datos_grafico(proyeccion):
     base = GRAFICO_ALTO - GRAFICO_ABAJO
     futuro = izquierda + columna * proyeccion.n
     return {
-        'ancho': GRAFICO_ANCHO,
+        'ancho': total,
+        'al_lado': total == GRAFICO_ANGOSTO,
         'alto': GRAFICO_ALTO,
         'izquierda': f'{izquierda:.1f}',
-        'derecha': f'{GRAFICO_ANCHO - derecha:.1f}',
-        'centro': f'{(GRAFICO_ANCHO + izquierda - derecha) / 2:.1f}',
+        'derecha': f'{total - derecha:.1f}',
+        'centro': f'{(total + izquierda - derecha) / 2:.1f}',
         'base': base,
         # El fondo de los periodos proyectados sube un poco más, por el número del último.
         'futuro': {'x': f'{futuro:.1f}', 'y': GRAFICO_ARRIBA - 24,
-                   'ancho': f'{GRAFICO_ANCHO - derecha - futuro:.1f}', 'alto': base - GRAFICO_ARRIBA + 24},
+                   'ancho': f'{total - derecha - futuro:.1f}', 'alto': base - GRAFICO_ARRIBA + 24},
         # La línea más marcada es la de abajo, o la de 0 si la recta baja de 0.
         'marcas': [
             {'y': y(marca), 'texto': _sin_decimales(marca), 'principal': marca == max(marcas[0], 0)}
@@ -729,7 +755,8 @@ def _datos_grafico(proyeccion):
         'reales': dibujar('real'),
         'proyectados': dibujar('proyectado'),
         'escala': '1' if columna > 14 else '0.6',  # Con muchos periodos, puntos más pequeños.
-        'ecuacion': _ecuacion(proyeccion),
+        # En una pantalla angosta se empieza a ver desde aquí (principal.js).
+        'desde': f'{futuro / total:.3f}',
         'filas': [
             {'nombre': nombre, 'x': punto['numero'], 'real': _unidades_o_vacio(punto['real']),
              # En un periodo proyectado, lo que marca la recta es lo proyectado: redondearla
@@ -742,6 +769,28 @@ def _datos_grafico(proyeccion):
             for punto, nombre in zip(puntos, nombres)
         ],
     }
+
+
+def _filas_periodos(valores):
+    """La lista por periodo (F-A21), con lo proyectado, esté guardado o no."""
+    return [
+        {'etiqueta': valor.etiqueta, 'corta': _abreviar_mes(valor.etiqueta),
+         'unidades': _con_menos(valor.unidades), 'negativo': valor.unidades < 0}
+        for valor in valores
+    ]
+
+
+def _unir_nombres(nombres):
+    """"T7", "T7 y T8" o "T7, T8 y T9"."""
+    return ' y '.join(filter(None, [', '.join(nombres[:-1]), *nombres[-1:]]))
+
+
+def _frase_negativos(valores):
+    """El aviso de los periodos que dan negativo, en una sola frase (CP-05)."""
+    nombres = [_en_frase(valor.etiqueta) for valor in valores if valor.unidades < 0]
+    if len(nombres) == 1:
+        return f'Sale negativo: {nombres[0]}. No se reemplaza por 0.'
+    return f'Salen negativos: {_unir_nombres(nombres)}. No se reemplazan por 0.'
 
 
 # Comparar con otros valores (HU-34, TI-34.2).
@@ -787,7 +836,7 @@ def _datos_referencia(vigente, form=None):
         total_oficial=_con_menos(referencia['total_oficial']),
         total_referencia=_con_menos(referencia['total_referencia']),
         total_diferencia=_diferencia(referencia['total_diferencia']),
-        negativos=' y '.join(filter(None, [', '.join(nombres[:-1]), *nombres[-1:]])),
+        negativos=_unir_nombres(nombres),
     )
     return datos
 
@@ -878,19 +927,17 @@ def _datos_vigente(presupuesto, form_referencia=None):
     periodos = obtener_distribucion(vigente)
     detalles = [periodo['total'] for periodo in periodos]
     confiabilidad = _datos_confiabilidad(vigente.r2, confiabilidad_guardada(vigente))
+    grafico = _datos_grafico(vigente)
     datos = {
         'tarjetas': _tarjetas_resultado(vigente, detalles, confiabilidad),
         'confiabilidad': confiabilidad,
-        'filas': [
-            {'etiqueta': d.etiqueta, 'x': d.numero_periodo,
-             'unidades': _sin_decimales(d.unidades), 'negativo': False}
-            for d in detalles
-        ],
+        'filas': _filas_periodos(detalles),
+        'filas_cortas': not grafico['al_lado'],
         'total': _sin_decimales(sum(d.unidades for d in detalles)),
         'vigente': vigente,
         'distribucion': _filas_distribucion(periodos),
         'motivo_sin_reparto': motivo_sin_reparto(vigente),
-        'grafico': _datos_grafico(vigente),
+        'grafico': grafico,
         'referencia': _datos_referencia(vigente, form_referencia),
     }
     # HU-14 (TI-14.2): ventas brutas guardadas; la vista solo las lee.
@@ -950,7 +997,7 @@ def proyeccion_unidades(request):
         'error': None,
         'filas': [],
         'total': None,
-        'advertencias': [],
+        'negativos': None,
         'aviso_incertidumbre': AVISO_INCERTIDUMBRE,
     }
     if presupuesto is None:
@@ -1014,13 +1061,12 @@ def proyeccion_unidades(request):
                 else:
                     # Con negativos no se guarda: se muestran los valores tal cual.
                     contexto.update(
-                        filas=[
-                            {'etiqueta': v.etiqueta, 'x': v.numero,
-                             'unidades': _sin_decimales(v.unidades), 'negativo': v.unidades < 0}
-                            for v in valores
-                        ],
-                        total=_sin_decimales(sum(v.unidades for v in valores)),
-                        advertencias=advertencias_proyeccion(valores),
+                        filas=_filas_periodos(valores),
+                        filas_cortas=len(valores) > PERIODOS_AL_LADO,
+                        total=_con_menos(sum(v.unidades for v in valores)),
+                        total_negativo=sum(v.unidades for v in valores) < 0,
+                        negativos=_frase_negativos(valores),
+                        hay_guardada=proyeccion_vigente(presupuesto) is not None,
                     )
         if form.errors:
             # El ultimo resultado se sigue viendo, y la casilla conserva lo que se escribio (F-A21).
@@ -1734,10 +1780,7 @@ def _en_frase(etiqueta):
 
     Los nombres los escribe el usuario: "T3" o "Feria" quedan como están.
     """
-    partes = re.fullmatch(r'([A-Za-z]+)( [0-9]{4})?', etiqueta)
-    if partes and partes[1].lower() in (*MESES, *(mes[:3] for mes in MESES)):
-        return etiqueta.lower()
-    return etiqueta
+    return etiqueta.lower() if _partes_mes(etiqueta) else etiqueta
 
 
 def _mostrar_periodo(request, empresa, form, numero, periodo=None):
