@@ -4,6 +4,8 @@ Comparar con otros valores (HU-34, TI-34.2): los valores de referencia de a y b,
 "referencia_guardada" es el texto que sale una vez, después de guardar.
 {% endcomment %}
 <section id="comparar" class="cuadro-historial cuadro-comparar" aria-labelledby="titulo-comparar">
+    {# En pantallas anchas, las casillas van a la izquierda y la tabla a la derecha (F-A21). #}
+    <div>
     <h2 id="titulo-comparar">Comparar con otros valores</h2>
     <p>Es solo para comparar. No cambia la proyección oficial ni el presupuesto.</p>
 
@@ -39,7 +41,9 @@ Comparar con otros valores (HU-34, TI-34.2): los valores de referencia de a y b,
         <button type="submit" name="accion" value="guardar_referencia" class="boton boton-secundario">Comparar</button>
         {% if referencia.hay_guardados %}<small class="ayuda-campo">Para quitar la comparación, vacía las dos casillas y presiona "Comparar".</small>{% endif %}
     </form>
+    </div>
 
+    <div>
     {% if referencia.filas %}
         {% if referencia.negativos %}
             <div class="aviso aviso-advertencia" role="status">
@@ -50,11 +54,11 @@ Comparar con otros valores (HU-34, TI-34.2): los valores de referencia de a y b,
                 </div>
             </div>
         {% endif %}
-        <div class="deslizable">
-            <table class="tabla tabla-historial">
+        <div class="deslizable" tabindex="0" role="group" aria-label="Comparación por {{ palabras.uno }}">
+            <table class="tabla tabla-historial tabla-calculo{% if muchos_periodos %} tabla-baja{% endif %}">
                 <thead>
                     <tr>
-                        <th scope="col">Periodo</th>
+                        <th scope="col">{{ palabras.uno|capfirst }}</th>
                         <th scope="col" class="celda-numero">Oficial</th>
                         <th scope="col" class="celda-numero">Con tus valores</th>
                         <th scope="col" class="celda-numero">Diferencia</th>
@@ -81,6 +85,7 @@ Comparar con otros valores (HU-34, TI-34.2): los valores de referencia de a y b,
             </table>
         </div>
     {% else %}
-        <p>Escribe los dos valores y presiona "Comparar" para ver la diferencia de cada periodo.</p>
+        <p>Escribe los dos valores y presiona "Comparar" para ver la diferencia de cada {{ palabras.uno }}.</p>
     {% endif %}
+    </div>
 </section>

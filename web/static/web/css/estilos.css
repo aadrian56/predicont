@@ -440,7 +440,6 @@ a.menu-opcion:not(.activa):hover {
 }
 
 .rejilla-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.rejilla-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .rejilla-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 
 /* ---------- Tarjetas y bloques ---------- */
@@ -488,17 +487,6 @@ a.menu-opcion:not(.activa):hover {
     color: #d6d5cf;
     font-size: 13px;
     max-width: 620px;
-}
-
-.bloque-amarillo {
-    background: var(--amarillo);
-    color: var(--grafito);
-    border-radius: var(--radio);
-    padding: 22px;
-}
-
-.bloque-amarillo .antetitulo {
-    color: var(--grafito);
 }
 
 /* ---------- Botones ---------- */
@@ -952,29 +940,234 @@ details:not([open]) .barra-modo-cerrar {
     white-space: nowrap;
 }
 
-.tabla .fila-resaltada td {
-    background: var(--amarillo-claro);
-    font-weight: 600;
-}
-
 .tabla .fila-total td {
     font-weight: 700;
 }
 
 /* ---------- Gráfico de tendencia (HU-10) ---------- */
 
-.tendencia {
+/* El gráfico y la lista por periodo: uno al lado del otro solo si caben (F-A21). */
+.grafico-y-lista {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    margin-top: 16px;
+}
+
+.cuadro-periodos {
+    min-width: 0;
+    padding: 20px 22px;
+    background: var(--blanco);
+    border: 1px solid var(--borde);
+    border-radius: var(--radio-grande);
+}
+
+.cuadro-periodos h2 {
+    font-size: 18px;
+    overflow-wrap: anywhere;
+}
+
+.cuadro-periodos > p {
     margin-top: 10px;
+    font-size: 14px;
+    color: var(--texto-suave);
+}
+
+.cuadro-periodos > .tabla-calculo {
+    margin-top: 6px;
+}
+
+.cuadro-periodos > .tabla-calculo th {
+    overflow-wrap: anywhere;
+}
+
+.cuadro-periodos > .tabla-calculo tbody td {
+    font-weight: 700;
+    color: var(--texto);
+}
+
+/* De 1 a 6 columnas, según el espacio. */
+.filas-cortas {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(max(120px, (100% - 90px) / 6), 1fr));
+    column-gap: 18px;
+    margin-top: 12px;
+}
+
+.filas-cortas > div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 10px;
+    padding: 9px 0;
+    border-top: 1px solid var(--borde);
+    font-size: 15px;
+}
+
+.filas-cortas dt {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.filas-cortas dd {
+    margin: 0 0 0 auto;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.filas-cortas > .fila-total {
+    grid-column: 1 / -1;
+    border-top: 2px solid var(--grafito);
+    font-weight: 700;
+}
+
+.cuadro-periodos .filas-cortas .valor-negativo,
+.cuadro-periodos > .tabla-calculo .valor-negativo {
+    color: var(--error);
+}
+
+/* Por categoría y producto: las unidades y las ventas brutas (F-A21). */
+.cuadro-lineas {
+    margin-top: 16px;
+}
+
+.cabecera-lineas {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 20px;
+}
+
+.elegir-tabla {
+    display: flex;
+    gap: 4px;
+    padding: 3px;
+    border: 1px solid var(--texto-tenue);
+    border-radius: var(--radio);
+}
+
+.elegir-tabla[hidden] {
+    display: none;
+}
+
+.elegir-tabla button {
+    min-height: 40px;
+    padding: 0 15px;
+    border: 1px solid transparent;
+    border-radius: var(--radio-pequeno);
+    background: none;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--texto);
+    cursor: pointer;
+}
+
+.elegir-tabla button[aria-pressed="true"] {
+    border-color: var(--oliva);
+    background: var(--amarillo-claro);
+}
+
+.elegir-tabla button:focus-visible {
+    outline: 2px solid var(--grafito);
+    outline-offset: 2px;
+}
+
+.cuadro-lineas h3 {
+    margin-top: 14px;
+    font-size: 16px;
+}
+
+.cuadro-lineas > div > p {
+    margin-top: 4px;
+    font-size: 14px;
+    color: var(--texto-suave);
+}
+
+.cuadro-lineas .aviso {
+    margin-top: 14px;
+    font-size: 14px;
+}
+
+.cuadro-lineas .deslizable {
+    margin-top: 8px;
+}
+
+/* Bordes separados: con ellos juntos, las celdas fijas perderían el suyo al deslizar. */
+.tabla-lineas {
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+.tabla.tabla-lineas :is(th, td) {
+    padding: 6px 9px;
+    border-bottom: 0;
+    background: var(--blanco);
+    font-size: 15px;
+    font-weight: 400;
+    color: var(--texto-suave);
+}
+
+.tabla.tabla-lineas thead th {
+    padding-bottom: 9px;
+    vertical-align: bottom;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.tabla.tabla-lineas .fila-categoria > * {
+    padding-top: 9px;
+    border-top: 1px solid var(--borde);
+    font-weight: 700;
+    color: var(--texto);
+}
+
+.tabla.tabla-lineas .fila-producto > th {
+    padding-left: 27px;
+}
+
+.tabla.tabla-lineas tfoot tr > * {
+    padding-top: 11px;
+    border-top: 2px solid var(--grafito);
+    font-weight: 700;
+    color: var(--texto);
+}
+
+/* El nombre no se mueve al deslizar; uno largo pasa a otra línea. */
+.tabla-lineas tr > :first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+}
+
+.tabla-lineas tbody th > span {
+    display: block;
+    width: max-content;
+    max-width: min(240px, 24vw);
+    overflow-wrap: anywhere;
+}
+
+.tabla-lineas .mes-corto {
+    display: none;
+}
+
+.tendencia-encabezado {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 20px;
+    margin-bottom: 14px;
 }
 
 .tendencia-leyenda {
     display: flex;
     flex-wrap: wrap;
     gap: 6px 20px;
-    margin-bottom: 12px;
     list-style: none;
     color: var(--texto-suave);
-    font-size: 12.5px;
+    font-size: 14px;
 }
 
 .tendencia-leyenda li {
@@ -988,16 +1181,24 @@ details:not([open]) .barra-modo-cerrar {
     overflow-x: auto;
 }
 
+/* Nunca más pequeño que su propio ancho: así la letra no baja de 13 px. */
 .tendencia-dibujo {
     display: block;
     width: 100%;
-    min-width: 760px;
+    min-width: 600px;
+    max-width: 780px;
     height: auto;
+    margin: 0 auto;
+}
+
+.tendencia-dibujo.tendencia-ancho {
+    min-width: 900px;
+    max-width: none;
 }
 
 .tendencia-dibujo text {
     fill: var(--texto-suave);
-    font-size: 12px;
+    font-size: 13px;
 }
 
 .tendencia-dibujo .tendencia-titulo,
@@ -1051,14 +1252,16 @@ details:not([open]) .barra-modo-cerrar {
     fill: transparent;
 }
 
+/* A todo el ancho y con el relleno en la franja, para que toda ella abra y cierre. */
 .tendencia-valores {
-    margin-top: 12px;
-    padding-top: 12px;
-    border-top: 1px solid var(--borde);
+    grid-column: 1 / -1;
+    padding: 0;
 }
 
 .tendencia-valores summary {
-    font-size: 12.5px;
+    padding: 14px 22px;
+    border-radius: var(--radio-grande);
+    font-size: 14px;
     font-weight: 600;
     cursor: pointer;
 }
@@ -1068,8 +1271,8 @@ details:not([open]) .barra-modo-cerrar {
     outline-offset: 2px;
 }
 
-.tendencia-valores .tabla {
-    margin-top: 10px;
+.tendencia-valores .tendencia-marco {
+    margin: 0 22px 14px;
 }
 
 /* ---------- Inicio: panel de control (F-A15) ---------- */
@@ -1380,6 +1583,227 @@ details:not([open]) .barra-modo-cerrar {
 .muestra-proyectado {
     border-color: var(--oliva);
     background: var(--amarillo);
+}
+
+/* ---------- Pestañas de "Proyección" (F-A21) ---------- */
+
+.pestanas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 28px;
+    margin-bottom: 22px;
+    border-bottom: 1px solid var(--borde);
+}
+
+.pestanas a {
+    margin-bottom: -1px;  /* La línea de la activa tapa la del borde. */
+    padding: 10px 2px;
+    border-bottom: 3px solid transparent;
+    color: var(--texto-suave);
+    font-size: 15px;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.pestanas a:hover {
+    color: var(--texto);
+}
+
+.pestanas a[aria-current="page"] {
+    border-bottom-color: var(--grafito);
+    color: var(--texto);
+}
+
+/* ---------- Parte de arriba de "Proyección" (F-A21) ---------- */
+
+.proyeccion-arriba {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+}
+
+/* El espacio lo pone la rejilla: sin esto, dos avisos seguidos quedarían más separados. */
+.proyeccion-arriba > .aviso {
+    margin-top: 0;
+    font-size: 14px;
+}
+
+.tarjetas-dato {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.tarjeta-dato,
+.cuadro-proyectar {
+    padding: 18px 20px;
+    background: var(--blanco);
+    border: 1px solid var(--borde);
+    border-radius: var(--radio-grande);
+}
+
+.tarjeta-dato {
+    overflow-wrap: anywhere;
+    font-size: 14px;
+    color: var(--texto-suave);
+}
+
+.tarjeta-dato strong {
+    display: block;
+    font-size: 26px;
+    line-height: 1.3;
+    color: var(--texto);
+}
+
+.fila-proyectar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 16px;
+    font-size: 14px;
+    color: var(--texto-suave);
+}
+
+.fila-proyectar label {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--texto);
+}
+
+.fila-proyectar input[type="text"] {
+    width: 84px;
+    min-height: 48px;
+    padding: 0 14px;
+    border: 1px solid var(--texto-tenue);
+    border-radius: var(--radio-pequeno);
+    background: var(--blanco);
+    font-size: 16px;
+    color: var(--texto);
+}
+
+.fila-proyectar input[type="text"]:focus {
+    border-color: var(--grafito);
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(242, 230, 0, 0.35);
+}
+
+.fila-proyectar input[aria-invalid="true"],
+.fila-proyectar input[aria-invalid="true"]:focus {
+    border-color: var(--error);
+}
+
+.fila-proyectar small {
+    font-size: 14px;
+}
+
+.fila-proyectar .boton {
+    min-height: 48px;
+}
+
+.fila-proyectar-fecha {
+    margin-left: auto;
+}
+
+/* El error ocupa su propia línea, debajo de la fila; en celular, justo debajo de la casilla. */
+.fila-proyectar .error-campo {
+    order: 1;
+    flex-basis: 100%;
+    margin-top: 0;
+}
+
+.cuadro-primera {
+    max-width: 720px;
+    padding: 24px;
+}
+
+.cuadro-primera h2 {
+    margin-bottom: 4px;
+    font-size: 19px;
+}
+
+.cuadro-primera p {
+    font-size: 14px;
+    color: var(--texto-suave);
+}
+
+.cuadro-primera .fila-proyectar {
+    margin: 18px 0;
+}
+
+/* ---------- "Cómo se calculó" (F-A21) ---------- */
+
+.calculo,
+.calculo-par {
+    display: grid;
+    gap: 22px 16px;
+}
+
+.calculo-par {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.aviso + .calculo {
+    margin-top: 22px;
+}
+
+.cuadro-calculo {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 0;
+    padding: 22px;
+    background: var(--blanco);
+    border: 1px solid var(--borde);
+    border-radius: var(--radio-grande);
+}
+
+p.cuadro-calculo {
+    display: block;
+    padding: 16px 22px;
+    font-size: 15px;
+    color: var(--texto-suave);
+}
+
+.cuadro-calculo b {
+    color: var(--texto);
+}
+
+.dato-calculo {
+    overflow-wrap: anywhere;
+    font-size: 15px;
+    line-height: 1.5;
+    color: var(--texto-suave);
+}
+
+.dato-calculo span {
+    font-size: 14px;
+}
+
+.dato-calculo strong {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 23px;
+    line-height: 1.3;
+    color: var(--texto);
+}
+
+/* Con las dos clases, porque .tabla-historial está más abajo y si no ganaría. */
+.tabla-historial.tabla-calculo thead tr:first-child th,
+.tabla-historial.tabla-calculo tbody tr:last-child > * {
+    border-bottom: 1px solid var(--borde);
+}
+
+.tabla-historial.tabla-calculo tbody th {
+    font-weight: 400;
+}
+
+.tabla-historial.tabla-calculo tfoot tr > * {
+    white-space: nowrap;
+    border-top: 2px solid var(--grafito);
+    border-bottom: 0;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--texto);
 }
 
 /* ---------- Registrar y editar empresa (F-A15) ---------- */
@@ -1896,7 +2320,11 @@ details:not([open]) .barra-modo-cerrar {
 
 /* Comparar con otros valores, en "Proyección de unidades" (HU-34). */
 .cuadro-comparar {
-    max-width: 720px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 20px 32px;
+    margin-top: 16px;
     scroll-margin-top: 74px; /* Al guardar se llega aquí: que no lo tape la barra del celular. */
 }
 
@@ -1904,18 +2332,26 @@ details:not([open]) .barra-modo-cerrar {
     margin-bottom: 6px;
 }
 
-.cuadro-comparar > p {
+.cuadro-comparar > div > p {
     font-size: 14px;
     color: var(--texto-suave);
 }
 
-.cuadro-comparar > :is(form, .aviso, .deslizable, form ~ p),
+.cuadro-comparar > div:first-child > :is(form, .aviso),
 .cuadro-comparar form > .boton {
     margin-top: 18px;
 }
 
-.cuadro-comparar + h2 {
-    margin-top: 28px;
+.cuadro-comparar .aviso + .deslizable {
+    margin-top: 12px;
+}
+
+/* Con muchos periodos, filas más bajas: la tabla queda casi del alto de las casillas. */
+.cuadro-comparar .tabla-historial.tabla-baja :is(th, td) {
+    padding-top: 4px;
+    padding-bottom: 4px;
+    font-size: 14px;
+    line-height: 1.35;
 }
 
 .cuadro-comparar form small {
@@ -1946,6 +2382,11 @@ details:not([open]) .barra-modo-cerrar {
 .tabla-valores thead th {
     font-size: 13px;
     color: var(--texto-suave);
+}
+
+/* Los valores oficiales. */
+.tabla-valores td {
+    font-weight: 700;
 }
 
 .tabla-valores td > input {
@@ -2492,13 +2933,81 @@ details:not([open]) .barra-modo-cerrar {
    PANTALLAS PEQUEÑAS
 ========================================================== */
 
+/* Desde aquí el dibujo de 600 entra completo con la lista al lado. */
+@media (min-width: 1240px) {
+    .con-lista-al-lado {
+        grid-template-columns: minmax(0, 1fr) minmax(250px, 27%);
+    }
+
+    /* Con 5 o 6 periodos, filas más bajas: la lista no queda más alta que el gráfico. */
+    .con-lista-al-lado .tabla-historial.lista-larga :is(th, td) {
+        padding-top: 4px;
+        padding-bottom: 4px;
+        line-height: 1.4;
+    }
+}
+
+@media (min-width: 1100px) {
+    .cuadro-comparar {
+        grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    }
+}
+
+/* De 4 a 6 meses con su nombre completo no entran en una pantalla mediana. */
+@media (max-width: 1099px) {
+    .varios-periodos .mes-largo {
+        display: none;
+    }
+
+    .varios-periodos .mes-corto {
+        display: inline;
+    }
+}
+
+/* En un celular el total fijo no dejaría ver los periodos. */
+@media (min-width: 641px) {
+    .tabla-lineas tr > :last-child {
+        position: sticky;
+        right: 0;
+        z-index: 1;
+        border-left: 1px solid var(--borde);
+    }
+}
+
+@media (max-width: 640px) {
+    .cuadro-lineas {
+        padding: 18px 16px;
+    }
+
+    .tabla.tabla-lineas :is(th, td) {
+        padding-left: 6px;
+        padding-right: 6px;
+        font-size: 14px;
+    }
+
+    .tabla.tabla-lineas .fila-producto > th {
+        padding-left: 18px;
+    }
+
+    .tabla-lineas tbody th > span {
+        max-width: 100px;
+    }
+
+    .tabla-lineas .mes-largo {
+        display: none;
+    }
+
+    .tabla-lineas .mes-corto {
+        display: inline;
+    }
+}
+
 @media (max-width: 1200px) {
     .atajos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 1000px) {
     .rejilla-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .rejilla-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 900px) {
@@ -2582,7 +3091,48 @@ details:not([open]) .barra-modo-cerrar {
     }
 }
 
+@media (max-width: 767px) {
+    .calculo-par {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
 @media (max-width: 600px) {
+    .tarjetas-dato {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    /* La casilla, su nombre y "De 1 a 12" entran en una sola línea. */
+    .fila-proyectar {
+        gap: 12px 10px;
+    }
+
+    .fila-proyectar input[type="text"] {
+        width: 60px;
+    }
+
+    .fila-proyectar .error-campo {
+        order: 0;
+    }
+
+    .cuadro-primera {
+        padding: 20px;
+    }
+
+    .cuadro-calculo {
+        padding: 18px;
+    }
+
+    /* Las cinco columnas entran en un celular de 390. */
+    .tendencia-valores .tendencia-marco {
+        margin: 0 14px 12px;
+    }
+
+    .tendencia-valores .tabla-historial :is(th, td) {
+        padding-left: 5px;
+        padding-right: 5px;
+    }
+
     /* "Tus valores" pasa a dos líneas y deja más sitio a las casillas (HU-34). */
     .tabla-valores :is(th, td):first-child {
         width: 62px;
@@ -2597,7 +3147,6 @@ details:not([open]) .barra-modo-cerrar {
     }
 
     .rejilla-2,
-    .rejilla-3,
     .rejilla-4,
     .atajos {
         grid-template-columns: 1fr;

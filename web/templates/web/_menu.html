@@ -68,8 +68,8 @@ Desde F-A15, cada opción lleva un ícono de línea de _icono.html antes de su t
         </a>
 
         <p class="menu-titulo">Presupuesto de ventas</p>
-        {# HU-08 (TI-08.3); HU-09 enlaza su pantalla desde la de la recta; HU-12 tiene su propia opción (Participación) #}
-        <a href="{% url 'proyeccion' %}" class="menu-opcion{% if actual == 'proyeccion' or actual == 'proyeccion_unidades' %} activa{% endif %}"{% if actual == 'proyeccion' or actual == 'proyeccion_unidades' %} aria-current="page"{% endif %}>
+        {# HU-08 (TI-08.3); HU-09: abre "Proyección" y la recta es su segunda pestaña (F-A21); HU-12 tiene su propia opción (Participación) #}
+        <a href="{% url 'proyeccion_unidades' %}" class="menu-opcion{% if actual == 'proyeccion' or actual == 'proyeccion_unidades' %} activa{% endif %}"{% if actual == 'proyeccion' or actual == 'proyeccion_unidades' %} aria-current="page"{% endif %}>
             {% include "web/_icono.html" with nombre="proyeccion" %}Proyección
         </a>
         {# HU-12 #}

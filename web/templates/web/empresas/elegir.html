@@ -4,7 +4,8 @@ Elegir una empresa con tarjetas (F-A19). Se ve solo si no hay una empresa fijada
 La extiende la pantalla empresas.html de cada opción del menú, que llena los bloques
 titulo, ruta, encabezado, descripcion, resumen (debajo del nombre), detalle (el resto
 de la tarjeta) y sin_empresas. La vista pasa "tarjetas", cada una con su "empresa", y
-"destino", el nombre de la URL que abre la tarjeta.
+"destino", el nombre de la URL que abre la tarjeta. Si la empresa no va en la ruta sino
+en ?empresa=, la pantalla cambia el bloque direccion.
 {% endcomment %}
 
 {% block contenido %}
@@ -19,7 +20,7 @@ de la tarjeta) y sin_empresas. La vista pasa "tarjetas", cada una con su "empres
 {% if tarjetas %}
     <div class="rejilla-empresas">
         {% for tarjeta in tarjetas %}
-        <a class="tarjeta-elegir" href="{% url destino tarjeta.empresa.pk %}">
+        <a class="tarjeta-elegir" href="{% block direccion %}{% url destino tarjeta.empresa.pk %}{% endblock %}">
             <span class="cabecera-numerada">
                 <span class="cuadro-numero" aria-hidden="true">{{ tarjeta.empresa.nombre|first|upper }}</span>
                 <span class="cabecera-numerada-texto">

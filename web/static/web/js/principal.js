@@ -229,6 +229,35 @@ document.addEventListener('DOMContentLoaded', function () {
         cuadro.scrollLeft = cuadro.scrollWidth;
     });
 
+    // "Por categoría y producto" (F-A21): se ve solo la tabla elegida. El botón ya dice
+    // cuál es, por eso se oculta su título. Sin JavaScript se ven las dos.
+    document.querySelectorAll('[data-elegir-tabla]').forEach(function (grupo) {
+        var botones = Array.from(grupo.querySelectorAll('button'));
+
+        function parte(boton) {
+            return document.getElementById(boton.getAttribute('aria-controls'));
+        }
+
+        function elegir(elegido) {
+            botones.forEach(function (boton) {
+                boton.setAttribute('aria-pressed', String(boton === elegido));
+                parte(boton).hidden = boton !== elegido;
+            });
+        }
+
+        botones.forEach(function (boton) {
+            parte(boton).querySelector('h3').hidden = true;
+            boton.addEventListener('click', function () { elegir(boton); });
+        });
+        elegir(botones[0]);
+        grupo.hidden = false;
+    });
+
+    // El gráfico de "Proyección" empieza en lo proyectado; si entra completo, no se mueve.
+    document.querySelectorAll('[data-desde]').forEach(function (cuadro) {
+        cuadro.scrollLeft = cuadro.scrollWidth * Number(cuadro.dataset.desde);
+    });
+
     // Abrir y cerrar el menú lateral en pantallas pequeñas.
     var botonMenu = document.querySelector('[data-abrir-menu]');
 

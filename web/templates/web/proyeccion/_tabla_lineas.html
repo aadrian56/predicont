@@ -1,0 +1,34 @@
+{% comment %}
+Una tabla por categoría y producto (F-A21). La usa _por_categoria.html dos veces, con "nombre", "lineas",
+"totales" y "total_final": las unidades (linea.unidades) o las ventas brutas (linea.montos).
+Si no entra, se desliza dentro de su cuadro; tabindex permite hacerlo con el teclado.
+{% endcomment %}
+<div class="deslizable" tabindex="0" role="group" aria-label="{{ nombre }}">
+    <table class="tabla tabla-lineas{% if filas|length > 3 %} varios-periodos{% endif %}">
+        <thead>
+            <tr>
+                <th scope="col">Categoría</th>
+                {% for fila in filas %}
+                <th scope="col" class="celda-numero">{% if muchos_periodos or fila.corta == fila.etiqueta %}{{ fila.corta }}{% else %}<span class="mes-largo">{{ fila.etiqueta }}</span><span class="mes-corto">{{ fila.corta }}</span>{% endif %}</th>
+                {% endfor %}
+                <th scope="col" class="celda-numero">Total</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for linea in lineas %}
+            <tr class="{% if linea.es_producto %}fila-producto{% else %}fila-categoria{% endif %}">
+                <th scope="row"><span>{{ linea.nombre }}</span></th>
+                {% for valor in linea.unidades %}<td class="celda-numero">{{ valor }}</td>{% endfor %}{% for valor in linea.montos %}<td class="celda-numero">{{ valor }}</td>{% endfor %}
+                <td class="celda-numero">{{ linea.total }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+        <tfoot>
+            <tr>
+                <th scope="row">Total</th>
+                {% for valor in totales %}<td class="celda-numero">{{ valor }}</td>{% endfor %}
+                <td class="celda-numero">{{ total_final }}</td>
+            </tr>
+        </tfoot>
+    </table>
+</div>
