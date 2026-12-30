@@ -16,4 +16,9 @@
         <attr name="separacion" format="dimension" />
         <attr name="entreLineas" format="dimension" />
     </declare-styleable>
+
+    <!-- Una parte que se abre y se cierra al tocar su título. -->
+    <declare-styleable name="PlegableLayout">
+        <attr name="titulo" format="string" />
+    </declare-styleable>
 </resources>

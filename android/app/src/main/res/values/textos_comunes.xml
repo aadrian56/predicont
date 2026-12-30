@@ -26,4 +26,10 @@
     <string name="pestana_trimestre">Por trimestre</string>
     <string name="pestana_anio">Por año</string>
     <string name="pestana_periodo">Por periodo</string>
+
+    <!-- El título del plegable que explica la cuenta, en "Gráficos" y en "Confiabilidad". -->
+    <string name="ver_como_se_calculo">Ver cómo se calculó</string>
+    <!-- Lo que dice el lector de pantalla después del título de un plegable. -->
+    <string name="plegable_abierto">Abierto</string>
+    <string name="plegable_cerrado">Cerrado</string>
 </resources>
