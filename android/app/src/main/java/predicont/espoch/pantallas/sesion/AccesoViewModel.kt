@@ -21,6 +21,8 @@ data class EstadoAcceso(
     val errorUsuario: Texto? = null,
     val errorClave: Texto? = null,
     val mensaje: Texto? = null,
+    /** La contraseña es temporal: hay que abrir "Crea tu contraseña". */
+    val claveTemporal: Boolean = false,
 )
 
 /**
@@ -64,8 +66,23 @@ class AccesoViewModel(private val sesion: SesionRepositorio) : ViewModel() {
         viewModelScope.launch { _estado.value = resultado(sesion.iniciar(usuario, clave)) }
     }
 
-    /** Un 400 trae el motivo de cada campo, y sale debajo de él. Lo demás va en un solo mensaje. */
+    /** Así, al volver con el atrás, no se abre otra vez. */
+    fun alAbrirCrearClave() {
+        _estado.value = EstadoAcceso()
+    }
+
+    /** La contraseña temporal ya no sirve: se borra y se explica por qué. */
+    fun volverAlInicio(aviso: Texto) {
+        clave = ""
+        _estado.value = EstadoAcceso(mensaje = aviso)
+    }
+
+    /**
+     * Un 400 trae el motivo de cada campo, y sale debajo de él. Un 403 dice que la contraseña es
+     * temporal. Lo demás va en un solo mensaje.
+     */
     private fun resultado(respuesta: Respuesta<*>): EstadoAcceso {
+        if (respuesta is Respuesta.Rechazada && respuesta.codigo == 403) return EstadoAcceso(claveTemporal = true)
         if (respuesta is Respuesta.Rechazada && respuesta.codigo == 400) {
             val errorUsuario = motivo(respuesta, "username")
             val errorClave = motivo(respuesta, "password")

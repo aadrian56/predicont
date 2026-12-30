@@ -7,4 +7,11 @@
     <dimen name="lamina_textos">120sp</dimen>
     <dimen name="lamina_puntos">44dp</dimen>
     <dimen name="laminas_alto_minimo">164sp</dimen>
+
+    <dimen name="clave_titulo">25sp</dimen>
+    <dimen name="clave_separacion">12dp</dimen>
+    <dimen name="clave_nombre_campo">6dp</dimen>
+    <dimen name="clave_alto_campo">54dp</dimen>
+    <dimen name="clave_entre_reglas">7dp</dimen>
+    <dimen name="clave_signo">22dp</dimen>
 </resources>

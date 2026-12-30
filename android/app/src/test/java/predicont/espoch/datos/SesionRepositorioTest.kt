@@ -10,6 +10,7 @@ import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import predicont.espoch.datos.local.AlmacenEnMemoria
+import predicont.espoch.datos.remoto.ClaveNueva
 import predicont.espoch.datos.remoto.Consultas
 import predicont.espoch.datos.remoto.Credenciales
 import predicont.espoch.datos.remoto.Tokens
@@ -110,6 +111,62 @@ class SesionRepositorioTest {
         comprobarCerrada(sesion)
     }
 
+    /** CP-26 completo: el 403, la contraseña nueva que abre la sesión y la temporal que ya no sirve. */
+    @Test
+    fun `al crear la contrasena entra directo y la temporal ya no sirve`() = runTest {
+        val sesion = crearSesion()
+        contesta(403, """{"detail": "Tu contraseña es temporal: crea la tuya para entrar."}""")
+        assertEquals(403, (sesion.iniciar("ana", "temporal") as Respuesta.Rechazada).codigo)
+        comprobarCerrada(sesion)
+
+        entregaTokens()
+        assertEquals(Respuesta.Exito(tokens), sesion.crearClave("ana", "temporal", "nueva-larga"))
+        assertEquals(EstadoSesion.Abierta(tokens), sesion.estado.value)
+        assertEquals(tokens, almacen.guardado)
+
+        sesion.cerrar()
+        contesta(401, """{"detail": "No active account found with the given credentials"}""")
+        assertEquals(401, (sesion.iniciar("ana", "temporal") as Respuesta.Rechazada).codigo)
+        comprobarCerrada(sesion)
+    }
+
+    @Test
+    fun `al crear la contrasena envia lo escrito sin cambios y sin token`() = runTest {
+        entregaTokens()
+
+        val respuesta = crearSesion().crearClave("ana", " temporal ", " nueva con espacios ")
+
+        assertEquals(Respuesta.Exito(tokens), respuesta)
+        val pedido = servidor.takeRequest()
+        assertEquals("POST /api/sesion/clave/ HTTP/1.1", pedido.requestLine)
+        assertEquals(
+            """{"username":"ana","password":" temporal ","nueva":" nueva con espacios "}""",
+            pedido.body.readUtf8(),
+        )
+        assertNull(pedido.getHeader("Authorization"))
+    }
+
+    @Test
+    fun `si la API no cambia la contrasena no se guarda nada`() = runTest {
+        val sesion = crearSesion()
+
+        for (codigo in listOf(400, 401, 403, 429, 500)) {
+            contesta(codigo, """{"detail": "Motivo"}""")
+
+            assertEquals(codigo, (sesion.crearClave("ana", "temporal", "nueva") as Respuesta.Rechazada).codigo)
+            comprobarCerrada(sesion)
+        }
+    }
+
+    @Test
+    fun `si no llega la respuesta al crear la contrasena no se guarda nada`() = runTest {
+        val sesion = crearSesion()
+        servidor.shutdown()
+
+        assertEquals(Respuesta.SinRespuesta, sesion.crearClave("ana", "temporal", "nueva"))
+        comprobarCerrada(sesion)
+    }
+
     @Test
     fun `con una sesion guardada la app empieza con la sesion abierta`() {
         almacen.guardado = tokens
@@ -173,7 +230,13 @@ class SesionRepositorioTest {
 
     @Test
     fun `ni los tokens ni la contrasena salen al convertirse en texto`() {
-        val textos = listOf(tokens, Respuesta.Exito(tokens), EstadoSesion.Abierta(tokens), Credenciales("ana", "secreta"))
+        val textos = listOf(
+            tokens,
+            Respuesta.Exito(tokens),
+            EstadoSesion.Abierta(tokens),
+            Credenciales("ana", "secreta"),
+            ClaveNueva("ana", "secreta", "secreta-nueva"),
+        )
 
         for (texto in textos.map { it.toString() }) {
             for (secreto in listOf("acceso-1", "renovacion-1", "secreta")) {

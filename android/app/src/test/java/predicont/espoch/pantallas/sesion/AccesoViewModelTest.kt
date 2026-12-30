@@ -86,14 +86,31 @@ class AccesoViewModelTest {
 
     /** CP-26. La contraseña temporal se conserva en memoria para "Crea tu contraseña" (HU-35). */
     @Test
-    fun `con la contrasena temporal muestra el motivo de la API`() {
+    fun `con la contrasena temporal abre Crea tu contrasena una sola vez`() {
         contesta { throw rechazo(403, """{"detail": "Tu contraseña es temporal."}""") }
 
         entrar()
 
-        assertEquals(EstadoAcceso(mensaje = Texto.DeLaApi("Tu contraseña es temporal.")), estado)
+        assertEquals(EstadoAcceso(claveTemporal = true), estado)
         comprobarEscrito("ana", "clave")
         assertEquals(EstadoSesion.Cerrada(), sesion.estado.value)
+
+        viewModel.alAbrirCrearClave()
+        assertEquals("Al volver con el atrás no se abre otra vez", EstadoAcceso(), estado)
+        comprobarEscrito("ana", "clave")
+    }
+
+    @Test
+    fun `al volver con un aviso lo muestra y pide otra vez la contrasena`() {
+        contesta { throw rechazo(403) }
+        entrar()
+        viewModel.alAbrirCrearClave()
+        val aviso = Texto.DeLaApi("Tu contraseña ya no es temporal.")
+
+        viewModel.volverAlInicio(aviso)
+
+        assertEquals(EstadoAcceso(mensaje = aviso), estado)
+        comprobarEscrito("ana", "")
     }
 
     @Test
