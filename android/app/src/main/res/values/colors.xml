@@ -52,4 +52,6 @@
     <!-- Los de exito y error, más claros para que se lean sobre el fondo oscuro. -->
     <color name="sube_sobre_grafito">#6FCF97</color>
     <color name="baja_sobre_grafito">#FF9A73</color>
+    <!-- Detrás de las barras de lo que está por vender. -->
+    <color name="por_vender_fondo">#FCF9D2</color>
 </resources>

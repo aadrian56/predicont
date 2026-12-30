@@ -9,4 +9,11 @@
         <attr name="barraLinea" format="dimension" />
         <attr name="android:textSize" />
     </declare-styleable>
+
+    <!-- Dos vistas que van juntas en una línea o, si no entran, en dos (pestaña del detalle). -->
+    <declare-styleable name="DosPartesLayout">
+        <attr name="alFinal" format="boolean" />
+        <attr name="separacion" format="dimension" />
+        <attr name="entreLineas" format="dimension" />
+    </declare-styleable>
 </resources>

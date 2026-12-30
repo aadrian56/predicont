@@ -1,4 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="detalle_provisional">Esta parte todavía no está disponible.</string>
+    <!-- Según el tipo de periodo de la empresa. El último es para uno que esta versión no conozca. -->
+    <string name="detalle_cada_semana">¿Qué se vende en cada semana?</string>
+    <string name="detalle_cada_mes">¿Qué se vende en cada mes?</string>
+    <string name="detalle_cada_trimestre">¿Qué se vende en cada trimestre?</string>
+    <string name="detalle_cada_anio">¿Qué se vende en cada año?</string>
+    <string name="detalle_cada_periodo">¿Qué se vende en cada periodo?</string>
+    <string name="detalle_toca_semana">Toca una semana para ver su detalle.</string>
+    <string name="detalle_toca_mes">Toca un mes para ver su detalle.</string>
+    <string name="detalle_toca_trimestre">Toca un trimestre para ver su detalle.</string>
+    <string name="detalle_toca_anio">Toca un año para ver su detalle.</string>
+    <string name="detalle_toca_periodo">Toca un periodo para ver su detalle.</string>
+
+    <!-- Las barras y sus dos grupos. "Otras" son las categorías desde la sexta. -->
+    <string name="detalle_ya_vendido">Ya vendido</string>
+    <string name="detalle_por_vender">Por vender</string>
+    <string name="detalle_otras">Otras</string>
+
+    <!-- Lo que dice el lector de pantalla en cada barra: "Marzo, 12 cajas, por vender". -->
+    <string name="detalle_barra_vendida">%1$s, %2$s, ya vendido</string>
+    <string name="detalle_barra_por_vender">%1$s, %2$s, por vender</string>
+
+    <!-- El detalle de un periodo. Los montos llegan ya escritos, con su moneda. -->
+    <string name="detalle_ventas_brutas">Ventas brutas: %1$s</string>
+    <string name="detalle_descuento">Tiene un descuento de %1$s</string>
+    <string name="detalle_mas_dinero">Más dinero</string>
+    <string name="detalle_sin_dinero">De lo ya vendido se guarda la cantidad, pero no el dinero.</string>
+
+    <!-- La diferencia de un producto con el último periodo vendido, en corto. -->
+    <string name="detalle_corta_mas">+%1$s</string>
+    <string name="detalle_corta_menos">−%1$s</string>
+    <string name="detalle_corta_igual">Igual</string>
 </resources>
