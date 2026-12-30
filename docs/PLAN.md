@@ -1153,6 +1153,8 @@ TI-01.5 (Heidy): `buscar_usuario`, `asignar_empresa` y el parámetro `usuario` d
 
 TI-01.6 (Heidy): `quitar_empresa`, `agregar_gerente` y `marcar_clave_temporal` en `core/servicios.py`; contraseña temporal en el admin; `CambiarClaveView` (URL `cambiar_clave`), `gerente_lista`, `gerente_crear` y `gerente_quitar_empresa` en `web/views.py` y `web/urls.py`; `GerenteForm` en `web/forms.py`; plantillas `web/templates/web/cambiar_clave.html`, `web/templates/web/gerentes/lista.html` y `nuevo.html`; sección "Cuenta" del menú.
 
+Corrección F-A16 (TI-00.6, Anthony, 29/12/2026): crear un gerente y editar sus empresas son dos pantallas. `gerente_editar` (`gerentes/<id>/empresas/`, plantilla `editar.html`) reemplaza a `gerente_quitar_empresa`, y se marcan varias empresas en un solo guardado. Al crear, el sistema sugiere la contraseña temporal (`generar_clave_temporal`), que se ve solo antes de guardar. Si el gerente ya existe, se avisa y se pide confirmar. Cada contador sigue viendo y cambiando solo sus empresas (CP-25).
+
 Funciones que usan las historias siguientes:
 
 | Función | Qué hace |
@@ -1916,6 +1918,36 @@ Tareas de ingeniería:
 |---|---|---|---|---|---|
 | TI-24.1 | Pestaña "Confiabilidad", con pruebas | Desarrollo | 6 | Anthony | 02/01 al 03/01 |
 
+#### Implementado
+
+Hecha el 29/12/2026. Pull requests #78 (especificación y plan general), #79 (plan de la tarea y el plegable) y #80 (la pestaña, corrección de F-A17, pruebas de aceptación, revisión y cierre). Ficha: [HU-24](historias/HU-24.md).
+
+TI-24.1 (Anthony): la pestaña "Confiabilidad" (`ConfiabilidadFragment`), con el medidor, "¿Por qué es alta?" (o media, o baja) con las barras y la línea de tendencia, "¿Qué significa cada nivel?" y "Ver cómo se calculó". Pruebas con CP-01, CP-02, CP-06, CP-14 y CP-31 en `ConfiabilidadTest`; el plegable, en `PlegableLayoutTest`, que necesita el emulador.
+
+Las rutas parten de `android/app/src/main/java/predicont/espoch/`:
+
+| Elemento | Qué hace |
+|---|---|
+| `PlegableLayout` (`pantallas/comun/`) | Un título que abre y cierra lo que se escribe adentro en el XML. El título va en `app:titulo`. Empieza cerrado y, al abrirse, la pantalla baja para mostrarlo. Es también para "Gráficos": falta conectarlo ahí, en HU-23 |
+| `Nivel` (`pantallas/confiabilidad/Confiabilidad.kt`) | Los tres niveles, con sus textos y su signo. Es el único lugar de la app con los límites 0,90 y 0,70 |
+| `confiabilidad`, `comparacion`, `escala`, `calculo` y `queSignifica` (el mismo archivo) | Arman todo lo que se lee y las alturas de lo que se dibuja. No usan vistas, y por eso se prueban con los valores exactos |
+| `MedidorView` y `MedidorConTexto` (`pantallas/confiabilidad/`) | El medidor con su aguja y, al lado, el nivel y el consejo; si no entran, van debajo |
+| `BarrasAdapter`, `BarraVendidaView` y `LineaTendencia` (`pantallas/confiabilidad/`) | Las barras, que se deslizan de lado, y la línea de tendencia encima |
+| `conCuatroDecimales` (`pantallas/comun/Formato.kt`) | Siempre 4 decimales, sin separar los miles, como la ecuación de la API |
+
+Decisiones al construir:
+- El nivel es siempre el de la API. Los límites de `Nivel` solo sirven para dibujar las zonas, escribir los textos y elegir los decimales del porcentaje.
+- Si el porcentaje redondeado cae en otra zona, lleva 2 decimales y, si todavía cae en otra, los que hagan falta hasta 4.
+- La diferencia es la resta de los dos enteros de la API: "20 menos", "10 más" o "Igual". Si hay empate en el que más se alejó, abre en el primero.
+- La línea es una recta del primer al último valor de `tendencia`. Unirlos uno por uno la quebraría, porque llegan redondeados.
+- Con una tendencia negativa la base baja, y las barras siguen naciendo en 0.
+- Los signos de las razones: visto verde en Alta, raya gris en Media y aviso rojo en Baja, siempre con su texto.
+- Sin R², "Ver cómo se calculó" sigue a la vista con los demás valores, y en el R² dice "No aplica" o "—". "¿Por qué es…?" no sale. Un nivel que la app no conozca se trata como `null`.
+- Si el historial cambió después de proyectar, se ve lo que entrega la API. El aviso de recalcular sale en "Resumen".
+- Al volver a entrar, la pestaña empieza otra vez en el periodo que más se alejó y con los plegables cerrados.
+- Límites conocidos: falta ver la app en Android 8.0 y con el servidor de Render, y escuchar la pestaña con TalkBack.
+- Sin cambios en Django: no hay modelos, migraciones ni endpoints nuevos.
+
 ### IT-02 Despliegue y APK
 
 Responsable: Anthony. Puntos: 8. Depende de: HU-21 (solo el APK). Épica: E0.
@@ -2042,8 +2074,9 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Admin de usuarios del superadministrador: rol, empresas, nombre sin repetir, permisos según el rol y contraseña temporal (`UsuarioAdmin`, `PerfilUsuarioInline`, `UsuarioEmpresaInline`, `MENSAJE_USUARIO_REPETIDO`) | Admin | `core/admin.py` | HU-01 (TI-01.5 y TI-01.6) | 24/12/2026 |
 | Acceso a las pantallas de empresas por rol, empresa y contraseña temporal (`acceso_contador`, `MENSAJE_SOLO_CONTADOR`, `MENSAJE_SIN_ROL`, `MENSAJE_CLAVE_TEMPORAL`); todas las vistas de empresas filtran con `empresas_visibles` | Vista | `web/views.py` | HU-01 (TI-01.5 y TI-01.6) | 24/12/2026 |
 | Página para cambiar la propia contraseña (URL `cambiar_clave`, `CambiarClaveView`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/cambiar_clave.html` | HU-01 (TI-01.6) | 24/12/2026 |
-| Formulario para agregar un gerente (`GerenteForm`, `MENSAJE_CLAVES_DISTINTAS`) | Formulario | `web/forms.py` | HU-01 (TI-01.6) | 24/12/2026 |
-| Pantallas de gerentes del contador: lista, agregar y quitar acceso (URL `gerente_lista`, `gerente_crear`, `gerente_quitar_empresa`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/gerentes/lista.html`, `web/templates/web/gerentes/nuevo.html` | HU-01 (TI-01.6) | 24/12/2026 |
+| Reglas de los gerentes de un contador (`gerentes_visibles`, `guardar_empresas_gerente`, `crear_gerente`, `generar_clave_temporal`) | Servicio | `core/servicios.py` | HU-01, F-A16 (TI-00.6) | 29/12/2026 |
+| Formularios para crear un gerente y editar sus empresas (`GerenteForm`, `EmpresasGerenteForm`, `CampoEmpresas`) | Formulario | `web/forms.py` | HU-01 (TI-01.6), F-A16 (TI-00.6) | 24/12/2026; modificado el 29/12/2026 |
+| Pantallas de gerentes del contador: lista, crear y editar empresas (URL `gerente_lista`, `gerente_crear`, `gerente_editar`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/gerentes/` | HU-01 (TI-01.6), F-A16 (TI-00.6) | 24/12/2026; modificado el 29/12/2026 |
 | Usuarios de prueba por rol en el script de casos de prueba | Datos de prueba | `fixtures/cargar_casos_prueba.py` | HU-01 (TI-01.5) | 24/12/2026 |
 | Contado y crédito de un periodo (`contado_credito`) | Cálculo | `calculos/servicios.py` | HU-30 (TI-30.1) | 24/12/2026 |
 | Guardar o quitar el porcentaje de contado (`guardar_porcentaje_contado`) | Servicio | `core/servicios.py` | HU-30 (TI-30.1) | 24/12/2026 |
@@ -2103,7 +2136,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Láminas que pasan solas (`LaminasView`, `Lamina`) y diseño común de las pantallas de acceso | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/comun/`, `android/app/src/main/res/layout/fragment_acceso.xml` | HU-20 (TI-20.2) | 28/12/2026 |
 | "Mis empresas", con una tarjeta por empresa y el botón "Salir" (`EmpresasFragment`, `EmpresasViewModel`, `EmpresasAdapter`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/empresas/`, `android/app/src/main/res/layout/fragment_empresas.xml`, `android/app/src/main/res/layout/item_empresa.xml` | HU-20 (TI-20.2), HU-21 (TI-21.1, TI-21.2) | 28/12/2026; modificado el 29/12/2026 |
 | Texto de cada error, igual en toda la app (`mensaje`) | Función (app) | `android/app/src/main/java/predicont/espoch/pantallas/comun/Mensajes.kt`, `android/app/src/main/res/values/textos_comunes.xml` | HU-20 (TI-20.2), HU-21 (TI-21.1) | 28/12/2026 |
-| Tema, letra, colores de la web y de las categorías (`colores_categorias`), estilos y medidas | Diseño (app) | `android/app/src/main/res/values/`, `android/app/src/main/res/font/` | HU-20 (TI-20.1, TI-20.2), HU-21 (TI-21.1, TI-21.2), HU-22 (TI-22.1) | 28/12/2026; modificado el 29/12/2026 |
+| Tema, letra, colores de la web y de las categorías (`colores_categorias`), estilos y medidas | Diseño (app) | `android/app/src/main/res/values/`, `android/app/src/main/res/font/` | HU-20 (TI-20.1, TI-20.2), HU-21 (TI-21.1, TI-21.2), HU-22 (TI-22.1), HU-24 (TI-24.1) | 28/12/2026; modificado el 29/12/2026 |
 | Librería de los gráficos, MPAndroidChart 3.1.0, instalada para HU-23 | Configuración (app) | `android/gradle/libs.versions.toml`, `android/app/build.gradle.kts` | HU-20 (TI-20.1) | 28/12/2026 |
 | Datos del gráfico de tendencia, una fila por periodo (`obtener_grafico`) | Servicio | `core/servicios.py` | HU-10 (TI-10.1) | 28/12/2026 |
 | Gráfico de tendencia en SVG, con su tabla "Ver los valores", para "Proyección de unidades" (`_datos_grafico`, `_marcas_eje`, `_unidades_o_vacio`) | Vista y plantilla | `web/views.py`, `web/templates/web/proyeccion/_grafico.html` | HU-10 (TI-10.2) | 28/12/2026 |
@@ -2111,15 +2144,20 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Lo que entrega cada consulta de una empresa (`Resumen`, `Presupuesto`, `DatosEmpresa`, `Proyeccion`), con los montos en `BigDecimal` (`Decimales.kt`) | Datos (app) | `android/app/src/main/java/predicont/espoch/datos/remoto/` | HU-21 (TI-21.1) | 28/12/2026 |
 | Una empresa abierta: cabecera, menú inferior, carga y errores (`EmpresaFragment`), y sus cuatro consultas (`EmpresaViewModel`, `empresaViewModel()`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/empresas/`, `android/app/src/main/res/layout/fragment_empresa.xml`, `android/app/src/main/res/navigation/pestanas.xml`, `android/app/src/main/res/menu/pestanas.xml` | HU-21 (TI-21.1, TI-21.2) | 28/12/2026; modificado el 29/12/2026 |
 | Pestaña "Resumen" (`ResumenFragment`, `TextosResumen`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/resumen/`, `android/app/src/main/res/layout/fragment_resumen.xml` | HU-21 (TI-21.2) | 29/12/2026 |
-| Las otras tres pestañas, para que cada historia llene la suya: "Gráficos" (HU-23), "Por mes" (HU-22, ya construida) y "Confiabilidad" (HU-24) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/graficos/`, `android/app/src/main/java/predicont/espoch/pantallas/detalle/`, `android/app/src/main/java/predicont/espoch/pantallas/confiabilidad/` | HU-21 (TI-21.1), HU-22 (TI-22.1) | 28/12/2026; modificado el 29/12/2026 |
-| Cómo se escriben los números, los porcentajes y los periodos en toda la app (`Formato.kt`) | Función (app) | `android/app/src/main/java/predicont/espoch/pantallas/comun/Formato.kt` | HU-21 (TI-21.1, TI-21.2) | 28/12/2026; modificado el 29/12/2026 |
+| Las otras tres pestañas, para que cada historia llene la suya: "Gráficos" (HU-23), "Por mes" (HU-22, ya construida) y "Confiabilidad" (HU-24, ya construida) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/graficos/`, `android/app/src/main/java/predicont/espoch/pantallas/detalle/`, `android/app/src/main/java/predicont/espoch/pantallas/confiabilidad/` | HU-21 (TI-21.1), HU-22 (TI-22.1), HU-24 (TI-24.1) | 28/12/2026; modificado el 29/12/2026 |
+| Cómo se escriben los números, los porcentajes y los periodos en toda la app (`Formato.kt`); con 4 decimales fijos, `conCuatroDecimales` | Función (app) | `android/app/src/main/java/predicont/espoch/pantallas/comun/Formato.kt` | HU-21 (TI-21.1, TI-21.2), HU-24 (TI-24.1) | 28/12/2026; modificado el 29/12/2026 |
 | Barras por periodo (`BarrasView`), línea con flecha (`TextoConFlecha`) y color de cada categoría (`colorCategoria`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/comun/`, `android/app/src/main/res/values/attrs.xml` | HU-21 (TI-21.1, TI-21.2) | 28/12/2026; modificado el 29/12/2026 |
-| Respuestas de la API de los Casos 1 y 2, y del Caso 1 sin el precio de Niños, para las pruebas de la app (`Casos`) | Datos de prueba | `android/app/src/test/resources/casos/`, `android/app/src/test/java/predicont/espoch/Casos.kt` | HU-21 (TI-21.1) | 28/12/2026 |
+| Respuestas de la API de los Casos 1 y 2, y del Caso 1 sin el precio de Niños, y `/proyeccion/` de CP-06 y CP-14, para las pruebas de la app (`Casos`) | Datos de prueba | `android/app/src/test/resources/casos/`, `android/app/src/test/java/predicont/espoch/Casos.kt` | HU-21 (TI-21.1), HU-24 (TI-24.1) | 28/12/2026; modificado el 29/12/2026 |
 | Pestaña "Por mes", con el detalle de un periodo por categoría y producto (`DetalleFragment`), y el periodo elegido (`DetalleViewModel`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/detalle/`, `android/app/src/main/res/layout/fragment_detalle.xml`, `android/app/src/main/res/layout/item_categoria.xml`, `android/app/src/main/res/layout/item_producto.xml`, `android/app/src/main/res/values/textos_detalle.xml` | HU-22 (TI-22.1) | 29/12/2026 |
 | Lo que dibuja cada barra y lo que se lee de cada periodo en "Por mes" (`columnas`, `elegida`, `leyenda`, `detalle`) | Función (app) | `android/app/src/main/java/predicont/espoch/pantallas/detalle/Detalle.kt` | HU-22 (TI-22.1) | 29/12/2026 |
 | Barras apiladas por categoría, en una lista que se desliza de lado (`ColumnasAdapter`, `Grupos`, `BarraApiladaView`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/detalle/`, `android/app/src/main/res/layout/item_columna.xml`, `android/app/src/main/res/layout/item_leyenda.xml` | HU-22 (TI-22.1) | 29/12/2026 |
 | Dos textos lado a lado; si no entran, el segundo baja a otra línea (`DosPartesLayout`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/detalle/DosPartesLayout.kt`, `android/app/src/main/res/values/attrs.xml` | HU-22 (TI-22.1) | 29/12/2026 |
 | Descuento de un periodo, de una categoría o de un producto (`descuentoDe`), y la diferencia con su flecha de `TextoConFlecha` (`TextView.mostrar`); el archivo es de HU-23 | Función (app) | `android/app/src/main/java/predicont/espoch/pantallas/comun/Periodos.kt` | HU-22 (TI-22.1) | 29/12/2026 |
+| Plegable: un título que abre y cierra lo que se le ponga adentro (`PlegableLayout`, atributo `titulo`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/comun/PlegableLayout.kt`, `android/app/src/main/res/layout/vista_plegable.xml`, `android/app/src/main/res/values/attrs.xml` | HU-24 (TI-24.1) | 29/12/2026 |
+| Pestaña "Confiabilidad", con el medidor, el porqué, los niveles y "Ver cómo se calculó" (`ConfiabilidadFragment`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/confiabilidad/ConfiabilidadFragment.kt`, `android/app/src/main/res/layout/fragment_confiabilidad.xml`, `android/app/src/main/res/layout/vista_calculo.xml`, `android/app/src/main/res/layout/fila_calculo.xml`, `android/app/src/main/res/layout/item_razon.xml`, `android/app/src/main/res/layout/item_nivel.xml`, `android/app/src/main/res/values/textos_confiabilidad.xml` | HU-24 (TI-24.1) | 29/12/2026 |
+| Lo que se lee y se dibuja en "Confiabilidad", y los límites de los niveles en la app (`Nivel`, `confiabilidad`, `porcentajeR2`, `masAlejado`, `comparacion`, `escala`, `calculo`, `queSignifica`) | Función (app) | `android/app/src/main/java/predicont/espoch/pantallas/confiabilidad/Confiabilidad.kt` | HU-24 (TI-24.1) | 29/12/2026 |
+| Medidor del R², con el texto al lado o debajo (`MedidorView`, `MedidorConTexto`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/confiabilidad/MedidorView.kt` | HU-24 (TI-24.1) | 29/12/2026 |
+| Barras de lo vendido, en una lista que se desliza de lado, con la línea de tendencia encima (`BarrasAdapter`, `BarraVendidaView`, `LineaTendencia`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/confiabilidad/`, `android/app/src/main/res/layout/item_barra.xml` | HU-24 (TI-24.1) | 29/12/2026 |
 
 ## 12. Material de referencia
 
