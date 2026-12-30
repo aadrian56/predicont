@@ -4,14 +4,15 @@ from itertools import count
 from math import ceil, floor
 
 from django.contrib import messages
-from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import PasswordChangeView
 from django.core.exceptions import ValidationError
-from django.db.models import Max
+from django.db.models import Max, Prefetch
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
+from django.views.decorators.cache import never_cache
+from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 from django.views.decorators.http import require_POST, require_safe
 
 from calculos.servicios import (
@@ -36,7 +37,7 @@ from core.models import Categoria, Presupuesto, Proyeccion, Rol, UsuarioEmpresa
 from core.servicios import (
     PRESUPUESTO_PRINCIPAL,
     CifrasDemasiadoGrandes,
-    agregar_gerente,
+    GerenteExistente,
     agregar_periodo,
     aviso_historial,
     aviso_resumen,
@@ -44,13 +45,16 @@ from core.servicios import (
     confiabilidad_guardada,
     crear_categoria,
     crear_empresa,
+    crear_gerente,
     crear_producto,
     cuatro_decimales,
     editar_periodo,
     eliminar_ultimo_periodo,
     empresas_visibles,
+    gerentes_visibles,
     guardar_descuentos,
     guardar_disponibilidad,
+    guardar_empresas_gerente,
     guardar_participacion_manual,
     guardar_porcentaje_contado,
     guardar_precios,
@@ -71,7 +75,6 @@ from core.servicios import (
     precios_faltantes,
     presupuesto_principal,
     proyeccion_vigente,
-    quitar_empresa,
     resumen_presupuesto,
     rol_usuario,
     tarjetas_empresas,
@@ -88,6 +91,7 @@ from .forms import (
     DescuentosForm,
     DisponibilidadForm,
     EmpresaForm,
+    EmpresasGerenteForm,
     GerenteForm,
     HorizonteForm,
     ParticipacionForm,
@@ -210,49 +214,78 @@ class CambiarClaveView(PasswordChangeView):
         return respuesta
 
 
-# HU-01 (TI-01.6): el contador agrega gerentes a sus empresas y les quita el acceso.
+# HU-01 (TI-01.6) y F-A16 (TI-00.6): el contador crea gerentes y elige qué empresas suyas ven.
 
 
 @acceso_contador
 def gerente_lista(request):
     mis_empresas = empresas_visibles(request.user)
+    # Solo se muestran las empresas del usuario conectado, no las demás del gerente (CP-25).
     asignaciones = (
-        UsuarioEmpresa.objects
-        .filter(empresa__in=mis_empresas, usuario__perfil__rol=Rol.GERENTE)
-        .select_related('usuario', 'empresa')
-        .order_by('usuario__username', 'empresa__nombre')
+        UsuarioEmpresa.objects.filter(empresa__in=mis_empresas)
+        .select_related('empresa').order_by('empresa__nombre')
     )
-    gerentes = {}
-    for asignacion in asignaciones:
-        # Solo se muestran las empresas del usuario conectado, no las demás del gerente.
-        gerentes.setdefault(asignacion.usuario, []).append(asignacion.empresa)
-    return render(request, 'web/gerentes/lista.html', {'gerentes': list(gerentes.items())})
+    gerentes = gerentes_visibles(request.user).order_by('username').prefetch_related(
+        Prefetch('empresas_asignadas', queryset=asignaciones, to_attr='asignaciones_visibles')
+    )
+    return render(request, 'web/gerentes/lista.html', {
+        'gerentes': gerentes,
+        'total_empresas': mis_empresas.count(),
+        'es_superadmin': rol_usuario(request.user) == Rol.SUPERADMIN,
+    })
 
 
+@never_cache  # La página muestra la contraseña temporal: no queda en el navegador.
 @acceso_contador
+@sensitive_post_parameters('clave')  # Ni en el informe de un error 500.
+@sensitive_variables()
 def gerente_crear(request):
     mis_empresas = empresas_visibles(request.user).order_by('nombre')
     form = GerenteForm(mis_empresas, request.POST or None)
     if request.method == 'POST' and form.is_valid():
         datos = form.cleaned_data
+        # La confirmación vale solo para el usuario del que se avisó.
+        confirmado = request.POST.get('confirmar', '').lower() == datos['usuario'].lower()
         try:
-            _, creado = agregar_gerente(datos['usuario'], datos['clave1'], datos['empresa'])
+            gerente, creado = crear_gerente(
+                request.user, datos['usuario'], datos['clave'], datos['empresas'], confirmado=confirmado
+            )
+        except GerenteExistente:
+            pass  # La página avisa, con form.gerente_existente, y conserva lo marcado.
         except ValidationError as error:
             form.add_error(None, error)
         else:
-            messages.success(request, 'Gerente creado.' if creado else 'Empresa agregada al gerente.')
+            messages.success(
+                request,
+                'Gerente creado.' if creado else f'Se guardaron las empresas de {gerente.username}.',
+            )
             return redirect('gerente_lista')
-    return render(request, 'web/gerentes/nuevo.html', {'form': form})
+    return render(request, 'web/gerentes/nuevo.html', {
+        'form': form, 'hay_empresas': mis_empresas.exists(),
+    })
 
 
 @acceso_contador
-@require_POST
-def gerente_quitar_empresa(request, usuario_pk, empresa_pk):
-    empresa = get_object_or_404(empresas_visibles(request.user), pk=empresa_pk)
-    gerente = get_object_or_404(get_user_model(), pk=usuario_pk, perfil__rol=Rol.GERENTE)
-    quitar_empresa(gerente, empresa)
-    messages.success(request, f'Se quitó a {gerente.username} el acceso a {empresa.nombre}.')
-    return redirect('gerente_lista')
+def gerente_editar(request, usuario_pk):
+    gerente = get_object_or_404(gerentes_visibles(request.user), pk=usuario_pk)
+    mis_empresas = empresas_visibles(request.user).order_by('nombre')
+    form = EmpresasGerenteForm(mis_empresas, gerente, request.POST if request.method == 'POST' else None)
+    avisar = False
+    if request.method == 'POST' and form.is_valid():
+        empresas = form.cleaned_data['empresas']
+        # Sin JavaScript, el aviso de quedarse sin empresas sale aquí, antes de guardar.
+        avisar = not empresas and 'confirmar_sin_empresas' not in request.POST
+        if not avisar:
+            try:
+                guardar_empresas_gerente(request.user, gerente, empresas)
+            except ValidationError as error:
+                form.add_error(None, error)
+            else:
+                messages.success(request, f'Se guardaron las empresas de {gerente.username}.')
+                return redirect('gerente_lista')
+    return render(request, 'web/gerentes/editar.html', {
+        'form': form, 'gerente': gerente, 'avisar_sin_empresas': avisar,
+    })
 
 
 @acceso_contador

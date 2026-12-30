@@ -4,6 +4,8 @@ La lógica que necesitan por igual la web y la futura API va aquí, para que
 no se copie. El cálculo no se hace aquí: se llama a calculos (regla 3.3).
 """
 
+import secrets
+import string
 from contextlib import contextmanager
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -1409,6 +1411,108 @@ def agregar_gerente(nombre, clave, empresa):
         PerfilUsuario.objects.create(usuario=usuario, rol=Rol.GERENTE, debe_cambiar_clave=True)
         asignar_empresa(usuario, empresa)
     return usuario, True
+
+
+# F-A16 (TI-00.6): crear un gerente y editar sus empresas. El contador solo ve y
+# cambia las suyas; las que el gerente tiene de otro contador no se tocan (CP-25).
+
+MENSAJE_EMPRESA_AJENA = "Elige solo entre tus empresas. No se guardó ningún cambio."
+MENSAJE_FALTA_EMPRESA = "Marca al menos una empresa."
+MENSAJE_GERENTE_DESACTIVADO = "El gerente está desactivado: puedes quitarle empresas, pero no darle nuevas."
+MENSAJE_GERENTE_AJENO = "Ese gerente ya no ve ninguna de tus empresas."
+
+
+# Letras y números, sin los que se confunden al copiarlos a mano.
+CARACTERES_CLAVE = "".join(c for c in string.ascii_letters + string.digits if c not in "0O1lI")
+LARGO_CLAVE = 12
+
+
+def generar_clave_temporal():
+    """Contraseña al azar para sugerir al crear un gerente. No se guarda en ningún lado."""
+    while True:
+        clave = "".join(secrets.choice(CARACTERES_CLAVE) for _ in range(LARGO_CLAVE))
+        if clave.isalpha() or clave.isdigit():
+            continue  # Debe llevar letras y números.
+        try:
+            validate_password(clave)
+        except ValidationError:
+            continue
+        return clave
+
+
+class GerenteExistente(Exception):
+    """El usuario ya es un gerente activo y falta confirmar que se le da acceso."""
+
+
+def es_gerente_activo(usuario):
+    return usuario.is_active and rol_usuario(usuario) == Rol.GERENTE
+
+
+def gerentes_visibles(usuario):
+    """QuerySet de los gerentes que ven al menos una empresa del usuario, también los desactivados."""
+    asignaciones = UsuarioEmpresa.objects.filter(empresa__in=empresas_visibles(usuario))
+    return get_user_model().objects.filter(
+        perfil__rol=Rol.GERENTE, pk__in=asignaciones.values("usuario")
+    )
+
+
+def _empresas_propias(contador, empresas):
+    """Las empresas recibidas, comprobando que todas sean visibles para el contador."""
+    pedidas = {empresa.pk for empresa in empresas}
+    propias = list(empresas_visibles(contador).filter(pk__in=pedidas))
+    if len(propias) != len(pedidas):
+        raise ValidationError(MENSAJE_EMPRESA_AJENA)
+    return propias
+
+
+def guardar_empresas_gerente(contador, gerente, empresas):
+    """Deja al gerente con esas empresas del contador, todo o nada.
+
+    Solo compara dentro de las empresas del contador, así que las demás del
+    gerente quedan como estaban. A un gerente desactivado se le puede quitar
+    acceso, pero no darle empresas nuevas (D-H7).
+    """
+    with transaction.atomic():
+        # Se bloquea la fila del gerente por si se guarda dos veces a la vez.
+        gerente = (
+            gerentes_visibles(contador).select_for_update(of=("self",)).filter(pk=gerente.pk).first()
+        )
+        if gerente is None:
+            raise ValidationError(MENSAJE_GERENTE_AJENO)
+        marcadas = set(_empresas_propias(contador, empresas))
+        actuales = set(
+            empresas_visibles(contador).filter(
+                pk__in=UsuarioEmpresa.objects.filter(usuario=gerente).values("empresa")
+            )
+        )
+        nuevas = marcadas - actuales
+        if nuevas and not gerente.is_active:
+            raise ValidationError(MENSAJE_GERENTE_DESACTIVADO)
+        for empresa in nuevas:
+            asignar_empresa(gerente, empresa)
+        for empresa in actuales - marcadas:
+            quitar_empresa(gerente, empresa)
+
+
+def crear_gerente(contador, nombre, clave, empresas, confirmado=False):
+    """Crea un gerente con una o varias empresas del contador, todo o nada.
+
+    Si el usuario ya es un gerente activo, lanza GerenteExistente y no guarda
+    nada. Con confirmado=True le agrega las empresas, sin quitarle otras ni
+    cambiar su contraseña. Los demás casos son los de agregar_gerente (D-H7).
+    Devuelve (usuario, creado).
+    """
+    propias = _empresas_propias(contador, empresas)
+    if not propias:
+        raise ValidationError(MENSAJE_FALTA_EMPRESA)
+    with transaction.atomic():
+        gerente, creado = agregar_gerente(nombre, clave, propias[0])
+        if not creado and not confirmado:
+            # Dentro de la transacción: deshace la empresa que se acaba de asignar.
+            raise GerenteExistente
+        for empresa in propias[1:]:
+            asignar_empresa(gerente, empresa)
+    return gerente, creado
 
 
 def marcar_clave_temporal(usuario, temporal):
