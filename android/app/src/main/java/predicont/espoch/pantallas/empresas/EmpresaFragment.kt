@@ -54,9 +54,11 @@ class EmpresaFragment : Fragment(R.layout.fragment_empresa) {
         vista.menu.setupWithNavController(pestanas)
         vista.menu.setOnItemSelectedListener { !esDobleToque() && it.onNavDestinationSelected(pestanas) }
 
+        vista.aviso.alReintentar(viewModel::cargar)
         viewModel.estado.observe(viewLifecycleOwner) { estado ->
             vista.progreso.isVisible = estado.cargando
             vista.mensaje.mostrar(estado.mensaje)
+            vista.aviso.mostrar(estado.aviso)
         }
     }
 

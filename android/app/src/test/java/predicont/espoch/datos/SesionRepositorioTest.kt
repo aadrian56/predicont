@@ -23,6 +23,10 @@ class SesionRepositorioTest {
     private val almacen = AlmacenEnMemoria()
     private val tokens = Tokens("acceso-1", "renovacion-1")
 
+    /** Cuántas veces se pidió borrar los datos guardados, y qué tokens quedaban entonces. */
+    private var borrados = 0
+    private var tokensAlBorrar: Tokens? = null
+
     @Before
     fun encender() = servidor.start()
 
@@ -33,6 +37,10 @@ class SesionRepositorioTest {
         crearApi(servidor.url("/").toString(), crearClienteHttp()),
         Consultas { true },
         almacen,
+        alCerrar = {
+            borrados++
+            tokensAlBorrar = almacen.guardado
+        },
     )
 
     private fun contesta(codigo: Int, cuerpo: String) {
@@ -123,6 +131,44 @@ class SesionRepositorioTest {
         sesion.cerrar()
 
         comprobarCerrada(sesion)
+    }
+
+    @Test
+    fun `al salir se borran los datos antes de volver al inicio`() {
+        almacen.guardado = tokens
+        lateinit var sesion: SesionRepositorio
+        var estadoAlBorrar: EstadoSesion? = null
+        val api = crearApi(servidor.url("/").toString(), crearClienteHttp())
+        sesion = SesionRepositorio(api, Consultas { true }, almacen, alCerrar = { estadoAlBorrar = sesion.estado.value })
+
+        sesion.cerrar()
+
+        assertEquals(EstadoSesion.Abierta(tokens), estadoAlBorrar)
+        assertEquals(EstadoSesion.Cerrada(porLaApi = false), sesion.estado.value)
+    }
+
+    @Test
+    fun `los datos se borran al salir, cuando la API cierra la sesion y al empezar sin una`() {
+        crearSesion()
+        assertEquals("Sin sesión al abrir la app", 1, borrados)
+
+        almacen.guardado = tokens
+        val sesion = crearSesion()
+        assertEquals("Con una sesión guardada no se borra nada", 1, borrados)
+
+        sesion.reemplazar(tokens, Tokens("acceso-2", "renovacion-2"))
+        assertEquals("Al renovar tampoco", 1, borrados)
+
+        sesion.cerrar()
+        assertEquals(2, borrados)
+        assertNull("Primero se borran los tokens", tokensAlBorrar)
+
+        sesion.guardar(tokens)
+        assertEquals("Al entrar tampoco", 2, borrados)
+        sesion.cerrarPorLaApi(Tokens("otro", "otro"))
+        assertEquals("Los tokens rechazados ya no son los de esta sesión", 2, borrados)
+        sesion.cerrarPorLaApi(tokens)
+        assertEquals(3, borrados)
     }
 
     @Test

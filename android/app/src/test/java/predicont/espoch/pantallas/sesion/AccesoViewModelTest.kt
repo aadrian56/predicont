@@ -25,7 +25,7 @@ class AccesoViewModelTest {
     private val tokens = Tokens("acceso", "renovacion")
     private val enviados = mutableListOf<Credenciales>()
     private val api = ApiDePrueba()
-    private val sesion = SesionRepositorio(api, Consultas { true }, AlmacenEnMemoria())
+    private val sesion = SesionRepositorio(api, Consultas { true }, AlmacenEnMemoria(), alCerrar = {})
     private val viewModel by lazy { AccesoViewModel(sesion) }
 
     private val estado get() = viewModel.estado.value

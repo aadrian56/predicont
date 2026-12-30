@@ -10,6 +10,8 @@ import org.junit.runner.RunWith
 import predicont.espoch.datos.EmpresaRepositorio
 import predicont.espoch.datos.Respuesta
 import predicont.espoch.datos.SesionRepositorio
+import predicont.espoch.datos.UltimosDatos
+import predicont.espoch.datos.local.DatosCifrados
 import predicont.espoch.datos.local.SesionCifrada
 import predicont.espoch.datos.remoto.Consultas
 import predicont.espoch.datos.remoto.crearApi
@@ -25,6 +27,8 @@ class ConexionApiTest {
 
     private val api = crearApi(BuildConfig.URL_API, crearClienteHttp())
     private val consultas = Consultas { true }
+    private val contexto = InstrumentationRegistry.getInstrumentation().targetContext
+    private val ultimosDatos = UltimosDatos(DatosCifrados(contexto, "datos_prueba"))
 
     private fun comprobar401(respuesta: Respuesta<*>) {
         assertTrue("Se esperaba un 401 y llegó: $respuesta", respuesta is Respuesta.Rechazada)
@@ -33,13 +37,12 @@ class ConexionApiTest {
 
     @Test
     fun sinSesionLaApiContesta401() = runBlocking {
-        comprobar401(EmpresaRepositorio(api, consultas).empresas())
+        comprobar401(EmpresaRepositorio(api, consultas, ultimosDatos).empresas())
     }
 
     @Test
     fun conDatosIncorrectosLaApiContesta401() = runBlocking {
-        val contexto = InstrumentationRegistry.getInstrumentation().targetContext
-        val sesion = SesionRepositorio(api, consultas, SesionCifrada(contexto, "sesion_prueba"))
+        val sesion = SesionRepositorio(api, consultas, SesionCifrada(contexto, "sesion_prueba"), alCerrar = {})
 
         comprobar401(sesion.iniciar("usuario-que-no-existe", "clave"))
     }
