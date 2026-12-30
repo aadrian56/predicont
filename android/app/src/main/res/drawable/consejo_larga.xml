@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dibujo de un consejo de "Crea tu contraseña": el original de la maqueta, lamina_clave_larga.svg. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="340dp"
+    android:height="210dp"
+    android:viewportWidth="340"
+    android:viewportHeight="210">
+    <path
+        android:fillColor="@color/blanco"
+        android:pathData="M30,48 h280 a16,16 0 0 1 16,16 v34 a16,16 0 0 1 -16,16 h-280 a16,16 0 0 1 -16,-16 v-34 a16,16 0 0 1 16,-16 Z" />
+    <path
+        android:fillColor="@color/grafito"
+        android:pathData="M35.5,81 a8.5,8.5 0 1,0 17,0 a8.5,8.5 0 1,0 -17,0 Z" />
+    <path
+        android:fillColor="@color/grafito"
+        android:pathData="M63.5,81 a8.5,8.5 0 1,0 17,0 a8.5,8.5 0 1,0 -17,0 Z" />
+    <path
+        android:fillColor="@color/grafito"
+        android:pathData="M91.5,81 a8.5,8.5 0 1,0 17,0 a8.5,8.5 0 1,0 -17,0 Z" />
+    <path
+        android:fillColor="@color/grafito"
+        android:pathData="M119.5,81 a8.5,8.5 0 1,0 17,0 a8.5,8.5 0 1,0 -17,0 Z" />
+    <path
+        android:fillColor="@color/grafito"
+        android:pathData="M147.5,81 a8.5,8.5 0 1,0 17,0 a8.5,8.5 0 1,0 -17,0 Z" />
+    <path
+        android:fillColor="@color/grafito"
+        android:pathData="M175.5,81 a8.5,8.5 0 1,0 17,0 a8.5,8.5 0 1,0 -17,0 Z" />
+    <path
+        android:fillColor="@color/grafito"
+        android:pathData="M203.5,81 a8.5,8.5 0 1,0 17,0 a8.5,8.5 0 1,0 -17,0 Z" />
+    <path
+        android:fillColor="@color/grafito"
+        android:pathData="M231.5,81 a8.5,8.5 0 1,0 17,0 a8.5,8.5 0 1,0 -17,0 Z" />
+    <path
+        android:pathData="M276 62v38"
+        android:strokeColor="@color/amarillo"
+        android:strokeWidth="5"
+        android:strokeLineCap="round" />
+    <path
+        android:fillColor="@color/zona_baja"
+        android:pathData="M22,136 h84 a8,8 0 0 1 8,8 v0 a8,8 0 0 1 -8,8 h-84 a8,8 0 0 1 -8,-8 v0 a8,8 0 0 1 8,-8 Z" />
+    <path
+        android:fillColor="@color/amarillo"
+        android:pathData="M128,136 h84 a8,8 0 0 1 8,8 v0 a8,8 0 0 1 -8,8 h-84 a8,8 0 0 1 -8,-8 v0 a8,8 0 0 1 8,-8 Z" />
+    <path
+        android:fillColor="#2C8A57"
+        android:pathData="M234,136 h84 a8,8 0 0 1 8,8 v0 a8,8 0 0 1 -8,8 h-84 a8,8 0 0 1 -8,-8 v0 a8,8 0 0 1 8,-8 Z" />
+    <path
+        android:fillColor="@color/blanco"
+        android:pathData="M276 160l12 18h-24Z" />
+</vector>

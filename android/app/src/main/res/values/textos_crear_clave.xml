@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="clave_titulo">Crea tu contraseña</string>
+    <string name="clave_explicacion">La que te dieron es temporal. Pon la tuya.</string>
+    <string name="clave_nueva">Nueva contraseña</string>
+    <string name="clave_repetida">Escríbela otra vez</string>
+    <string name="clave_boton">Guardar y entrar</string>
+
+    <string name="regla_largo">Tiene 8 caracteres o más</string>
+    <string name="regla_numeros">No son solo números</string>
+    <string name="regla_iguales">Las dos son iguales</string>
+    <!-- Lo que dice el lector de pantalla: la regla y cómo está. -->
+    <string name="regla_leida">%1$s. %2$s</string>
+    <string name="regla_cumplida">Cumplida</string>
+    <string name="regla_falta">Falta</string>
+    <string name="regla_por_cumplir">Pendiente</string>
+
+    <!-- También sale si la contraseña cambió, pero la respuesta no llegó al teléfono. -->
+    <string name="clave_temporal_no_sirve">Tu contraseña temporal ya no sirve. Si ya creaste la tuya, inicia sesión con ella.</string>
+
+    <string name="consejo_larga_titulo">Que sea larga</string>
+    <string name="consejo_larga_texto">8 caracteres o más. Mientras más larga, mejor.</string>
+    <string name="consejo_mezcla_titulo">Mezcla letras y números</string>
+    <string name="consejo_mezcla_texto">Evita las fáciles, como 12345678.</string>
+    <string name="consejo_datos_titulo">No uses tus datos</string>
+    <string name="consejo_datos_texto">Ni tu nombre, ni tu usuario, ni tu cumpleaños.</string>
+    <string name="consejo_tuya_titulo">Es solo tuya</string>
+    <string name="consejo_tuya_texto">No se la des a nadie, ni a tu contador.</string>
+</resources>

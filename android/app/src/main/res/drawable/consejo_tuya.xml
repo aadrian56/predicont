@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dibujo de un consejo de "Crea tu contraseña": el original de la maqueta, lamina_clave_solo_tuya.svg. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="340dp"
+    android:height="210dp"
+    android:viewportWidth="340"
+    android:viewportHeight="210">
+    <path
+        android:pathData="M88 92V68a42 42 0 0 1 84 0v24"
+        android:strokeColor="@color/blanco"
+        android:strokeWidth="16"
+        android:strokeLineCap="round" />
+    <path
+        android:fillColor="@color/amarillo"
+        android:pathData="M84,86 h92 a22,22 0 0 1 22,22 v56 a22,22 0 0 1 -22,22 h-92 a22,22 0 0 1 -22,-22 v-56 a22,22 0 0 1 22,-22 Z" />
+    <path
+        android:fillColor="@color/grafito"
+        android:pathData="M117,126 a13,13 0 1,0 26,0 a13,13 0 1,0 -26,0 Z" />
+    <path
+        android:pathData="M130 130v28"
+        android:strokeColor="@color/grafito"
+        android:strokeWidth="11"
+        android:strokeLineCap="round" />
+    <group
+        android:pivotX="262"
+        android:pivotY="116"
+        android:rotation="38">
+        <path
+            android:pathData="M236,78 a26,26 0 1,0 52,0 a26,26 0 1,0 -52,0 Z"
+            android:strokeColor="@color/blanco"
+            android:strokeWidth="13" />
+        <path
+            android:pathData="M262 106v72M262 172h20M262 150h15"
+            android:strokeColor="@color/blanco"
+            android:strokeWidth="13"
+            android:strokeLineCap="round" />
+    </group>
+</vector>

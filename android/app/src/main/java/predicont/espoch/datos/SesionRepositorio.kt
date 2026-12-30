@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import predicont.espoch.datos.local.AlmacenSesion
 import predicont.espoch.datos.remoto.ApiPredicont
+import predicont.espoch.datos.remoto.ClaveNueva
 import predicont.espoch.datos.remoto.Consultas
 import predicont.espoch.datos.remoto.Credenciales
 import predicont.espoch.datos.remoto.Tokens
@@ -44,6 +45,13 @@ class SesionRepositorio(
     /** Si la API acepta los datos, abre la sesión. La contraseña no se guarda. */
     suspend fun iniciar(usuario: String, clave: String): Respuesta<Tokens> {
         val respuesta = consultas.consultar { api.iniciarSesion(Credenciales(usuario, clave)) }
+        if (respuesta is Respuesta.Exito) guardar(respuesta.datos)
+        return respuesta
+    }
+
+    /** Cambia la contraseña temporal por la [nueva] y, si la API la acepta, abre la sesión. */
+    suspend fun crearClave(usuario: String, temporal: String, nueva: String): Respuesta<Tokens> {
+        val respuesta = consultas.consultar { api.crearClave(ClaveNueva(usuario, temporal, nueva)) }
         if (respuesta is Respuesta.Exito) guardar(respuesta.datos)
         return respuesta
     }

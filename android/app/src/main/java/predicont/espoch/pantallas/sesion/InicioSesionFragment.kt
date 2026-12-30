@@ -8,6 +8,7 @@ import androidx.core.view.isInvisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
+import androidx.navigation.fragment.findNavController
 import predicont.espoch.R
 import predicont.espoch.databinding.FormularioInicioSesionBinding
 import predicont.espoch.databinding.FragmentAccesoBinding
@@ -54,6 +55,11 @@ class InicioSesionFragment : Fragment(R.layout.fragment_acceso) {
         }
 
         viewModel.estado.observe(viewLifecycleOwner) { estado ->
+            if (estado.claveTemporal) {
+                viewModel.alAbrirCrearClave()
+                findNavController().navigate(R.id.crear_clave)
+                return@observe
+            }
             formulario.campoUsuario.mostrarError(estado.errorUsuario)
             formulario.campoClave.mostrarError(estado.errorClave)
             vista.mensaje.mostrar(estado.mensaje)
@@ -65,7 +71,8 @@ class InicioSesionFragment : Fragment(R.layout.fragment_acceso) {
             vista.botonPrincipal.isEnabled = !estado.enviando
         }
     }
-
-    private fun cerrarTeclado(vista: View) =
-        WindowCompat.getInsetsController(requireActivity().window, vista).hide(WindowInsetsCompat.Type.ime())
 }
+
+/** También la usa "Crea tu contraseña". */
+internal fun Fragment.cerrarTeclado(vista: View) =
+    WindowCompat.getInsetsController(requireActivity().window, vista).hide(WindowInsetsCompat.Type.ime())
