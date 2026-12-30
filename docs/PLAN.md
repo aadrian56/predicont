@@ -744,11 +744,11 @@ Hecha el 21/12/2026. Pull requests #6 (TI-08.2 y TI-08.1), #15 (TI-08.3), #17 y 
 
 TI-08.2 y TI-08.1 (Anthony): `calculos/servicios.py` con `MINIMO_PERIODOS`, `HistorialInvalido`, `validar_historial`, `serie_total`, `Recta`, `calcular_recta` (sumatorias, b y a con `Decimal`, sin redondear, sin `float`) e `interpretar_recta`; pruebas en `calculos/tests.py` con CP-01, CP-02, CP-04 y CP-14.
 
-TI-08.3 (Rosa): `obtener_historial` en `core/servicios.py`; pantalla `proyeccion` (`/proyeccion/?empresa=<id>`, `web/templates/web/proyeccion/recta.html`) con el procedimiento, la ecuación, la interpretación y el valor de referencia aparte; opción "Proyección" del menú habilitada; pruebas en `core/tests.py` y `web/tests.py`.
+TI-08.3 (Rosa): `obtener_historial` en `core/servicios.py`; pantalla `proyeccion` (`/proyeccion/?empresa=<id>`, `web/templates/web/proyeccion/recta.html`) con el procedimiento, la ecuación, la interpretación y el valor de referencia aparte; opción "Proyección" del menú habilitada. Desde F-A21 es la pestaña "Cómo se calculó", y el menú abre `proyeccion_unidades`; pruebas en `core/tests.py` y `web/tests.py`.
 
 Decisiones al construir:
 - No se guarda `Proyeccion`; lo hace HU-09.
-- El valor de referencia se registra en el admin de Django en el Sprint 1.
+- El valor de referencia se registra en el admin de Django en el Sprint 1; desde HU-34, también en "Proyección".
 - a y b se muestran con 4 decimales.
 - La vista valida los periodos guardados antes de calcular, para detectar huecos.
 - D-A1 respondida por el PO: no se agrega un texto especial para b = 0.
@@ -782,16 +782,16 @@ Hecha el 22/12/2026. Pull requests #9 (TI-09.1), #19 (TI-09.2) y #25 (cierre). F
 
 TI-09.1 (Anthony): `HORIZONTE_MINIMO`, `HORIZONTE_MAXIMO`, `HORIZONTE_POR_DEFECTO`, `HorizonteInvalido`, `AVISO_INCERTIDUMBRE`, `ValorProyectado`, `proyectar`, `proyeccion_valida` y `advertencias_proyeccion` en `calculos/servicios.py`; `guardar_proyeccion` en `core/servicios.py`, dentro de una transacción; pruebas con CP-03, CP-05 y CP-14 en `calculos/tests.py` y `core/tests.py`.
 
-TI-09.2 (Heidy): `HorizonteForm` en `web/forms.py`; pantalla `proyeccion_unidades` (`/proyeccion/unidades/?empresa=<id>`, `web/templates/web/proyeccion/unidades.html`) con el horizonte, la tabla con el total, las advertencias de negativos y el aviso de incertidumbre; enlace "Ir a proyectar" en `recta.html`; pruebas en `web/tests.py`.
+TI-09.2 (Heidy): `HorizonteForm` en `web/forms.py`; pantalla `proyeccion_unidades` (`/proyeccion/unidades/?empresa=<id>`, `web/templates/web/proyeccion/unidades.html`) con el horizonte, la tabla con el total, un aviso con los periodos negativos y el aviso de incertidumbre; desde F-A21, las dos pantallas se unen con pestañas; pruebas en `web/tests.py`.
 
 Decisiones al construir:
 - a y b se usan sin redondear para proyectar; se redondean a 8 decimales solo al guardar.
-- Una proyección con negativos no crea ninguna fila; se muestran sus valores y las advertencias. El horizonte elegido sí se guarda.
+- Una proyección con negativos no crea ninguna fila; se muestran sus valores y un aviso que nombra los periodos negativos. El horizonte elegido sí se guarda.
 - Solo se guarda la fila del total por periodo (participación 1.0000); el reparto es de HU-13.
 - El R² y la confiabilidad se guardan desde HU-11. Una proyección anterior tiene `r2` vacío y NO_APLICA.
 - Etiqueta "Periodo X", confirmada por el PO (D-A2). TI-11.3 la cambia para que siga el nombre que usa la empresa (D-A5).
 - El aviso de incertidumbre se muestra siempre con la tabla.
-- Pantalla propia, enlazada desde la recta; el menú no cambia. Después de guardar se redirige, para que recargar no cree otra proyección.
+- Pantalla propia; desde F-A21 es la que abre el menú, y la recta es su segunda pestaña. Después de guardar se redirige, para que recargar no cree otra proyección.
 
 ### HU-12 Calcular la participación
 
@@ -897,7 +897,7 @@ Hecha el 24/12/2026. Pull request #30 (TI-13.1, TI-13.2 y revisión) y un pull r
 
 TI-13.1 (Anthony): `DistribucionInvalida`, `LineaReparto` y `distribuir` en `calculos/servicios.py`; pruebas con CP-09, CP-10, CP-15, CP-17 y las unidades de CP-18 en `calculos/tests.py`.
 
-TI-13.2 (Anthony): servicio de recálculo y lectura del reparto en `core/servicios.py` (tabla siguiente); `guardar_proyeccion` y `guardar_participacion_manual` ahora también reparten; sección "Distribución por línea" en la pantalla `proyeccion_unidades` (`web/templates/web/proyeccion/unidades.html`); Caso 3 en `fixtures/cargar_casos_prueba.py`; pruebas en `core/tests.py` y `web/tests.py`.
+TI-13.2 (Anthony): servicio de recálculo y lectura del reparto en `core/servicios.py` (tabla siguiente); `guardar_proyeccion` y `guardar_participacion_manual` ahora también reparten; sección "Distribución por línea" (desde F-A21, la tabla "Unidades" de "Por categoría y producto") en la pantalla `proyeccion_unidades` (`web/templates/web/proyeccion/unidades.html`); Caso 3 en `fixtures/cargar_casos_prueba.py`; pruebas en `core/tests.py` y `web/tests.py`.
 
 Servicios de `core/servicios.py` que usan las historias siguientes:
 
@@ -955,7 +955,7 @@ Hecha el 24/12/2026. Pull request #35 (TI-14.1, TI-14.2, revisión y cierre). Fi
 
 TI-14.1 (Rosa): `DOS_DECIMALES`, `PrecioFaltante` y `ventas_brutas` en `calculos/servicios.py`; pruebas con CP-11, CP-18, CP-19, CP-20 y el cuadre del criterio 3 en `calculos/tests.py`.
 
-TI-14.2 (Rosa): ventas brutas dentro de `recalcular_presupuesto`, `precios_faltantes` y la llamada al recálculo en `guardar_precios`, en `core/servicios.py`; sección "Ventas brutas" en la pantalla `proyeccion_unidades` (`web/views.py` y `web/templates/web/proyeccion/unidades.html`); pruebas en `core/tests.py` y `web/tests.py`.
+TI-14.2 (Rosa): ventas brutas dentro de `recalcular_presupuesto`, `precios_faltantes` y la llamada al recálculo en `guardar_precios`, en `core/servicios.py`; sección "Ventas brutas" (desde F-A21, la segunda tabla de "Por categoría y producto") en la pantalla `proyeccion_unidades` (`web/views.py` y `web/templates/web/proyeccion/unidades.html`); pruebas en `core/tests.py` y `web/tests.py`.
 
 Funciones que usan las historias siguientes:
 
@@ -1335,12 +1335,12 @@ Responsable del cierre: Anthony. Siguen las mismas reglas que las del Sprint 1: 
 
 ### 10.3 Sprint 3 (30/12/2026 al 07/01/2027)
 
-Objetivo: el gerente consulta el presupuesto desde su celular y el sistema queda publicado. Compromiso: 53 puntos (47 en la Sprint Planning y 6 agregados el 30/12, con HU-16 y HU-17). El código empieza el 28/12 con lo que no depende de nadie. No se trabaja el 01/01. Sprint Review 3: 07/01. Entrega final: 08/01.
+Objetivo: el gerente consulta el presupuesto desde su celular y el sistema queda publicado. Compromiso: 47 puntos. Heidy ya terminó sus historias y adelanta dos de la reserva, HU-17 y HU-16 (10.4), que no suman a este sprint. El código empieza el 28/12 con lo que no depende de nadie. No se trabaja el 01/01. Sprint Review 3: 07/01. Entrega final: 08/01.
 
 | Integrante | Responsable de | Puntos | Horas de sus tareas |
 |---|---|---|---|
 | Anthony | HU-11, HU-34, IT-02, HU-24 | 16 | 25 |
-| Heidy | HU-28, HU-31, HU-10, HU-23, HU-17, HU-16 | 20 | 34 |
+| Heidy | HU-28, HU-31, HU-10, HU-23 | 14 | 24 |
 | Rosa | HU-20, HU-35, HU-21, HU-22, HU-25 | 17 | 28 |
 
 Las tareas comunes van aparte, al final de esta sección.
@@ -1348,10 +1348,10 @@ Las tareas comunes van aparte, al final de esta sección.
 | Etapa | Fechas | Historias |
 |---|---|---|
 | 1 | 28/12 al 31/12 | HU-11, HU-34, HU-28, HU-31, HU-10, HU-20 y después HU-21; la API de HU-35; web y API publicadas (IT-02) |
-| 2 | 02/01 al 05/01 | HU-22, HU-23, HU-24, HU-25 y el APK (IT-02), que esperan a HU-21; la pantalla de HU-35; HU-17 y después HU-16 |
+| 2 | 02/01 al 05/01 | HU-22, HU-23, HU-24, HU-25 y el APK (IT-02), que esperan a HU-21; la pantalla de HU-35 |
 | 3 | 06/01 al 07/01 | Prueba completa, correcciones y Sprint Review 3 |
 
-Si hay atraso, salen primero HU-16 y después HU-17. Si el Product Owner pide cambios en la Sprint Review conjunta de los Sprints 2 y 3, el equipo decide cuáles entran antes de la entrega final.
+Si hay atraso, HU-16 y HU-17 se dejan de lado, porque son de la reserva. Si el Product Owner pide cambios en la Sprint Review conjunta de los Sprints 2 y 3, el equipo decide cuáles entran antes de la entrega final.
 
 Para no chocar en las mismas plantillas, cada historia pone su sección en un archivo aparte dentro de `web/templates/web/` y agrega una sola línea en la pantalla. HU-34, HU-31 y HU-10 cambian "Proyección de unidades"; HU-11, HU-28 y HU-31, el resumen.
 
@@ -1373,7 +1373,7 @@ Criterios de aceptación:
 2. Caso par: R² = 0,9581.
 3. Alta si R² ≥ 0,90; Media de 0,70 a menos de 0,90; Baja si es menor a 0,70, con una advertencia para revisar el historial.
 
-Además: el R² se ve en "Proyección", con su procedimiento, y en "Resumen". Se muestra con 4 decimales, pero se clasifica con el valor sin redondear. Si todas las ventas son iguales dice "No aplica", con un aviso; si las ventas varían y b = 0, R² es 0 y la confiabilidad es Baja.
+Además: el R² se ve en "Proyección", con su procedimiento en "Cómo se calculó", y en "Resumen". Se muestra con 4 decimales, pero se clasifica con el valor sin redondear. Si todas las ventas son iguales dice "No aplica", con un aviso; si las ventas varían y b = 0, R² es 0 y la confiabilidad es Baja.
 
 El R² se guarda al proyectar. Una proyección guardada antes de esta historia no lo tiene: la web pide proyectar otra vez y la API entrega `r2` y `confiabilidad` en `null`. La API entrega los dos en `/proyeccion/` y `/resumen/` (sección 7), y los usa HU-24.
 
@@ -1399,7 +1399,7 @@ Hecha el 27/12/2026. Pull request #58. Ficha: [HU-11](historias/HU-11.md).
 
 TI-11.1 (Anthony): `valores_tendencia`, `redondear_unidades`, `calcular_r2`, `clasificar_confiabilidad` y el resultado `ResultadoR2` en `calculos/servicios.py`; pruebas con CP-01, CP-02, CP-06, CP-14 y CP-31 en `calculos/tests.py`. La corrección de F-A14, en `redondear_unidades`, hace que las unidades que terminan exactamente en ,5 se redondeen siempre igual que en Excel.
 
-TI-11.2 (Anthony): en `core/servicios.py`, `guardar_proyeccion` guarda el R² y su nivel, y se agregan `confiabilidad_guardada`, `obtener_tendencia` y `texto_r2`; sección del R², con sus avisos, en `web/templates/web/proyeccion/_confiabilidad.html`, que usan "Proyección" y "Resumen"; `r2`, `confiabilidad` y `tendencia` en `api/views.py` y `api/serializers.py`; pruebas en `core/tests.py`, `web/tests.py` y `api/tests.py`.
+TI-11.2 (Anthony): en `core/servicios.py`, `guardar_proyeccion` guarda el R² y su nivel, y se agregan `confiabilidad_guardada`, `obtener_tendencia` y `texto_r2`; sección del R² en `web/templates/web/proyeccion/_confiabilidad.html`, que desde F-A21 usa solo "Resumen"; sus avisos están en `_aviso_confiabilidad.html`, que usan "Resumen" y las dos pestañas de "Proyección"; `r2`, `confiabilidad` y `tendencia` en `api/views.py` y `api/serializers.py`; pruebas en `core/tests.py`, `web/tests.py` y `api/tests.py`.
 
 TI-11.3 (Anthony): `etiquetas_siguientes` en `calculos/servicios.py`; `proyectar` recibe los nombres del historial y la vista `proyeccion_unidades` se los pasa; pruebas con CP-35 en `calculos/tests.py`, `web/tests.py` y `api/tests.py`. Corrige F-A7.
 
@@ -1416,7 +1416,7 @@ Lo que usan las historias siguientes:
 | `obtener_tendencia(proyeccion)` (`core/servicios.py`) | Devuelve `numero`, `etiqueta`, `unidades` y `tendencia` de cada periodo que entró en el cálculo. Es lo que entrega la API |
 
 Decisiones al construir:
-- El R² y su nivel se guardan al proyectar. "Proyección" los calcula con el historial de hoy; "Resumen" y la API leen lo guardado. Pueden diferir hasta proyectar otra vez, y ese aviso es de HU-31.
+- El R² y su nivel se guardan al proyectar. "Cómo se calculó" los calcula con el historial de hoy; "Proyección", "Resumen" y la API leen lo guardado. Pueden diferir hasta proyectar otra vez, y ese aviso es de HU-31.
 - El R² se muestra con 4 decimales a partir de los 6 que se guardan (`texto_r2`), para que las dos pantallas y la app digan lo mismo. En casos raros difiere en 0,0001 de redondear el valor completo.
 - El nivel se decide comparando el R² con 15 decimales, porque `Decimal` puede dejar un 0,90 exacto en 0,8999…9. Un 0,90 exacto es Alta y un 0,70 exacto, Media.
 - Una proyección anterior a esta historia y una que no aplica están guardadas igual (`r2` vacío y NO_APLICA). Dice "No aplica" solo si la b guardada es 0; si no, pide proyectar otra vez.
@@ -1462,7 +1462,7 @@ Hecha el 30/12/2026. Pull request #83 (especificación, plan, TI-34.1, TI-34.2, 
 
 TI-34.1 (Anthony): `guardar_valores_referencia` y `obtener_proyeccion_referencia` en `core/servicios.py`; pruebas con CP-23 en `core/tests.py`.
 
-TI-34.2 (Anthony): sección "Comparar con otros valores" en `web/templates/web/proyeccion/_referencia.html`, que "Proyección de unidades" incluye entre el gráfico y la distribución; `CampoReferencia` y `ReferenciaForm` en `web/forms.py`; `_datos_referencia` y el envío en `web/views.py`; estilos en `web/static/web/css/estilos.css`; pruebas con CP-23 en `web/tests.py`.
+TI-34.2 (Anthony): sección "Comparar con otros valores" en `web/templates/web/proyeccion/_referencia.html`, que "Proyección de unidades" incluye al final, después de "Por categoría y producto" (F-A21); `CampoReferencia` y `ReferenciaForm` en `web/forms.py`; `_datos_referencia` y el envío en `web/views.py`; estilos en `web/static/web/css/estilos.css`; pruebas con CP-23 en `web/tests.py`.
 
 Lo que usan las historias siguientes:
 
@@ -1576,7 +1576,7 @@ Hecha el 28/12/2026. Pull requests #66 (TI-31.1) y #67 (TI-31.2, revisión y cie
 
 TI-31.1 (Heidy): `_marcar_pendiente` en `core/servicios.py`, que usan los servicios que agregan, editan o eliminan periodos y los que crean categorías o productos; `guardar_proyeccion` quita la marca; `pendiente_recalculo` como `true` o `false` en `api/views.py` y `api/serializers.py`; pruebas con CP-27 en `core/tests.py` y `api/tests.py`.
 
-TI-31.2 (Heidy): aviso en `web/templates/web/proyeccion/_pendiente_recalculo.html`, que usan el historial, "Proyección de unidades" y "Resumen"; `_datos_vigente` en `web/views.py`, para ver el último resultado también con menos de 5 periodos; pruebas con CP-27 en `web/tests.py`.
+TI-31.2 (Heidy): aviso en `web/templates/web/proyeccion/_pendiente_recalculo.html`, que usan el historial, las dos pestañas de "Proyección" y "Resumen"; `_datos_vigente` en `web/views.py`, para ver el último resultado también con menos de 5 periodos; pruebas con CP-27 en `web/tests.py`.
 
 Lo que usan las historias siguientes:
 
@@ -1586,7 +1586,7 @@ Lo que usan las historias siguientes:
 | `_marcar_pendiente(presupuestos)` (`core/servicios.py`) | Recibe una consulta y marca los presupuestos que tienen proyección vigente. Todo servicio nuevo que cambie el historial o las líneas, como el de HU-07, debe llamarla en la misma transacción |
 | `guardar_proyeccion` (`core/servicios.py`) | Es el único lugar que quita la marca. Si hay negativos no guarda nada, y la marca queda como estaba |
 | `pendiente_recalculo` (API) | `true` o `false` en `/proyeccion/`, `/presupuesto/` y `/resumen/`; ya nunca `null`. También es `true` al agregar una categoría o un producto, y HU-21 debe tenerlo en cuenta |
-| `_pendiente_recalculo.html` (`web/templates/web/proyeccion/`) | El aviso. Cada pantalla lo agrega con una línea `include`, y su vista le pasa `pendiente_recalculo` y `empresa`. Con `en_proyeccion=True` no lleva el botón para ir a proyectar |
+| `_pendiente_recalculo.html` (`web/templates/web/proyeccion/`) | El aviso. Cada pantalla lo agrega con una línea `include`, y su vista le pasa `pendiente_recalculo` y `empresa`. Con `en_proyeccion=True` no lleva el botón para ir a proyectar. Con `en_calculo=True` dice que los números son los del historial de hoy |
 | `_datos_vigente(presupuesto)` (`web/views.py`) | Lo que "Proyección de unidades" muestra de la proyección vigente, o `{}` si no hay. Ahora se ve también con menos de 5 periodos; HU-34 y HU-10 deben tenerlo en cuenta |
 
 Decisiones al construir:
@@ -1612,7 +1612,7 @@ Criterios de aceptación:
 2. Muestra la recta y los periodos proyectados diferenciados.
 3. Los ejes indican el periodo y la unidad de medida.
 
-Además: va en "Proyección de unidades", debajo de la tabla, y se dibuja con la proyección vigente; sin ella no aparece. Las ventas reales y las proyectadas se distinguen por el color y también por la forma. Funciona sin internet, por si falla la conexión en la presentación. La recta se dibuja completa, con `valores_tendencia` de HU-11. El gerente ve su gráfico en la app, con HU-23.
+Además: va en "Proyección de unidades", al lado de la lista por periodo, o encima si no caben, y se dibuja con la proyección vigente; sin ella no aparece. Las ventas reales y las proyectadas se distinguen por el color y también por la forma. Funciona sin internet, por si falla la conexión en la presentación. La recta se dibuja completa, con `valores_tendencia` de HU-11. El gerente ve su gráfico en la app, con HU-23.
 
 Se comprueba con el Caso 1: cinco puntos reales, la recta y tres puntos proyectados (1 240, 1 320 y 1 400). Sin modelos ni migraciones nuevas.
 
@@ -1629,7 +1629,7 @@ Hecha el 28/12/2026. Pull request #69 (especificación, plan, TI-10.1, TI-10.2, 
 
 TI-10.1 (Heidy): `obtener_grafico` en `core/servicios.py`, con los datos de cada periodo; pruebas con CP-03, CP-14, CP-31 y CP-34 en `core/tests.py`.
 
-TI-10.2 (Heidy): gráfico en SVG en `web/templates/web/proyeccion/_grafico.html`, que "Proyección de unidades" incluye entre la proyección vigente y la distribución; `_datos_grafico` y `_marcas_eje` en `web/views.py`; estilos en `web/static/web/css/estilos.css`; la letra de la web guardada en `web/static/web/fuentes/` (F-H3); pruebas en `web/tests.py`.
+TI-10.2 (Heidy): gráfico en SVG en `web/templates/web/proyeccion/_grafico.html`, que "Proyección de unidades" incluye después de la fila para proyectar (F-A21); `_datos_grafico` y `_marcas_eje` en `web/views.py`; estilos en `web/static/web/css/estilos.css`; la letra de la web guardada en `web/static/web/fuentes/` (F-H3); pruebas en `web/tests.py`.
 
 Lo que usan las historias siguientes:
 
@@ -1637,72 +1637,19 @@ Lo que usan las historias siguientes:
 |---|---|
 | `obtener_grafico(proyeccion)` (`core/servicios.py`) | Una fila por periodo, del primero vendido al último proyectado: `numero`, `etiqueta`, `real`, `recta` (sin redondear) y `proyectado`, con `None` donde no hay dato |
 | `_datos_grafico(proyeccion)` (`web/views.py`) | Las posiciones y los textos del dibujo, listos para la plantilla. `_datos_vigente` los entrega en `grafico` |
-| `_grafico.html` (`web/templates/web/proyeccion/`) | El gráfico y la tabla "Ver los valores". Va justo después de la proyección vigente; el formulario y la tabla de HU-34 van después del gráfico |
+| `_grafico.html` (`web/templates/web/proyeccion/`) | El gráfico. "Ver los valores del gráfico" está en `_valores_grafico.html`, debajo del gráfico y de la lista. La comparación de HU-34 va al final |
 | `web/static/web/fuentes/` | La letra de la web, con su licencia (`OFL.txt`). La web ya no pide nada a internet, y una prueba lo comprueba: las historias siguientes no deben enlazar archivos de otros sitios |
 
 Decisiones al construir:
 - Las ventas reales son las del historial de hoy; la recta y lo proyectado, los guardados. Si el historial cambia después de proyectar, solo se mueve la venta real.
 - Un periodo eliminado después de proyectar conserva su lugar, sin punto y con "—" en el eje. Uno registrado después sale solo como proyectado, hasta proyectar otra vez (CP-34).
-- El gráfico sale siempre que se ve la proyección vigente, también con menos de 5 periodos. Con negativos o con un horizonte no válido no sale.
+- El gráfico sale siempre que se ve la proyección vigente, también con menos de 5 periodos. Con negativos no sale; con un horizonte no válido se sigue viendo el último guardado.
 - En la tabla, la recta de un periodo proyectado es lo que se guardó. Redondearla otra vez, con la a y la b de 8 decimales, podría dar 1 menos.
 - Las ventas reales son círculos oscuros y lo proyectado, rombos amarillos sobre un fondo claro: se distinguen también en blanco y negro.
 - El eje de ventas usa valores redondos y no siempre empieza en 0, para que se note cuánto se aleja cada venta de la recta. Si todas las ventas son iguales, empieza en 0; baja de 0 solo si la recta lo hace.
 - Si los nombres de los periodos no entran, se escriben salteados. Uno de más de 16 letras se corta en el eje, y va completo en el punto y en la tabla. En un celular el gráfico se desliza de lado, como las tablas.
 - Límite conocido: `/api/docs/` todavía necesita internet, porque descarga su visor de otro sitio.
 - Sin modelos, migraciones, URLs ni endpoints nuevos.
-
-### HU-17 Exportar el resumen
-
-Responsable: Heidy. Puntos: 3. Depende de: HU-15. Épica: E4.
-
-Historia: Como contador, quiero exportar el resumen a PDF o Excel desde la web, para compartirlo fuera del sistema.
-
-Criterios de aceptación:
-
-1. El archivo contiene el resumen completo.
-2. Los valores coinciden con la pantalla.
-3. El nombre del archivo incluye la empresa y la fecha.
-
-Además: se entrega como un reporte en PDF, listo para la gerencia; no se hace en Excel. Un botón en "Resumen", "Descargar reporte", lo genera con la proyección vigente. Lleva, en este orden: la empresa, la fecha y quién lo generó; la ecuación, el R² y la confiabilidad; el gráfico de tendencia; las unidades, las ventas brutas, los descuentos, las ventas netas, el contado y el crédito por periodo; el detalle por categoría y producto; los indicadores y los controles de cuadre.
-
-El reporte no calcula nada: toma los mismos valores guardados que muestra "Resumen". Sin proyección vigente no hay botón. Si la proyección está pendiente de recalcular, si falta un precio o si la confiabilidad es baja, el reporte lo dice, igual que la pantalla. Los nombres de periodos, la unidad y la moneda son los de la empresa. Tiene que verse bien también con 12 periodos y con muchos productos: las tablas pasan a otra hoja repitiendo el encabezado.
-
-Solo lo descarga quien puede ver esa empresa en la web. El gerente no lo usa: la app no cambia. El nombre del archivo no lleva tildes ni signos.
-
-El PDF se genera en el servidor y sin internet, con una librería de Python que no necesite programas instalados aparte, porque el plan gratis de Render no permite agregarlos. La librería se elige en `/planificar HU-17` y se agrega a `requirements.txt`. No se guarda en la base de datos. Sin modelos ni migraciones nuevas.
-
-Casos de prueba: CP-01, CP-03, CP-09, CP-11 y CP-12, con los mismos valores en el reporte y en la pantalla.
-
-Tareas de ingeniería:
-
-| Tarea | Nombre | Tipo | Horas | Responsable | Fechas |
-|---|---|---|---|---|---|
-| TI-17.1 | Generar el reporte en PDF, con sus tablas y pruebas | Desarrollo | 4 | Heidy | Al empezar la historia |
-| TI-17.2 | Gráfico de tendencia en el reporte y botón "Descargar reporte" | Desarrollo | 3 | Heidy | Después de TI-17.1 |
-
-### HU-16 Gráfico de participación en la web
-
-Responsable: Heidy. Puntos: 3. Depende de: HU-12. Épica: E4.
-
-Historia: Como contador, quiero ver un gráfico de la participación de cada categoría y producto, para identificar qué aporta más a las ventas.
-
-Criterios de aceptación:
-
-1. Muestra un gráfico circular con el porcentaje de cada categoría.
-2. Permite ver la participación de los productos de una categoría.
-3. Los porcentajes coinciden con el cálculo de la participación.
-
-Además: va en "Participación", con los porcentajes que usa la empresa, calculados o manuales. Empieza después de HU-17 y cuando Anthony termine el diseño nuevo de "Participación", que ya le deja su lugar. Va en su propio archivo dentro de `web/templates/web/`, para no chocar.
-
-Se dibuja en SVG y sin internet, como el de HU-10. Cada parte lleva su nombre y su porcentaje en texto, para no depender solo del color. Una línea en 0 % sale en la lista y no en el dibujo. Una categoría sin productos no se puede abrir. Los porcentajes salen de `obtener_participacion`, sin otro cálculo. Sin modelos ni migraciones nuevas.
-
-Casos de prueba: CP-07, y el Caso 1, con 45 %, 35 % y 20 %.
-
-Tareas de ingeniería:
-
-| Tarea | Nombre | Tipo | Horas | Responsable | Fechas |
-|---|---|---|---|---|---|
-| TI-16.1 | Gráfico circular en "Participación", con pruebas | Desarrollo | 3 | Heidy | Después de HU-17 y del diseño de "Participación" |
 
 ### HU-20 Iniciar y cerrar sesión en la app
 
@@ -2176,7 +2123,62 @@ Responsable del cierre: Anthony. Siguen las mismas reglas que las del Sprint 1: 
 
 ### 10.4 Reserva
 
-Historias: HU-26, HU-07, HU-27 y HU-32 (23 puntos). Especificación pendiente. HU-06 fue eliminada el 18/12/2026. HU-16 y HU-17 pasaron al Sprint 3 el 30/12/2026.
+Historias: HU-17, HU-16, HU-26, HU-07, HU-27 y HU-32 (29 puntos). HU-06 fue eliminada el 18/12/2026.
+
+HU-17 y HU-16 las adelanta Heidy durante el Sprint 3, primero HU-17, pero no pertenecen a ese sprint ni suman a sus puntos. Su especificación está a continuación. La de las demás está pendiente.
+
+### HU-17 Exportar el resumen
+
+Responsable: Heidy. Puntos: 3. Depende de: HU-15. Épica: E4.
+
+Historia: Como contador, quiero exportar el resumen a PDF o Excel desde la web, para compartirlo fuera del sistema.
+
+Criterios de aceptación:
+
+1. El archivo contiene el resumen completo.
+2. Los valores coinciden con la pantalla.
+3. El nombre del archivo incluye la empresa y la fecha.
+
+Además: se entrega como un reporte en PDF, listo para la gerencia; no se hace en Excel. Un botón en "Resumen", "Descargar reporte", lo genera con la proyección vigente. Lleva, en este orden: la empresa, la fecha y quién lo generó; la ecuación, el R² y la confiabilidad; el gráfico de tendencia; las unidades, las ventas brutas, los descuentos, las ventas netas, el contado y el crédito por periodo; el detalle por categoría y producto; los indicadores y los controles de cuadre. El detalle es una sola tabla con el total de todos los periodos: unidades y ventas brutas, con subtotal por categoría y total general (D-H8). Si la disponibilidad no alcanza, lleva la misma alerta que "Resumen" (D-H9).
+
+El reporte no calcula nada: toma los mismos valores guardados que muestra "Resumen". Sin proyección vigente no hay botón. Si la proyección está pendiente de recalcular, si falta un precio o si la confiabilidad es baja, el reporte lo dice, igual que la pantalla. Los nombres de periodos, la unidad y la moneda son los de la empresa. Tiene que verse bien también con 12 periodos y con muchos productos: la hoja es vertical, u horizontal solo si los montos no entran; los periodos van en filas y las tablas largas pasan a otra hoja repitiendo el encabezado.
+
+Solo lo descarga quien puede ver esa empresa en la web. El gerente no lo usa: la app no cambia. El nombre del archivo no lleva tildes ni signos.
+
+El PDF se genera en el servidor y sin internet, con una librería de Python que no necesite programas instalados aparte, porque el plan gratis de Render no permite agregarlos. La librería se elige en `/planificar HU-17` y se agrega a `requirements.txt`. No se guarda en la base de datos. Sin modelos ni migraciones nuevas.
+
+Casos de prueba: CP-01, CP-03, CP-09, CP-11 y CP-12, con los mismos valores en el reporte y en la pantalla.
+
+Tareas de ingeniería:
+
+| Tarea | Nombre | Tipo | Horas | Responsable | Fechas |
+|---|---|---|---|---|---|
+| TI-17.1 | Generar el reporte en PDF, con sus tablas y pruebas | Desarrollo | 4 | Heidy | Al empezar la historia |
+| TI-17.2 | Gráfico de tendencia en el reporte y botón "Descargar reporte" | Desarrollo | 3 | Heidy | Después de TI-17.1 |
+
+### HU-16 Gráfico de participación en la web
+
+Responsable: Heidy. Puntos: 3. Depende de: HU-12. Épica: E4.
+
+Historia: Como contador, quiero ver un gráfico de la participación de cada categoría y producto, para identificar qué aporta más a las ventas.
+
+Criterios de aceptación:
+
+1. Muestra un gráfico circular con el porcentaje de cada categoría.
+2. Permite ver la participación de los productos de una categoría.
+3. Los porcentajes coinciden con el cálculo de la participación.
+
+Además: va en "Participación", con los porcentajes que usa la empresa, calculados o manuales. Empieza después de HU-17 y cuando Anthony termine el diseño nuevo de "Participación", que ya le deja su lugar. Va en su propio archivo dentro de `web/templates/web/`, para no chocar.
+
+Se dibuja en SVG y sin internet, como el de HU-10. Cada parte lleva su nombre y su porcentaje en texto, para no depender solo del color. Una línea en 0 % sale en la lista y no en el dibujo. Una categoría sin productos no se puede abrir. Los porcentajes salen de `obtener_participacion`, sin otro cálculo. Sin modelos ni migraciones nuevas.
+
+Casos de prueba: CP-07, y el Caso 1, con 45 %, 35 % y 20 %.
+
+Tareas de ingeniería:
+
+| Tarea | Nombre | Tipo | Horas | Responsable | Fechas |
+|---|---|---|---|---|---|
+| TI-16.1 | Gráfico circular en "Participación", con pruebas | Desarrollo | 3 | Heidy | Después de HU-17 y del diseño de "Participación" |
 
 ## 11. Inventario de lo construido
 
@@ -2193,8 +2195,8 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Modelos del Sprint 1 en el admin de Django, `DescuentoLinea` desde HU-01 y `Disponibilidad` desde HU-28 | Admin | `core/admin.py` | IT-01 (TI-01.2), HU-01 (TI-01.4), HU-28 (TI-28.1) | 20/12/2026; modificado el 28/12/2026 |
 | Diagrama entidad-relación | Documentación | `docs/diagrama_er_predicont.jpg` | IT-01 (TI-01.2) | 20/12/2026 |
 | Plantilla base (bloques `titulo` y `contenido`); desde HU-10, ya no pide la letra a Google; desde F-A18, el aviso de estar viendo una empresa distinta de la fijada | Plantilla | `web/templates/web/base.html` | IT-01 (TI-01.3), HU-10 (TI-10.2, F-H3), F-A18 (TI-00.6) | 21/12/2026; modificado el 30/12/2026 |
-| Menú de la web ("Empresas" habilitada por HU-02, "Categorías y productos" por HU-03, "Historial de ventas" por HU-04, "Precios" por HU-05, "Proyección" por HU-08 y "Participación" agregada por HU-12; "Contado y crédito" por HU-30; "Descuentos" por HU-29; "Resumen" por HU-15; "Disponibilidad" por HU-28; desde HU-13, "Proyección" también se marca como activa en `proyeccion_unidades`; desde HU-01, las opciones de empresas solo para CONTADOR y SUPERADMIN, el rol debajo del nombre y la sección "Cuenta" con "Gerentes" y "Cambiar contraseña"; desde F-A15, un ícono en cada opción; desde F-A18, el cuadro de la empresa fijada, que abren directo las nueve opciones) | Plantilla | `web/templates/web/_menu.html`, `web/templates/web/_icono.html` | IT-01 (TI-01.3), HU-02 (TI-02.1), HU-03 (TI-03.2), HU-04 (TI-04.1), HU-05 (TI-05.1), HU-08 (TI-08.3), HU-12 (TI-12.2), HU-13 (TI-13.2, F-A1), HU-30 (TI-30.1), HU-29 (TI-29.2), HU-01 (TI-01.5 y TI-01.6), HU-15 (TI-15.2), HU-28 (TI-28.2), F-A15 y F-A18 (TI-00.6) | 21/12/2026; modificado el 30/12/2026 |
-| Estilos y script del menú; suma en vivo y avisos del formulario de participación, agregados por HU-13; desde HU-30, los avisos valen también para formularios de porcentajes sin suma; desde HU-10, los estilos del gráfico de tendencia y la letra guardada en el proyecto; desde F-A15, la lista de sugerencias de una casilla; desde F-A19, los subtotales y el total al agregar o editar un periodo; desde HU-34, los de "Comparar con otros valores" | Estático | `web/static/web/css/estilos.css`, `web/static/web/js/principal.js` | IT-01 (TI-01.3), HU-13 (TI-13.2, F-A3), HU-30 (TI-30.1), HU-10 (TI-10.2, F-H3), F-A15, F-A18 y F-A19 (TI-00.6), HU-34 (TI-34.2) | 21/12/2026; modificado el 30/12/2026 |
+| Menú de la web ("Empresas" habilitada por HU-02, "Categorías y productos" por HU-03, "Historial de ventas" por HU-04, "Precios" por HU-05, "Proyección" por HU-08 y "Participación" agregada por HU-12; "Contado y crédito" por HU-30; "Descuentos" por HU-29; "Resumen" por HU-15; "Disponibilidad" por HU-28; desde HU-13, "Proyección" también se marca como activa en `proyeccion_unidades`; desde HU-01, las opciones de empresas solo para CONTADOR y SUPERADMIN, el rol debajo del nombre y la sección "Cuenta" con "Gerentes" y "Cambiar contraseña"; desde F-A15, un ícono en cada opción; desde F-A18, el cuadro de la empresa fijada, que abren directo las nueve opciones; desde F-A21, "Proyección" abre `proyeccion_unidades`) | Plantilla | `web/templates/web/_menu.html`, `web/templates/web/_icono.html` | IT-01 (TI-01.3), HU-02 (TI-02.1), HU-03 (TI-03.2), HU-04 (TI-04.1), HU-05 (TI-05.1), HU-08 (TI-08.3), HU-12 (TI-12.2), HU-13 (TI-13.2, F-A1), HU-30 (TI-30.1), HU-29 (TI-29.2), HU-01 (TI-01.5 y TI-01.6), HU-15 (TI-15.2), HU-28 (TI-28.2), F-A15, F-A18 y F-A21 (TI-00.6) | 21/12/2026; modificado el 30/12/2026 |
+| Estilos y script del menú; suma en vivo y avisos del formulario de participación, agregados por HU-13; desde HU-30, los avisos valen también para formularios de porcentajes sin suma; desde HU-10, los estilos del gráfico de tendencia y la letra guardada en el proyecto; desde F-A15, la lista de sugerencias de una casilla; desde F-A19, los subtotales y el total al agregar o editar un periodo; desde HU-34, los de "Comparar con otros valores"; desde F-A21, los estilos de las dos pestañas de "Proyección", los botones "Unidades" y "Ventas brutas" y el inicio del gráfico en lo proyectado | Estático | `web/static/web/css/estilos.css`, `web/static/web/js/principal.js` | IT-01 (TI-01.3), HU-13 (TI-13.2, F-A3), HU-30 (TI-30.1), HU-10 (TI-10.2, F-H3), F-A15, F-A18, F-A19 y F-A21 (TI-00.6), HU-34 (TI-34.2) | 21/12/2026; modificado el 30/12/2026 |
 | Inicio de sesión, cierre de sesión e inicio (URL `login`, `logout`, `inicio`); desde HU-01 el inicio lleva a "Cambiar contraseña" si es temporal y muestra un aviso al gerente; desde F-A15, el inicio es un panel con números, accesos rápidos y las últimas empresas | Vista y plantilla | `web/urls.py`, `web/views.py`, `web/templates/web/login.html`, `web/templates/web/inicio.html` | IT-01 (TI-01.3), HU-01 (TI-01.5 y TI-01.6), F-A15 (TI-00.6) | 21/12/2026; modificado el 29/12/2026 |
 | Configuración de sesión (`LOGIN_URL`, `LOGIN_REDIRECT_URL`, `LOGOUT_REDIRECT_URL`) y rutas de la web | Configuración | `config/settings.py`, `config/urls.py` | IT-01 (TI-01.3) | 21/12/2026 |
 | Crear empresa con su "Presupuesto principal" (`crear_empresa`); desde HU-01 recibe `usuario` y, si es CONTADOR, le asigna la empresa | Servicio | `core/servicios.py` | HU-02 (TI-02.1), HU-01 (TI-01.5) | 21/12/2026; modificado el 24/12/2026 |
@@ -2223,13 +2225,13 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Recta por mínimos cuadrados con X consecutiva (`Recta`, `calcular_recta`) | Cálculo | `calculos/servicios.py` | HU-08 (TI-08.1) | 21/12/2026 |
 | Interpretación de la pendiente (`interpretar_recta`) | Cálculo | `calculos/servicios.py` | HU-08 (TI-08.1) | 21/12/2026 |
 | Historial de un presupuesto por línea y periodo (`obtener_historial`) | Servicio | `core/servicios.py` | HU-08 (TI-08.3) | 21/12/2026 |
-| Pantalla del procedimiento de la recta (URL `proyeccion`), con el enlace a "Proyección de unidades" agregado por HU-09, que desde F-A13 dice "Ir a proyectar"; desde HU-19, el texto de la ecuación sale de `texto_ecuacion` (`core`); desde HU-11, lleva la sección del R² | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/proyeccion/recta.html` | HU-08 (TI-08.3), HU-09 (TI-09.2), HU-19 (TI-19.1), HU-11 (TI-11.2), TI-00.6 (F-A13) | 21/12/2026; modificado el 27/12/2026 |
+| Pantalla del procedimiento de la recta (URL `proyeccion`), desde F-A21, pestaña "Cómo se calculó", con cuatro cuadros y el ejemplo del primer periodo (`_ejemplo_proyeccion`); desde HU-19, el texto de la ecuación sale de `texto_ecuacion` (`core`); desde HU-11, lleva la sección del R² | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/proyeccion/recta.html` | HU-08 (TI-08.3), HU-09 (TI-09.2), HU-19 (TI-19.1), HU-11 (TI-11.2), TI-00.6 (F-A13 y F-A21) | 21/12/2026; modificado el 30/12/2026 |
 | Horizonte de la proyección y aviso de incertidumbre (`HORIZONTE_MINIMO`, `HORIZONTE_MAXIMO`, `HORIZONTE_POR_DEFECTO`, `HorizonteInvalido`, `AVISO_INCERTIDUMBRE`) | Cálculo | `calculos/servicios.py` | HU-09 (TI-09.1) | 21/12/2026 |
 | Proyección de unidades de 1 a 12 periodos con `ROUND_HALF_UP` (`ValorProyectado`, `proyectar`); desde HU-11, redondea con `redondear_unidades` y recibe los nombres del historial (`etiquetas`) | Cálculo | `calculos/servicios.py` | HU-09 (TI-09.1), HU-11 (TI-11.1 y TI-11.3) | 21/12/2026; modificado el 26/12/2026 |
 | Validez y advertencias de una proyección con negativos (`proyeccion_valida`, `advertencias_proyeccion`) | Cálculo | `calculos/servicios.py` | HU-09 (TI-09.1) | 21/12/2026 |
 | Guardado de la proyección vigente con la fila del total por periodo y, desde HU-13, las filas por línea (`guardar_proyeccion`); desde HU-11, recibe `resultado_r2` y guarda el R² y su nivel; desde HU-28, guarda lo que falta según la disponibilidad; desde HU-31, quita la marca de pendiente de recalcular | Servicio | `core/servicios.py` | HU-09 (TI-09.1), HU-13 (TI-13.2), HU-11 (TI-11.2), HU-28 (TI-28.1), HU-31 (TI-31.1) | 21/12/2026; modificado el 28/12/2026 |
 | Formulario del horizonte (`HorizonteForm`, `MENSAJE_HORIZONTE`) | Formulario | `web/forms.py` | HU-09 (TI-09.2) | 21/12/2026 |
-| Pantalla de proyección de unidades (URL `proyeccion_unidades`), con la sección "Distribución por línea" agregada por HU-13 y la sección "Ventas brutas" agregada por HU-14; desde HU-11, calcula el R² que se guarda, y los periodos siguen los nombres del historial; desde HU-31, lleva el aviso de recálculo y muestra la proyección vigente también con menos de 5 periodos; desde HU-10, lleva la sección "Gráfico de tendencia"; desde HU-34, la sección "Comparar con otros valores", con su propio formulario | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/proyeccion/unidades.html` | HU-09 (TI-09.2), HU-13 (TI-13.2), HU-14 (TI-14.2), HU-11 (TI-11.2 y TI-11.3), HU-31 (TI-31.2), HU-10 (TI-10.2), HU-34 (TI-34.2) | 21/12/2026; modificado el 30/12/2026 |
+| Pantalla de proyección de unidades (URL `proyeccion_unidades`), con la sección "Distribución por línea" agregada por HU-13 y la sección "Ventas brutas" agregada por HU-14; desde HU-11, calcula el R² que se guarda, y los periodos siguen los nombres del historial; desde HU-31, lleva el aviso de recálculo y muestra la proyección vigente también con menos de 5 periodos; desde HU-10, lleva la sección "Gráfico de tendencia"; desde HU-34, la sección "Comparar con otros valores", con su propio formulario; desde F-A21, pestaña "Proyección": avisos, tres tarjetas, fila para proyectar, gráfico con la lista por periodo, "Por categoría y producto" (une "Distribución por línea" y "Ventas brutas") y la comparación; sin empresa, se elige con tarjetas | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/proyeccion/unidades.html` | HU-09 (TI-09.2), HU-13 (TI-13.2), HU-14 (TI-14.2), HU-11 (TI-11.2 y TI-11.3), HU-31 (TI-31.2), HU-10 (TI-10.2), HU-34 (TI-34.2), F-A21 (TI-00.6) | 21/12/2026; modificado el 30/12/2026 |
 | Participación calculada de un grupo (`ParticipacionInvalida`, `calcular_participacion`); desde HU-33, un grupo sin ventas queda en 0 y el remanente va a la última línea con ventas | Cálculo | `calculos/servicios.py` | HU-12 (TI-12.1), HU-33 (TI-33.2) | 21/12/2026; modificado el 26/12/2026 |
 | Validación de la participación manual (`validar_participacion_manual`) | Cálculo | `calculos/servicios.py` | HU-12 (TI-12.1) | 21/12/2026 |
 | Participación de un presupuesto, calculada o manual (`obtener_participacion`) | Servicio | `core/servicios.py` | HU-12 (TI-12.1) | 21/12/2026 |
@@ -2296,7 +2298,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Nivel de confiabilidad guardado, o `None` si la proyección es anterior a HU-11 (`confiabilidad_guardada`) | Servicio | `core/servicios.py` | HU-11 (TI-11.2) | 26/12/2026 |
 | Lo vendido y lo que marca la recta en cada periodo, para la API (`obtener_tendencia`) | Servicio | `core/servicios.py` | HU-11 (TI-11.2) | 26/12/2026 |
 | R² con 4 decimales, a partir de los 6 que se guardan (`texto_r2`) | Servicio | `core/servicios.py` | HU-11 (TI-11.2) | 26/12/2026 |
-| Sección del R² y la confiabilidad, con sus avisos, para "Proyección" y "Resumen" (`_datos_confiabilidad`, `_suma_de_cuadrados`) | Vista y plantilla | `web/views.py`, `web/templates/web/proyeccion/_confiabilidad.html` | HU-11 (TI-11.2) | 26/12/2026 |
+| Sección del R² y la confiabilidad, para "Resumen"; sus avisos, en `_aviso_confiabilidad.html`, también para las dos pestañas de "Proyección" (`_datos_confiabilidad`, `_suma_de_cuadrados`) | Vista y plantilla | `web/views.py`, `web/templates/web/proyeccion/_confiabilidad.html`, `web/templates/web/proyeccion/_aviso_confiabilidad.html` | HU-11 (TI-11.2), F-A21 (TI-00.6) | 26/12/2026; modificado el 30/12/2026 |
 | Unidades que faltan en un periodo según la disponibilidad (`comparar_disponibilidad`) | Cálculo | `calculos/servicios.py` | HU-28 (TI-28.1) | 28/12/2026 |
 | Modelo `Disponibilidad` y campo `faltante_disponibilidad` de `DetalleProyeccion` | Modelo | `core/models.py` | HU-28 (TI-28.1) | 28/12/2026 |
 | Migración de la disponibilidad | Migración | `core/migrations/0006_disponibilidad.py` | HU-28 (TI-28.1) | 28/12/2026 |
@@ -2308,8 +2310,8 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Alerta de los periodos en los que falta disponibilidad, para "Disponibilidad" y "Resumen" (`_faltantes`, `_texto_faltan`) | Vista y plantilla | `web/views.py`, `web/templates/web/resumen/_disponibilidad.html` | HU-28 (TI-28.2) | 28/12/2026 |
 | Disponibilidad de los Casos 1 y 2 en el script de casos de prueba | Datos de prueba | `fixtures/cargar_casos_prueba.py` | HU-28 (TI-28.2) | 28/12/2026 |
 | Marca de proyección pendiente de recalcular (`_marcar_pendiente`, que escribe `Presupuesto.pendiente_recalculo`) | Servicio | `core/servicios.py` | HU-31 (TI-31.1) | 28/12/2026 |
-| Aviso de recálculo, para el historial, "Proyección de unidades" y "Resumen" | Plantilla | `web/templates/web/proyeccion/_pendiente_recalculo.html` | HU-31 (TI-31.2) | 28/12/2026 |
-| Datos de la proyección vigente para "Proyección de unidades" (`_datos_vigente`); desde HU-10, también los del gráfico; desde HU-34, también los de la comparación | Vista | `web/views.py` | HU-31 (TI-31.2), HU-10 (TI-10.2), HU-34 (TI-34.2) | 28/12/2026; modificado el 30/12/2026 |
+| Aviso de recálculo, para el historial, las dos pestañas de "Proyección" y "Resumen" | Plantilla | `web/templates/web/proyeccion/_pendiente_recalculo.html` | HU-31 (TI-31.2), F-A21 (TI-00.6) | 28/12/2026; modificado el 30/12/2026 |
+| Datos de la proyección vigente para "Proyección de unidades" (`_datos_vigente`); desde HU-10, también los del gráfico; desde HU-34, también los de la comparación; desde F-A21, también las tarjetas y la lista por periodo | Vista | `web/views.py` | HU-31 (TI-31.2), HU-10 (TI-10.2), HU-34 (TI-34.2), F-A21 (TI-00.6) | 28/12/2026; modificado el 30/12/2026 |
 | Proyecto Android, con el identificador `predicont.espoch`, versiones fijas, Java 21 y Android 8.0 (API 26) como mínimo | Estructura (app) | `android/`, `android/gradle/libs.versions.toml`, `android/app/build.gradle.kts` | HU-20 (TI-20.1), HU-21 (TI-21.1) | 28/12/2026 |
 | Dirección de la API (`BuildConfig.URL_API`): la de la PC al desarrollar y la de Render en el APK final (`urlApiRender`, vacía hasta IT-02) | Configuración (app) | `android/app/build.gradle.kts`, `android/gradle.properties`, `android/app/src/debug/` | HU-20 (TI-20.1) | 28/12/2026 |
 | Clientes de la API y repositorios, creados una sola vez (`PredicontApp`, `Contenedor`) | Estructura (app) | `android/app/src/main/java/predicont/espoch/PredicontApp.kt`, `android/app/src/main/java/predicont/espoch/Contenedor.kt` | HU-20 (TI-20.1, TI-20.2), HU-25 (TI-25.1) | 28/12/2026; modificado el 30/12/2026 |
@@ -2326,7 +2328,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Tema, letra, colores de la web y de las categorías (`colores_categorias`), estilos y medidas | Diseño (app) | `android/app/src/main/res/values/`, `android/app/src/main/res/font/` | HU-20 (TI-20.1, TI-20.2), HU-21 (TI-21.1, TI-21.2), HU-22 (TI-22.1), HU-24 (TI-24.1), HU-23 (TI-23.1, TI-23.2), HU-35 (TI-35.2) | 28/12/2026; modificado el 30/12/2026 |
 | Librería de los gráficos, MPAndroidChart 3.1.0, instalada para HU-23 | Configuración (app) | `android/gradle/libs.versions.toml`, `android/app/build.gradle.kts` | HU-20 (TI-20.1) | 28/12/2026 |
 | Datos del gráfico de tendencia, una fila por periodo (`obtener_grafico`) | Servicio | `core/servicios.py` | HU-10 (TI-10.1) | 28/12/2026 |
-| Gráfico de tendencia en SVG, con su tabla "Ver los valores", para "Proyección de unidades" (`_datos_grafico`, `_marcas_eje`, `_unidades_o_vacio`) | Vista y plantilla | `web/views.py`, `web/templates/web/proyeccion/_grafico.html` | HU-10 (TI-10.2) | 28/12/2026 |
+| Gráfico de tendencia en SVG, con "Ver los valores del gráfico" en `_valores_grafico.html`, para "Proyección de unidades" (`_datos_grafico`, `_marcas_eje`, `_unidades_o_vacio`); desde F-A21, en dos anchos | Vista y plantilla | `web/views.py`, `web/templates/web/proyeccion/_grafico.html`, `web/templates/web/proyeccion/_valores_grafico.html` | HU-10 (TI-10.2), F-A21 (TI-00.6) | 28/12/2026; modificado el 30/12/2026 |
 | Letra de la web (Bricolage Grotesque), guardada en el proyecto con su licencia | Estático | `web/static/web/fuentes/` | HU-10 (TI-10.2, F-H3) | 28/12/2026 |
 | Lo que entrega cada consulta de una empresa (`Resumen`, `Presupuesto`, `DatosEmpresa`, `Proyeccion`), con los montos en `BigDecimal` (`Decimales.kt`) | Datos (app) | `android/app/src/main/java/predicont/espoch/datos/remoto/` | HU-21 (TI-21.1) | 28/12/2026 |
 | Una empresa abierta: cabecera, menú inferior, carga y errores (`EmpresaFragment`), y sus cuatro consultas (`EmpresaViewModel`, `empresaViewModel()`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/empresas/`, `android/app/src/main/res/layout/fragment_empresa.xml`, `android/app/src/main/res/navigation/pestanas.xml`, `android/app/src/main/res/menu/pestanas.xml` | HU-21 (TI-21.1, TI-21.2), HU-25 (TI-25.1) | 28/12/2026; modificado el 30/12/2026 |
@@ -2350,7 +2352,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Datos para elegir una empresa, sin una consulta por empresa (`categorias_por_empresa`, `historial_por_empresa`, `precios_por_empresa`) | Servicio | `core/servicios.py` | F-A19 (TI-00.6) | 30/12/2026 |
 | Categorías que ya no admiten productos, leídas juntas (`categorias_con_datos_como_linea`) | Servicio | `core/servicios.py` | F-A19 (TI-00.6) | 30/12/2026 |
 | Totales y mejor periodo del historial, periodo anterior y nombre sugerido (`resumen_historial`, `periodo_anterior`, `sugerir_etiqueta`) | Servicio | `core/servicios.py` | F-A19 (TI-00.6) | 30/12/2026 |
-| Plantillas comunes de "Categorías y productos", "Historial de ventas" y "Precios": elegir empresa, cabecera de categoría y casilla | Plantilla | `web/templates/web/empresas/elegir.html`, `web/templates/web/categorias/_cabecera.html`, `web/templates/web/_casilla.html` | F-A19 (TI-00.6) | 30/12/2026 |
+| Plantillas comunes de "Categorías y productos", "Historial de ventas", "Precios" y, para elegir empresa, "Proyección": elegir empresa, cabecera de categoría y casilla | Plantilla | `web/templates/web/empresas/elegir.html`, `web/templates/web/categorias/_cabecera.html`, `web/templates/web/_casilla.html` | F-A19 y F-A21 (TI-00.6) | 30/12/2026 |
 | Pestaña "Gráficos", con los botones por categoría y producto (`GraficosFragment`), y lo elegido (`GraficosViewModel`, `Seleccion`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/graficos/`, `android/app/src/main/res/layout/fragment_graficos.xml`, `android/app/src/main/res/layout/boton_grafico.xml`, `android/app/src/main/res/values/textos_graficos.xml` | HU-23 (TI-23.1, TI-23.2) | 30/12/2026 |
 | Qué periodos cuentan como vendidos, sumas de una categoría o de un producto y diferencia con el último vendido (`yaVendidos`, `unidadesDe`, `ventasBrutasDe`, `Diferencia`) | Función (app) | `android/app/src/main/java/predicont/espoch/pantallas/comun/Periodos.kt` | HU-23 (TI-23.1) | 30/12/2026 |
 | Lo que se lee y se dibuja en la tendencia de la app (`tendencia`, `pregunta`, `motivoSinReparto`, `marcas`, `nombresQueSeVen`) | Función (app) | `android/app/src/main/java/predicont/espoch/pantallas/graficos/Tendencia.kt` | HU-23 (TI-23.1) | 30/12/2026 |
@@ -2361,6 +2363,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Guardar o quitar los valores de referencia de a y b (`guardar_valores_referencia`) y su proyección al lado de la oficial, con la diferencia (`obtener_proyeccion_referencia`) | Servicio | `core/servicios.py` | HU-34 (TI-34.1) | 30/12/2026 |
 | Casilla de un número con coma decimal (`CampoReferencia`) y formulario de los valores de referencia (`ReferenciaForm`) | Formulario | `web/forms.py` | HU-34 (TI-34.2) | 30/12/2026 |
 | Sección "Comparar con otros valores", para "Proyección de unidades" (`_datos_referencia`, `_guardar_referencia`, `_aviso_referencia`) | Vista y plantilla | `web/views.py`, `web/templates/web/proyeccion/_referencia.html` | HU-34 (TI-34.2) | 30/12/2026 |
+| Partes de "Proyección": encabezado con pestañas, elegir empresa, fila para proyectar, lista por periodo y tabla por categoría y producto | Plantilla | `_encabezado.html`, `empresas.html`, `_fila_proyectar.html`, `_lista_periodos.html`, `_por_categoria.html` y `_tabla_lineas.html`, en `web/templates/web/proyeccion/` | F-A21 (TI-00.6) | 30/12/2026 |
 | Lo último consultado, con su fecha y hora (`UltimosDatos`, `DatosCompletos`, `Fechado`) | Datos (app) | `android/app/src/main/java/predicont/espoch/datos/UltimosDatos.kt` | HU-25 (TI-25.1) | 30/12/2026 |
 | Cifrado con Android Keystore (`Cifrador`) y un archivo cifrado por cada dato guardado (`AlmacenDatos`, `DatosCifrados`) | Datos (app) | `android/app/src/main/java/predicont/espoch/datos/local/` | HU-25 (TI-25.1) | 30/12/2026 |
 | Qué dice el aviso cuando no se pudo consultar, de cuándo son los datos y si lleva botón (`Aviso`, `avisoDe`, `avisoDeEspera`) | Función (app) | `android/app/src/main/java/predicont/espoch/pantallas/comun/Aviso.kt`, `android/app/src/main/res/values/textos_avisos.xml` | HU-25 (TI-25.1) | 30/12/2026 |
@@ -2434,4 +2437,5 @@ Trabajo previo que sirve como idea para las historias pendientes. No cuenta como
 | 26/12/2026 | Los gráficos de la app usan MPAndroidChart 3.1.0 | Anthony, maquetas de la app |
 | 26/12/2026 | Los periodos proyectados siguen el nombre que usa la empresa: T6 y T7, Mayo y Junio. Si los nombres no siguen un orden, queda "Periodo 6". Precisa la decisión del 22/12 (D-A2). Se agregan TI-11.3 y el CP-35 | Anthony (D-A5); se informa al PO en la Sprint Review conjunta de los Sprints 2 y 3 |
 | 30/12/2026 | La Sprint Review 2, prevista para el 29/12, no se realizó. Se presenta junto con la del Sprint 3, y ahí se informan al PO las decisiones pendientes | Anthony |
-| 30/12/2026 | HU-17, exportar el resumen, y HU-16, gráfico de participación en la web, pasan de la reserva al Sprint 3, con sus 3 puntos cada una: el sprint pasa de 47 a 53. Las hace Heidy, que ya terminó las suyas, primero HU-17. El resumen se exporta como un reporte en PDF | Equipo; se informa al PO en la Sprint Review conjunta de los Sprints 2 y 3 |
+| 30/12/2026 | Heidy, que ya terminó sus historias, adelanta dos de la reserva: primero HU-17, exportar el resumen, y después HU-16, gráfico de participación en la web. No pertenecen al Sprint 3, que sigue en 47 puntos. El resumen se exporta como un reporte en PDF | Equipo; se informa al PO en la Sprint Review conjunta de los Sprints 2 y 3 |
+| 30/12/2026 | En el reporte de HU-17, el detalle por categoría y producto lleva solo el total de todos los periodos, en unidades y ventas brutas, y la alerta de disponibilidad sale cuando no alcanza | Equipo, respuestas provisionales (D-H8 y D-H9); las ratifica el PO en la Sprint Review conjunta de los Sprints 2 y 3 |
