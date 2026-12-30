@@ -286,11 +286,28 @@ class ConfiabilidadTest {
         assertEquals("b = −14,3429", Textos.leer(calculo(caso2.copy(b = "-14.34285714".toBigDecimal())).b))
     }
 
+    // "¿Qué significa cada nivel?"
+
+    @Test
+    fun `cada nivel dice desde donde va y que significa`() {
+        assertEquals(
+            listOf(
+                Nivel.ALTA to listOf("Alta: desde 90 %", "Las ventas siguen una tendencia clara."),
+                Nivel.MEDIA to listOf("Media: de 70 a 90 %", "Siguen la tendencia, con algunas variaciones."),
+                Nivel.BAJA to listOf("Baja: menos de 70 %", "Cambian mucho de un trimestre a otro. Úsala con cuidado."),
+            ),
+            queSignifica("TRIMESTRAL").map { significado ->
+                significado.nivel to
+                    listOf(significado.titulo, significado.detalle).map { Textos.leer(it).replace('\u00A0', ' ') }
+            },
+        )
+    }
+
     // Según el tipo de periodo
 
     @Test
     fun `los textos nombran el tipo de periodo de la empresa`() {
-        fun textos(tipo: String) = leer(caso2, tipo).razonesLeidas().drop(2) + Textos.leer(queEsBaja(tipo))
+        fun textos(tipo: String) = leer(caso2, tipo).razonesLeidas().drop(2) + Textos.leer(queSignifica(tipo).last().detalle)
 
         val esperados = mapOf(
             "SEMANAL" to ("semanas" to "de una semana a otra"),

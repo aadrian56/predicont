@@ -1,12 +1,16 @@
 package predicont.espoch.pantallas.confiabilidad
 
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.View
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.recyclerview.widget.LinearLayoutManager
 import predicont.espoch.R
+import predicont.espoch.databinding.FilaCalculoBinding
 import predicont.espoch.databinding.FragmentConfiabilidadBinding
+import predicont.espoch.databinding.ItemNivelBinding
+import predicont.espoch.databinding.ItemRazonBinding
 import predicont.espoch.datos.remoto.PeriodoTendencia
 import predicont.espoch.datos.remoto.Proyeccion
 import predicont.espoch.pantallas.comun.leer
@@ -38,6 +42,8 @@ class ConfiabilidadFragment : Fragment(R.layout.fragment_confiabilidad) {
         }
         vista.barras.itemAnimator = null // Al elegir otra barra, la lista no parpadea.
 
+        mostrarNiveles(vista)
+
         // Sin la proyección no se dibuja nada: la carga y los errores los muestra EmpresaFragment.
         abierta.estado.observe(viewLifecycleOwner) { estado ->
             val proyeccion = estado.proyeccion
@@ -48,13 +54,23 @@ class ConfiabilidadFragment : Fragment(R.layout.fragment_confiabilidad) {
 
     private fun mostrar(vista: FragmentConfiabilidadBinding, linea: LineaTendencia, proyeccion: Proyeccion) {
         val confiabilidad = confiabilidad(abierta.empresa.tipoPeriodo, proyeccion)
-        val nivel = confiabilidad.nivel
-        val porcentaje = confiabilidad.porcentaje
 
         vista.porQue.isVisible = confiabilidad.porQue != null
         vista.porQueTitulo.mostrar(confiabilidad.porQue)
         if (confiabilidad.porQue != null) mostrarBarras(vista, linea, proyeccion.tendencia)
+        mostrarRazones(vista, confiabilidad.razones)
+        // El cálculo se ve siempre: sin R², los demás valores siguen valiendo.
+        mostrarCalculo(vista, calculo(proyeccion))
+        mostrarMedidor(vista, proyeccion, confiabilidad)
+    }
 
+    private fun mostrarMedidor(
+        vista: FragmentConfiabilidadBinding,
+        proyeccion: Proyeccion,
+        confiabilidad: Confiabilidad,
+    ) {
+        val nivel = confiabilidad.nivel
+        val porcentaje = confiabilidad.porcentaje
         // Si no aplica, va el motivo solo. Si falta calcularla, el aviso va al lado del medidor sin aguja.
         vista.medidorConTexto.isVisible = porcentaje != null
         vista.motivo.mostrar(confiabilidad.aviso.takeIf { porcentaje == null })
@@ -106,6 +122,47 @@ class ConfiabilidadFragment : Fragment(R.layout.fragment_confiabilidad) {
         }
         vista.diferencia.setTextColor(contexto.getColor(letra))
         vista.diferencia.backgroundTintList = contexto.getColorStateList(fondo)
+    }
+
+    private fun mostrarRazones(vista: FragmentConfiabilidadBinding, razones: List<Razon>) {
+        vista.razones.isVisible = razones.isNotEmpty()
+        vista.razones.removeAllViews()
+        for (razon in razones) {
+            val fila = ItemRazonBinding.inflate(layoutInflater, vista.razones, true)
+            fila.signo.setImageResource(
+                when (razon.signo) {
+                    Signo.VISTO -> R.drawable.signo_visto
+                    Signo.NEUTRO -> R.drawable.signo_neutro
+                    Signo.AVISO -> R.drawable.signo_aviso
+                },
+            )
+            fila.titulo.mostrar(razon.titulo)
+            fila.detalle.mostrar(razon.detalle)
+        }
+    }
+
+    /** "¿Qué significa cada nivel?". No depende de la proyección, así que se llena una sola vez. */
+    private fun mostrarNiveles(vista: FragmentConfiabilidadBinding) {
+        for (significado in queSignifica(abierta.empresa.tipoPeriodo)) {
+            val fila = ItemNivelBinding.inflate(layoutInflater, vista.niveles, true)
+            (fila.color.background.mutate() as GradientDrawable)
+                .setColor(requireContext().getColor(significado.nivel.color))
+            fila.titulo.mostrar(significado.titulo)
+            fila.detalle.mostrar(significado.detalle)
+        }
+    }
+
+    private fun mostrarCalculo(vista: FragmentConfiabilidadBinding, calculo: Calculo) = with(vista.calculo) {
+        r2.mostrar(calculo.r2)
+        ecuacion.text = calculo.ecuacion
+        sumas.removeAllViews()
+        for (suma in calculo.sumas) {
+            val fila = FilaCalculoBinding.inflate(layoutInflater, sumas, true)
+            fila.nombre.mostrar(suma.nombre)
+            fila.valor.text = suma.valor
+        }
+        b.mostrar(calculo.b)
+        a.mostrar(calculo.a)
     }
 
     private companion object {

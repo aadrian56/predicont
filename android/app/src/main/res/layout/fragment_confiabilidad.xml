@@ -104,96 +104,144 @@
                 tools:targetApi="p"
                 tools:text="@string/confiabilidad_por_que_alta" />
 
+            <!-- Las barras y, debajo, las razones, cada parte con su línea de separación. -->
             <LinearLayout
-                android:id="@+id/cuadro_barras"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="9dp"
                 android:background="@drawable/fondo_recuadro"
+                android:divider="@drawable/separacion_categorias"
+                android:dividerPadding="8dp"
                 android:orientation="vertical"
                 android:paddingHorizontal="8dp"
-                android:paddingTop="13dp"
-                android:paddingBottom="12dp">
+                android:showDividers="middle">
 
-                <!-- El periodo elegido: lo que vendió, lo que marcaba la tendencia y cuánto se alejó. -->
-                <predicont.espoch.pantallas.detalle.DosPartesLayout
+                <LinearLayout
+                    android:id="@+id/cuadro_barras"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginHorizontal="8dp"
-                    android:layout_marginBottom="12dp"
-                    app:alFinal="true"
-                    app:entreLineas="4dp"
-                    app:separacion="8dp">
+                    android:orientation="vertical"
+                    android:paddingTop="13dp"
+                    android:paddingBottom="12dp">
 
-                    <LinearLayout
-                        android:layout_width="wrap_content"
+                    <!-- El periodo elegido: lo que vendió, lo que marcaba la tendencia y cuánto se alejó. -->
+                    <predicont.espoch.pantallas.detalle.DosPartesLayout
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="vertical">
+                        android:layout_marginHorizontal="8dp"
+                        android:layout_marginBottom="12dp"
+                        app:alFinal="true"
+                        app:entreLineas="4dp"
+                        app:separacion="8dp">
 
-                        <TextView
-                            android:id="@+id/vendido"
+                        <LinearLayout
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:textColor="@color/texto"
-                            android:textSize="17sp"
-                            app:fontFamily="@font/bricolage_negrita"
-                            tools:text="@string/confiabilidad_vendido" />
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:id="@+id/vendido"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:textColor="@color/texto"
+                                android:textSize="17sp"
+                                app:fontFamily="@font/bricolage_negrita"
+                                tools:text="@string/confiabilidad_vendido" />
+
+                            <TextView
+                                android:id="@+id/marcaba"
+                                style="@style/Widget.Predicont.Explicacion"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                tools:text="@string/confiabilidad_marcaba" />
+                        </LinearLayout>
 
                         <TextView
-                            android:id="@+id/marcaba"
-                            style="@style/Widget.Predicont.Explicacion"
+                            android:id="@+id/diferencia"
+                            style="@style/Widget.Predicont.Etiqueta"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            tools:text="@string/confiabilidad_marcaba" />
-                    </LinearLayout>
+                            android:paddingHorizontal="10dp"
+                            android:paddingVertical="4dp"
+                            android:textSize="15sp"
+                            tools:text="@string/confiabilidad_igual" />
+                    </predicont.espoch.pantallas.detalle.DosPartesLayout>
 
-                    <TextView
-                        android:id="@+id/diferencia"
-                        style="@style/Widget.Predicont.Etiqueta"
-                        android:layout_width="wrap_content"
+                    <androidx.recyclerview.widget.RecyclerView
+                        android:id="@+id/barras"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:paddingHorizontal="10dp"
-                        android:paddingVertical="4dp"
-                        android:textSize="15sp"
-                        tools:text="@string/confiabilidad_igual" />
-                </predicont.espoch.pantallas.detalle.DosPartesLayout>
+                        android:orientation="horizontal"
+                        android:scrollbars="none"
+                        app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager" />
 
-                <androidx.recyclerview.widget.RecyclerView
-                    android:id="@+id/barras"
+                    <!-- Qué es cada dibujo. Si no entran juntos, el segundo baja a otra línea. -->
+                    <predicont.espoch.pantallas.detalle.DosPartesLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="8dp"
+                        android:layout_marginTop="4dp"
+                        app:entreLineas="4dp"
+                        app:separacion="18dp">
+
+                        <TextView
+                            style="@style/Widget.Predicont.NombreDato"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:drawablePadding="7dp"
+                            android:gravity="center_vertical"
+                            android:text="@string/confiabilidad_leyenda_vendido"
+                            app:drawableStartCompat="@drawable/leyenda_vendido" />
+
+                        <TextView
+                            style="@style/Widget.Predicont.NombreDato"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:drawablePadding="7dp"
+                            android:gravity="center_vertical"
+                            android:text="@string/confiabilidad_leyenda_tendencia"
+                            app:drawableStartCompat="@drawable/leyenda_tendencia" />
+                    </predicont.espoch.pantallas.detalle.DosPartesLayout>
+                </LinearLayout>
+
+                <!-- Las filas se agregan en ConfiabilidadFragment. -->
+                <LinearLayout
+                    android:id="@+id/razones"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:scrollbars="none"
-                    app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager" />
-
-                <!-- Qué es cada dibujo. Si no entran juntos, el segundo baja a otra línea. -->
-                <predicont.espoch.pantallas.detalle.DosPartesLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginHorizontal="8dp"
-                    android:layout_marginTop="4dp"
-                    app:entreLineas="4dp"
-                    app:separacion="18dp">
-
-                    <TextView
-                        style="@style/Widget.Predicont.NombreDato"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:drawablePadding="7dp"
-                        android:gravity="center_vertical"
-                        android:text="@string/confiabilidad_leyenda_vendido"
-                        app:drawableStartCompat="@drawable/leyenda_vendido" />
-
-                    <TextView
-                        style="@style/Widget.Predicont.NombreDato"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:drawablePadding="7dp"
-                        android:gravity="center_vertical"
-                        android:text="@string/confiabilidad_leyenda_tendencia"
-                        app:drawableStartCompat="@drawable/leyenda_tendencia" />
-                </predicont.espoch.pantallas.detalle.DosPartesLayout>
+                    android:divider="@drawable/separacion_categorias"
+                    android:dividerPadding="8dp"
+                    android:orientation="vertical"
+                    android:showDividers="middle" />
             </LinearLayout>
         </LinearLayout>
+
+        <predicont.espoch.pantallas.comun.PlegableLayout
+            android:id="@+id/que_significa"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            app:titulo="@string/confiabilidad_que_significa">
+
+            <!-- Las filas se agregan en ConfiabilidadFragment. -->
+            <LinearLayout
+                android:id="@+id/niveles"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingBottom="14dp" />
+        </predicont.espoch.pantallas.comun.PlegableLayout>
+
+        <predicont.espoch.pantallas.comun.PlegableLayout
+            android:id="@+id/como_se_calculo"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            app:titulo="@string/ver_como_se_calculo">
+
+            <include
+                android:id="@+id/calculo"
+                layout="@layout/vista_calculo" />
+        </predicont.espoch.pantallas.comun.PlegableLayout>
     </LinearLayout>
 </ScrollView>

@@ -197,8 +197,31 @@ fun calculo(proyeccion: Proyeccion): Calculo = with(proyeccion) {
     )
 }
 
-/** "Cambian mucho de un mes a otro. Úsala con cuidado.": la explicación de Baja en "¿Qué significa cada nivel?". */
-fun queEsBaja(tipoPeriodo: String): Texto = Texto.Propio(textosDe(tipoPeriodo).cambian)
+/** Una fila de "¿Qué significa cada nivel?": "Alta: desde 90 %" y su explicación. */
+data class Significado(val nivel: Nivel, val titulo: Texto, val detalle: Texto)
+
+/** Los tres niveles, de Alta a Baja. Los porcentajes salen de los límites de [Nivel]. */
+fun queSignifica(tipoPeriodo: String): List<Significado> {
+    val alta = Nivel.ALTA.desde.movePointRight(2).setScale(0)
+    val media = Nivel.MEDIA.desde.movePointRight(2).setScale(0)
+    return listOf(
+        Significado(
+            Nivel.ALTA,
+            Texto.Propio(R.string.confiabilidad_desde_alta, listOf(porcentajeCorto(alta))),
+            Texto.Propio(R.string.confiabilidad_significa_alta),
+        ),
+        Significado(
+            Nivel.MEDIA,
+            Texto.Propio(R.string.confiabilidad_desde_media, listOf(entero(media.toLong()), porcentajeCorto(alta))),
+            Texto.Propio(R.string.confiabilidad_significa_media),
+        ),
+        Significado(
+            Nivel.BAJA,
+            Texto.Propio(R.string.confiabilidad_desde_baja, listOf(porcentajeCorto(media))),
+            Texto.Propio(textosDe(tipoPeriodo).cambian),
+        ),
+    )
+}
 
 /** Lo que entrega la API si todas las ventas son iguales. */
 private const val NO_APLICA = "NO_APLICA"
