@@ -12,6 +12,12 @@
         android:name="predicont.espoch.pantallas.sesion.InicioSesionFragment"
         tools:layout="@layout/fragment_acceso" />
 
+    <!-- Se abre desde el inicio de sesión si la contraseña es temporal. -->
+    <fragment
+        android:id="@+id/crear_clave"
+        android:name="predicont.espoch.pantallas.sesion.CrearClaveFragment"
+        tools:layout="@layout/fragment_acceso" />
+
     <fragment
         android:id="@+id/mis_empresas"
         android:name="predicont.espoch.pantallas.empresas.EmpresasFragment"

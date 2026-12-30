@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Los campos no guardan su texto (saveEnabled), igual que en el inicio de sesión. Con un error no
+     sale el signo de Material, porque quitaría el botón de mostrar la contraseña. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:accessibilityHeading="true"
+        android:includeFontPadding="false"
+        android:letterSpacing="-0.024"
+        android:text="@string/clave_titulo"
+        android:textColor="@color/texto"
+        android:textSize="@dimen/clave_titulo"
+        app:fontFamily="@font/bricolage_negrita"
+        tools:targetApi="p" />
+
+    <TextView
+        style="@style/Widget.Predicont.Explicacion"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:text="@string/clave_explicacion" />
+
+    <TextView
+        style="@style/Widget.Predicont.NombreCampo"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/clave_separacion"
+        android:includeFontPadding="false"
+        android:labelFor="@id/nueva"
+        android:text="@string/clave_nueva" />
+
+    <com.google.android.material.textfield.TextInputLayout
+        android:id="@+id/campo_nueva"
+        style="@style/Widget.Predicont.Campo"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/clave_nombre_campo"
+        app:endIconMode="password_toggle"
+        app:errorIconDrawable="@null">
+
+        <com.google.android.material.textfield.TextInputEditText
+            android:id="@+id/nueva"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:autofillHints="newPassword"
+            android:imeOptions="actionNext"
+            android:inputType="textPassword"
+            android:maxLines="1"
+            android:minHeight="@dimen/clave_alto_campo"
+            android:paddingVertical="8dp"
+            android:saveEnabled="false"
+            android:textSize="17sp" />
+    </com.google.android.material.textfield.TextInputLayout>
+
+    <TextView
+        style="@style/Widget.Predicont.NombreCampo"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/clave_separacion"
+        android:includeFontPadding="false"
+        android:labelFor="@id/repetida"
+        android:text="@string/clave_repetida" />
+
+    <com.google.android.material.textfield.TextInputLayout
+        android:id="@+id/campo_repetida"
+        style="@style/Widget.Predicont.Campo"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/clave_nombre_campo"
+        app:endIconMode="password_toggle"
+        app:errorIconDrawable="@null">
+
+        <com.google.android.material.textfield.TextInputEditText
+            android:id="@+id/repetida"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:autofillHints="newPassword"
+            android:imeOptions="actionDone"
+            android:inputType="textPassword"
+            android:maxLines="1"
+            android:minHeight="@dimen/clave_alto_campo"
+            android:paddingVertical="8dp"
+            android:saveEnabled="false"
+            android:textSize="17sp" />
+    </com.google.android.material.textfield.TextInputLayout>
+
+    <LinearLayout
+        android:id="@+id/reglas"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/clave_separacion"
+        android:orientation="vertical">
+
+        <include
+            android:id="@+id/regla_largo"
+            layout="@layout/item_regla" />
+
+        <include
+            android:id="@+id/regla_numeros"
+            layout="@layout/item_regla"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/clave_entre_reglas" />
+
+        <include
+            android:id="@+id/regla_iguales"
+            layout="@layout/item_regla"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/clave_entre_reglas" />
+    </LinearLayout>
+</LinearLayout>

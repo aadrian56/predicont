@@ -2,13 +2,16 @@ package predicont.espoch.pantallas.empresas
 
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import predicont.espoch.Casos
-import predicont.espoch.R
 import predicont.espoch.datos.EmpresaRepositorio
+import predicont.espoch.datos.Respuesta
+import predicont.espoch.datos.UltimosDatos
+import predicont.espoch.datos.local.AlmacenDatosEnMemoria
 import predicont.espoch.datos.remoto.ApiDePrueba
 import predicont.espoch.datos.remoto.Consultas
 import predicont.espoch.datos.remoto.DatosEmpresa
@@ -17,7 +20,10 @@ import predicont.espoch.datos.remoto.Proyeccion
 import predicont.espoch.datos.remoto.Resumen
 import predicont.espoch.datos.remoto.rechazo
 import predicont.espoch.pantallas.ReglaPantallas
+import predicont.espoch.pantallas.comun.Reintento
 import predicont.espoch.pantallas.comun.Texto
+import predicont.espoch.pantallas.comun.avisoDe
+import predicont.espoch.pantallas.comun.avisoDeEspera
 
 class EmpresaViewModelTest {
 
@@ -28,7 +34,9 @@ class EmpresaViewModelTest {
     private val api = ApiDePrueba()
     private var hayInternet = true
     private val pedidos = mutableListOf<String>()
-    private val viewModel by lazy { EmpresaViewModel(empresa, EmpresaRepositorio(api, Consultas { hayInternet })) }
+    private val ultimos = UltimosDatos(AlmacenDatosEnMemoria(), reloj = { hora }, hilo = Dispatchers.Unconfined)
+    private var hora = 1_000L
+    private val viewModel by lazy { EmpresaViewModel(empresa, EmpresaRepositorio(api, Consultas { hayInternet }, ultimos)) }
 
     private val estado get() = viewModel.estado.value
 
@@ -110,13 +118,13 @@ class EmpresaViewModelTest {
     }
 
     @Test
-    fun `si una falla se ve lo demas con el mensaje`() {
+    fun `si una falla y no hay nada guardado se ve lo demas con el aviso`() {
         api.alPedirPresupuesto = { throw IOException("Sin respuesta") }
 
         viewModel.cargar()
 
-        val mensaje = Texto.Propio(R.string.error_sin_respuesta)
-        assertEquals(completo.copy(presupuesto = null, mensaje = mensaje), estado)
+        val aviso = avisoDe(Respuesta.SinRespuesta, fecha = null, llegoUnaParte = true)
+        assertEquals(completo.copy(presupuesto = null, aviso = aviso), estado)
     }
 
     @Test
@@ -127,21 +135,22 @@ class EmpresaViewModelTest {
 
         viewModel.cargar()
 
-        assertEquals(completo.copy(mensaje = Texto.Propio(R.string.error_sin_internet)), estado)
+        assertEquals(completo.copy(aviso = avisoDe(Respuesta.SinInternet, 1_000)), estado)
     }
 
     @Test
-    fun `mientras vuelve a consultar se ve lo anterior y se quita el mensaje`() {
+    fun `mientras vuelve a consultar se ven lo anterior y el aviso`() {
         api.alPedirPresupuesto = { throw rechazo(500) }
         viewModel.cargar()
         val anterior = completo.copy(presupuesto = null)
-        assertEquals(anterior.copy(mensaje = Texto.Propio(R.string.error_servidor)), estado)
+        val aviso = checkNotNull(avisoDe(Respuesta.Rechazada(500), fecha = null, llegoUnaParte = true))
+        assertEquals(anterior.copy(aviso = aviso), estado)
         val resumen = CompletableDeferred<Resumen>()
         api.alPedirResumen = { resumen.await() }
 
         viewModel.cargar()
 
-        assertEquals(anterior.copy(cargando = true), estado)
+        assertEquals(anterior.copy(cargando = true, aviso = aviso.copy(reintento = Reintento.ESPERANDO)), estado)
     }
 
     @Test
@@ -162,5 +171,128 @@ class EmpresaViewModelTest {
 
             assertEquals(EstadoEmpresa(mensaje = Texto.DeLaApi(motivo)), estado)
         }
+    }
+
+    /** Otro ViewModel con los mismos datos guardados, como al volver a abrir la empresa. */
+    private fun abrirDeNuevo() = EmpresaViewModel(empresa, EmpresaRepositorio(api, Consultas { hayInternet }, ultimos))
+
+    /** CP-28 */
+    @Test
+    fun `sin conexion se ve lo ultimo consultado con su fecha`() {
+        viewModel.cargar()
+        hora = 9_000_000
+        hayInternet = false
+        fallarTodo { IOException("Sin red") }
+
+        val otro = abrirDeNuevo()
+        otro.cargar()
+
+        assertEquals(completo.copy(aviso = avisoDe(Respuesta.SinInternet, 1_000)), otro.estado.value)
+        assertEquals("150016.20", otro.estado.value?.resumen?.totales?.ventasNetas?.toPlainString())
+    }
+
+    @Test
+    fun `sin conexion y sin nada guardado sale solo el aviso`() {
+        hayInternet = false
+        fallarTodo { IOException("Sin red") }
+
+        viewModel.cargar()
+
+        assertEquals(EstadoEmpresa(aviso = avisoDe(Respuesta.SinInternet, null)), estado)
+    }
+
+    @Test
+    fun `lo guardado se ve enseguida y lo nuevo llega junto`() {
+        viewModel.cargar()
+        val nuevo = Casos.caso1SinPrecio
+        val proyeccion = CompletableDeferred<Proyeccion>()
+        api.alPedirResumen = { nuevo.resumen }
+        api.alPedirPresupuesto = { nuevo.presupuesto }
+        api.alPedirDatos = { nuevo.datos }
+        api.alPedirProyeccion = { proyeccion.await() }
+
+        val otro = abrirDeNuevo()
+        otro.cargar()
+
+        assertEquals(completo.copy(cargando = true), otro.estado.value)
+        proyeccion.complete(nuevo.proyeccion)
+        assertEquals(
+            EstadoEmpresa(false, nuevo.resumen, nuevo.presupuesto, nuevo.datos, nuevo.proyeccion),
+            otro.estado.value,
+        )
+    }
+
+    @Test
+    fun `si tarda mas de 5 segundos dice de cuando es lo que se ve`() {
+        viewModel.cargar()
+        val resumen = CompletableDeferred<Resumen>()
+        api.alPedirResumen = { resumen.await() }
+        val otro = abrirDeNuevo()
+
+        otro.cargar()
+        regla.avanzar(4_900)
+        assertEquals(completo.copy(cargando = true), otro.estado.value)
+        regla.avanzar(200)
+        assertEquals(completo.copy(cargando = true, aviso = avisoDeEspera(1_000)), otro.estado.value)
+
+        resumen.complete(Casos.caso1.resumen)
+        assertEquals(completo, otro.estado.value)
+        regla.avanzar(10_000)
+        assertEquals(completo, otro.estado.value)
+    }
+
+    @Test
+    fun `si falla una se ven los cuatro guardados sin mezclar`() {
+        viewModel.cargar()
+        api.alPedirResumen = { Casos.caso2.resumen }
+        api.alPedirPresupuesto = { throw rechazo(500) }
+
+        viewModel.cargar()
+
+        assertEquals(completo.copy(aviso = avisoDe(Respuesta.Rechazada(500), 1_000)), estado)
+    }
+
+    @Test
+    fun `sin nada guardado no se mezcla lo que llego en dos intentos`() {
+        api.alPedirPresupuesto = { throw IOException("Sin respuesta") }
+        viewModel.cargar()
+        contestarTodo()
+        api.alPedirDatos = { throw IOException("Sin respuesta") }
+
+        viewModel.cargar()
+
+        val aviso = avisoDe(Respuesta.SinRespuesta, fecha = null, llegoUnaParte = true)
+        assertEquals(completo.copy(datos = null, aviso = aviso), estado)
+    }
+
+    @Test
+    fun `al reintentar con conexion el aviso desaparece y se ven los datos nuevos`() {
+        viewModel.cargar()
+        fallarTodo { IOException("Sin respuesta") }
+        viewModel.cargar()
+        contestarTodo()
+        api.alPedirResumen = { Casos.caso1SinPrecio.resumen }
+        hora = 5_000
+
+        viewModel.cargar()
+
+        assertEquals(completo.copy(resumen = Casos.caso1SinPrecio.resumen), estado)
+        fallarTodo { IOException("Sin respuesta") }
+        viewModel.cargar()
+        assertEquals(avisoDe(Respuesta.SinRespuesta, 5_000), estado?.aviso)
+    }
+
+    @Test
+    fun `sin acceso tampoco queda guardado`() {
+        viewModel.cargar()
+        api.alPedirDatos = { throw rechazo(403, """{"detail": "No tienes acceso a esta empresa."}""") }
+        viewModel.cargar()
+        hayInternet = false
+        fallarTodo { IOException("Sin red") }
+
+        val otro = abrirDeNuevo()
+        otro.cargar()
+
+        assertEquals(EstadoEmpresa(aviso = avisoDe(Respuesta.SinInternet, null)), otro.estado.value)
     }
 }

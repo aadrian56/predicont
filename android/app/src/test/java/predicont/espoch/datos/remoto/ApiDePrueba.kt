@@ -9,6 +9,7 @@ import retrofit2.Response
 class ApiDePrueba : ApiPredicont {
 
     var alIniciar: suspend (Credenciales) -> Tokens = { throw rechazo(401) }
+    var alCrearClave: suspend (ClaveNueva) -> Tokens = { throw rechazo(401) }
     var alPedirEmpresas: suspend () -> List<Empresa> = { emptyList() }
     var alPedirResumen: suspend (Long) -> Resumen = { throw rechazo(404) }
     var alPedirPresupuesto: suspend (Long) -> Presupuesto = { throw rechazo(404) }
@@ -16,6 +17,8 @@ class ApiDePrueba : ApiPredicont {
     var alPedirProyeccion: suspend (Long) -> Proyeccion = { throw rechazo(404) }
 
     override suspend fun iniciarSesion(credenciales: Credenciales) = alIniciar(credenciales)
+
+    override suspend fun crearClave(clave: ClaveNueva) = alCrearClave(clave)
 
     override fun renovar(renovacion: Renovacion): Call<Tokens> = throw UnsupportedOperationException()
 

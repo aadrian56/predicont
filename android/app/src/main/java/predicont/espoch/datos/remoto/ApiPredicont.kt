@@ -12,6 +12,10 @@ interface ApiPredicont {
     @POST("api/sesion/")
     suspend fun iniciarSesion(@Body credenciales: Credenciales): Tokens
 
+    /** Cambia la contraseña temporal y, de una vez, abre la sesión. */
+    @POST("api/sesion/clave/")
+    suspend fun crearClave(@Body clave: ClaveNueva): Tokens
+
     /** Sin `suspend`, porque la usa [InterceptorSesion], que ya trabaja fuera de la pantalla. */
     @POST("api/sesion/renovar/")
     fun renovar(@Body renovacion: Renovacion): Call<Tokens>
