@@ -200,10 +200,11 @@ class ConfiabilidadTest {
     }
 
     @Test
-    fun `se sabe si vendio menos que la tendencia`() {
+    fun `igual no sube ni baja`() {
+        // De esto sale el color: verde si sube, rojo si baja y neutro si es igual, como en las otras pestañas.
         assertEquals(
-            listOf(false, false, true, false, false),
-            caso1.tendencia.map { comparacion(it, "pares").menos },
+            listOf("10 más" to true, "Igual" to null, "20 menos" to false, "Igual" to null, "10 más" to true),
+            caso1.tendencia.map { comparacion(it, "pares") }.map { Textos.leer(it.diferencia) to it.sube },
         )
     }
 

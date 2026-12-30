@@ -135,8 +135,8 @@ data class Comparacion(
     val tendencia: Texto,
     /** "2 más", "2 menos" o "Igual" */
     val diferencia: Texto,
-    /** Si vendió menos de lo que marcaba la tendencia. */
-    val menos: Boolean,
+    /** Si vendió más de lo que marcaba la tendencia, o menos. En `null` si vendió igual. */
+    val sube: Boolean?,
 )
 
 /** La diferencia es la resta de los dos enteros de la API, para que cuadre con lo que se lee. */
@@ -152,7 +152,7 @@ fun comparacion(periodo: PeriodoTendencia, unidad: String): Comparacion {
             -1 -> Texto.Propio(R.string.confiabilidad_menos, cantidad)
             else -> Texto.Propio(R.string.confiabilidad_igual)
         },
-        menos = diferencia < 0,
+        sube = if (diferencia == 0L) null else diferencia > 0,
     )
 }
 

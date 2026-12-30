@@ -32,6 +32,8 @@
     <string name="confiabilidad_mas">%1$s más</string>
     <string name="confiabilidad_menos">%1$s menos</string>
     <string name="confiabilidad_igual">Igual</string>
+    <string name="confiabilidad_leyenda_vendido">Lo que se vendió</string>
+    <string name="confiabilidad_leyenda_tendencia">La tendencia</string>
 
     <!-- "Ver cómo se calculó". -->
     <string name="calculo_r2">R² = %1$s</string>

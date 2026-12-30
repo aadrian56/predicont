@@ -30,9 +30,11 @@ class ConfiabilidadFragment : Fragment(R.layout.fragment_confiabilidad) {
         val vista = FragmentConfiabilidadBinding.bind(view)
         tocado = null
         yaSeUbico = false
+        val linea = LineaTendencia(requireContext())
+        vista.barras.addItemDecoration(linea)
         vista.barras.adapter = BarrasAdapter { periodo ->
             tocado = periodo.numero
-            abierta.estado.value?.proyeccion?.let { mostrarBarras(vista, it.tendencia) }
+            abierta.estado.value?.proyeccion?.let { mostrarBarras(vista, linea, it.tendencia) }
         }
         vista.barras.itemAnimator = null // Al elegir otra barra, la lista no parpadea.
 
@@ -40,18 +42,18 @@ class ConfiabilidadFragment : Fragment(R.layout.fragment_confiabilidad) {
         abierta.estado.observe(viewLifecycleOwner) { estado ->
             val proyeccion = estado.proyeccion
             vista.contenido.isVisible = proyeccion != null
-            if (proyeccion != null) mostrar(vista, proyeccion)
+            if (proyeccion != null) mostrar(vista, linea, proyeccion)
         }
     }
 
-    private fun mostrar(vista: FragmentConfiabilidadBinding, proyeccion: Proyeccion) {
+    private fun mostrar(vista: FragmentConfiabilidadBinding, linea: LineaTendencia, proyeccion: Proyeccion) {
         val confiabilidad = confiabilidad(abierta.empresa.tipoPeriodo, proyeccion)
         val nivel = confiabilidad.nivel
         val porcentaje = confiabilidad.porcentaje
 
         vista.porQue.isVisible = confiabilidad.porQue != null
         vista.porQueTitulo.mostrar(confiabilidad.porQue)
-        if (confiabilidad.porQue != null) mostrarBarras(vista, proyeccion.tendencia)
+        if (confiabilidad.porQue != null) mostrarBarras(vista, linea, proyeccion.tendencia)
 
         // Si no aplica, va el motivo solo. Si falta calcularla, el aviso va al lado del medidor sin aguja.
         vista.medidorConTexto.isVisible = porcentaje != null
@@ -64,11 +66,14 @@ class ConfiabilidadFragment : Fragment(R.layout.fragment_confiabilidad) {
         vista.consejo.mostrar(nivel?.consejo ?: confiabilidad.aviso)
     }
 
-    /** Las barras y, arriba, la comparación del periodo elegido. Sin periodos vendidos, no hay ninguna de las dos. */
-    private fun mostrarBarras(vista: FragmentConfiabilidadBinding, tendencia: List<PeriodoTendencia>) {
+    /** Las barras, la línea y, arriba, la comparación del periodo elegido. Sin periodos vendidos, no se ve nada. */
+    private fun mostrarBarras(
+        vista: FragmentConfiabilidadBinding,
+        linea: LineaTendencia,
+        tendencia: List<PeriodoTendencia>,
+    ) {
         val elegido = tendencia.find { it.numero == tocado } ?: masAlejado(tendencia)
-        vista.comparacion.isVisible = elegido != null
-        vista.barras.isVisible = elegido != null
+        vista.cuadroBarras.isVisible = elegido != null
         if (elegido == null) return
         mostrarComparacion(vista, comparacion(elegido, abierta.empresa.unidadMedida))
 
@@ -76,8 +81,10 @@ class ConfiabilidadFragment : Fragment(R.layout.fragment_confiabilidad) {
         val disponible = resources.displayMetrics.widthPixels - margenes.toInt()
         val ancho = BarrasAdapter.ancho(tendencia, requireContext(), disponible)
         val escala = escala(tendencia)
+        linea.medir(tendencia, escala, ancho)
         val barras = tendencia.map { BarraVisible(it, it == elegido, escala, ancho, abierta.empresa.unidadMedida) }
         (vista.barras.adapter as BarrasAdapter).submitList(barras) {
+            vista.barras.invalidateItemDecorations()
             if (yaSeUbico) return@submitList
             yaSeUbico = true
             // Queda al centro, con los de antes y los de después a la vista.
@@ -91,9 +98,14 @@ class ConfiabilidadFragment : Fragment(R.layout.fragment_confiabilidad) {
         vista.vendido.text = contexto.leer(comparacion.vendido)
         vista.marcaba.text = contexto.leer(comparacion.tendencia)
         vista.diferencia.text = contexto.leer(comparacion.diferencia)
-        vista.diferencia.setTextColor(contexto.getColor(if (comparacion.menos) R.color.error else R.color.exito))
-        vista.diferencia.backgroundTintList =
-            contexto.getColorStateList(if (comparacion.menos) R.color.error_fondo else R.color.exito_fondo)
+        // Los mismos colores que en "Gráficos" y en la pestaña del detalle: si es igual, no sube ni baja.
+        val (letra, fondo) = when (comparacion.sube) {
+            true -> R.color.exito to R.color.exito_fondo
+            false -> R.color.error to R.color.error_fondo
+            null -> R.color.texto_ayuda to R.color.gris_claro
+        }
+        vista.diferencia.setTextColor(contexto.getColor(letra))
+        vista.diferencia.backgroundTintList = contexto.getColorStateList(fondo)
     }
 
     private companion object {

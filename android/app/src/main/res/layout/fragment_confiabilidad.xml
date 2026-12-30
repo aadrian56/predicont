@@ -105,6 +105,7 @@
                 tools:text="@string/confiabilidad_por_que_alta" />
 
             <LinearLayout
+                android:id="@+id/cuadro_barras"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="9dp"
@@ -112,11 +113,10 @@
                 android:orientation="vertical"
                 android:paddingHorizontal="8dp"
                 android:paddingTop="13dp"
-                android:paddingBottom="8dp">
+                android:paddingBottom="12dp">
 
                 <!-- El periodo elegido: lo que vendió, lo que marcaba la tendencia y cuánto se alejó. -->
                 <predicont.espoch.pantallas.detalle.DosPartesLayout
-                    android:id="@+id/comparacion"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginHorizontal="8dp"
@@ -165,6 +165,34 @@
                     android:orientation="horizontal"
                     android:scrollbars="none"
                     app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager" />
+
+                <!-- Qué es cada dibujo. Si no entran juntos, el segundo baja a otra línea. -->
+                <predicont.espoch.pantallas.detalle.DosPartesLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="8dp"
+                    android:layout_marginTop="4dp"
+                    app:entreLineas="4dp"
+                    app:separacion="18dp">
+
+                    <TextView
+                        style="@style/Widget.Predicont.NombreDato"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:drawablePadding="7dp"
+                        android:gravity="center_vertical"
+                        android:text="@string/confiabilidad_leyenda_vendido"
+                        app:drawableStartCompat="@drawable/leyenda_vendido" />
+
+                    <TextView
+                        style="@style/Widget.Predicont.NombreDato"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:drawablePadding="7dp"
+                        android:gravity="center_vertical"
+                        android:text="@string/confiabilidad_leyenda_tendencia"
+                        app:drawableStartCompat="@drawable/leyenda_tendencia" />
+                </predicont.espoch.pantallas.detalle.DosPartesLayout>
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>

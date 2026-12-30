@@ -34,12 +34,12 @@ class BarraVendidaView(contexto: Context, atributos: AttributeSet?) : View(conte
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val grosor = BASE * dp
-        val cero = enPantalla(0)
+        val cero = enPantalla(0, escala)
         if (unidades > 0) {
             val mitad = min(width * PARTE_DEL_ANCHO, ANCHO_MAXIMO * dp) / 2
             forma.rewind()
             forma.addRoundRect(
-                width / 2f - mitad, enPantalla(unidades), width / 2f + mitad, cero, esquinas, Path.Direction.CW,
+                width / 2f - mitad, enPantalla(unidades, escala), width / 2f + mitad, cero, esquinas, Path.Direction.CW,
             )
             canvas.drawPath(forma, relleno)
         }
@@ -47,7 +47,7 @@ class BarraVendidaView(contexto: Context, atributos: AttributeSet?) : View(conte
     }
 
     /** A qué distancia del borde de arriba va un valor. Abajo queda lugar para la línea del 0. */
-    private fun enPantalla(valor: Long): Float = (height - BASE * dp) * (1 - escala.altura(valor))
+    fun enPantalla(valor: Long, escala: Escala): Float = (height - BASE * dp) * (1 - escala.altura(valor))
 
     private companion object {
         const val PARTE_DEL_ANCHO = 0.62f
