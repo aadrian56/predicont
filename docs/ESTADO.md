@@ -48,7 +48,7 @@ Tareas comunes del sprint (no tienen ficha; se registran aquí). Responsable del
 | TI-00.4 | Prueba completa en la web y en la API con los Casos 1, 2 y 3, y correcciones | Heidy | Hecha | Hecha por Heidy el 26/12/2026 con los Casos 1, 2 y 3 (empresas 4, 5 y 11 de su base). Web: los tres casos, y `gerente_prueba` queda bloqueado. API: `/api/sesion/`, `/api/empresas/` y, en las tres empresas, `/datos/`, `/proyeccion/`, `/presupuesto/` y `/resumen/` responden 200. Los cálculos salieron bien. Al revisar la prueba se encontraron dos faltas de textos en la web (F-A5 y F-A6), que corrigió Anthony el mismo día. Pull requests #51 (prueba) y #53 (correcciones). Pruebas automáticas: 636 OK en la prueba y 642 OK después de las correcciones |
 | TI-00.5 | Cierre del Sprint 2: tablero, documento, burndown, Sprint Review 2 (conjunta con la del Sprint 3), Retrospectiva 2 y pull request a `main` | Anthony | Pendiente | — |
 
-## 3. Sprint 3 (30/12/2026 al 07/01/2027), 47 puntos
+## 3. Sprint 3 (30/12/2026 al 07/01/2027), 53 puntos
 
 | Historia | Nombre | Responsable | Puntos | Estado | Ficha | Pull requests | Fecha de cierre |
 |---|---|---|---|---|---|---|---|
@@ -65,6 +65,8 @@ Tareas comunes del sprint (no tienen ficha; se registran aquí). Responsable del
 | HU-23 | Gráficos en la app | Heidy | 5 | Hecha | [HU-23](historias/HU-23.md) | #74 (especificación, plan y TI-23.1), #75 (TI-23.2 y corrección de F-H6), #77 (resultados de tres pruebas de aceptación) y #82 (el plegable, las otras dos pruebas de aceptación, revisión y cierre) | 30/12/2026 |
 | HU-24 | Confiabilidad y cálculo en la app | Anthony | 3 | Hecha | [HU-24](historias/HU-24.md) | #78 (especificación y plan general), #79 (plan de la tarea y el plegable) y #80 (la pestaña, corrección de F-A17, pruebas de aceptación, revisión y cierre) | 29/12/2026 |
 | HU-25 | Manejo de errores y falta de conexión | Rosa | 3 | En progreso | [HU-25](historias/HU-25.md) | — | — |
+| HU-17 | Exportar el resumen | Heidy | 3 | Pendiente | — | — | — |
+| HU-16 | Gráfico de participación en la web | Heidy | 3 | Pendiente | — | — | — |
 
 Tareas comunes del sprint (no tienen ficha; se registran aquí). Responsable del cierre: Anthony.
 
@@ -77,12 +79,10 @@ Tareas comunes del sprint (no tienen ficha; se registran aquí). Responsable del
 | TI-00.9 | Informe de cierre | Anthony | Pendiente | — |
 | TI-00.10 | Cierre del Sprint 3: tablero, documento, burndown, Sprint Review 3, Retrospectiva 3 y pull request a `main` | Anthony | Pendiente | — |
 
-## 4. Reserva, 29 puntos
+## 4. Reserva, 23 puntos
 
 | Historia | Nombre | Responsable | Puntos | Estado | Ficha | Pull requests | Fecha de cierre |
 |---|---|---|---|---|---|---|---|
-| HU-16 | Gráfico de participación en la web | Por asignar | 3 | Pendiente | — | — | — |
-| HU-17 | Exportar el resumen | Por asignar | 3 | Pendiente | — | — | — |
 | HU-26 | Desbloqueo con PIN o huella | Por asignar | 5 | Pendiente | — | — | — |
 | HU-07 | Importar historial con plantilla | Por asignar | 5 | Pendiente | — | — | — |
 | HU-27 | Historial de proyecciones y comparación con lo real | Por asignar | 5 | Pendiente | — | — | — |
@@ -96,7 +96,7 @@ No se lleva una tabla aparte: el burndown sale de las tablas de avance. Los punt
 |---|---|---|---|
 | Sprint 1 | 34 | 34 | 100 % |
 | Sprint 2 | 40 | — | — |
-| Sprint 3 | 47 | — | — |
+| Sprint 3 | 53 | — | — |
 
 ## 6. Dudas
 
