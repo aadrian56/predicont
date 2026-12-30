@@ -97,7 +97,7 @@ fun confiabilidad(tipoPeriodo: String, proyeccion: Proyeccion): Confiabilidad {
         porcentaje,
         nivel.porQue,
         listOf(
-            Razon(nivel.signo, nivel.razon, Texto.Propio(nivel.sigue, listOf(porcentaje))),
+            Razon(nivel.signo, nivel.razon, Texto.Propio(nivel.sigue, listOf(porcentaje) + limites(nivel))),
             Razon(
                 nivel.signo,
                 Texto.Propio(textos.seCalculoCon, listOf(entero(proyeccion.n.toLong()))),
@@ -210,27 +210,34 @@ fun calculo(proyeccion: Proyeccion): Calculo = with(proyeccion) {
 /** Una fila de "¿Qué significa cada nivel?": "Alta: desde 90 %" y su explicación. */
 data class Significado(val nivel: Nivel, val titulo: Texto, val detalle: Texto)
 
-/** Los tres niveles, de Alta a Baja. Los porcentajes salen de los límites de [Nivel]. */
-fun queSignifica(tipoPeriodo: String): List<Significado> {
+/** Los tres niveles, de Alta a Baja. */
+fun queSignifica(tipoPeriodo: String): List<Significado> = listOf(
+    Significado(
+        Nivel.ALTA,
+        Texto.Propio(R.string.confiabilidad_desde_alta, limites(Nivel.ALTA)),
+        Texto.Propio(R.string.confiabilidad_significa_alta),
+    ),
+    Significado(
+        Nivel.MEDIA,
+        Texto.Propio(R.string.confiabilidad_desde_media, limites(Nivel.MEDIA)),
+        Texto.Propio(R.string.confiabilidad_significa_media),
+    ),
+    Significado(
+        Nivel.BAJA,
+        Texto.Propio(R.string.confiabilidad_desde_baja, limites(Nivel.BAJA)),
+        Texto.Propio(textosDe(tipoPeriodo).cambian),
+    ),
+)
+
+/** Los límites de un nivel como se leen: "90 %" en Alta, "70" y "90 %" en Media, y "70 %" en Baja. */
+private fun limites(nivel: Nivel): List<String> {
     val alta = Nivel.ALTA.desde.movePointRight(2).setScale(0)
     val media = Nivel.MEDIA.desde.movePointRight(2).setScale(0)
-    return listOf(
-        Significado(
-            Nivel.ALTA,
-            Texto.Propio(R.string.confiabilidad_desde_alta, listOf(porcentajeCorto(alta))),
-            Texto.Propio(R.string.confiabilidad_significa_alta),
-        ),
-        Significado(
-            Nivel.MEDIA,
-            Texto.Propio(R.string.confiabilidad_desde_media, listOf(entero(media.toLong()), porcentajeCorto(alta))),
-            Texto.Propio(R.string.confiabilidad_significa_media),
-        ),
-        Significado(
-            Nivel.BAJA,
-            Texto.Propio(R.string.confiabilidad_desde_baja, listOf(porcentajeCorto(media))),
-            Texto.Propio(textosDe(tipoPeriodo).cambian),
-        ),
-    )
+    return when (nivel) {
+        Nivel.ALTA -> listOf(porcentajeCorto(alta))
+        Nivel.MEDIA -> listOf(entero(media.toLong()), porcentajeCorto(alta))
+        Nivel.BAJA -> listOf(porcentajeCorto(media))
+    }
 }
 
 /** Lo que entrega la API si todas las ventas son iguales. */

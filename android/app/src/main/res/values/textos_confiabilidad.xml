@@ -18,9 +18,9 @@
     <string name="confiabilidad_razon_alta">Las ventas van casi sobre la línea</string>
     <string name="confiabilidad_razon_media">Las ventas siguen la línea, con algunas variaciones</string>
     <string name="confiabilidad_razon_baja">Las ventas se alejan mucho de la línea</string>
-    <string name="confiabilidad_sigue_alta">El %1$s de sus cambios sigue la tendencia. Desde 90&#160;%% es alta.</string>
-    <string name="confiabilidad_sigue_media">El %1$s de sus cambios sigue la tendencia. De 70 a 90&#160;%% es media.</string>
-    <string name="confiabilidad_sigue_baja">El %1$s de sus cambios sigue la tendencia. Menos de 70&#160;%% es baja.</string>
+    <string name="confiabilidad_sigue_alta">El %1$s de sus cambios sigue la tendencia. Desde %2$s es alta.</string>
+    <string name="confiabilidad_sigue_media">El %1$s de sus cambios sigue la tendencia. De %2$s a %3$s es media.</string>
+    <string name="confiabilidad_sigue_baja">El %1$s de sus cambios sigue la tendencia. Menos de %2$s es baja.</string>
 
     <!-- Lo que se lee cuando no hay R². -->
     <string name="confiabilidad_no_aplica">Todas las ventas son iguales, así que no hay variación que medir.</string>
