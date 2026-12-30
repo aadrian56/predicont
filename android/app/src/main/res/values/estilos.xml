@@ -65,6 +65,18 @@
         <item name="android:textColor">@color/texto</item>
     </style>
 
+    <!-- Las etiquetas de la pestaña del detalle: "Por vender", "Ya vendido" y "Más dinero". -->
+    <style name="Widget.Predicont.Etiqueta" parent="Widget.MaterialComponents.TextView">
+        <item name="android:background">@drawable/fondo_etiqueta</item>
+        <item name="android:backgroundTint">@color/amarillo</item>
+        <item name="android:paddingHorizontal">8dp</item>
+        <item name="android:paddingVertical">2dp</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textColor">@color/grafito</item>
+        <item name="fontFamily">@font/bricolage_seminegrita</item>
+    </style>
+
     <!-- Un dato y, arriba, su nombre: los del final de "Resumen". -->
     <style name="Widget.Predicont.NombreDato" parent="Widget.MaterialComponents.TextView">
         <item name="android:textSize">14sp</item>

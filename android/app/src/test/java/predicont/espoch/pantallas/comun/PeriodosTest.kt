@@ -131,6 +131,28 @@ class PeriodosTest {
         assertEquals(decimal("147.50"), sinAgua.ventasBrutasDe(bebidas, jugo))
     }
 
+    @Test
+    fun `el descuento sigue la misma regla que las ventas brutas`() {
+        val caso = Casos.caso2
+        val t7 = caso.presupuesto.periodos.first()
+        val (bebidas, jugo) = caso.buscar("Jugo")
+        fun con(jugo: String?, agua: String?) = t7.copy(
+            lineas = t7.lineas.map {
+                when (it.producto) {
+                    "Jugo" -> it.copy(descuento = jugo?.let(::decimal))
+                    "Agua" -> it.copy(descuento = agua?.let(::decimal))
+                    else -> it
+                }
+            },
+        )
+
+        assertEquals(decimal("17.15"), con("14.75", "2.40").descuentoDe(bebidas, null))
+        assertEquals(decimal("14.75"), con("14.75", "2.40").descuentoDe(bebidas, jugo))
+        assertEquals(t7.total.descuento, t7.descuentoDe(null, null))
+        assertNull(con("14.75", null).descuentoDe(bebidas, null))
+        assertNull(t7.descuentoDe(99, null))
+    }
+
     /** CP-17 */
     @Test
     fun `sin reparto solo hay total`() {
