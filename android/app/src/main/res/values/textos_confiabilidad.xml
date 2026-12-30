@@ -1,4 +1,61 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="confiabilidad_provisional">Esta parte todavía no está disponible.</string>
+
+    <string name="confiabilidad_alta">Alta</string>
+    <string name="confiabilidad_media">Media</string>
+    <string name="confiabilidad_baja">Baja</string>
+    <string name="confiabilidad_consejo_alta">Buena guía para planificar.</string>
+    <string name="confiabilidad_consejo_media">Úsala como referencia.</string>
+    <string name="confiabilidad_consejo_baja">Úsala con cuidado: conviene revisar el historial.</string>
+    <string name="confiabilidad_por_que_alta">¿Por qué es alta?</string>
+    <string name="confiabilidad_por_que_media">¿Por qué es media?</string>
+    <string name="confiabilidad_por_que_baja">¿Por qué es baja?</string>
+
+    <!-- La primera razón. El porcentaje llega ya escrito, igual que en el medidor. -->
+    <string name="confiabilidad_razon_alta">Las ventas van casi sobre la línea</string>
+    <string name="confiabilidad_razon_media">Las ventas siguen la línea, con algunas variaciones</string>
+    <string name="confiabilidad_razon_baja">Las ventas se alejan mucho de la línea</string>
+    <string name="confiabilidad_sigue_alta">El %1$s de sus cambios sigue la tendencia. Desde 90&#160;%% es alta.</string>
+    <string name="confiabilidad_sigue_media">El %1$s de sus cambios sigue la tendencia. De 70 a 90&#160;%% es media.</string>
+    <string name="confiabilidad_sigue_baja">El %1$s de sus cambios sigue la tendencia. Menos de 70&#160;%% es baja.</string>
+
+    <!-- Lo que se lee cuando no hay R². -->
+    <string name="confiabilidad_no_aplica">Todas las ventas son iguales, así que no hay variación que medir.</string>
+    <string name="confiabilidad_sin_calcular">Todavía no está calculada. Saldrá cuando se proyecte otra vez en la web.</string>
+
+    <!-- El periodo elegido en las barras: "Marzo: 10 cajas", lo que marcaba la tendencia y cuánto se alejó. -->
+    <string name="confiabilidad_vendido">%1$s: %2$s</string>
+    <string name="confiabilidad_marcaba">La tendencia marcaba %1$s.</string>
+    <string name="confiabilidad_mas">%1$s más</string>
+    <string name="confiabilidad_menos">%1$s menos</string>
+    <string name="confiabilidad_igual">Igual</string>
+
+    <!-- "Ver cómo se calculó". -->
+    <string name="calculo_r2">R² = %1$s</string>
+    <string name="calculo_r2_no_aplica">No aplica</string>
+    <string name="calculo_b">b = %1$s</string>
+    <string name="calculo_a">a = %1$s</string>
+    <string name="calculo_n">n</string>
+    <string name="calculo_suma_x">ΣX</string>
+    <string name="calculo_suma_y">ΣY</string>
+    <string name="calculo_suma_x2">ΣX²</string>
+    <string name="calculo_suma_xy">ΣXY</string>
+
+    <!-- Según el tipo de periodo de la empresa. El último es para uno que esta versión no conozca. -->
+    <string name="confiabilidad_con_semana">Se calculó con %1$s semanas de ventas</string>
+    <string name="confiabilidad_con_mes">Se calculó con %1$s meses de ventas</string>
+    <string name="confiabilidad_con_trimestre">Se calculó con %1$s trimestres de ventas</string>
+    <string name="confiabilidad_con_anio">Se calculó con %1$s años de ventas</string>
+    <string name="confiabilidad_con_periodo">Se calculó con %1$s periodos de ventas</string>
+    <string name="confiabilidad_firme_semana">Con más semanas, será más firme.</string>
+    <string name="confiabilidad_firme_mes">Con más meses, será más firme.</string>
+    <string name="confiabilidad_firme_trimestre">Con más trimestres, será más firme.</string>
+    <string name="confiabilidad_firme_anio">Con más años, será más firme.</string>
+    <string name="confiabilidad_firme_periodo">Con más periodos, será más firme.</string>
+    <string name="confiabilidad_cambian_semana">Cambian mucho de una semana a otra. Úsala con cuidado.</string>
+    <string name="confiabilidad_cambian_mes">Cambian mucho de un mes a otro. Úsala con cuidado.</string>
+    <string name="confiabilidad_cambian_trimestre">Cambian mucho de un trimestre a otro. Úsala con cuidado.</string>
+    <string name="confiabilidad_cambian_anio">Cambian mucho de un año a otro. Úsala con cuidado.</string>
+    <string name="confiabilidad_cambian_periodo">Cambian mucho de un periodo a otro. Úsala con cuidado.</string>
 </resources>
