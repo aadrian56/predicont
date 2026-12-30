@@ -1793,6 +1793,34 @@ Tareas de ingeniería:
 |---|---|---|---|---|---|
 | TI-22.1 | Pestaña "Por mes", con pruebas | Desarrollo | 7 | Rosa | 02/01 al 03/01 |
 
+#### Implementado
+
+Hecha el 29/12/2026. Pull request #76 (especificación, plan, TI-22.1, corrección de F-R7, pruebas de aceptación, revisión y cierre). Ficha: [HU-22](historias/HU-22.md).
+
+TI-22.1 (Rosa): la pestaña "Por mes" (`DetalleFragment`), con las barras de todos los periodos, apiladas por categoría, y abajo el detalle del elegido, con sus categorías y productos. Pruebas con CP-09, CP-11, CP-17, CP-20 y CP-34 en `DetalleTest`; el periodo elegido, en `DetalleViewModelTest`.
+
+Las rutas parten de `android/app/src/main/java/predicont/espoch/`:
+
+| Elemento | Qué hace |
+|---|---|
+| `columnas` y `detalle` (`pantallas/detalle/Detalle.kt`) | Arman lo que dibuja cada barra y todo lo que se lee de un periodo. No usan vistas, y por eso se prueban con los valores exactos |
+| `DetalleViewModel` (`pantallas/detalle/`) | El periodo elegido. Se conserva al cambiar de pestaña y no cambia el de "Gráficos" |
+| `ColumnasAdapter`, `Grupos` y `BarraApiladaView` (`pantallas/detalle/`) | La lista de barras que se desliza de lado, con los títulos "Ya vendido" y "Por vender" |
+| `DosPartesLayout` (`pantallas/detalle/`) | Pone el nombre y el monto lado a lado; si no entran, el monto baja a otra línea |
+| `PeriodoPresupuesto.descuentoDe(categoriaId, productoId)` (`pantallas/comun/Periodos.kt`, de HU-23) | El descuento del periodo, de una categoría o de un producto; `null` si falta alguno |
+
+Decisiones al construir:
+- La pestaña abre en el primer periodo por vender, con el último vendido a la vista si entra.
+- Solo se crean las barras que se ven, para que sirva igual con más de 100 periodos.
+- Los totales, los montos y las unidades son los de la API. La app solo suma los productos de una categoría, resta para comparar con el último periodo vendido y saca qué parte es cada línea.
+- La diferencia de un producto va corta ("+6", "−6" o "Igual"); la del periodo y la de una categoría llevan la frase completa y la flecha.
+- En las barras, desde la sexta categoría van juntas como "Otras". En el detalle, cada una lleva su nombre.
+- El `mensaje` de la API sale si el periodo no tiene líneas o si faltan sus ventas brutas. Si solo falta el porcentaje de contado, no, porque la pestaña no lo usa. Si falta un precio, las unidades se ven igual.
+- "Más dinero" va en la primera si hay empate, y en ninguna si falta un precio o todas están en 0.
+- `TextView.mostrar(diferencia)`, de HU-23, usa `TextoConFlecha`, para que la flecha tenga una sola pieza. Heidy lo confirmó y "Gráficos" se ve igual.
+- Límites conocidos: falta ver la app en Android 8.0 y con el servidor de Render, y escuchar la pestaña con TalkBack.
+- Sin cambios en Django: no hay modelos, migraciones ni endpoints nuevos.
+
 ### HU-25 Manejo de errores y falta de conexión
 
 Responsable: Rosa. Puntos: 3. Depende de: HU-21. Épica: E6.
@@ -2075,7 +2103,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Láminas que pasan solas (`LaminasView`, `Lamina`) y diseño común de las pantallas de acceso | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/comun/`, `android/app/src/main/res/layout/fragment_acceso.xml` | HU-20 (TI-20.2) | 28/12/2026 |
 | "Mis empresas", con una tarjeta por empresa y el botón "Salir" (`EmpresasFragment`, `EmpresasViewModel`, `EmpresasAdapter`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/empresas/`, `android/app/src/main/res/layout/fragment_empresas.xml`, `android/app/src/main/res/layout/item_empresa.xml` | HU-20 (TI-20.2), HU-21 (TI-21.1, TI-21.2) | 28/12/2026; modificado el 29/12/2026 |
 | Texto de cada error, igual en toda la app (`mensaje`) | Función (app) | `android/app/src/main/java/predicont/espoch/pantallas/comun/Mensajes.kt`, `android/app/src/main/res/values/textos_comunes.xml` | HU-20 (TI-20.2), HU-21 (TI-21.1) | 28/12/2026 |
-| Tema, letra, colores de la web y de las categorías (`colores_categorias`), estilos y medidas | Diseño (app) | `android/app/src/main/res/values/`, `android/app/src/main/res/font/` | HU-20 (TI-20.1, TI-20.2), HU-21 (TI-21.1, TI-21.2) | 28/12/2026; modificado el 29/12/2026 |
+| Tema, letra, colores de la web y de las categorías (`colores_categorias`), estilos y medidas | Diseño (app) | `android/app/src/main/res/values/`, `android/app/src/main/res/font/` | HU-20 (TI-20.1, TI-20.2), HU-21 (TI-21.1, TI-21.2), HU-22 (TI-22.1) | 28/12/2026; modificado el 29/12/2026 |
 | Librería de los gráficos, MPAndroidChart 3.1.0, instalada para HU-23 | Configuración (app) | `android/gradle/libs.versions.toml`, `android/app/build.gradle.kts` | HU-20 (TI-20.1) | 28/12/2026 |
 | Datos del gráfico de tendencia, una fila por periodo (`obtener_grafico`) | Servicio | `core/servicios.py` | HU-10 (TI-10.1) | 28/12/2026 |
 | Gráfico de tendencia en SVG, con su tabla "Ver los valores", para "Proyección de unidades" (`_datos_grafico`, `_marcas_eje`, `_unidades_o_vacio`) | Vista y plantilla | `web/views.py`, `web/templates/web/proyeccion/_grafico.html` | HU-10 (TI-10.2) | 28/12/2026 |
@@ -2083,10 +2111,15 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Lo que entrega cada consulta de una empresa (`Resumen`, `Presupuesto`, `DatosEmpresa`, `Proyeccion`), con los montos en `BigDecimal` (`Decimales.kt`) | Datos (app) | `android/app/src/main/java/predicont/espoch/datos/remoto/` | HU-21 (TI-21.1) | 28/12/2026 |
 | Una empresa abierta: cabecera, menú inferior, carga y errores (`EmpresaFragment`), y sus cuatro consultas (`EmpresaViewModel`, `empresaViewModel()`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/empresas/`, `android/app/src/main/res/layout/fragment_empresa.xml`, `android/app/src/main/res/navigation/pestanas.xml`, `android/app/src/main/res/menu/pestanas.xml` | HU-21 (TI-21.1, TI-21.2) | 28/12/2026; modificado el 29/12/2026 |
 | Pestaña "Resumen" (`ResumenFragment`, `TextosResumen`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/resumen/`, `android/app/src/main/res/layout/fragment_resumen.xml` | HU-21 (TI-21.2) | 29/12/2026 |
-| Las otras tres pestañas, para que cada historia llene la suya: "Gráficos" (HU-23), "Por mes" (HU-22) y "Confiabilidad" (HU-24) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/graficos/`, `android/app/src/main/java/predicont/espoch/pantallas/detalle/`, `android/app/src/main/java/predicont/espoch/pantallas/confiabilidad/` | HU-21 (TI-21.1) | 28/12/2026 |
+| Las otras tres pestañas, para que cada historia llene la suya: "Gráficos" (HU-23), "Por mes" (HU-22, ya construida) y "Confiabilidad" (HU-24) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/graficos/`, `android/app/src/main/java/predicont/espoch/pantallas/detalle/`, `android/app/src/main/java/predicont/espoch/pantallas/confiabilidad/` | HU-21 (TI-21.1), HU-22 (TI-22.1) | 28/12/2026; modificado el 29/12/2026 |
 | Cómo se escriben los números, los porcentajes y los periodos en toda la app (`Formato.kt`) | Función (app) | `android/app/src/main/java/predicont/espoch/pantallas/comun/Formato.kt` | HU-21 (TI-21.1, TI-21.2) | 28/12/2026; modificado el 29/12/2026 |
 | Barras por periodo (`BarrasView`), línea con flecha (`TextoConFlecha`) y color de cada categoría (`colorCategoria`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/comun/`, `android/app/src/main/res/values/attrs.xml` | HU-21 (TI-21.1, TI-21.2) | 28/12/2026; modificado el 29/12/2026 |
 | Respuestas de la API de los Casos 1 y 2, y del Caso 1 sin el precio de Niños, para las pruebas de la app (`Casos`) | Datos de prueba | `android/app/src/test/resources/casos/`, `android/app/src/test/java/predicont/espoch/Casos.kt` | HU-21 (TI-21.1) | 28/12/2026 |
+| Pestaña "Por mes", con el detalle de un periodo por categoría y producto (`DetalleFragment`), y el periodo elegido (`DetalleViewModel`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/detalle/`, `android/app/src/main/res/layout/fragment_detalle.xml`, `android/app/src/main/res/layout/item_categoria.xml`, `android/app/src/main/res/layout/item_producto.xml`, `android/app/src/main/res/values/textos_detalle.xml` | HU-22 (TI-22.1) | 29/12/2026 |
+| Lo que dibuja cada barra y lo que se lee de cada periodo en "Por mes" (`columnas`, `elegida`, `leyenda`, `detalle`) | Función (app) | `android/app/src/main/java/predicont/espoch/pantallas/detalle/Detalle.kt` | HU-22 (TI-22.1) | 29/12/2026 |
+| Barras apiladas por categoría, en una lista que se desliza de lado (`ColumnasAdapter`, `Grupos`, `BarraApiladaView`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/detalle/`, `android/app/src/main/res/layout/item_columna.xml`, `android/app/src/main/res/layout/item_leyenda.xml` | HU-22 (TI-22.1) | 29/12/2026 |
+| Dos textos lado a lado; si no entran, el segundo baja a otra línea (`DosPartesLayout`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/detalle/DosPartesLayout.kt`, `android/app/src/main/res/values/attrs.xml` | HU-22 (TI-22.1) | 29/12/2026 |
+| Descuento de un periodo, de una categoría o de un producto (`descuentoDe`), y la diferencia con su flecha de `TextoConFlecha` (`TextView.mostrar`); el archivo es de HU-23 | Función (app) | `android/app/src/main/java/predicont/espoch/pantallas/comun/Periodos.kt` | HU-22 (TI-22.1) | 29/12/2026 |
 
 ## 12. Material de referencia
 
