@@ -58,7 +58,7 @@ Tareas comunes del sprint (no tienen ficha; se registran aquí). Responsable del
 | HU-31 | Aviso de recálculo | Heidy | 3 | Hecha | [HU-31](historias/HU-31.md) | #66 (TI-31.1), #67 (TI-31.2, revisión y cierre) | 28/12/2026 |
 | HU-10 | Gráfico de tendencia | Heidy | 3 | Hecha | [HU-10](historias/HU-10.md) | #69 (especificación, plan, TI-10.1, TI-10.2, revisión y cierre) | 28/12/2026 |
 | HU-20 | Iniciar y cerrar sesión en la app | Rosa | 3 | Hecha | [HU-20](historias/HU-20.md) | #61 (especificación, plan y TI-20.1), #64 (corrección de F-R3 y TI-20.2), #68 (pruebas de aceptación, revisión y cierre) | 28/12/2026 |
-| HU-35 | Crear la contraseña en la app | Rosa | 3 | En progreso | [HU-35](historias/HU-35.md) | — | — |
+| HU-35 | Crear la contraseña en la app | Rosa | 3 | En revisión | [HU-35](historias/HU-35.md) | — | — |
 | HU-21 | Resumen en la app | Rosa | 5 | Hecha | [HU-21](historias/HU-21.md) | #72 (especificación, plan, TI-21.1 y corrección de F-R5), #73 (corrección de F-R6, TI-21.2, pruebas de aceptación, revisión y cierre) | 29/12/2026 |
 | IT-02 | Despliegue y APK | Anthony | 8 | Pendiente | — | — | — |
 | HU-22 | Detalle por categoría y producto en la app | Rosa | 3 | Hecha | [HU-22](historias/HU-22.md) | #76 (especificación, plan, TI-22.1, corrección de F-R7, pruebas de aceptación, revisión y cierre) | 29/12/2026 |
