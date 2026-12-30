@@ -573,6 +573,8 @@ Decisiones al construir:
 - El cierre de sesión es por POST.
 - En el Sprint 1 los usuarios se crean con `createsuperuser` y el admin de Django.
 
+Corrección F-A15 (TI-00.6, Anthony, 29/12/2026): Inicio es un panel con los números de las empresas (`numeros_panel`), accesos rápidos y las últimas empresas, y el menú lleva íconos (`_icono.html`). "Empresas" usa tarjetas con una gráfica pequeña (`tarjetas_empresas`, `_tarjeta.html`), y "Unidad de medida" muestra su propia lista de sugerencias.
+
 ### HU-02 Registrar empresa
 
 Responsable: Heidy. Puntos: 3. Depende de: IT-01. Épica: E1.
@@ -608,6 +610,8 @@ Decisiones al construir:
 - Las empresas se crean siempre con `crear_empresa`, para que ninguna quede sin su "Presupuesto principal".
 - No se eliminan empresas; hasta HU-01 cualquier usuario con sesión ve todas.
 
+Corrección F-A18 (TI-00.6, Anthony, 30/12/2026): en "Empresas" se fija una empresa (`empresa_fijar` y `empresa_soltar`, `/empresas/<id>/fijar/` y `/empresas/<id>/soltar/`, por POST) y las nueve opciones del menú que trabajan con una empresa la abren directo. En la sesión se guarda solo su id, y en cada página se comprueba con `empresas_visibles`. Manda siempre la dirección: si trae otra empresa, se muestra y se guarda esa, y un aviso dice cuál es la fijada. Se quitaron los botones "Cambiar de empresa".
+
 ### HU-03 Registrar categorías y productos
 
 Responsable: Heidy. Puntos: 5. Depende de: HU-02. Épica: E2.
@@ -640,6 +644,8 @@ Decisiones al construir:
 - D-H5 (provisional; el equipo la mantiene): una categoría sin productos que ya tiene ventas históricas, precio o participación manual como categoría no acepta su primer producto, y se muestra el motivo.
 - Las categorías y los productos se crean siempre con `crear_categoria` y `crear_producto`, que ponen el `orden` al final de su grupo; ese orden es el que usan las líneas de HU-12.
 - Las categorías y los productos son de la empresa, no del presupuesto. No se editan, renombran ni eliminan (no está en los criterios); hasta HU-01 cualquier usuario con sesión ve todas las empresas.
+
+Corrección F-A19 (TI-00.6, Anthony, 30/12/2026): la empresa se elige con tarjetas (`categorias_por_empresa`) y cada categoría va en su propio cuadro con sus productos. Si ya no admite productos (D-H5), lo dice de entrada; la comprobación al enviar se mantiene.
 
 ### HU-04 Registrar historial de ventas
 
@@ -675,6 +681,8 @@ Decisiones al construir:
 - El historial es del "Presupuesto principal" de la empresa. Una línea creada después de registrar periodos se ve con "—" en la tabla y hay que escribir sus unidades al editar; mientras tanto `obtener_historial` la cuenta como 0.
 - Marcar `Presupuesto.pendiente_recalculo` al editar el historial no está en los criterios y no se construyó.
 
+Corrección F-A19 (TI-00.6, Anthony, 30/12/2026): la empresa se elige con tarjetas (`historial_por_empresa`). El historial lleva tres datos, una gráfica y la tabla con el periodo más reciente arriba y su total (`resumen_historial`); un dato vacío sigue siendo "—" y no suma. Al agregar o editar se ve lo del periodo anterior (`periodo_anterior`) y, al agregar, se sugiere el nombre que sigue (`sugerir_etiqueta`). Se quitó "Ver la recta".
+
 ### HU-05 Registrar precios
 
 Responsable: Heidy. Puntos: 2. Depende de: HU-03. Épica: E2.
@@ -703,6 +711,8 @@ Decisiones al construir:
 - D-H6 (ratificada por el PO el 22/12/2026): sin precios se bloquea solo el cálculo en dinero (HU-14); la proyección de unidades no se bloquea. HU-05 deja `lineas_sin_precio` y el aviso de la pantalla; el bloqueo se comprueba en una PA de HU-14.
 - Un precio vacío borra el que había. Las líneas se identifican como `(categoria_id, producto_id o None)`, igual que en HU-12.
 - La pantalla usa el "Presupuesto principal" de la empresa.
+
+Corrección F-A19 (TI-00.6, Anthony, 30/12/2026): la empresa se elige con tarjetas que dicen cuántos precios faltan (`precios_por_empresa`). Los precios van en un cuadro por categoría, con la moneda en cada casilla y "Falta el precio" en las vacías. Se puede guardar incompleto, y vaciar un precio lo sigue quitando.
 
 ### HU-08 Calcular la recta por mínimos cuadrados
 
@@ -2005,32 +2015,32 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Migración inicial de `core` | Migración | `core/migrations/0001_initial.py` | IT-01 (TI-01.2) | 20/12/2026 |
 | Modelos del Sprint 1 en el admin de Django, `DescuentoLinea` desde HU-01 y `Disponibilidad` desde HU-28 | Admin | `core/admin.py` | IT-01 (TI-01.2), HU-01 (TI-01.4), HU-28 (TI-28.1) | 20/12/2026; modificado el 28/12/2026 |
 | Diagrama entidad-relación | Documentación | `docs/diagrama_er_predicont.jpg` | IT-01 (TI-01.2) | 20/12/2026 |
-| Plantilla base (bloques `titulo` y `contenido`); desde HU-10, ya no pide la letra a Google | Plantilla | `web/templates/web/base.html` | IT-01 (TI-01.3), HU-10 (TI-10.2, F-H3) | 21/12/2026; modificado el 28/12/2026 |
-| Menú de la web ("Empresas" habilitada por HU-02, "Categorías y productos" por HU-03, "Historial de ventas" por HU-04, "Precios" por HU-05, "Proyección" por HU-08 y "Participación" agregada por HU-12; "Contado y crédito" por HU-30; "Descuentos" por HU-29; "Resumen" por HU-15; "Disponibilidad" por HU-28; desde HU-13, "Proyección" también se marca como activa en `proyeccion_unidades`; desde HU-01, las opciones de empresas solo para CONTADOR y SUPERADMIN, el rol debajo del nombre y la sección "Cuenta" con "Gerentes" y "Cambiar contraseña") | Plantilla | `web/templates/web/_menu.html` | IT-01 (TI-01.3), HU-02 (TI-02.1), HU-03 (TI-03.2), HU-04 (TI-04.1), HU-05 (TI-05.1), HU-08 (TI-08.3), HU-12 (TI-12.2), HU-13 (TI-13.2, F-A1), HU-30 (TI-30.1), HU-29 (TI-29.2), HU-01 (TI-01.5 y TI-01.6), HU-15 (TI-15.2), HU-28 (TI-28.2) | 21/12/2026; modificado el 28/12/2026 |
-| Estilos y script del menú; suma en vivo y avisos del formulario de participación, agregados por HU-13; desde HU-30, los avisos valen también para formularios de porcentajes sin suma; desde HU-10, los estilos del gráfico de tendencia y la letra guardada en el proyecto | Estático | `web/static/web/css/estilos.css`, `web/static/web/js/principal.js` | IT-01 (TI-01.3), HU-13 (TI-13.2, F-A3), HU-30 (TI-30.1), HU-10 (TI-10.2, F-H3) | 21/12/2026; modificado el 28/12/2026 |
-| Inicio de sesión, cierre de sesión e inicio (URL `login`, `logout`, `inicio`); desde HU-01 el inicio lleva a "Cambiar contraseña" si es temporal y muestra un aviso al gerente | Vista y plantilla | `web/urls.py`, `web/views.py`, `web/templates/web/login.html`, `web/templates/web/inicio.html` | IT-01 (TI-01.3), HU-01 (TI-01.5 y TI-01.6) | 21/12/2026; modificado el 24/12/2026 |
+| Plantilla base (bloques `titulo` y `contenido`); desde HU-10, ya no pide la letra a Google; desde F-A18, el aviso de estar viendo una empresa distinta de la fijada | Plantilla | `web/templates/web/base.html` | IT-01 (TI-01.3), HU-10 (TI-10.2, F-H3), F-A18 (TI-00.6) | 21/12/2026; modificado el 30/12/2026 |
+| Menú de la web ("Empresas" habilitada por HU-02, "Categorías y productos" por HU-03, "Historial de ventas" por HU-04, "Precios" por HU-05, "Proyección" por HU-08 y "Participación" agregada por HU-12; "Contado y crédito" por HU-30; "Descuentos" por HU-29; "Resumen" por HU-15; "Disponibilidad" por HU-28; desde HU-13, "Proyección" también se marca como activa en `proyeccion_unidades`; desde HU-01, las opciones de empresas solo para CONTADOR y SUPERADMIN, el rol debajo del nombre y la sección "Cuenta" con "Gerentes" y "Cambiar contraseña"; desde F-A15, un ícono en cada opción; desde F-A18, el cuadro de la empresa fijada, que abren directo las nueve opciones) | Plantilla | `web/templates/web/_menu.html`, `web/templates/web/_icono.html` | IT-01 (TI-01.3), HU-02 (TI-02.1), HU-03 (TI-03.2), HU-04 (TI-04.1), HU-05 (TI-05.1), HU-08 (TI-08.3), HU-12 (TI-12.2), HU-13 (TI-13.2, F-A1), HU-30 (TI-30.1), HU-29 (TI-29.2), HU-01 (TI-01.5 y TI-01.6), HU-15 (TI-15.2), HU-28 (TI-28.2), F-A15 y F-A18 (TI-00.6) | 21/12/2026; modificado el 30/12/2026 |
+| Estilos y script del menú; suma en vivo y avisos del formulario de participación, agregados por HU-13; desde HU-30, los avisos valen también para formularios de porcentajes sin suma; desde HU-10, los estilos del gráfico de tendencia y la letra guardada en el proyecto; desde F-A15, la lista de sugerencias de una casilla; desde F-A19, los subtotales y el total al agregar o editar un periodo | Estático | `web/static/web/css/estilos.css`, `web/static/web/js/principal.js` | IT-01 (TI-01.3), HU-13 (TI-13.2, F-A3), HU-30 (TI-30.1), HU-10 (TI-10.2, F-H3), F-A15, F-A18 y F-A19 (TI-00.6) | 21/12/2026; modificado el 30/12/2026 |
+| Inicio de sesión, cierre de sesión e inicio (URL `login`, `logout`, `inicio`); desde HU-01 el inicio lleva a "Cambiar contraseña" si es temporal y muestra un aviso al gerente; desde F-A15, el inicio es un panel con números, accesos rápidos y las últimas empresas | Vista y plantilla | `web/urls.py`, `web/views.py`, `web/templates/web/login.html`, `web/templates/web/inicio.html` | IT-01 (TI-01.3), HU-01 (TI-01.5 y TI-01.6), F-A15 (TI-00.6) | 21/12/2026; modificado el 29/12/2026 |
 | Configuración de sesión (`LOGIN_URL`, `LOGIN_REDIRECT_URL`, `LOGOUT_REDIRECT_URL`) y rutas de la web | Configuración | `config/settings.py`, `config/urls.py` | IT-01 (TI-01.3) | 21/12/2026 |
 | Crear empresa con su "Presupuesto principal" (`crear_empresa`); desde HU-01 recibe `usuario` y, si es CONTADOR, le asigna la empresa | Servicio | `core/servicios.py` | HU-02 (TI-02.1), HU-01 (TI-01.5) | 21/12/2026; modificado el 24/12/2026 |
 | Saber si una empresa tiene historial o proyecciones (`empresa_tiene_datos`) | Servicio | `core/servicios.py` | HU-02 (TI-02.2) | 21/12/2026 |
 | Formulario de empresa (`EmpresaForm`), con nombre sin repetir sin distinguir mayúsculas y tipo de periodo bloqueado con datos; desde HU-33, sugiere unidades de medida (`UNIDADES_SUGERIDAS`) | Formulario | `web/forms.py` | HU-02 (TI-02.1 y TI-02.2), HU-33 (TI-33.1) | 21/12/2026; modificado el 25/12/2026 |
-| Pantallas de empresas: lista, registrar y editar (URL `empresa_lista`, `empresa_crear`, `empresa_editar`), con la lista de unidades sugeridas en el formulario desde HU-33 | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/empresas/lista.html`, `web/templates/web/empresas/formulario.html` | HU-02 (TI-02.1), HU-33 (TI-33.1) | 21/12/2026; modificado el 25/12/2026 |
+| Pantallas de empresas: lista, registrar y editar (URL `empresa_lista`, `empresa_crear`, `empresa_editar`), con la lista de unidades sugeridas en el formulario desde HU-33; desde F-A18, la lista lleva el botón "Fijar empresa" y la fijada va primera | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/empresas/lista.html`, `web/templates/web/empresas/formulario.html`, `web/templates/web/empresas/_tarjeta.html` | HU-02 (TI-02.1), HU-33 (TI-33.1), F-A18 (TI-00.6) | 21/12/2026; modificado el 30/12/2026 |
 | Nombre de empresa único sin distinguir mayúsculas (`uniq_empresa_nombre_sin_mayusculas`) | Modelo y migración | `core/models.py`, `core/migrations/0002_empresa_nombre_sin_mayusculas.py` | HU-02 (TI-02.2) | 21/12/2026 |
 | Nombres de categoría y de producto únicos sin distinguir mayúsculas (`uniq_categoria_empresa_nombre_sin_mayusculas`, `uniq_producto_categoria_nombre_sin_mayusculas`) | Modelo y migración | `core/models.py`, `core/migrations/0003_categoria_producto_nombre_sin_mayusculas.py` | HU-03 (TI-03.1) | 21/12/2026 |
 | Crear categoría y producto al final de su grupo (`crear_categoria`, `crear_producto`); desde HU-31, dejan la proyección pendiente de recalcular | Servicio | `core/servicios.py` | HU-03 (TI-03.1), HU-31 (TI-31.1) | 21/12/2026; modificado el 28/12/2026 |
 | Saber si una categoría tiene datos como línea, para no agregarle su primer producto (`categoria_tiene_datos_como_linea`, `MENSAJE_PRIMER_PRODUCTO`) | Servicio | `core/servicios.py` | HU-03 (TI-03.1) | 21/12/2026 |
 | Formularios de categoría y de producto (`CategoriaForm`, `ProductoForm`), con nombre sin repetir sin distinguir mayúsculas y regla del primer producto | Formulario | `web/forms.py` | HU-03 (TI-03.1) | 21/12/2026 |
-| Pantallas de categorías: elegir empresa y lista de categorías con sus productos, con agregar categoría y producto (URL `categoria_empresas`, `categoria_lista`, `categoria_crear`, `producto_crear`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/categorias/empresas.html`, `web/templates/web/categorias/lista.html` | HU-03 (TI-03.2) | 21/12/2026 |
-| Formulario de un periodo del historial (`PeriodoHistoricoForm`, `UNIDADES_MAXIMAS`), con etiqueta y unidades por línea obligatorias, enteras y ≥ 0 | Formulario | `web/forms.py` | HU-04 (TI-04.2) | 21/12/2026 |
+| Pantallas de categorías: elegir empresa y lista de categorías con sus productos, con agregar categoría y producto (URL `categoria_empresas`, `categoria_lista`, `categoria_crear`, `producto_crear`); desde F-A19, tarjetas para elegir empresa y un cuadro por categoría | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/categorias/` | HU-03 (TI-03.2), F-A19 (TI-00.6) | 21/12/2026; modificado el 30/12/2026 |
+| Formulario de un periodo del historial (`PeriodoHistoricoForm`, `UNIDADES_MAXIMAS`), con nombre y unidades por línea obligatorias, enteras y ≥ 0; desde F-A19, con las casillas agrupadas por categoría (`agrupar_casillas`) | Formulario | `web/forms.py` | HU-04 (TI-04.2), F-A19 (TI-00.6) | 21/12/2026; modificado el 30/12/2026 |
 | Aviso del historial: periodos que faltan para llegar a 5 o huecos (`aviso_historial`) | Servicio | `core/servicios.py` | HU-04 (TI-04.2) | 21/12/2026 |
 | Líneas de venta de una empresa (`lineas_venta`) | Servicio | `core/servicios.py` | HU-04 (TI-04.1) | 21/12/2026 |
 | Agregar, editar y eliminar el último periodo del historial (`agregar_periodo`, `editar_periodo`, `eliminar_ultimo_periodo`); desde HU-31, dejan la proyección pendiente de recalcular (editar, solo si cambia alguna unidad) | Servicio | `core/servicios.py` | HU-04 (TI-04.1), HU-31 (TI-31.1) | 21/12/2026; modificado el 28/12/2026 |
 | Unidades de un periodo y tabla del historial con "—" en líneas sin dato (`unidades_de_periodo`, `periodos_con_ventas`) | Servicio | `core/servicios.py` | HU-04 (TI-04.1) | 21/12/2026 |
-| Pantallas del historial de ventas: elegir empresa, tabla, agregar, editar y eliminar el último periodo (URL `historial_empresas`, `historial_lista`, `historial_periodo_nuevo`, `historial_periodo_editar`, `historial_eliminar_ultimo`); desde HU-31, la tabla lleva el aviso de recálculo | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/historial/empresas.html`, `web/templates/web/historial/lista.html`, `web/templates/web/historial/periodo.html` | HU-04 (TI-04.1), HU-31 (TI-31.2) | 21/12/2026; modificado el 28/12/2026 |
+| Pantallas del historial de ventas: elegir empresa, tabla, agregar, editar y eliminar el último periodo (URL `historial_empresas`, `historial_lista`, `historial_periodo_nuevo`, `historial_periodo_editar`, `historial_eliminar_ultimo`); desde HU-31, la tabla lleva el aviso de recálculo; desde F-A19, tarjetas para elegir empresa, tres datos, gráfica, tabla con totales y un cuadro por categoría al agregar y editar | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/historial/empresas.html`, `web/templates/web/historial/lista.html`, `web/templates/web/historial/periodo.html` | HU-04 (TI-04.1), HU-31 (TI-31.2), F-A19 (TI-00.6) | 21/12/2026; modificado el 30/12/2026 |
 | Precio mayor que 0 en la base de datos (`precio_linea_mayor_que_cero`) | Modelo y migración | `core/models.py`, `core/migrations/0004_precio_mayor_que_cero.py` | HU-05 (TI-05.1) | 21/12/2026 |
 | Precios de las líneas (`obtener_precios`, `guardar_precios`); desde HU-14, `guardar_precios` llama a `recalcular_presupuesto` | Servicio | `core/servicios.py` | HU-05 (TI-05.1), HU-14 (TI-14.2) | 21/12/2026; modificado el 24/12/2026 |
 | Líneas sin precio, para bloquear el cálculo en dinero (`lineas_sin_precio`) | Servicio | `core/servicios.py` | HU-05 (TI-05.1) | 21/12/2026 |
-| Formulario de precios (`PreciosForm`), con coma decimal, mayor que 0 y 2 decimales | Formulario | `web/forms.py` | HU-05 (TI-05.1) | 21/12/2026 |
-| Pantallas de precios: elegir empresa y tabla de precios con aviso de faltantes (URL `precio_empresas`, `precio_lista`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/precios/empresas.html`, `web/templates/web/precios/lista.html` | HU-05 (TI-05.1) | 21/12/2026 |
+| Formulario de precios (`PreciosForm`), con coma decimal, mayor que 0 y 2 decimales; desde F-A19, con las casillas agrupadas por categoría | Formulario | `web/forms.py` | HU-05 (TI-05.1), F-A19 (TI-00.6) | 21/12/2026; modificado el 30/12/2026 |
+| Pantallas de precios: elegir empresa y precios con aviso de faltantes (URL `precio_empresas`, `precio_lista`); desde F-A19, tarjetas para elegir empresa y un cuadro por categoría | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/precios/empresas.html`, `web/templates/web/precios/lista.html` | HU-05 (TI-05.1), F-A19 (TI-00.6) | 21/12/2026; modificado el 30/12/2026 |
 | Validación del historial: X consecutiva desde 1 y n ≥ 5 (`MINIMO_PERIODOS`, `HistorialInvalido`, `validar_historial`) | Cálculo | `calculos/servicios.py` | HU-08 (TI-08.1) | 21/12/2026 |
 | Serie total de la empresa (`serie_total`) | Cálculo | `calculos/servicios.py` | HU-08 (TI-08.1) | 21/12/2026 |
 | Recta por mínimos cuadrados con X consecutiva (`Recta`, `calcular_recta`) | Cálculo | `calculos/servicios.py` | HU-08 (TI-08.1) | 21/12/2026 |
@@ -2158,6 +2168,12 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Lo que se lee y se dibuja en "Confiabilidad", y los límites de los niveles en la app (`Nivel`, `confiabilidad`, `porcentajeR2`, `masAlejado`, `comparacion`, `escala`, `calculo`, `queSignifica`) | Función (app) | `android/app/src/main/java/predicont/espoch/pantallas/confiabilidad/Confiabilidad.kt` | HU-24 (TI-24.1) | 29/12/2026 |
 | Medidor del R², con el texto al lado o debajo (`MedidorView`, `MedidorConTexto`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/confiabilidad/MedidorView.kt` | HU-24 (TI-24.1) | 29/12/2026 |
 | Barras de lo vendido, en una lista que se desliza de lado, con la línea de tendencia encima (`BarrasAdapter`, `BarraVendidaView`, `LineaTendencia`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/confiabilidad/`, `android/app/src/main/res/layout/item_barra.xml` | HU-24 (TI-24.1) | 29/12/2026 |
+| Números de Inicio y datos de las tarjetas de empresas, sin una consulta por empresa (`numeros_panel`, `tarjetas_empresas`) | Servicio | `core/servicios.py` | F-A15 (TI-00.6) | 29/12/2026 |
+| Empresa fijada en la sesión (URL `empresa_fijar`, `empresa_soltar`; `_cargar_empresa_fijada`, `CLAVE_EMPRESA_FIJADA`) | Vista | `web/views.py`, `web/urls.py` | F-A18 (TI-00.6) | 30/12/2026 |
+| Datos para elegir una empresa, sin una consulta por empresa (`categorias_por_empresa`, `historial_por_empresa`, `precios_por_empresa`) | Servicio | `core/servicios.py` | F-A19 (TI-00.6) | 30/12/2026 |
+| Categorías que ya no admiten productos, leídas juntas (`categorias_con_datos_como_linea`) | Servicio | `core/servicios.py` | F-A19 (TI-00.6) | 30/12/2026 |
+| Totales y mejor periodo del historial, periodo anterior y nombre sugerido (`resumen_historial`, `periodo_anterior`, `sugerir_etiqueta`) | Servicio | `core/servicios.py` | F-A19 (TI-00.6) | 30/12/2026 |
+| Plantillas comunes de "Categorías y productos", "Historial de ventas" y "Precios": elegir empresa, cabecera de categoría y casilla | Plantilla | `web/templates/web/empresas/elegir.html`, `web/templates/web/categorias/_cabecera.html`, `web/templates/web/_casilla.html` | F-A19 (TI-00.6) | 30/12/2026 |
 
 ## 12. Material de referencia
 
