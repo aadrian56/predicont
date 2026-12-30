@@ -204,11 +204,17 @@
                 tools:text="@string/graficos_sin_proyectar"
                 tools:visibility="visible" />
 
-            <!-- "Ver cómo se calculó". Está oculto hasta que llegue su plegable (TI-24.1), que lo lleva adentro. -->
-            <include
-                android:id="@+id/cuenta"
-                layout="@layout/vista_cuenta"
-                android:visibility="gone" />
+            <predicont.espoch.pantallas.comun.PlegableLayout
+                android:id="@+id/plegable_cuenta"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                app:titulo="@string/ver_como_se_calculo">
+
+                <include
+                    android:id="@+id/cuenta"
+                    layout="@layout/vista_cuenta" />
+            </predicont.espoch.pantallas.comun.PlegableLayout>
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 </LinearLayout>

@@ -1894,6 +1894,36 @@ Tareas de ingeniería:
 | TI-23.1 | Gráfico de tendencia, con los botones por categoría y producto, y "Ver cómo se calculó" | Desarrollo | 6 | Heidy | 02/01 al 03/01 |
 | TI-23.2 | Gráfico circular en unidades y en dinero, con pruebas | Desarrollo | 3 | Heidy | 03/01 al 04/01 |
 
+#### Implementado
+
+Hecha el 30/12/2026. Pull requests #74 (especificación, plan y TI-23.1), #75 (TI-23.2 y corrección de F-H6), #77 (resultados de tres pruebas de aceptación) y el pull request de cierre (el plegable, las otras dos pruebas de aceptación, revisión y cierre). Ficha: [HU-23](historias/HU-23.md).
+
+TI-23.1 (Heidy): los botones por categoría y producto, la tendencia y "Ver cómo se calculó", dentro del plegable de HU-24. Pruebas con CP-33 en `CuentaTest` y con CP-34 en `PeriodosTest` y `TendenciaTest`.
+
+TI-23.2 (Heidy): el círculo en unidades y en dinero, con su lista. Pruebas con CP-32 en `CirculoTest`.
+
+Las rutas parten de `android/app/src/main/java/predicont/espoch/`:
+
+| Elemento | Qué hace |
+|---|---|
+| `GraficosViewModel` y `Seleccion` (`pantallas/graficos/`) | La categoría, el producto y el periodo elegidos, y si el círculo va en dinero. Está en un solo lugar, y por eso todo cambia a la vez |
+| `yaVendidos`, `unidadesDe`, `ventasBrutasDe` y `Diferencia` (`pantallas/comun/Periodos.kt`) | Qué periodos se muestran como vendidos (CP-34), las sumas de una categoría o de un producto, y la comparación con el último vendido. También los usa HU-22 |
+| `hastaDecimales` (`pantallas/comun/Formato.kt`) | Un número con los decimales que tenga, hasta un máximo y sin ceros de más |
+| `Tendencia.kt`, `Circulo.kt` y `Cuenta.kt` (`pantallas/graficos/`) | Todo lo que se lee y lo que se dibuja. No usan vistas, y por eso se prueban con los valores exactos |
+| `TendenciaView`, `CirculoView` y `CirculoConLista` (`pantallas/graficos/`) | El dibujo, sobre MPAndroidChart, y el toque. La lista del círculo va al lado o, si no entra, debajo |
+
+Decisiones al construir:
+- El toque lo atienden las vistas y no la librería. En la tendencia cuenta solo la distancia de lado; en el círculo, solo el anillo. Arrastrar hacia abajo mueve la pantalla.
+- Si no entran los nombres de todos los periodos, sale uno cada tantos; el elegido se ve siempre. Con más de 20 periodos solo se dibuja el punto del elegido.
+- Una categoría es una sola parte del círculo y se separa en sus productos solo si hay uno elegido. Una en 0 sale en la lista y no en el círculo.
+- La categoría elegida que está en "Otras" sale aparte, en un gris más oscuro.
+- El lugar de la lista se decide con la fila más ancha de toda la empresa, para que el círculo no se mueva al elegir. Por lo mismo, la pantalla se ajusta cuando aparece la fila de productos.
+- En "Dinero" se aclara "Ventas brutas, antes de los descuentos.", porque "Resumen" muestra las netas.
+- Una categoría o un producto agregado después de proyectar conserva su botón, y una frase dice que saldrá al proyectar otra vez.
+- "Ver cómo se calculó" no aparece si falta con qué escribir la cuenta. Al cambiar lo elegido sigue abierto; al volver a la pestaña, empieza cerrado.
+- Límites conocidos: una categoría de menos del 0,5 % sale con "0 %"; y falta ver la app en un teléfono de verdad, en Android 8.0 y con el servidor de Render, y escuchar la pestaña con un lector de pantalla.
+- Sin cambios en Django: no hay modelos, migraciones ni endpoints nuevos.
+
 ### HU-24 Confiabilidad y cálculo en la app
 
 Responsable: Anthony. Puntos: 3. Depende de: HU-21 y HU-11. Épica: E6.
@@ -2146,7 +2176,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Láminas que pasan solas (`LaminasView`, `Lamina`) y diseño común de las pantallas de acceso | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/comun/`, `android/app/src/main/res/layout/fragment_acceso.xml` | HU-20 (TI-20.2) | 28/12/2026 |
 | "Mis empresas", con una tarjeta por empresa y el botón "Salir" (`EmpresasFragment`, `EmpresasViewModel`, `EmpresasAdapter`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/empresas/`, `android/app/src/main/res/layout/fragment_empresas.xml`, `android/app/src/main/res/layout/item_empresa.xml` | HU-20 (TI-20.2), HU-21 (TI-21.1, TI-21.2) | 28/12/2026; modificado el 29/12/2026 |
 | Texto de cada error, igual en toda la app (`mensaje`) | Función (app) | `android/app/src/main/java/predicont/espoch/pantallas/comun/Mensajes.kt`, `android/app/src/main/res/values/textos_comunes.xml` | HU-20 (TI-20.2), HU-21 (TI-21.1) | 28/12/2026 |
-| Tema, letra, colores de la web y de las categorías (`colores_categorias`), estilos y medidas | Diseño (app) | `android/app/src/main/res/values/`, `android/app/src/main/res/font/` | HU-20 (TI-20.1, TI-20.2), HU-21 (TI-21.1, TI-21.2), HU-22 (TI-22.1), HU-24 (TI-24.1) | 28/12/2026; modificado el 29/12/2026 |
+| Tema, letra, colores de la web y de las categorías (`colores_categorias`), estilos y medidas | Diseño (app) | `android/app/src/main/res/values/`, `android/app/src/main/res/font/` | HU-20 (TI-20.1, TI-20.2), HU-21 (TI-21.1, TI-21.2), HU-22 (TI-22.1), HU-24 (TI-24.1), HU-23 (TI-23.1, TI-23.2) | 28/12/2026; modificado el 29/12/2026 |
 | Librería de los gráficos, MPAndroidChart 3.1.0, instalada para HU-23 | Configuración (app) | `android/gradle/libs.versions.toml`, `android/app/build.gradle.kts` | HU-20 (TI-20.1) | 28/12/2026 |
 | Datos del gráfico de tendencia, una fila por periodo (`obtener_grafico`) | Servicio | `core/servicios.py` | HU-10 (TI-10.1) | 28/12/2026 |
 | Gráfico de tendencia en SVG, con su tabla "Ver los valores", para "Proyección de unidades" (`_datos_grafico`, `_marcas_eje`, `_unidades_o_vacio`) | Vista y plantilla | `web/views.py`, `web/templates/web/proyeccion/_grafico.html` | HU-10 (TI-10.2) | 28/12/2026 |
@@ -2154,10 +2184,10 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Lo que entrega cada consulta de una empresa (`Resumen`, `Presupuesto`, `DatosEmpresa`, `Proyeccion`), con los montos en `BigDecimal` (`Decimales.kt`) | Datos (app) | `android/app/src/main/java/predicont/espoch/datos/remoto/` | HU-21 (TI-21.1) | 28/12/2026 |
 | Una empresa abierta: cabecera, menú inferior, carga y errores (`EmpresaFragment`), y sus cuatro consultas (`EmpresaViewModel`, `empresaViewModel()`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/empresas/`, `android/app/src/main/res/layout/fragment_empresa.xml`, `android/app/src/main/res/navigation/pestanas.xml`, `android/app/src/main/res/menu/pestanas.xml` | HU-21 (TI-21.1, TI-21.2) | 28/12/2026; modificado el 29/12/2026 |
 | Pestaña "Resumen" (`ResumenFragment`, `TextosResumen`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/resumen/`, `android/app/src/main/res/layout/fragment_resumen.xml` | HU-21 (TI-21.2) | 29/12/2026 |
-| Las otras tres pestañas, para que cada historia llene la suya: "Gráficos" (HU-23), "Por mes" (HU-22, ya construida) y "Confiabilidad" (HU-24, ya construida) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/graficos/`, `android/app/src/main/java/predicont/espoch/pantallas/detalle/`, `android/app/src/main/java/predicont/espoch/pantallas/confiabilidad/` | HU-21 (TI-21.1), HU-22 (TI-22.1), HU-24 (TI-24.1) | 28/12/2026; modificado el 29/12/2026 |
-| Cómo se escriben los números, los porcentajes y los periodos en toda la app (`Formato.kt`); con 4 decimales fijos, `conCuatroDecimales` | Función (app) | `android/app/src/main/java/predicont/espoch/pantallas/comun/Formato.kt` | HU-21 (TI-21.1, TI-21.2), HU-24 (TI-24.1) | 28/12/2026; modificado el 29/12/2026 |
+| Las otras tres pestañas, para que cada historia llene la suya: "Gráficos" (HU-23, ya construida), "Por mes" (HU-22, ya construida) y "Confiabilidad" (HU-24, ya construida) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/graficos/`, `android/app/src/main/java/predicont/espoch/pantallas/detalle/`, `android/app/src/main/java/predicont/espoch/pantallas/confiabilidad/` | HU-21 (TI-21.1), HU-22 (TI-22.1), HU-24 (TI-24.1), HU-23 (TI-23.1, TI-23.2) | 28/12/2026; modificado el 30/12/2026 |
+| Cómo se escriben los números, los porcentajes y los periodos en toda la app (`Formato.kt`); con los decimales que tenga, `hastaDecimales`; con 4 decimales fijos, `conCuatroDecimales` | Función (app) | `android/app/src/main/java/predicont/espoch/pantallas/comun/Formato.kt` | HU-21 (TI-21.1, TI-21.2), HU-24 (TI-24.1), HU-23 (TI-23.1) | 28/12/2026; modificado el 29/12/2026 |
 | Barras por periodo (`BarrasView`), línea con flecha (`TextoConFlecha`) y color de cada categoría (`colorCategoria`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/comun/`, `android/app/src/main/res/values/attrs.xml` | HU-21 (TI-21.1, TI-21.2) | 28/12/2026; modificado el 29/12/2026 |
-| Respuestas de la API de los Casos 1 y 2, y del Caso 1 sin el precio de Niños, y `/proyeccion/` de CP-06 y CP-14, para las pruebas de la app (`Casos`) | Datos de prueba | `android/app/src/test/resources/casos/`, `android/app/src/test/java/predicont/espoch/Casos.kt` | HU-21 (TI-21.1), HU-24 (TI-24.1) | 28/12/2026; modificado el 29/12/2026 |
+| Respuestas de la API de los Casos 1 y 2, y del Caso 1 sin el precio de Niños y con un periodo registrado después de proyectar (CP-34), de una empresa sin reparto (CP-17), y `/proyeccion/` de CP-06 y CP-14, para las pruebas de la app (`Casos`) | Datos de prueba | `android/app/src/test/resources/casos/`, `android/app/src/test/java/predicont/espoch/Casos.kt` | HU-21 (TI-21.1), HU-24 (TI-24.1), HU-23 (TI-23.1) | 28/12/2026; modificado el 29/12/2026 |
 | Pestaña "Por mes", con el detalle de un periodo por categoría y producto (`DetalleFragment`), y el periodo elegido (`DetalleViewModel`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/detalle/`, `android/app/src/main/res/layout/fragment_detalle.xml`, `android/app/src/main/res/layout/item_categoria.xml`, `android/app/src/main/res/layout/item_producto.xml`, `android/app/src/main/res/values/textos_detalle.xml` | HU-22 (TI-22.1) | 29/12/2026 |
 | Lo que dibuja cada barra y lo que se lee de cada periodo en "Por mes" (`columnas`, `elegida`, `leyenda`, `detalle`) | Función (app) | `android/app/src/main/java/predicont/espoch/pantallas/detalle/Detalle.kt` | HU-22 (TI-22.1) | 29/12/2026 |
 | Barras apiladas por categoría, en una lista que se desliza de lado (`ColumnasAdapter`, `Grupos`, `BarraApiladaView`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/detalle/`, `android/app/src/main/res/layout/item_columna.xml`, `android/app/src/main/res/layout/item_leyenda.xml` | HU-22 (TI-22.1) | 29/12/2026 |
@@ -2174,6 +2204,13 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Categorías que ya no admiten productos, leídas juntas (`categorias_con_datos_como_linea`) | Servicio | `core/servicios.py` | F-A19 (TI-00.6) | 30/12/2026 |
 | Totales y mejor periodo del historial, periodo anterior y nombre sugerido (`resumen_historial`, `periodo_anterior`, `sugerir_etiqueta`) | Servicio | `core/servicios.py` | F-A19 (TI-00.6) | 30/12/2026 |
 | Plantillas comunes de "Categorías y productos", "Historial de ventas" y "Precios": elegir empresa, cabecera de categoría y casilla | Plantilla | `web/templates/web/empresas/elegir.html`, `web/templates/web/categorias/_cabecera.html`, `web/templates/web/_casilla.html` | F-A19 (TI-00.6) | 30/12/2026 |
+| Pestaña "Gráficos", con los botones por categoría y producto (`GraficosFragment`), y lo elegido (`GraficosViewModel`, `Seleccion`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/graficos/`, `android/app/src/main/res/layout/fragment_graficos.xml`, `android/app/src/main/res/layout/boton_grafico.xml`, `android/app/src/main/res/values/textos_graficos.xml` | HU-23 (TI-23.1, TI-23.2) | 30/12/2026 |
+| Qué periodos cuentan como vendidos, sumas de una categoría o de un producto y diferencia con el último vendido (`yaVendidos`, `unidadesDe`, `ventasBrutasDe`, `Diferencia`) | Función (app) | `android/app/src/main/java/predicont/espoch/pantallas/comun/Periodos.kt` | HU-23 (TI-23.1) | 30/12/2026 |
+| Lo que se lee y se dibuja en la tendencia de la app (`tendencia`, `pregunta`, `motivoSinReparto`, `marcas`, `nombresQueSeVen`) | Función (app) | `android/app/src/main/java/predicont/espoch/pantallas/graficos/Tendencia.kt` | HU-23 (TI-23.1) | 30/12/2026 |
+| Gráfico de tendencia de la app, que se toca o se arrastra (`TendenciaView`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/graficos/TendenciaView.kt` | HU-23 (TI-23.1) | 30/12/2026 |
+| Qué parte es cada categoría y cada producto, en unidades y en dinero (`circulo`, `todasLasFilas`) | Función (app) | `android/app/src/main/java/predicont/espoch/pantallas/graficos/Circulo.kt` | HU-23 (TI-23.2) | 30/12/2026 |
+| Gráfico circular que se toca (`CirculoView`), con su lista al lado o debajo (`CirculoConLista`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/graficos/CirculoView.kt`, `android/app/src/main/res/layout/vista_circulo.xml`, `android/app/src/main/res/layout/fila_circulo.xml` | HU-23 (TI-23.2) | 30/12/2026 |
+| "Ver cómo se calculó" de "Gráficos" (`cuenta`), dentro de `PlegableLayout` | Función y pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/graficos/Cuenta.kt`, `android/app/src/main/res/layout/vista_cuenta.xml` | HU-23 (TI-23.1) | 30/12/2026 |
 
 ## 12. Material de referencia
 
