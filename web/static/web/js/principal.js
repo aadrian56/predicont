@@ -185,4 +185,143 @@ document.addEventListener('DOMContentLoaded', function () {
         if (evento.key === 'Escape') cambiarMenu(false);
     });
 
+    // Lista de sugerencias de una casilla con datalist (F-A15). La del navegador no se
+    // puede diseñar: se leen sus opciones y se muestran en una lista propia. Sin
+    // JavaScript sigue la del navegador. Solo sugiere: se puede escribir otro texto.
+    function sinTildes(texto) {
+        return texto.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    }
+
+    document.querySelectorAll('input[list]').forEach(function (campo) {
+        if (!campo.list) return;
+        var sugeridas = Array.from(campo.list.options, function (opcion) { return opcion.value; });
+        campo.removeAttribute('list');  // Para que no salgan las dos listas.
+
+        var marco = document.createElement('div');
+        var cuadro = document.createElement('div');
+        var lista = document.createElement('ul');
+        var nota = document.createElement('p');
+        marco.className = 'sugerencias';
+        cuadro.className = 'sugerencias-lista';
+        cuadro.hidden = true;
+        lista.id = campo.id + '_sugerencias';
+        lista.setAttribute('role', 'listbox');
+        lista.setAttribute('aria-label', campo.labels.length ? campo.labels[0].textContent : 'Sugerencias');
+        nota.setAttribute('role', 'status');
+        campo.before(marco);
+        cuadro.append(lista, nota);
+        marco.append(campo, cuadro);
+
+        campo.setAttribute('role', 'combobox');
+        campo.setAttribute('aria-autocomplete', 'list');
+        campo.setAttribute('aria-controls', lista.id);
+        campo.setAttribute('aria-expanded', 'false');
+
+        var marcada = -1;            // Posición de la opción marcada con las flechas; -1 si ninguna.
+        var recienEntro = false;     // El clic con el que se entra quita la selección: se repone.
+        var cambioVentana = false;   // Al volver de otra ventana no se selecciona de nuevo.
+
+        function marcar(posicion) {
+            var opciones = lista.children;
+            if (marcada >= 0) opciones[marcada].setAttribute('aria-selected', 'false');
+            marcada = posicion;
+            if (marcada < 0) {
+                campo.removeAttribute('aria-activedescendant');
+                return;
+            }
+            opciones[marcada].setAttribute('aria-selected', 'true');
+            campo.setAttribute('aria-activedescendant', opciones[marcada].id);
+            opciones[marcada].scrollIntoView({ block: 'nearest' });
+        }
+
+        // Abre la lista con lo que coincide: primero lo que empieza con el texto y
+        // después lo que lo contiene. Con el texto vacío salen todas.
+        function abrir(texto) {
+            var buscado = sinTildes(texto);
+            var empiezan = sugeridas.filter(function (s) { return sinTildes(s).startsWith(buscado); });
+            var contienen = sugeridas.filter(function (s) { return sinTildes(s).indexOf(buscado) > 0; });
+            var visibles = buscado ? empiezan.concat(contienen) : sugeridas;
+            marcar(-1);
+            lista.replaceChildren.apply(lista, visibles.map(function (sugerida, posicion) {
+                var opcion = document.createElement('li');
+                opcion.id = lista.id + '_' + posicion;
+                opcion.setAttribute('role', 'option');
+                opcion.setAttribute('aria-selected', 'false');
+                opcion.textContent = sugerida;
+                return opcion;
+            }));
+            nota.textContent = visibles.length ? '' : 'Se usará "' + texto.trim() + '"';
+            cuadro.hidden = false;
+            cuadro.scrollTop = 0;
+            campo.setAttribute('aria-expanded', String(visibles.length > 0));
+        }
+
+        function cerrar() {
+            marcar(-1);
+            cuadro.hidden = true;
+            campo.setAttribute('aria-expanded', 'false');
+        }
+
+        function elegir(opcion) {
+            campo.value = opcion.textContent;
+            cerrar();
+        }
+
+        campo.addEventListener('focus', function () {
+            if (cambioVentana) {
+                cambioVentana = false;
+                return;
+            }
+            recienEntro = true;
+            campo.select();
+            abrir('');
+        });
+
+        campo.addEventListener('click', function () {
+            if (recienEntro) campo.select();
+            else if (cuadro.hidden) abrir('');
+            recienEntro = false;
+        });
+
+        campo.addEventListener('input', function () {
+            recienEntro = false;
+            abrir(campo.value);
+        });
+
+        // Cubre Tab y el clic fuera. Si solo se cambió de ventana, la casilla sigue activa.
+        campo.addEventListener('blur', function () {
+            cambioVentana = document.activeElement === campo;
+            recienEntro = false;
+            cerrar();
+        });
+
+        campo.addEventListener('keydown', function (evento) {
+            if (evento.isComposing) return;
+            recienEntro = false;
+            var total = lista.children.length;
+            if (evento.key === 'ArrowDown' || evento.key === 'ArrowUp') {
+                evento.preventDefault();
+                if (cuadro.hidden) {
+                    abrir('');
+                    total = lista.children.length;
+                }
+                if (!total) return;
+                if (evento.key === 'ArrowDown') marcar((marcada + 1) % total);
+                else marcar(marcada > 0 ? marcada - 1 : total - 1);
+            } else if (evento.key === 'Enter' && marcada >= 0) {
+                evento.preventDefault();  // Elige la opción; no envía el formulario.
+                elegir(lista.children[marcada]);
+            } else if (evento.key === 'Escape' && !cuadro.hidden) {
+                evento.preventDefault();
+                cerrar();
+            }
+        });
+
+        // Al presionar en la lista, la casilla no pierde el foco.
+        cuadro.addEventListener('mousedown', function (evento) { evento.preventDefault(); });
+        lista.addEventListener('click', function (evento) {
+            var opcion = evento.target.closest('[role="option"]');
+            if (opcion) elegir(opcion);
+        });
+    });
 });

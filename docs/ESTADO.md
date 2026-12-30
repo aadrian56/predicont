@@ -63,7 +63,7 @@ Tareas comunes del sprint (no tienen ficha; se registran aquí). Responsable del
 | IT-02 | Despliegue y APK | Anthony | 8 | Pendiente | — | — | — |
 | HU-22 | Detalle por categoría y producto en la app | Rosa | 3 | Hecha | [HU-22](historias/HU-22.md) | #76 (especificación, plan, TI-22.1, corrección de F-R7, pruebas de aceptación, revisión y cierre) | 29/12/2026 |
 | HU-23 | Gráficos en la app | Heidy | 5 | En progreso (TI-23.1 y TI-23.2 terminadas el 29/12/2026) | [HU-23](historias/HU-23.md) | — | — |
-| HU-24 | Confiabilidad y cálculo en la app | Anthony | 3 | Pendiente | — | — | — |
+| HU-24 | Confiabilidad y cálculo en la app | Anthony | 3 | Planificada | [HU-24](historias/HU-24.md) | — | — |
 | HU-25 | Manejo de errores y falta de conexión | Rosa | 3 | Pendiente | — | — | — |
 
 Tareas comunes del sprint (no tienen ficha; se registran aquí). Responsable del cierre: Anthony.
@@ -156,6 +156,7 @@ Errores encontrados en código ya entregado o durante la revisión, para el aná
 | F-A12 | 27/12/2026 | Revisión de F-A11, `/empresas/<id>/precios/` y `/empresas/<id>/historial/nuevo/` | HU-05 (TI-05.1) y HU-04 (TI-04.1) | Las casillas de "Precios" y las de agregar o editar un periodo del historial no llevan el diseño de las demás: salen más bajas y con el borde del navegador. Ese diseño solo se aplica dentro de `grupo-formulario`, y estas casillas están en una tabla | TI-00.6, corrección (Anthony) | Corregida |
 | F-A13 | 27/12/2026 | Revisión de la web, `/proyeccion/`, `/proyeccion/unidades/`, `/descuentos/`, `/contado-credito/` y `/resumen/` | HU-09 (TI-09.2), HU-29 (TI-29.2), HU-30 (TI-30.1), HU-15 (TI-15.2) y HU-11 (TI-11.2) | Varios botones dicen "Proyectar", pero solo el de "Proyección de unidades" guarda la proyección; los demás solo abren esa pantalla. Además, la pantalla no dice cuándo se guardó la proyección vigente | TI-00.6, corrección (Anthony) | Corregida |
 | F-A14 | 27/12/2026 | Revisión de HU-11, `/proyeccion/unidades/` | HU-09 (TI-09.1) | Si lo que marca la recta termina exactamente en ,5, las unidades proyectadas a veces bajan en lugar de subir y sale una unidad menos: con ventas de 100, 100, 100, 100, 95, 95 y 95, el noveno periodo es 92,5 y el sistema proyecta 92, no 93. `Decimal` trabaja con 28 cifras y deja 92,4999…96. En una prueba con 183 867 historiales al azar pasó en 203 proyecciones de 3 periodos. Los Casos 1, 2 y 3 dan bien | TI-11.1, corrección (Anthony) | Corregida |
+| F-A15 | 29/12/2026 | Revisión de la web, `/`, `/empresas/`, `/empresas/nueva/` y el menú | IT-01 (TI-01.3) y HU-02 (TI-02.1) | Inicio solo explica cómo funciona el sistema: no dice cuántas empresas hay ni cuáles faltan proyectar, y "Empresas" es una tabla sin accesos a los datos de cada una. El menú usa letras en lugar de íconos y la barra superior repite, en la computadora, el nombre de la pantalla y el usuario. Mejora visual aprobada por Anthony: panel de control en Inicio, tarjetas en "Empresas", menú con íconos, tipo de periodo con botones de opción y lista propia de sugerencias en "Unidad de medida" | TI-00.6, corrección (Anthony) | Corregida |
 
 ### Faltas encontradas por Heidy
 

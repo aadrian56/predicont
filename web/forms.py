@@ -44,7 +44,8 @@ UNIDADES_SUGERIDAS = (
 class EmpresaForm(forms.ModelForm):
     """Datos de la empresa que elige el usuario. La moneda es USD y no se edita."""
 
-    # La plantilla las pone en el datalist al que apunta la casilla unidad_medida.
+    # La plantilla las pone en el datalist al que apunta la casilla unidad_medida;
+    # de ahí las lee principal.js para mostrar la lista con el diseño de la web (F-A15).
     unidades_sugeridas = UNIDADES_SUGERIDAS
 
     class Meta:
@@ -56,17 +57,18 @@ class EmpresaForm(forms.ModelForm):
             "tipo_periodo": "Tipo de periodo",
         }
         help_texts = {
-            "unidad_medida": (
-                "Cómo se cuentan las ventas. Elige una sugerencia o escribe otra; "
-                "borra el texto para verlas todas."
+            "unidad_medida": "Cómo se cuentan las ventas. Elige una sugerencia o escribe otra.",
+            "tipo_periodo": (
+                "Se usa en todos los cálculos. Ya no se puede cambiar cuando la empresa "
+                "tiene historial de ventas o proyecciones."
             ),
-            "tipo_periodo": "Se usa en todos los cálculos de la empresa.",
         }
         widgets = {
             # autocomplete="off": que no se mezclen con lo que recuerda el navegador.
             "unidad_medida": forms.TextInput(
                 attrs={"list": "unidades-sugeridas", "autocomplete": "off"}
             ),
+            "tipo_periodo": forms.RadioSelect,
         }
 
     def __init__(self, *args, **kwargs):

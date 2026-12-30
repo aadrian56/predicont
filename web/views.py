@@ -59,6 +59,7 @@ from core.servicios import (
     lineas_venta,
     marcar_clave_temporal,
     motivo_sin_reparto,
+    numeros_panel,
     obtener_descuentos,
     obtener_disponibilidad,
     obtener_distribucion,
@@ -73,6 +74,7 @@ from core.servicios import (
     quitar_empresa,
     resumen_presupuesto,
     rol_usuario,
+    tarjetas_empresas,
     texto_ecuacion,
     texto_r2,
     tiene_clave_temporal,
@@ -127,11 +129,71 @@ def acceso_contador(vista):
     return envoltura
 
 
+# Inicio y tarjetas de "Empresas" (F-A15, TI-00.6).
+
+# Medidas del dibujo de barras de una tarjeta, en píxeles.
+BARRAS_ALTO = 56
+BARRA_ANCHO = 18
+BARRA_PASO = 22  # La barra y su separación.
+
+ULTIMAS_EMPRESAS = 3
+
+
+def _datos_barras(barras):
+    """Las barras de una tarjeta listas para dibujar; None si la empresa no tiene historial.
+
+    La más alta ocupa casi todo el alto y las demás van en proporción, desde 0.
+    El dibujo mide lo que ocupan las barras; si no entra en la tarjeta, los
+    estilos lo estrechan. Hay un solo trazo por color, para que una lista larga
+    de empresas no pese de más.
+    """
+    if not barras:
+        return None
+    mayor = max(barra['unidades'] or 0 for barra in barras) or 1
+    trazos = {False: [], True: []}
+    for posicion, barra in enumerate(barras):
+        if barra['unidades'] is None:
+            continue  # Un periodo eliminado después de proyectar: queda su lugar vacío.
+        alto = Decimal(BARRAS_ALTO - 2) * barra['unidades'] / mayor
+        # Sube por la izquierda, redondea las dos esquinas de arriba y baja por la derecha.
+        # El medio píxel es la mitad del borde: con 0 unidades no asoma nada.
+        trazos[barra['proyectado']].append(
+            f'M{posicion * BARRA_PASO}.5 {BARRAS_ALTO + 1}V{BARRAS_ALTO - alto + Decimal('3.5'):.1f}'
+            f'q0-3 3-3h{BARRA_ANCHO - 7}q3 0 3 3V{BARRAS_ALTO + 1}'
+        )
+    return {
+        'ancho': BARRA_PASO * len(barras) - (BARRA_PASO - BARRA_ANCHO),
+        'alto': BARRAS_ALTO,
+        'vendido': ''.join(trazos[False]),
+        'proyectado': ''.join(trazos[True]),
+        'periodos_vendidos': len(trazos[False]),
+        'periodos_proyectados': len(trazos[True]),
+    }
+
+
+def _datos_tarjetas(empresas):
+    """tarjetas_empresas con las barras y el último periodo listos para la plantilla."""
+    tarjetas = tarjetas_empresas(empresas)
+    for tarjeta in tarjetas:
+        tarjeta['barras'] = _datos_barras(tarjeta['barras'])
+        if tarjeta['ultimo'] is not None:
+            tarjeta['ultimo'] = _sin_decimales(tarjeta['ultimo'])
+    return tarjetas
+
+
 @login_required
 def inicio(request):
     if tiene_clave_temporal(request.user):
         return _pedir_cambio_de_clave(request)
-    return render(request, 'web/inicio.html')
+    rol = rol_usuario(request.user)
+    if rol not in (Rol.CONTADOR, Rol.SUPERADMIN):
+        return render(request, 'web/inicio.html')
+    ultimas = empresas_visibles(request.user).order_by('-creado_en', '-id')[:ULTIMAS_EMPRESAS]
+    return render(request, 'web/inicio.html', {
+        'numeros': numeros_panel(request.user),
+        'tarjetas': _datos_tarjetas(ultimas),
+        'es_superadmin': rol == Rol.SUPERADMIN,
+    })
 
 
 class CambiarClaveView(PasswordChangeView):
@@ -195,8 +257,14 @@ def gerente_quitar_empresa(request, usuario_pk, empresa_pk):
 
 @acceso_contador
 def empresa_lista(request):
-    empresas = empresas_visibles(request.user).order_by('nombre')
-    return render(request, 'web/empresas/lista.html', {'empresas': empresas})
+    tarjetas = _datos_tarjetas(empresas_visibles(request.user).order_by('nombre'))
+    con_proyeccion = sum(tarjeta['con_proyeccion'] for tarjeta in tarjetas)
+    return render(request, 'web/empresas/lista.html', {
+        'tarjetas': tarjetas,
+        'con_proyeccion': con_proyeccion,
+        'sin_proyeccion': len(tarjetas) - con_proyeccion,
+        'es_superadmin': rol_usuario(request.user) == Rol.SUPERADMIN,
+    })
 
 
 @acceso_contador

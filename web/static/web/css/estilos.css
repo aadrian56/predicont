@@ -113,10 +113,11 @@ h1, h2, h3, h4 {
     display: flex;
     justify-content: space-between;
     gap: 12px;
-    padding: 18px 32px;
+    /* En pantallas anchas, los mismos márgenes que .contenido (1220px, centrado). */
+    padding: 18px max(32px, calc((100% - 1220px) / 2 + 32px));
     border-top: 1px solid var(--borde);
     font-size: 11px;
-    color: var(--texto-tenue);
+    color: var(--texto-suave);
 }
 
 /* ---------- Marca ---------- */
@@ -177,35 +178,41 @@ h1, h2, h3, h4 {
     padding: 0 6px 18px;
 }
 
+.menu-lateral .marca-punto {
+    color: var(--grafito);
+}
+
 .menu-titulo {
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 600;
-    color: var(--texto-tenue);
-    margin: 20px 10px 8px;
-    letter-spacing: 1.6px;
-    text-transform: uppercase;
+    color: var(--texto-suave);
+    margin: 16px 10px 6px;
 }
 
 .menu-opcion {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 9px 10px;
-    margin-bottom: 3px;
-    border-radius: var(--radio-pequeno);
-    font-size: 13.5px;
+    gap: 12px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    font-size: 14px;
     font-weight: 500;
     color: var(--texto);
     transition: background 0.15s;
 }
 
-a.menu-opcion:hover {
+a.menu-opcion:not(.activa):hover {
     background: var(--gris-claro);
 }
 
 .menu-opcion.activa {
-    background: var(--amarillo-claro);
+    background: var(--grafito);
+    color: var(--blanco);
     font-weight: 600;
+}
+
+.menu-opcion.activa .icono {
+    color: var(--amarillo);
 }
 
 .menu-opcion.deshabilitada {
@@ -216,30 +223,6 @@ a.menu-opcion:hover {
 .menu-opcion small {
     margin-left: auto;
     font-size: 10px;
-    color: var(--texto-tenue);
-}
-
-.menu-icono {
-    width: 22px;
-    height: 22px;
-    flex-shrink: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50%;
-    background: var(--grafito);
-    color: var(--blanco);
-    font-size: 11px;
-    font-weight: 700;
-}
-
-.menu-opcion.activa .menu-icono {
-    background: var(--amarillo);
-    color: var(--grafito);
-}
-
-.menu-opcion.deshabilitada .menu-icono {
-    background: var(--gris-claro);
     color: var(--texto-tenue);
 }
 
@@ -278,9 +261,24 @@ a.menu-opcion:hover {
     width: 100%;
 }
 
+/* ---------- Íconos (F-A15) ---------- */
+
+.icono {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
 /* ---------- Barra superior ---------- */
 
+/* Solo se ve en pantallas pequeñas, donde lleva el botón «Menú» (F-A15). */
 .barra-superior {
+    display: none;
     position: sticky;
     top: 0;
     z-index: 5;
@@ -288,7 +286,6 @@ a.menu-opcion:hover {
     padding: 10px 32px;
     background: var(--blanco);
     border-bottom: 1px solid var(--borde);
-    display: flex;
     align-items: center;
     gap: 16px;
 }
@@ -462,36 +459,6 @@ a.menu-opcion:hover {
     color: var(--grafito);
 }
 
-.logo-grande {
-    position: absolute;
-    right: 40px;
-    top: 50%;
-    transform: translateY(-50%) rotate(-6deg);
-    width: 92px;
-    height: 92px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: var(--amarillo);
-    color: var(--grafito);
-    border-radius: 20px;
-    font-size: 54px;
-    font-weight: 700;
-}
-
-.numero-paso {
-    width: 26px;
-    height: 26px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50%;
-    background: var(--grafito);
-    color: var(--blanco);
-    font-size: 12px;
-    font-weight: 700;
-}
-
 /* ---------- Botones ---------- */
 
 .boton {
@@ -547,8 +514,25 @@ a:focus-visible {
     font-size: 12px;
 }
 
+.boton-grande {
+    padding: 12px 18px;
+    border-radius: var(--radio);
+    font-size: 15px;
+}
+
+.boton-grande .icono {
+    color: var(--amarillo);
+}
+
 .boton-ancho {
     width: 100%;
+}
+
+.enlace {
+    font-weight: 600;
+    color: var(--texto);
+    text-decoration: underline;
+    text-underline-offset: 3px;
 }
 
 /* ---------- Insignias ---------- */
@@ -569,6 +553,13 @@ a:focus-visible {
     background: var(--amarillo);
     border-color: var(--amarillo);
     color: var(--grafito);
+    border-radius: var(--radio-pequeno);
+}
+
+.insignia-exito {
+    background: var(--exito-fondo);
+    border-color: var(--exito-fondo);
+    color: var(--exito);
     border-radius: var(--radio-pequeno);
 }
 
@@ -1021,6 +1012,445 @@ details:not([open]) .barra-modo-cerrar {
     margin-top: 10px;
 }
 
+/* ---------- Inicio: panel de control (F-A15) ---------- */
+
+.panel {
+    padding: 28px;
+}
+
+.panel > p {
+    margin-bottom: 22px;
+    font-size: 15px;
+}
+
+.panel-numeros {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 14px;
+}
+
+.panel-numero {
+    padding: 18px;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    background: var(--grafito-suave);
+    color: var(--borde);
+    font-size: 14px;
+    transition: border-color 0.15s;
+}
+
+.panel-numero .icono {
+    display: block;
+    width: 22px;
+    height: 22px;
+    color: var(--amarillo);
+}
+
+.panel-numero strong {
+    display: block;
+    margin: 14px 0 6px;
+    font-size: 34px;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -1px;
+    color: var(--blanco);
+}
+
+.panel-numero:hover {
+    border-color: var(--texto-tenue);
+}
+
+.panel-numero:focus-visible {
+    outline-color: var(--amarillo);
+}
+
+.panel-numero-amarillo {
+    background: var(--amarillo);
+}
+
+.panel-numero-amarillo,
+.panel-numero-amarillo .icono,
+.panel-numero-amarillo strong {
+    color: var(--grafito);
+}
+
+.seccion-inicio {
+    margin-top: 28px;
+}
+
+.seccion-inicio .titulo-seccion {
+    margin-bottom: 12px;
+    font-size: 18px;
+}
+
+.seccion-cabecera {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 20px;
+    margin-bottom: 12px;
+}
+
+.seccion-cabecera .titulo-seccion {
+    margin: 0 auto 0 0;
+}
+
+.atajos {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.atajo {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px;
+    background: var(--blanco);
+    border: 1px solid var(--borde);
+    border-radius: 12px;
+    color: var(--texto-suave);
+    font-size: 13px;
+    line-height: 1.4;
+    transition: border-color 0.15s;
+}
+
+.atajo:hover {
+    border-color: var(--grafito);
+}
+
+.atajo strong {
+    display: block;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--texto);
+}
+
+.atajo-icono {
+    width: 42px;
+    height: 42px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radio);
+    background: var(--amarillo-claro);
+    color: var(--grafito);
+}
+
+/* ---------- Tarjetas de empresas (F-A15) ---------- */
+
+.rejilla-empresas {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+    gap: 16px;
+}
+
+.tarjeta-empresa {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
+    background: var(--blanco);
+    border: 1px solid var(--borde);
+    border-radius: var(--radio-grande);
+}
+
+.tarjeta-empresa-cuerpo {
+    flex: 1;
+    padding: 18px 18px 14px;
+}
+
+.tarjeta-empresa-cabecera {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 32px;
+}
+
+.tarjeta-empresa .insignia,
+.tarjeta-empresa .enlace {
+    font-size: 13px;
+}
+
+/* Un nombre muy largo baja de línea, aunque no tenga espacios. */
+.tarjeta-empresa h3 {
+    margin: 12px 0 2px;
+    font-size: 17px;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+
+.tarjeta-empresa p {
+    font-size: 13px;
+    color: var(--texto-suave);
+    overflow-wrap: anywhere;
+}
+
+.tarjeta-empresa strong {
+    color: var(--texto);
+}
+
+.cifra {
+    white-space: nowrap;
+}
+
+.barras {
+    margin-top: 16px;
+    border-bottom: 1px solid var(--borde);
+}
+
+/* Si las barras no entran, el dibujo se estrecha y conserva su alto. */
+.barras svg {
+    display: block;
+    max-width: 100%;
+    height: 56px;
+}
+
+.barra-vendido {
+    fill: var(--texto-suave);
+    stroke: var(--texto-suave);
+}
+
+.barra-proyectado {
+    fill: var(--amarillo);
+    stroke: var(--oliva);
+}
+
+.tarjeta-empresa .ultimo-periodo {
+    margin-top: 8px;
+}
+
+.tarjeta-empresa .sin-historial {
+    display: flex;
+    align-items: center;
+    min-height: 85px;
+    margin-top: 16px;
+    padding: 0 14px;
+    border-radius: 8px;
+    background: var(--crema);
+    font-size: 14px;
+}
+
+.tarjeta-empresa-enlaces {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-top: 1px solid var(--borde);
+    font-size: 14px;
+    font-weight: 600;
+    text-align: center;
+}
+
+.tarjeta-empresa-enlaces a {
+    padding: 11px 4px;
+}
+
+.tarjeta-empresa-enlaces a + a {
+    border-left: 1px solid var(--borde);
+}
+
+.tarjeta-empresa-enlaces a:hover {
+    background: var(--amarillo-claro);
+}
+
+/* La tarjeta recorta lo que sobresale: el borde del foco va por dentro. */
+.tarjeta-empresa-enlaces a:focus-visible {
+    outline-offset: -3px;
+}
+
+.leyenda-barras {
+    display: flex;
+    gap: 16px;
+    list-style: none;
+    font-size: 13px;
+    color: var(--texto-suave);
+}
+
+.leyenda-barras li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.encabezado-pagina + .leyenda-barras {
+    justify-content: flex-end;
+    margin-bottom: 12px;
+}
+
+.muestra {
+    width: 12px;
+    height: 12px;
+    border: 1px solid var(--texto-suave);
+    border-radius: 3px;
+    background: var(--texto-suave);
+}
+
+.muestra-proyectado {
+    border-color: var(--oliva);
+    background: var(--amarillo);
+}
+
+/* ---------- Registrar y editar empresa (F-A15) ---------- */
+
+.migas {
+    margin-bottom: 8px;
+    color: var(--texto-suave);
+}
+
+.formulario-empresa {
+    max-width: 760px;
+    padding: 26px;
+    border-radius: var(--radio-grande);
+}
+
+.formulario-empresa .grupo-formulario {
+    margin-bottom: 22px;
+    border: none;
+    min-width: 0;
+}
+
+.formulario-empresa .grupo-formulario > label,
+.formulario-empresa legend {
+    margin-bottom: 6px;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.formulario-empresa .grupo-formulario input[type="text"] {
+    min-height: 48px;
+    border-color: var(--texto-tenue);
+    border-radius: var(--radio);
+    font-family: inherit;
+    font-size: 15px;
+}
+
+.formulario-empresa .grupo-formulario input[type="text"]:focus {
+    border-color: var(--grafito);
+}
+
+.formulario-empresa .ayuda-campo,
+.formulario-empresa .error-campo {
+    font-size: 13px;
+}
+
+/* Lista de sugerencias de una casilla: la arma principal.js y flota sobre lo que sigue. */
+.sugerencias {
+    position: relative;
+}
+
+.sugerencias-lista {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    z-index: 3;
+    max-height: 250px;
+    overflow-y: auto;
+    padding: 6px;
+    background: var(--blanco);
+    border: 1px solid var(--borde);
+    border-radius: var(--radio);
+    box-shadow: var(--sombra);
+    font-size: 15px;
+}
+
+.sugerencias-lista ul {
+    list-style: none;
+}
+
+.sugerencias-lista li,
+.formulario-empresa .sugerencias-lista p {
+    padding: 9px 10px;
+    font-size: 15px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+.sugerencias-lista li {
+    border-radius: var(--radio-pequeno);
+    cursor: pointer;
+}
+
+.sugerencias-lista li:hover {
+    background: var(--gris-claro);
+}
+
+.sugerencias-lista li[aria-selected="true"] {
+    background: var(--amarillo-claro);
+}
+
+.sugerencias-lista p:empty {
+    display: none;
+}
+
+.opciones {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 10px;
+}
+
+.opciones .opcion {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 48px;
+    margin: 0;
+    padding: 0 14px;
+    border: 1px solid var(--texto-tenue);
+    border-radius: var(--radio);
+    font-size: 15px;
+    cursor: pointer;
+}
+
+.opciones .opcion input {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    accent-color: var(--grafito);
+}
+
+.opciones .opcion:hover,
+.opciones .opcion:has(:checked) {
+    border-color: var(--grafito);
+}
+
+.opciones .opcion:has(:focus-visible) {
+    outline: 2px solid var(--grafito);
+    outline-offset: 2px;
+}
+
+/* Con historial o proyecciones, el tipo de periodo sale bloqueado. */
+.opciones .opcion:has(:disabled) {
+    border-color: var(--borde);
+    background: var(--gris-claro);
+    color: var(--texto-suave);
+    cursor: not-allowed;
+}
+
+.opciones .opcion:has(:checked:disabled) {
+    border-color: var(--grafito);
+    color: var(--texto);
+}
+
+.formulario-empresa .nota-moneda {
+    margin-bottom: 22px;
+    padding: 12px 14px;
+    border-radius: var(--radio);
+    background: var(--crema);
+    font-size: 14px;
+}
+
+.nota-moneda strong {
+    color: var(--texto);
+}
+
+.acciones-formulario {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
 /* ==========================================================
    INICIO DE SESIÓN
 ========================================================== */
@@ -1229,6 +1659,10 @@ details:not([open]) .barra-modo-cerrar {
    PANTALLAS PEQUEÑAS
 ========================================================== */
 
+@media (max-width: 1200px) {
+    .atajos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 @media (max-width: 1000px) {
     .rejilla-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .rejilla-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1243,11 +1677,11 @@ details:not([open]) .barra-modo-cerrar {
         z-index: 20;
         transform: translateX(-100%);
         transition: transform 0.2s ease;
-        box-shadow: 0 0 40px rgba(0, 0, 0, 0.15);
     }
 
     .menu-abierto .menu-lateral {
         transform: translateX(0);
+        box-shadow: 0 0 40px rgba(0, 0, 0, 0.15);
     }
 
     .menu-abierto .fondo-menu {
@@ -1256,6 +1690,10 @@ details:not([open]) .barra-modo-cerrar {
         inset: 0;
         z-index: 15;
         background: rgba(31, 32, 30, 0.4);
+    }
+
+    .barra-superior {
+        display: flex;
     }
 
     .boton-menu {
@@ -1270,10 +1708,6 @@ details:not([open]) .barra-modo-cerrar {
 
     .contenido {
         padding: 22px 18px;
-    }
-
-    .logo-grande {
-        display: none;
     }
 
     /* Inicio de sesión en una columna */
@@ -1318,8 +1752,13 @@ details:not([open]) .barra-modo-cerrar {
 @media (max-width: 600px) {
     .rejilla-2,
     .rejilla-3,
-    .rejilla-4 {
+    .rejilla-4,
+    .atajos {
         grid-template-columns: 1fr;
+    }
+
+    .panel-numero {
+        padding: 14px;
     }
 
     .encabezado-pagina {
