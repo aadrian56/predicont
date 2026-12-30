@@ -31,6 +31,7 @@ from calculos.servicios import (
     distribuir,
     etiquetas_siguientes,
     indicadores,
+    proyectar,
     proyeccion_valida,
     redondear_unidades,
     serie_total,
@@ -472,6 +473,90 @@ def _armar_grafico(proyeccion, historial, totales):
             fila["proyectado"] = proyectados[numero].unidades
         filas.append(fila)
     return filas
+
+
+# Valores de referencia (HU-34, TI-34.1).
+
+# a_referencia y b_referencia admiten 10 cifras enteras en la base.
+LIMITE_REFERENCIA = Decimal("1E10")
+
+
+def _error_referencia(valor):
+    """Por qué no se acepta un valor de referencia; None si está bien."""
+    if not valor.is_finite():
+        return "Escribe un número."
+    # Antes que los decimales: quantize falla con un número demasiado grande.
+    if abs(valor) >= LIMITE_REFERENCIA:
+        return "El número es demasiado grande."
+    if valor != valor.quantize(CUATRO_DECIMALES):
+        return "El valor admite como máximo 4 decimales."
+    return None
+
+
+def guardar_valores_referencia(presupuesto, a, b):
+    """Guarda la a y la b con las que se compara la proyección oficial.
+
+    Recibe dos Decimal, o None en los dos para quitarlos; un 0 es un valor. Si
+    falta uno, tiene más de 4 decimales o no entra en la base, lanza
+    ValidationError, con el mensaje en el campo que toca, y no guarda nada.
+
+    No proyecta, no recalcula y no cambia pendiente_recalculo: lo oficial sigue
+    igual.
+    """
+    valores = {"a_referencia": a, "b_referencia": b}
+    escritos = [valor for valor in valores.values() if valor is not None]
+    errores = {}
+    for campo, valor in valores.items():
+        if valor is not None:
+            motivo = _error_referencia(valor)
+        else:
+            motivo = "Escribe los dos valores, o deja los dos vacíos." if escritos else None
+        if motivo:
+            errores[campo] = motivo
+    if errores:
+        raise ValidationError(errores)
+
+    presupuesto.a_referencia = a
+    presupuesto.b_referencia = b
+    presupuesto.save(update_fields=["a_referencia", "b_referencia", "actualizado_en"])
+
+
+def obtener_proyeccion_referencia(proyeccion):
+    """La proyección con los valores de referencia, al lado de la oficial.
+
+    Devuelve None si falta la a o la b. Si no, un diccionario con filas
+    (numero, etiqueta, oficial, referencia y diferencia de cada periodo),
+    total_oficial, total_referencia y total_diferencia. La diferencia es la
+    referencia menos la oficial. Los negativos van tal cual.
+
+    Usa los periodos de la proyección guardada, no el historial de hoy: así
+    coinciden aunque el historial haya cambiado. No guarda nada.
+    """
+    a = proyeccion.presupuesto.a_referencia
+    b = proyeccion.presupuesto.b_referencia
+    if a is None or b is None:
+        return None
+    unidades = {
+        valor.numero: valor.unidades
+        for valor in proyectar(a, b, proyeccion.n, proyeccion.horizonte)
+    }
+    filas = [
+        {
+            "numero": total.numero_periodo,
+            "etiqueta": total.etiqueta,
+            "oficial": total.unidades,
+            "referencia": unidades[total.numero_periodo],
+            "diferencia": unidades[total.numero_periodo] - total.unidades,
+        }
+        for total in _filas_totales(proyeccion)
+    ]
+    return {
+        "filas": filas,
+        **{
+            f"total_{campo}": sum(fila[campo] for fila in filas)
+            for campo in ("oficial", "referencia", "diferencia")
+        },
+    }
 
 
 # Distribución por línea y recálculo (HU-13, TI-13.2).
