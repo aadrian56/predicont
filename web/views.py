@@ -9,10 +9,12 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import PasswordChangeView
 from django.core.exceptions import ValidationError
 from django.db.models import Max, Prefetch
-from django.http import Http404, HttpResponseRedirect
+from django.http import Http404, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
+from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.utils.text import slugify
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 from django.views.decorators.http import require_POST, require_safe
@@ -112,6 +114,7 @@ from .forms import (
     ProductoForm,
     ReferenciaForm,
 )
+from .reporte import generar_reporte
 
 
 # HU-01 (TI-01.5): las pantallas de empresas son solo del contador y del superadministrador.
@@ -1381,35 +1384,20 @@ def _con_unidad(valor, unidad):
     return '—' if valor is None else f'{_monto(valor)} {unidad}'
 
 
-@acceso_contador
-@require_safe
-def resumen(request):
-    """Resumen de la proyección vigente: ecuación, montos, indicadores y cuadre.
+def _datos_resumen(empresa, presupuesto, vigente):
+    """Los datos y textos del resumen, ya con formato: los usan la pantalla y el reporte (HU-17).
 
-    Sin ?empresa= muestra la lista de empresas. Es de solo consulta: los datos
-    salen de resumen_presupuesto (los mismos de la API) y aquí solo se les da
-    formato. Lo que falta se muestra como "—", con un aviso que dice que es.
+    Salen de resumen_presupuesto (los mismos de la API) y aquí solo se les da
+    formato. Lo que falta se muestra como "—"; aviso dice qué es.
     """
-    id_empresa = request.GET.get('empresa')
-    if not id_empresa:
-        if request.empresa_fijada:
-            return _abrir_empresa('resumen', request.empresa_fijada)
-        empresas = empresas_visibles(request.user).order_by('nombre')
-        return render(request, 'web/resumen/resumen.html', {'empresa': None, 'empresas': empresas})
-    if not id_empresa.isdecimal():
-        raise Http404('Empresa no encontrada.')
-    empresa, presupuesto = _presupuesto_principal(request.user, id_empresa)
-
-    vigente = proyeccion_vigente(presupuesto)
-    contexto = {'empresa': empresa, 'vigente': vigente, 'aviso': 'sin_proyeccion'}
-    if vigente is None:
-        return render(request, 'web/resumen/resumen.html', contexto)
-
     datos = resumen_presupuesto(vigente)
     totales, valores, cuadre = datos['totales'], datos['indicadores'], datos['cuadre']
     # Un 0 % es un dato: solo falta si esta vacio.
     aviso, detalle = aviso_resumen(vigente, totales, presupuesto.porcentaje_contado is None)
-    contexto.update(
+    return dict(
+        empresa=empresa,
+        vigente=vigente,
+        periodos=datos['periodos'],
         pendiente_recalculo=presupuesto.pendiente_recalculo,
         aviso=aviso,
         detalle_aviso=detalle,
@@ -1458,7 +1446,146 @@ def resumen(request):
              'cumple': cuadre['contado_credito']},
         ],
     )
+
+
+@acceso_contador
+@require_safe
+def resumen(request):
+    """Resumen de la proyección vigente: ecuación, montos, indicadores y cuadre.
+
+    Sin ?empresa= muestra la lista de empresas. Es de solo consulta: los datos
+    salen de _datos_resumen. Lo que falta se muestra como "—", con un aviso
+    que dice que es.
+    """
+    id_empresa = request.GET.get('empresa')
+    if not id_empresa:
+        if request.empresa_fijada:
+            return _abrir_empresa('resumen', request.empresa_fijada)
+        empresas = empresas_visibles(request.user).order_by('nombre')
+        return render(request, 'web/resumen/resumen.html', {'empresa': None, 'empresas': empresas})
+    if not id_empresa.isdecimal():
+        raise Http404('Empresa no encontrada.')
+    empresa, presupuesto = _presupuesto_principal(request.user, id_empresa)
+
+    vigente = proyeccion_vigente(presupuesto)
+    contexto = {'empresa': empresa, 'vigente': vigente, 'aviso': 'sin_proyeccion'}
+    if vigente is None:
+        return render(request, 'web/resumen/resumen.html', contexto)
+
+    contexto.update(_datos_resumen(empresa, presupuesto, vigente))
     return render(request, 'web/resumen/resumen.html', contexto)
+
+
+# HU-17 (TI-17.1): reporte del resumen en PDF.
+
+LETRAS_ARCHIVO = 60  # Hasta dónde llega el nombre de la empresa en el del archivo.
+
+
+def _avisos_reporte(datos):
+    """Los avisos de "Resumen", como (título, texto), en el mismo orden y sin los botones.
+
+    Los textos son los de las plantillas; una prueba comprueba que sean iguales.
+    """
+    avisos = []
+    if datos['pendiente_recalculo']:
+        avisos.append((
+            'La proyección está pendiente de recalcular.',
+            'El historial, las categorías o los productos cambiaron después de guardarla. '
+            'El presupuesto muestra el último resultado guardado hasta que proyectes otra vez.',
+        ))
+    detalle = datos['detalle_aviso']
+    if datos['aviso']:
+        avisos.append({
+            'sin_reparto': ('No se pudieron repartir las unidades por línea.', detalle),
+            'sin_precio': (
+                f'Falta el precio de {detalle}.', 'Sin todos los precios no se calcula ningún monto.'
+            ),
+            'sin_actualizar': (
+                'Esta proyección no tiene todos sus montos calculados.',
+                'Se guardó con una versión anterior del sistema. Proyecta otra vez para verlos.',
+            ),
+            'sin_porcentaje': (
+                'Falta registrar el porcentaje de contado.',
+                'Sin él no se separan las ventas al contado y a crédito.',
+            ),
+        }[datos['aviso']])
+    if datos['faltantes']:
+        faltan = ' '.join(f"{p['etiqueta']}: {p['falta']}." for p in datos['faltantes'])
+        avisos.append((
+            'La disponibilidad no alcanza para lo proyectado.',
+            f"{faltan} Cantidades en {datos['empresa'].unidad_medida}.",
+        ))
+    # Alta y Media no llevan aviso. Sin nivel, la proyección es anterior a HU-11.
+    nivel = datos['confiabilidad']['nivel']
+    if nivel == Proyeccion.Confiabilidad.BAJA:
+        avisos.append((
+            'La confiabilidad es baja.',
+            'Las ventas se alejan mucho de la recta: revisa el historial antes de usar esta proyección.',
+        ))
+    elif nivel == Proyeccion.Confiabilidad.NO_APLICA:
+        avisos.append((
+            'El R² no aplica.',
+            'Todas las ventas son iguales, así que no hay variación que medir.',
+        ))
+    elif nivel is None:
+        avisos.append((
+            'Esta proyección no tiene su confiabilidad calculada.',
+            'Se guardó con una versión anterior del sistema. Proyecta otra vez para verla.',
+        ))
+    return avisos
+
+
+def _datos_reporte(datos, usuario):
+    """Lo de _datos_resumen y lo que solo lleva el reporte: fecha, usuario, avisos y detalle.
+
+    El detalle es el total de todos los periodos de cada categoría y producto
+    (D-H8), con las mismas filas de "Proyección de unidades". Sin reparto queda
+    vacío, y sin algún monto las ventas brutas van como "—".
+    """
+    periodos = datos['periodos']
+    unidades = _filas_distribucion(periodos)
+    if all(linea.ventas_brutas is not None for periodo in periodos for linea in periodo['lineas']):
+        brutas = [fila['total'] for fila in _filas_ventas_brutas(periodos)]
+    else:
+        brutas = ['—'] * len(unidades)
+    return {
+        **datos,
+        'fecha': timezone.localdate(),
+        'usuario': usuario.get_username(),
+        'avisos': _avisos_reporte(datos),
+        'detalle': [
+            {'nombre': fila['nombre'], 'es_producto': fila['es_producto'],
+             'unidades': fila['total'], 'ventas_brutas': total}
+            for fila, total in zip(unidades, brutas)
+        ],
+    }
+
+
+def _nombre_reporte(empresa, fecha):
+    """resumen-<empresa>-<aaaa-mm-dd>.pdf, solo con letras sin tilde, números y guiones."""
+    nombre = slugify(empresa.nombre).replace('_', '-')[:LETRAS_ARCHIVO].strip('-')
+    return f"resumen-{nombre or 'empresa'}-{fecha:%Y-%m-%d}.pdf"
+
+
+@acceso_contador
+@require_safe
+@never_cache  # Son datos de la empresa: el navegador no guarda una copia.
+def resumen_reporte(request):
+    """Descarga el reporte en PDF de la proyección vigente. Se genera cada vez y no se guarda."""
+    id_empresa = request.GET.get('empresa', '')
+    if not id_empresa.isdecimal():
+        raise Http404('Empresa no encontrada.')
+    empresa, presupuesto = _presupuesto_principal(request.user, id_empresa)
+    vigente = proyeccion_vigente(presupuesto)
+    if vigente is None:
+        return _abrir_empresa('resumen', empresa)  # Ahí se explica qué falta.
+    datos = _datos_reporte(_datos_resumen(empresa, presupuesto, vigente), request.user)
+    nombre = _nombre_reporte(empresa, datos['fecha'])
+    return HttpResponse(
+        generar_reporte(datos),
+        content_type='application/pdf',
+        headers={'Content-Disposition': f'attachment; filename="{nombre}"'},
+    )
 
 
 # HU-03 (TI-03.2): categorias con sus productos.

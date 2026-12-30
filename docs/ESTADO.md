@@ -65,7 +65,7 @@ Tareas comunes del sprint (no tienen ficha; se registran aquí). Responsable del
 | HU-23 | Gráficos en la app | Heidy | 5 | Hecha | [HU-23](historias/HU-23.md) | #74 (especificación, plan y TI-23.1), #75 (TI-23.2 y corrección de F-H6), #77 (resultados de tres pruebas de aceptación) y #82 (el plegable, las otras dos pruebas de aceptación, revisión y cierre) | 30/12/2026 |
 | HU-24 | Confiabilidad y cálculo en la app | Anthony | 3 | Hecha | [HU-24](historias/HU-24.md) | #78 (especificación y plan general), #79 (plan de la tarea y el plegable) y #80 (la pestaña, corrección de F-A17, pruebas de aceptación, revisión y cierre) | 29/12/2026 |
 | HU-25 | Manejo de errores y falta de conexión | Rosa | 3 | Hecha | [HU-25](historias/HU-25.md) | #85 (especificación, plan, TI-25.1, pruebas de aceptación, revisión y cierre) | 30/12/2026 |
-| HU-17 | Exportar el resumen | Heidy | 3 | Planificada | [HU-17](historias/HU-17.md) | — | — |
+| HU-17 | Exportar el resumen | Heidy | 3 | En progreso | [HU-17](historias/HU-17.md) | — | — |
 | HU-16 | Gráfico de participación en la web | Heidy | 3 | Pendiente | — | — | — |
 
 Tareas comunes del sprint (no tienen ficha; se registran aquí). Responsable del cierre: Anthony.

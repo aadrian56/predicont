@@ -58,4 +58,6 @@ urlpatterns = [
     path('disponibilidad/', views.disponibilidad, name='disponibilidad'),
     # HU-15: resumen del presupuesto
     path('resumen/', views.resumen, name='resumen'),
+    # HU-17: el resumen en PDF
+    path('resumen/reporte/', views.resumen_reporte, name='resumen_reporte'),
 ]
