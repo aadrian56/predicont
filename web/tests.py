@@ -2961,17 +2961,17 @@ class DistribucionPantallaTests(TestCase):
 
     def tabla(self, respuesta):
         """Filas de la tabla de distribucion: [[nombre, valores...], ...]."""
-        html = respuesta.content.decode().split('Distribución por línea')[1].split('</table>')[0]
+        html = respuesta.content.decode().split('id="por-unidades"')[1].split('</table>')[0]
         filas = []
         for fila in re.findall(r'<tr[^>]*>(.*?)</tr>', html, re.S):
             celdas = re.findall(r'<t[hd][^>]*>(.*?)</t[hd]>', fila, re.S)
-            filas.append([re.sub(r'<[^>]+>|&nbsp;|↳', '', celda).strip() for celda in celdas])
+            filas.append([re.sub(r'<[^>]+>', '', celda).strip() for celda in celdas])
         return filas
 
     def test_tabla_del_caso_2_con_subtotal_y_totales(self):
         self.caso_2()
         self.assertEqual(self.tabla(self.proyectar(4)), [
-            ['Línea', 'M7', 'M8', 'M9', 'M10', 'Total'],
+            ['Categoría', 'M7', 'M8', 'M9', 'M10', 'Total'],
             ['Bebidas', '178', '186', '195', '204', '763'],
             ['Jugo', '118', '124', '130', '136', '508'],
             ['Agua', '60', '62', '65', '68', '255'],
@@ -2986,7 +2986,11 @@ class DistribucionPantallaTests(TestCase):
         self.assertContains(respuesta, 'No se pudieron repartir las unidades por línea.')
         self.assertContains(respuesta, 'usa la participación manual')
         self.assertEqual(leer_lista(respuesta)[-1], ('Total', '9'))
-        self.assertNotContains(respuesta, '<th scope="col">Línea</th>')
+        # Sin reparto no hay tablas ni nada que elegir.
+        self.assertContains(respuesta, 'Por categoría y producto</h2>', count=1)
+        self.assertContains(respuesta, 'Ver la participación</a>', count=1)
+        for ajeno in ('<th scope="col">Categoría</th>', 'data-elegir-tabla', 'id="por-brutas"'):
+            self.assertNotContains(respuesta, ajeno)
         self.assertEqual(self.modo(), 'CALCULADA')
 
     def test_cp_17_empresa_sin_ventas_dice_que_no_se_puede_repartir(self):
@@ -3000,7 +3004,7 @@ class DistribucionPantallaTests(TestCase):
         self.crear([('Linea', None, [500, 400, 300, 200, 100])])
         respuesta = self.proyectar()
         self.assertContains(respuesta, 'no se guardó')
-        self.assertNotContains(respuesta, 'Distribución por línea')
+        self.assertNotContains(respuesta, 'Por categoría y producto')
 
     def test_los_botones_recalculan(self):
         self.tres_iguales()
@@ -3109,20 +3113,20 @@ class VentasBrutasPantallaTests(TestCase):
     def proyectar(self, horizonte):
         return self.client.post(self.url(), {'horizonte': horizonte}, follow=True)
 
-    def tabla(self, respuesta):
+    def tabla(self, respuesta, inicio='Ventas brutas (USD)'):
         """Filas de la tabla de ventas brutas: [[nombre, valores...], ...]."""
-        html = respuesta.content.decode().split('Ventas brutas (USD)')[1].split('</table>')[0]
+        html = respuesta.content.decode().split(inicio)[1].split('</table>')[0]
         filas = []
         for fila in re.findall(r'<tr[^>]*>(.*?)</tr>', html, re.S):
             celdas = re.findall(r'<t[hd][^>]*>(.*?)</t[hd]>', fila, re.S)
-            filas.append([re.sub(r'<[^>]+>|&nbsp;|↳', '', celda).strip() for celda in celdas])
+            filas.append([re.sub(r'<[^>]+>', '', celda).strip() for celda in celdas])
         return filas
 
     def test_tabla_de_ventas_brutas_caso_2(self):
         self.caso_2()
         respuesta = self.proyectar(4)
         self.assertEqual(self.tabla(respuesta), [
-            ['Línea', 'T7', 'T8', 'T9', 'T10', 'Total'],
+            ['Categoría', 'T7', 'T8', 'T9', 'T10', 'Total'],
             ['Bebidas', '195,50', '204,60', '214,50', '224,40', '839,00'],
             ['Jugo', '147,50', '155,00', '162,50', '170,00', '635,00'],
             ['Agua', '48,00', '49,60', '52,00', '54,40', '204,00'],
@@ -3163,7 +3167,12 @@ class VentasBrutasPantallaTests(TestCase):
         self.assertContains(respuesta, f'href="{reverse("precio_lista", args=[self.empresa.pk])}"')
         self.assertNotContains(respuesta, '443,30')
         # Las unidades por línea se siguen viendo.
-        self.assertContains(respuesta, 'Distribución por línea')
+        self.assertEqual(self.tabla(respuesta, 'id="por-unidades"')[-1][-1], '1 270')
+        # El aviso está en lo que se ve al elegir "Ventas brutas", no en "Unidades".
+        unidades, _, brutas = respuesta.content.decode().partition('id="por-brutas"')
+        self.assertNotIn('Falta el precio de', unidades)
+        self.assertIn('Falta el precio de Snacks.', brutas)
+        self.assertContains(respuesta, 'data-elegir-tabla', count=1)
 
     def test_sin_reparto_no_hay_ventas_brutas(self):
         self.crear([
@@ -5304,7 +5313,7 @@ class CompararReferenciaTests(DatosPresupuesto, TestCase):
     LOS_DOS = 'Escribe los dos valores, o deja los dos vacíos.'
     PARA_COMPARAR = 'Escribe los dos valores para comparar.'
     SIN_TABLA = (
-        'Escribe los dos valores y presiona "Comparar" para ver la diferencia de cada periodo.'
+        'Escribe los dos valores y presiona "Comparar" para ver la diferencia de cada mes.'
     )
     PARA_QUITAR = 'Para quitar la comparación, vacía las dos casillas y presiona "Comparar".'
 
@@ -5481,17 +5490,17 @@ class CompararReferenciaTests(DatosPresupuesto, TestCase):
         respuesta = self.client.get(self.url())
         html = respuesta.content.decode()
         orden = [
-            'Tendencia de las ventas</h2>', self.TITULO,
+            'Tendencia de las ventas</h2>', 'Por categoría y producto</h2>', self.TITULO,
             'Es solo para comparar. No cambia la proyección oficial ni el presupuesto.',
             '<th scope="col">Valor de a</th>', '<th scope="col">Valor de b</th>',
             '<th scope="row">Oficial</th>', '<td>760,0000</td>', '<td>80,0000</td>',
             '<th scope="row">Tus valores</th>', 'aria-label="Tu valor de a"',
             'aria-label="Tu valor de b"', '>Comparar</button>', self.PARA_QUITAR,
-            'Periodo</th>', 'class="celda-numero">Oficial</th>', 'Con tus valores</th>',
-            'Diferencia</th>', '<h2>Distribución por línea</h2>',
+            'Mes</th>', 'class="celda-numero">Oficial</th>', 'Con tus valores</th>',
+            'Diferencia</th>', '</main>',
         ]
         seccion = self.seccion(respuesta)
-        for texto in orden[1:-1]:
+        for texto in orden[2:-1]:
             with self.subTest(texto=texto):
                 self.assertEqual(seccion.count(texto), 1)
         lugares = [html.index(orden[0])]
@@ -5748,6 +5757,7 @@ class ListaPorPeriodoTests(DatosPresupuesto, TestCase):
                 self.assertEqual(ancho, esperado)
                 self.assertContains(respuesta, 'con-lista-al-lado', count=int(ancho == 600))
                 self.assertContains(respuesta, '<dl', count=int(ancho == 900))
+                self.assertContains(respuesta, 'lista-larga', count=int((historial, horizonte) == (5, 6)))
                 # Salen todos los números, o solo el último si no entran ni con 900.
                 self.assertIn(len(numeros), (horizonte, 1))
                 if historial == 5 or (historial, horizonte) in ((24, 1), (24, 3)):
@@ -5852,6 +5862,109 @@ class ListaPorPeriodoTests(DatosPresupuesto, TestCase):
                 self.assertContains(respuesta, '<dl', count=int(horizonte > 6))
                 self.assertNotContains(respuesta, 'tendencia-dibujo')
                 self.assertNotContains(respuesta, 'Ver los valores del gráfico')
+                self.empresa.delete()
+
+
+class PorCategoriaYComparacionTests(DatosPresupuesto, TestCase):
+    """F-A21 (TI-00.6), parte 5: la tabla por categoría y producto, y el lugar de la comparación."""
+
+    MESES = ['Abril 2026', 'Mayo 2026', 'Junio 2026', 'Julio 2026', 'Agosto 2026']
+
+    def preparar(self, horizonte=3, con_precio=True, nombres=(), **cambios):
+        self.crear({
+            'Bebidas / Jugo': [10, 20, 30, 40, 50], 'Bebidas / Agua': [20, 20, 20, 20, 20],
+            'Snacks': [5, 5, 5, 5, 5],
+        })
+        Empresa.objects.filter(pk=self.empresa.pk).update(**cambios)
+        for numero, nombre in enumerate(nombres, start=1):
+            self.presupuesto.periodos_historicos.filter(numero=numero).update(etiqueta=nombre)
+        if con_precio:
+            self.precios({'Bebidas / Jugo': '2', 'Bebidas / Agua': '1', 'Snacks': '3'})
+        self.proyectar(horizonte)
+        return self.ver()
+
+    def ver(self):
+        return self.client.get(self.url_de('proyeccion_unidades'))
+
+    def parte(self, respuesta, inicio):
+        """El HTML de una de las dos tablas, con su título y su aviso."""
+        return respuesta.content.decode().split(f'id="{inicio}"')[1].split('</section>')[0].split(
+            'id="por-brutas"')[0]
+
+    def test_botones_y_titulos(self):
+        """Los botones llegan ocultos: sin JavaScript se ven las dos tablas, cada una con su título."""
+        respuesta = self.preparar()
+        self.assertContains(respuesta, 'data-elegir-tabla hidden>', count=1)
+        botones = re.findall(
+            r'<button type="button" aria-controls="([^"]+)" aria-pressed="([^"]+)">(.*?)</button>',
+            respuesta.content.decode(),
+        )
+        self.assertEqual(
+            botones, [('por-unidades', 'true', 'Unidades'), ('por-brutas', 'false', 'Ventas brutas')]
+        )
+        for inicio, titulo in (('por-unidades', 'Unidades'), ('por-brutas', 'Ventas brutas (USD)')):
+            self.assertContains(respuesta, f'<div id="{inicio}">', count=1)
+            self.assertIn(f'<h3>{titulo}</h3>', self.parte(respuesta, inicio))
+            self.assertIn('<table', self.parte(respuesta, inicio))
+
+    def test_dicen_la_unidad_la_moneda_y_el_tipo_de_periodo(self):
+        respuesta = self.preparar(moneda='PEN', unidad_medida='cajas', tipo_periodo=TipoPeriodo.SEMANAL)
+        self.assertIn('Cajas de cada semana', self.parte(respuesta, 'por-unidades'))
+        brutas = self.parte(respuesta, 'por-brutas')
+        self.assertIn('<h3>Ventas brutas (PEN)</h3>', brutas)
+        self.assertIn('En PEN: cajas por precio', brutas)
+        self.assertNotContains(respuesta, 'USD')
+        self.assertContains(respuesta, 'para ver la diferencia de cada semana.', count=1)
+        Presupuesto.objects.filter(pk=self.presupuesto.pk).update(a_referencia=1, b_referencia=2)
+        comparar = self.ver().content.decode().partition('<section id="comparar"')[2]
+        self.assertIn('<th scope="col">Semana</th>', comparar)
+        self.assertNotIn('Periodo</th>', comparar)
+
+    def test_categorias_y_productos(self):
+        respuesta = self.preparar()
+        for inicio in ('por-unidades', 'por-brutas'):
+            with self.subTest(tabla=inicio):
+                filas = re.findall(
+                    r'<tr class="fila-(categoria|producto)">\s*<th scope="row"><span>(.*?)</span></th>',
+                    self.parte(respuesta, inicio),
+                )
+                self.assertEqual(filas, [
+                    ('categoria', 'Bebidas'), ('producto', 'Jugo'), ('producto', 'Agua'),
+                    ('categoria', 'Snacks'),
+                ])
+
+    def test_los_meses_se_abrevian_si_falta_espacio(self):
+        """Hasta 6 van los dos nombres y el ancho de la pantalla decide; con más, solo el corto."""
+        largo, corto = 'Septiembre 2026', 'Sep 2026'
+        doble = f'<span class="mes-largo">{largo}</span><span class="mes-corto">{corto}</span>'
+        for horizonte, veces in ((1, 2), (6, 2), (7, 0), (12, 0)):
+            with self.subTest(horizonte=horizonte):
+                respuesta = self.preparar(horizonte, nombres=self.MESES)
+                tablas = self.parte(respuesta, 'por-unidades') + self.parte(respuesta, 'por-brutas')
+                self.assertEqual(tablas.count(doble), veces)
+                self.assertEqual(tablas.count(f'class="celda-numero">{corto}</th>'), 2 - veces)
+                # Desde 4, el nombre corto sale también en una pantalla mediana.
+                self.assertEqual(tablas.count('varios-periodos'), 2 if horizonte > 3 else 0)
+                self.empresa.delete()
+        # Un nombre que no es un mes sale una sola vez.
+        self.assertNotContains(self.preparar(3), 'mes-corto')
+
+    def test_ventas_brutas_sin_calcular(self):
+        respuesta = self.preparar()
+        DetalleProyeccion.objects.filter(proyeccion__presupuesto=self.presupuesto).update(ventas_brutas=None)
+        respuesta = self.ver()
+        aviso = 'Esta proyección se guardó antes de calcular las ventas brutas.'
+        self.assertIn(aviso, self.parte(respuesta, 'por-brutas'))
+        self.assertNotIn('<table', self.parte(respuesta, 'por-brutas'))
+        self.assertIn('<table', self.parte(respuesta, 'por-unidades'))
+
+    def test_comparar_con_muchos_periodos_usa_filas_bajas(self):
+        """Así la tabla no queda mucho más alta que las casillas de al lado."""
+        for horizonte, veces in ((6, 0), (7, 1)):
+            with self.subTest(horizonte=horizonte):
+                self.preparar(horizonte)
+                Presupuesto.objects.filter(pk=self.presupuesto.pk).update(a_referencia=1, b_referencia=2)
+                self.assertContains(self.ver(), 'tabla-baja', count=veces)
                 self.empresa.delete()
 
 
@@ -6004,8 +6117,8 @@ class GraficoTendenciaTests(DatosPresupuesto, TestCase):
         self.caso_1()
         titulos = re.findall(r'<h2[^>]*>(.*?)</h2>', self.ver().content.decode())
         self.assertEqual(titulos[:4], [
-            'Tendencia de las ventas', 'Unidades por mes', 'Comparar con otros valores',
-            'Distribución por línea',
+            'Tendencia de las ventas', 'Unidades por mes', 'Por categoría y producto',
+            'Comparar con otros valores',
         ])
 
     def test_cuando_no_sale(self):
@@ -7446,7 +7559,7 @@ class ParteDeArribaProyeccionTests(DatosPresupuesto, TestCase):
                     respuesta, 'Sigue guardada la proyección anterior.', count=int(cuantas > 0)
                 )
                 for ajeno in (self.PRIMERA, 'Guardada el', 'Tendencia de las ventas', 'id="comparar"',
-                              'Distribución por línea'):
+                              'Por categoría y producto'):
                     self.assertNotContains(respuesta, ajeno)
                 # La casilla sigue, para probar con menos periodos.
                 self.assertIn('value="3"', self.casilla(respuesta))

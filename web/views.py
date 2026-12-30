@@ -630,7 +630,8 @@ def _filas_ventas_brutas(periodos):
 
 # Con el angosto, la lista por periodo va al lado; con el ancho, va debajo (F-A21).
 GRAFICO_ANGOSTO, GRAFICO_ANCHO, GRAFICO_ALTO = 600, 900, 300
-PERIODOS_AL_LADO = 6  # Con más periodos proyectados, la lista va debajo, en filas cortas.
+# Con más periodos proyectados, la lista va debajo, en filas cortas, y las tablas se compactan.
+PERIODOS_AL_LADO = 6
 GRAFICO_ARRIBA, GRAFICO_ABAJO = 44, 52  # Márgenes para los títulos de los ejes y los nombres.
 ANCHO_LETRA = Decimal('7.5')  # Aproximado, para la letra de 13 del dibujo.
 LETRAS_NOMBRE = 16  # Un nombre más largo se corta en el eje.
@@ -933,9 +934,11 @@ def _datos_vigente(presupuesto, form_referencia=None):
         'confiabilidad': confiabilidad,
         'filas': _filas_periodos(detalles),
         'filas_cortas': not grafico['al_lado'],
+        'muchos_periodos': len(detalles) > PERIODOS_AL_LADO,
         'total': _sin_decimales(sum(d.unidades for d in detalles)),
         'vigente': vigente,
         'distribucion': _filas_distribucion(periodos),
+        'unidades_periodos': [_sin_decimales(d.unidades) for d in detalles],
         'motivo_sin_reparto': motivo_sin_reparto(vigente),
         'grafico': grafico,
         'referencia': _datos_referencia(vigente, form_referencia),

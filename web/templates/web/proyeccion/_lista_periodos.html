@@ -13,7 +13,7 @@ Las unidades de cada periodo y su total (F-A21): una tabla, o filas cortas si "f
             <div class="fila-total"><dt>Total</dt><dd{% if total_negativo %} class="valor-negativo"{% endif %}>{{ total }}</dd></div>
         </dl>
     {% else %}
-        <table class="tabla tabla-historial tabla-calculo">
+        <table class="tabla tabla-historial tabla-calculo{% if filas|length > 4 %} lista-larga{% endif %}">
             <thead>
                 <tr>
                     <th scope="col">{{ palabras.uno|capfirst }}</th>

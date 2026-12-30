@@ -1047,6 +1047,132 @@ details:not([open]) .barra-modo-cerrar {
     color: var(--error);
 }
 
+/* Por categoría y producto: las unidades y las ventas brutas (F-A21). */
+.cuadro-lineas {
+    margin-top: 16px;
+}
+
+.cabecera-lineas {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 20px;
+}
+
+.elegir-tabla {
+    display: flex;
+    gap: 4px;
+    padding: 3px;
+    border: 1px solid var(--texto-tenue);
+    border-radius: var(--radio);
+}
+
+.elegir-tabla[hidden] {
+    display: none;
+}
+
+.elegir-tabla button {
+    min-height: 40px;
+    padding: 0 15px;
+    border: 1px solid transparent;
+    border-radius: var(--radio-pequeno);
+    background: none;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--texto);
+    cursor: pointer;
+}
+
+.elegir-tabla button[aria-pressed="true"] {
+    border-color: var(--oliva);
+    background: var(--amarillo-claro);
+}
+
+.elegir-tabla button:focus-visible {
+    outline: 2px solid var(--grafito);
+    outline-offset: 2px;
+}
+
+.cuadro-lineas h3 {
+    margin-top: 14px;
+    font-size: 16px;
+}
+
+.cuadro-lineas > div > p {
+    margin-top: 4px;
+    font-size: 14px;
+    color: var(--texto-suave);
+}
+
+.cuadro-lineas .aviso {
+    margin-top: 14px;
+    font-size: 14px;
+}
+
+.cuadro-lineas .deslizable {
+    margin-top: 8px;
+}
+
+/* Bordes separados: con ellos juntos, las celdas fijas perderían el suyo al deslizar. */
+.tabla-lineas {
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+.tabla.tabla-lineas :is(th, td) {
+    padding: 6px 9px;
+    border-bottom: 0;
+    background: var(--blanco);
+    font-size: 15px;
+    font-weight: 400;
+    color: var(--texto-suave);
+}
+
+.tabla.tabla-lineas thead th {
+    padding-bottom: 9px;
+    vertical-align: bottom;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.tabla.tabla-lineas .fila-categoria > * {
+    padding-top: 9px;
+    border-top: 1px solid var(--borde);
+    font-weight: 700;
+    color: var(--texto);
+}
+
+.tabla.tabla-lineas .fila-producto > th {
+    padding-left: 27px;
+}
+
+.tabla.tabla-lineas tfoot tr > * {
+    padding-top: 11px;
+    border-top: 2px solid var(--grafito);
+    font-weight: 700;
+    color: var(--texto);
+}
+
+/* El nombre no se mueve al deslizar; uno largo pasa a otra línea. */
+.tabla-lineas tr > :first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+}
+
+.tabla-lineas tbody th > span {
+    display: block;
+    width: max-content;
+    max-width: min(240px, 24vw);
+    overflow-wrap: anywhere;
+}
+
+.tabla-lineas .mes-corto {
+    display: none;
+}
+
 .tendencia-encabezado {
     display: flex;
     flex-wrap: wrap;
@@ -2219,7 +2345,11 @@ p.cuadro-calculo {
 
 /* Comparar con otros valores, en "Proyección de unidades" (HU-34). */
 .cuadro-comparar {
-    max-width: 720px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 20px 32px;
+    margin-top: 16px;
     scroll-margin-top: 74px; /* Al guardar se llega aquí: que no lo tape la barra del celular. */
 }
 
@@ -2227,18 +2357,26 @@ p.cuadro-calculo {
     margin-bottom: 6px;
 }
 
-.cuadro-comparar > p {
+.cuadro-comparar > div > p {
     font-size: 14px;
     color: var(--texto-suave);
 }
 
-.cuadro-comparar > :is(form, .aviso, .deslizable, form ~ p),
+.cuadro-comparar > div:first-child > :is(form, .aviso),
 .cuadro-comparar form > .boton {
     margin-top: 18px;
 }
 
-.cuadro-comparar + h2 {
-    margin-top: 28px;
+.cuadro-comparar .aviso + .deslizable {
+    margin-top: 12px;
+}
+
+/* Con muchos periodos, filas más bajas: la tabla queda casi del alto de las casillas. */
+.cuadro-comparar .tabla-historial.tabla-baja :is(th, td) {
+    padding-top: 4px;
+    padding-bottom: 4px;
+    font-size: 14px;
+    line-height: 1.35;
 }
 
 .cuadro-comparar form small {
@@ -2819,6 +2957,68 @@ p.cuadro-calculo {
 @media (min-width: 1240px) {
     .con-lista-al-lado {
         grid-template-columns: minmax(0, 1fr) minmax(250px, 27%);
+    }
+
+    /* Con 5 o 6 periodos, filas más bajas: la lista no queda más alta que el gráfico. */
+    .con-lista-al-lado .tabla-historial.lista-larga :is(th, td) {
+        padding-top: 4px;
+        padding-bottom: 4px;
+        line-height: 1.4;
+    }
+}
+
+@media (min-width: 1100px) {
+    .cuadro-comparar {
+        grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    }
+}
+
+/* De 4 a 6 meses con su nombre completo no entran en una pantalla mediana. */
+@media (max-width: 1099px) {
+    .varios-periodos .mes-largo {
+        display: none;
+    }
+
+    .varios-periodos .mes-corto {
+        display: inline;
+    }
+}
+
+/* En un celular el total fijo no dejaría ver los periodos. */
+@media (min-width: 641px) {
+    .tabla-lineas tr > :last-child {
+        position: sticky;
+        right: 0;
+        z-index: 1;
+        border-left: 1px solid var(--borde);
+    }
+}
+
+@media (max-width: 640px) {
+    .cuadro-lineas {
+        padding: 18px 16px;
+    }
+
+    .tabla.tabla-lineas :is(th, td) {
+        padding-left: 6px;
+        padding-right: 6px;
+        font-size: 14px;
+    }
+
+    .tabla.tabla-lineas .fila-producto > th {
+        padding-left: 18px;
+    }
+
+    .tabla-lineas tbody th > span {
+        max-width: 100px;
+    }
+
+    .tabla-lineas .mes-largo {
+        display: none;
+    }
+
+    .tabla-lineas .mes-corto {
+        display: inline;
     }
 }
 
