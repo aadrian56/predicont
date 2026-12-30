@@ -104,7 +104,7 @@ Desde F-A15, cada opción lleva un ícono de línea de _icono.html antes de su t
         {# HU-01 (TI-01.6): "Gerentes" solo para el contador; "Cambiar contraseña" para todos. #}
         <p class="menu-titulo">Cuenta</p>
         {% if user.perfil.rol == 'CONTADOR' %}
-        <a href="{% url 'gerente_lista' %}" class="menu-opcion{% if actual == 'gerente_lista' or actual == 'gerente_crear' %} activa{% endif %}"{% if actual == 'gerente_lista' or actual == 'gerente_crear' %} aria-current="page"{% endif %}>
+        <a href="{% url 'gerente_lista' %}" class="menu-opcion{% if actual == 'gerente_lista' or actual == 'gerente_crear' or actual == 'gerente_editar' %} activa{% endif %}"{% if actual == 'gerente_lista' or actual == 'gerente_crear' or actual == 'gerente_editar' %} aria-current="page"{% endif %}>
             {% include "web/_icono.html" with nombre="gerentes" %}Gerentes
         </a>
         {% endif %}

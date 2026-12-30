@@ -19,8 +19,7 @@ urlpatterns = [
     path('cambiar-clave/', views.CambiarClaveView.as_view(), name='cambiar_clave'),
     path('gerentes/', views.gerente_lista, name='gerente_lista'),
     path('gerentes/nuevo/', views.gerente_crear, name='gerente_crear'),
-    path('gerentes/<int:usuario_pk>/empresas/<int:empresa_pk>/quitar/', views.gerente_quitar_empresa,
-         name='gerente_quitar_empresa'),
+    path('gerentes/<int:usuario_pk>/empresas/', views.gerente_editar, name='gerente_editar'),
     # HU-02: empresas
     path('empresas/', views.empresa_lista, name='empresa_lista'),
     path('empresas/nueva/', views.empresa_crear, name='empresa_crear'),

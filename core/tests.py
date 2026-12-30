@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
+from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, connection, transaction
 from django.db.migrations.executor import MigrationExecutor
@@ -32,9 +33,13 @@ from .models import (
     VentaHistorica,
 )
 from .servicios import (
+    MENSAJE_EMPRESA_AJENA,
+    MENSAJE_FALTA_EMPRESA,
+    MENSAJE_GERENTE_DESACTIVADO,
     MENSAJE_NO_ES_GERENTE,
     MENSAJE_PRIMER_PRODUCTO,
     PRESUPUESTO_PRINCIPAL,
+    GerenteExistente,
     agregar_gerente,
     agregar_periodo,
     asignar_empresa,
@@ -45,14 +50,18 @@ from .servicios import (
     categoria_tiene_datos_como_linea,
     crear_categoria,
     crear_empresa,
+    crear_gerente,
     crear_producto,
     cuatro_decimales,
     editar_periodo,
     eliminar_ultimo_periodo,
     empresa_tiene_datos,
     empresas_visibles,
+    generar_clave_temporal,
+    gerentes_visibles,
     guardar_descuentos,
     guardar_disponibilidad,
+    guardar_empresas_gerente,
     guardar_porcentaje_contado,
     guardar_precios,
     lineas_sin_precio,
@@ -2646,6 +2655,157 @@ class PruebaAgregarGerente(TestCase):
         with self.assertRaises(ValidationError):
             agregar_gerente("nuevo", "", self.uno)
         self.assertFalse(get_user_model().objects.filter(username="nuevo").exists())
+
+
+class PruebaGenerarClaveTemporal(SimpleTestCase):
+    """F-A16 (TI-00.6): la contraseña temporal que sugiere "Crear gerente"."""
+
+    def test_clave_segura_y_sin_caracteres_que_se_confunden(self):
+        claves = {generar_clave_temporal() for _ in range(200)}
+        self.assertEqual(len(claves), 200)  # Distinta cada vez.
+        for clave in claves:
+            self.assertRegex(clave, r"^(?=.*[A-Za-z])(?=.*[0-9])[A-Za-z0-9]{12}$")
+            self.assertNotRegex(clave, "[0O1lI]")
+            validate_password(clave)
+
+    def test_si_una_no_pasa_las_validaciones_se_genera_otra(self):
+        # Solo letras, solo números y una que Django rechaza; la cuarta es la buena.
+        intentos = ["a" * 12, "2" * 12, "abcdefghjk23", "Kp7mWx4RtB9q"]
+        with patch("core.servicios.secrets.choice", side_effect=list("".join(intentos))), patch(
+            "core.servicios.validate_password", side_effect=[ValidationError("no"), None]
+        ):
+            self.assertEqual(generar_clave_temporal(), "Kp7mWx4RtB9q")
+
+
+class PruebaEmpresasDelGerente(TestCase):
+    """F-A16 (TI-00.6): crear un gerente y editar sus empresas, sin tocar las de otro contador (CP-25)."""
+
+    CLAVE = "Clave-segura-2026"
+
+    def setUp(self):
+        self.contador = _usuario("contador", Rol.CONTADOR)
+        self.otro = _usuario("otro", Rol.CONTADOR)
+        self.uno, self.dos, self.tres = (
+            crear_empresa(nombre, "unidades", TipoPeriodo.MENSUAL, usuario=self.contador)
+            for nombre in ("Empresa Uno", "Empresa Dos", "Empresa Tres")
+        )
+        self.ajena = crear_empresa("Empresa Ajena", "unidades", TipoPeriodo.MENSUAL, usuario=self.otro)
+        self.gerente = _usuario("pedro", Rol.GERENTE)
+        for empresa in (self.uno, self.ajena):
+            asignar_empresa(self.gerente, empresa)
+
+    def desactivar(self):
+        self.gerente.is_active = False
+        self.gerente.save()
+
+    def comprobar(self, *empresas):
+        """Las empresas asignadas al gerente, también si está desactivado."""
+        self.assertEqual(
+            set(UsuarioEmpresa.objects.filter(usuario=self.gerente).values_list("empresa__nombre", flat=True)),
+            {empresa.nombre for empresa in empresas},
+        )
+
+    def test_gerentes_visibles(self):
+        # Con dos empresas del mismo contador sale una sola vez; el desactivado también sale.
+        asignar_empresa(self.gerente, self.dos)
+        inactivo = _usuario("inactivo", Rol.GERENTE, is_active=False)
+        asignar_empresa(inactivo, self.uno)
+        ajeno = _usuario("ajeno", Rol.GERENTE)
+        asignar_empresa(ajeno, self.ajena)
+        _usuario("sin_empresas", Rol.GERENTE)
+        self.assertCountEqual(gerentes_visibles(self.contador), [self.gerente, inactivo])
+        self.assertCountEqual(gerentes_visibles(self.otro), [self.gerente, ajeno])
+        self.assertCountEqual(
+            gerentes_visibles(_usuario("jefe", Rol.SUPERADMIN)), [self.gerente, inactivo, ajeno]
+        )
+
+    def test_agrega_y_quita_sin_tocar_la_ajena(self):
+        guardar_empresas_gerente(self.contador, self.gerente, [self.dos, self.tres])
+        self.comprobar(self.dos, self.tres, self.ajena)
+
+    def test_sin_ninguna_conserva_la_cuenta_y_la_ajena(self):
+        guardar_empresas_gerente(self.contador, self.gerente, [])
+        self.comprobar(self.ajena)
+        self.assertFalse(gerentes_visibles(self.contador).exists())
+        self.gerente.refresh_from_db()
+        self.assertTrue(self.gerente.is_active)
+
+    def test_empresa_ajena_no_guarda_nada(self):
+        with self.assertRaisesMessage(ValidationError, MENSAJE_EMPRESA_AJENA):
+            guardar_empresas_gerente(self.contador, self.gerente, [self.dos, self.ajena])
+        self.comprobar(self.uno, self.ajena)
+        with self.assertRaisesMessage(ValidationError, MENSAJE_EMPRESA_AJENA):
+            crear_gerente(self.contador, "nuevo", self.CLAVE, [self.dos, self.ajena])
+        self.assertIsNone(buscar_usuario("nuevo"))
+
+    def test_no_edita_a_un_gerente_ajeno_ni_a_otro_rol(self):
+        ajeno = _usuario("ajeno", Rol.GERENTE)
+        asignar_empresa(ajeno, self.ajena)
+        for usuario in (ajeno, self.contador):
+            with self.subTest(usuario=usuario.username):
+                antes = set(empresas_visibles(usuario))
+                with self.assertRaises(ValidationError):
+                    guardar_empresas_gerente(self.contador, usuario, [self.uno])
+                self.assertEqual(set(empresas_visibles(usuario)), antes)
+
+    def test_desactivado_se_le_puede_quitar_pero_no_dar(self):
+        asignar_empresa(self.gerente, self.dos)
+        self.desactivar()
+        with self.assertRaisesMessage(ValidationError, MENSAJE_GERENTE_DESACTIVADO):
+            guardar_empresas_gerente(self.contador, self.gerente, [self.uno, self.tres])
+        self.comprobar(self.uno, self.dos, self.ajena)
+        guardar_empresas_gerente(self.contador, self.gerente, [self.uno])
+        self.comprobar(self.uno, self.ajena)
+
+    def test_un_error_a_mitad_no_deja_cambios(self):
+        original = servicios.asignar_empresa
+
+        def falla_en_tres(usuario, empresa):
+            if empresa == self.tres:
+                raise RuntimeError("falla simulada")
+            return original(usuario, empresa)
+
+        with patch("core.servicios.asignar_empresa", side_effect=falla_en_tres):
+            with self.assertRaises(RuntimeError):
+                guardar_empresas_gerente(self.contador, self.gerente, [self.dos, self.tres])
+            with self.assertRaises(RuntimeError):
+                crear_gerente(self.contador, "nuevo", self.CLAVE, [self.uno, self.dos, self.tres])
+        self.comprobar(self.uno, self.ajena)
+        self.assertIsNone(buscar_usuario("nuevo"))
+
+    def test_crea_con_varias_empresas_y_clave_temporal(self):
+        nuevo, creado = crear_gerente(self.contador, "nuevo", self.CLAVE, [self.uno, self.tres])
+        self.assertTrue(creado)
+        self.assertEqual(set(empresas_visibles(nuevo)), {self.uno, self.tres})
+        self.assertTrue(tiene_clave_temporal(nuevo))
+
+    def test_crear_sin_empresas_se_rechaza(self):
+        with self.assertRaisesMessage(ValidationError, MENSAJE_FALTA_EMPRESA):
+            crear_gerente(self.contador, "nuevo", self.CLAVE, [])
+        self.assertIsNone(buscar_usuario("nuevo"))
+
+    def test_existente_solo_recibe_empresas_si_se_confirma(self):
+        clave = self.gerente.password
+        with self.assertRaises(GerenteExistente):
+            crear_gerente(self.contador, "PEDRO", self.CLAVE, [self.dos])
+        self.comprobar(self.uno, self.ajena)
+        gerente, creado = crear_gerente(self.contador, "PEDRO", "", [self.dos], confirmado=True)
+        self.assertFalse(creado)
+        self.assertEqual(gerente, self.gerente)
+        # Solo agrega: conserva la que ya tenía, aunque no se haya marcado.
+        self.comprobar(self.uno, self.dos, self.ajena)
+        self.gerente.refresh_from_db()
+        self.assertEqual(self.gerente.password, clave)
+
+    def test_dh7_ni_confirmando(self):
+        self.desactivar()
+        for nombre in ("pedro", "otro"):
+            for confirmado in (False, True):
+                with self.subTest(nombre=nombre, confirmado=confirmado):
+                    with self.assertRaisesMessage(ValidationError, MENSAJE_NO_ES_GERENTE):
+                        crear_gerente(self.contador, nombre, self.CLAVE, [self.dos], confirmado=confirmado)
+        self.comprobar(self.uno, self.ajena)
+        self.assertEqual(list(empresas_visibles(self.otro)), [self.ajena])
 
 
 class PruebaClaveTemporalAdmin(TestCase):

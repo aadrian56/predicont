@@ -1,17 +1,21 @@
 """Pruebas funcionales de la web: plantilla base, menú e inicio de sesión (TI-01.3) y pantalla de la recta (TI-08.3)."""
 
 import re
+import sys
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
+from unittest.mock import patch
 from xml.etree import ElementTree
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.signals import got_request_exception
 from django.db import connection
 from django.test import SimpleTestCase, TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.views.debug import ExceptionReporter
 
 from core import servicios
 from core.models import (
@@ -224,7 +228,7 @@ class InicioPantallaTests(TestCase):
         ('Proyectar ventas', 'proyeccion', 'web/proyeccion/recta.html'),
         ('Ver un resumen', 'resumen', 'web/resumen/resumen.html'),
     ]
-    ACCESO_CONTADOR = ('Agregar gerente', 'gerente_crear', 'web/gerentes/nuevo.html')
+    ACCESO_CONTADOR = ('Administrar gerentes', 'gerente_lista', 'web/gerentes/lista.html')
     ACCESO_SUPERADMIN = ('Administrar usuarios', USUARIOS, 'admin/change_list.html')
 
     @classmethod
@@ -3362,11 +3366,11 @@ class GerentesYClaveTemporalTests(TestCase):
         cls.empresa_a = crear_empresa('Ferreteria Sol', 'unidades', TipoPeriodo.MENSUAL, usuario=cls.contador_a)
         cls.empresa_b = crear_empresa('Panaderia Luna', 'unidades', TipoPeriodo.MENSUAL, usuario=cls.contador_b)
 
-    def agregar(self, contador, empresa, nombre='pedro', clave=None):
+    def agregar(self, contador, empresa, nombre='pedro', clave=None, **extra):
         self.client.force_login(contador)
         clave = self.TEMPORAL if clave is None else clave
         return self.client.post(reverse('gerente_crear'), {
-            'usuario': nombre, 'empresa': empresa.pk, 'clave1': clave, 'clave2': clave,
+            'usuario': nombre, 'empresas': [empresa.pk], 'clave': clave, **extra,
         })
 
     def gerente(self, nombre='pedro'):
@@ -3431,7 +3435,7 @@ class GerentesYClaveTemporalTests(TestCase):
 
     def test_cp25_gerente_con_empresas_de_dos_contadores(self):
         self.agregar(self.contador_a, self.empresa_a, 'Pedro')
-        respuesta = self.agregar(self.contador_b, self.empresa_b, 'pedro', clave='')
+        respuesta = self.agregar(self.contador_b, self.empresa_b, 'pedro', clave='', confirmar='Pedro')
         self.assertRedirects(respuesta, reverse('gerente_lista'))
         gerente = self.gerente()
         self.assertEqual(get_user_model().objects.filter(username__iexact='pedro').count(), 1)
@@ -3446,13 +3450,18 @@ class GerentesYClaveTemporalTests(TestCase):
         self.assertContains(lista_b, 'Panaderia Luna')
         self.assertNotContains(lista_b, 'Ferreteria Sol')
 
-        # Contador B no puede quitar la empresa de A.
-        quitar_ajena = reverse('gerente_quitar_empresa', args=[gerente.pk, self.empresa_a.pk])
-        self.assertEqual(self.client.post(quitar_ajena).status_code, 404)
+        # "Editar empresas" tampoco menciona la de A, y B no puede cambiarla.
+        editar = reverse('gerente_editar', args=[gerente.pk])
+        self.assertNotContains(self.client.get(editar), 'Ferreteria Sol')
+        respuesta = self.client.post(editar, {'empresas': [self.empresa_a.pk]})
+        self.assertContains(respuesta, servicios.MENSAJE_EMPRESA_AJENA)
+        self.assertNotContains(respuesta, 'Ferreteria Sol')
+        self.assertEqual(UsuarioEmpresa.objects.filter(usuario=gerente).count(), 2)
 
         # Contador B quita la suya; la de A sigue.
-        quitar_propia = reverse('gerente_quitar_empresa', args=[gerente.pk, self.empresa_b.pk])
-        self.assertRedirects(self.client.post(quitar_propia), reverse('gerente_lista'))
+        self.assertRedirects(
+            self.client.post(editar, {'confirmar_sin_empresas': '1'}), reverse('gerente_lista')
+        )
         self.assertEqual(
             list(UsuarioEmpresa.objects.filter(usuario=gerente).values_list('empresa', flat=True)),
             [self.empresa_a.pk],
@@ -3461,8 +3470,11 @@ class GerentesYClaveTemporalTests(TestCase):
     def test_gerente_existente_no_cambia_su_contrasena(self):
         self.agregar(self.contador_a, self.empresa_a)
         clave_antes = self.gerente().password
-        self.agregar(self.contador_b, self.empresa_b, 'PEDRO', clave='Otra-clave-segura-2026')
-        self.assertEqual(self.gerente().password, clave_antes)
+        for extra in ({}, {'confirmar': 'pedro'}):
+            with self.subTest(extra=extra):
+                self.agregar(self.contador_b, self.empresa_b, 'PEDRO', clave='Otra-clave-segura-2026', **extra)
+                self.assertEqual(self.gerente().password, clave_antes)
+        self.assertTrue(UsuarioEmpresa.objects.filter(usuario=self.gerente(), empresa=self.empresa_b).exists())
 
     def test_dh7_usuario_que_no_es_gerente_activo(self):
         inactivo = crear_usuario(Rol.GERENTE, 'inactivo')
@@ -3495,10 +3507,11 @@ class GerentesYClaveTemporalTests(TestCase):
         self.assertContains(formulario, 'Ferreteria Sol')
         self.assertNotContains(formulario, 'Panaderia Luna')
 
-    def test_quitar_a_un_usuario_que_no_es_gerente_da_404(self):
+    def test_editar_a_un_usuario_que_no_es_gerente_da_404(self):
         self.client.force_login(self.contador_a)
-        url = reverse('gerente_quitar_empresa', args=[self.contador_a.pk, self.empresa_a.pk])
-        self.assertEqual(self.client.post(url).status_code, 404)
+        url = reverse('gerente_editar', args=[self.contador_a.pk])
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.post(url, {'confirmar_sin_empresas': '1'}).status_code, 404)
         self.assertTrue(UsuarioEmpresa.objects.filter(usuario=self.contador_a, empresa=self.empresa_a).exists())
 
     def test_gerente_no_abre_las_pantallas_de_gerentes(self):
@@ -3507,9 +3520,11 @@ class GerentesYClaveTemporalTests(TestCase):
         gerente.perfil.debe_cambiar_clave = False
         gerente.perfil.save()
         self.client.force_login(gerente)
-        for url in (reverse('gerente_lista'), reverse('gerente_crear')):
+        for url in (reverse('gerente_lista'), reverse('gerente_crear'),
+                    reverse('gerente_editar', args=[gerente.pk])):
             with self.subTest(url=url):
                 self.assertRedirects(self.client.get(url), reverse('inicio'))
+                self.assertRedirects(self.client.post(url), reverse('inicio'))
         inicio = self.client.get(reverse('inicio'))
         self.assertNotContains(inicio, reverse('gerente_lista'))
         self.assertContains(inicio, reverse('cambiar_clave'))
@@ -3521,6 +3536,329 @@ class GerentesYClaveTemporalTests(TestCase):
         self.assertContains(inicio, reverse('cambiar_clave'))
         self.client.force_login(crear_usuario(Rol.SUPERADMIN, 'jefe'))
         self.assertNotContains(self.client.get(reverse('inicio')), reverse('gerente_lista'))
+
+
+
+class EmpresasDelGerenteTests(TestCase):
+    """F-A16 (TI-00.6): las pantallas "Gerentes", "Editar empresas" y "Crear gerente"."""
+
+    TEMPORAL = 'Temporal-segura-2026'
+    AVISO_SIN_EMPRESAS = 'Sin ninguna empresa, no verá nada en la app'
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.contador = crear_usuario(Rol.CONTADOR, 'contador')
+        cls.otro = crear_usuario(Rol.CONTADOR, 'otro')
+        cls.uno, cls.dos, cls.tres = (
+            crear_empresa(nombre, 'unidades', TipoPeriodo.MENSUAL, usuario=cls.contador)
+            for nombre in ('Empresa Uno', 'Empresa Dos', 'Empresa Tres')
+        )
+        cls.ajena = crear_empresa('Panaderia Luna', 'unidades', TipoPeriodo.MENSUAL, usuario=cls.otro)
+        cls.gerente = crear_usuario(Rol.GERENTE, 'pedro')
+        for empresa in (cls.uno, cls.ajena):
+            servicios.asignar_empresa(cls.gerente, empresa)
+        cls.editar = reverse('gerente_editar', args=[cls.gerente.pk])
+
+    def setUp(self):
+        self.client.force_login(self.contador)
+
+    def asignadas(self, usuario=None):
+        return set(
+            UsuarioEmpresa.objects.filter(usuario=usuario or self.gerente).values_list('empresa__nombre', flat=True)
+        )
+
+    def casillas(self, respuesta):
+        """{empresa: (marcada, bloqueada)} de las casillas de la página."""
+        filas = re.findall(
+            r'<label[^>]*class="opcion"[^>]*>\s*<input([^>]*)>\s*<span[^>]*>([^<]+)</span>', respuesta.content.decode()
+        )
+        for atributos, _ in filas:
+            self.assertIn('type="checkbox"', atributos)
+            self.assertIn('name="empresas"', atributos)
+        return {nombre: (' checked' in atributos, ' disabled' in atributos) for atributos, nombre in filas}
+
+    def clave_mostrada(self, respuesta):
+        """Lo que trae el campo "Contraseña temporal"; None si la página no lo tiene."""
+        campo = re.search(r'<input[^>]*name="clave"[^>]*>', respuesta.content.decode())
+        if campo is None:
+            return None
+        valor = re.search(r' value="([^"]*)"', campo.group())
+        return valor.group(1) if valor else ''
+
+    def marcadas(self, respuesta):
+        return {nombre for nombre, (marcada, _) in self.casillas(respuesta).items() if marcada}
+
+    def crear(self, empresas, nombre='nuevo', clave=None, **extra):
+        clave = self.TEMPORAL if clave is None else clave
+        return self.client.post(reverse('gerente_crear'), {
+            'usuario': nombre, 'clave': clave,
+            'empresas': [empresa.pk for empresa in empresas], **extra,
+        })
+
+    def comprobar_aviso(self, respuesta, visible):
+        """El aviso de quedarse sin empresas está siempre, para el script; sin él, oculto y sin confirmar."""
+        contenido = respuesta.content.decode()
+        aviso = re.search(r'<div[^>]*data-aviso-sin-empresas[^>]*>', contenido).group()
+        campo = re.search(r'<input[^>]*name="confirmar_sin_empresas"[^>]*>', contenido).group()
+        self.assertEqual(' hidden' in aviso, not visible)
+        self.assertEqual(' disabled' in campo, not visible)
+
+    # Lista
+
+    def test_lista(self):
+        lista = self.client.get(reverse('gerente_lista'))
+        self.assertContains(lista, 'pedro')
+        self.assertContains(lista, 'Ana Prueba')
+        self.assertContains(lista, 'Ve 1 de tus 3 empresas')
+        self.assertContains(lista, 'Empresa Uno')
+        for texto in ('Empresa Dos', 'Panaderia Luna', 'Quitar acceso', 'Agregar gerente', 'Desactivado'):
+            self.assertNotContains(lista, texto)
+        self.assertContains(lista, f'href="{self.editar}"', count=1)
+        self.assertContains(lista, f'href="{reverse("gerente_crear")}"', count=1)
+
+    def test_lista_con_un_desactivado_y_una_sola_empresa(self):
+        self.gerente.is_active = False
+        self.gerente.save()
+        self.client.force_login(self.otro)
+        lista = self.client.get(reverse('gerente_lista'))
+        self.assertContains(lista, 'Desactivado')
+        self.assertContains(lista, 'Ve tu única empresa')
+
+    def test_lista_del_superadministrador_no_dice_tus(self):
+        self.client.force_login(crear_usuario(Rol.SUPERADMIN, 'jefe'))
+        self.assertContains(self.client.get(reverse('gerente_lista')), 'Ve 2 de las 4 empresas')
+
+    def test_sin_gerentes(self):
+        UsuarioEmpresa.objects.filter(usuario=self.gerente).delete()
+        self.assertContains(self.client.get(reverse('gerente_lista')), 'Todavía no hay gerentes en tus empresas.')
+
+    def test_sin_empresas_se_pide_registrar_una(self):
+        self.client.force_login(crear_usuario(Rol.CONTADOR, 'recien_llegado'))
+        for nombre in ('gerente_lista', 'gerente_crear'):
+            with self.subTest(pantalla=nombre):
+                respuesta = self.client.get(reverse(nombre))
+                self.assertContains(respuesta, 'Primero registra una empresa.')
+                self.assertContains(respuesta, reverse('empresa_crear'))
+                self.assertNotContains(respuesta, 'name="usuario"')
+
+    def test_muchas_empresas_y_nombres_largos(self):
+        largo = 'N' * 150
+        for nombre in [largo] + [f'Sucursal {numero:02}' for numero in range(45)]:
+            servicios.asignar_empresa(
+                self.gerente, crear_empresa(nombre, 'unidades', TipoPeriodo.MENSUAL, usuario=self.contador)
+            )
+        with CaptureQueriesContext(connection) as consultas:
+            lista = self.client.get(reverse('gerente_lista'))
+        self.assertLess(len(consultas), 12)
+        self.assertContains(lista, 'Ve 47 de tus 49 empresas')
+        self.assertContains(lista, largo)
+        casillas = self.casillas(self.client.get(self.editar))
+        self.assertEqual(len(casillas), 49)
+        self.assertIn(largo, casillas)
+
+    # Editar empresas
+
+    def test_editar_marca_las_que_ya_ve(self):
+        pantalla = self.client.get(self.editar)
+        self.assertContains(pantalla, 'Empresas de pedro')
+        self.assertRegex(pantalla.content.decode(), r'<a[^>]*href="/gerentes/"[^>]*aria-current="page"')
+        self.assertEqual(self.casillas(pantalla), {
+            'Empresa Dos': (False, False), 'Empresa Tres': (False, False), 'Empresa Uno': (True, False),
+        })
+        self.comprobar_aviso(pantalla, visible=False)
+
+    def test_editar_agrega_y_quita_en_un_guardado(self):
+        respuesta = self.client.post(self.editar, {'empresas': [self.dos.pk, self.tres.pk]}, follow=True)
+        self.assertRedirects(respuesta, reverse('gerente_lista'))
+        self.assertContains(respuesta, 'Se guardaron las empresas de pedro.')
+        self.assertEqual(self.asignadas(), {'Empresa Dos', 'Empresa Tres', 'Panaderia Luna'})
+
+    def test_editar_con_una_empresa_ajena_o_que_no_existe_no_guarda_nada(self):
+        for malo in (self.ajena.pk, 999999, 'x'):
+            with self.subTest(valor=malo):
+                respuesta = self.client.post(self.editar, {'empresas': [self.dos.pk, malo]})
+                self.assertContains(respuesta, servicios.MENSAJE_EMPRESA_AJENA, count=1)
+                self.assertNotContains(respuesta, 'Panaderia Luna')
+                self.assertEqual(self.asignadas(), {'Empresa Uno', 'Panaderia Luna'})
+
+    def test_gerente_ajeno_da_404(self):
+        ajeno = crear_usuario(Rol.GERENTE, 'ajeno')
+        servicios.asignar_empresa(ajeno, self.ajena)
+        for usuario in (ajeno, crear_usuario(Rol.GERENTE, 'sin_empresas')):
+            with self.subTest(usuario=usuario.username):
+                antes = self.asignadas(usuario)
+                url = reverse('gerente_editar', args=[usuario.pk])
+                self.assertEqual(self.client.get(url).status_code, 404)
+                self.assertEqual(self.client.post(url, {'empresas': [self.uno.pk]}).status_code, 404)
+                self.assertEqual(self.asignadas(usuario), antes)
+
+    def test_desmarcar_todas_avisa_y_despues_guarda(self):
+        respuesta = self.client.post(self.editar, {})
+        self.assertContains(respuesta, self.AVISO_SIN_EMPRESAS)
+        self.comprobar_aviso(respuesta, visible=True)
+        self.assertEqual(self.marcadas(respuesta), set())
+        self.assertEqual(self.asignadas(), {'Empresa Uno', 'Panaderia Luna'})
+
+        respuesta = self.client.post(self.editar, {'confirmar_sin_empresas': '1'}, follow=True)
+        self.assertRedirects(respuesta, reverse('gerente_lista'))
+        self.assertEqual(self.asignadas(), {'Panaderia Luna'})
+        self.assertNotContains(self.client.get(reverse('gerente_lista')), 'pedro')
+        self.assertTrue(get_user_model().objects.get(username='pedro').is_active)
+        self.assertEqual(self.client.get(self.editar).status_code, 404)
+
+    def test_desactivado_solo_puede_perder_empresas(self):
+        servicios.asignar_empresa(self.gerente, self.dos)
+        self.gerente.is_active = False
+        self.gerente.save()
+        pantalla = self.client.get(self.editar)
+        self.assertContains(pantalla, 'está desactivado')
+        self.assertEqual(self.casillas(pantalla), {
+            'Empresa Dos': (True, False), 'Empresa Tres': (False, True), 'Empresa Uno': (True, False),
+        })
+        respuesta = self.client.post(self.editar, {'empresas': [self.uno.pk, self.tres.pk]})
+        self.assertContains(respuesta, servicios.MENSAJE_GERENTE_DESACTIVADO)
+        self.assertEqual(self.asignadas(), {'Empresa Uno', 'Empresa Dos', 'Panaderia Luna'})
+        self.assertRedirects(
+            self.client.post(self.editar, {'empresas': [self.uno.pk]}), reverse('gerente_lista')
+        )
+        self.assertEqual(self.asignadas(), {'Empresa Uno', 'Panaderia Luna'})
+
+    # Crear gerente
+
+    def test_crear_con_varias_empresas(self):
+        respuesta = self.crear([self.uno, self.tres])
+        self.assertRedirects(respuesta, reverse('gerente_lista'), fetch_redirect_response=False)
+        self.assertContains(self.client.get(reverse('gerente_lista')), 'Gerente creado.')
+        nuevo = get_user_model().objects.get(username='nuevo')
+        self.assertEqual(self.asignadas(nuevo), {'Empresa Uno', 'Empresa Tres'})
+        self.assertTrue(nuevo.perfil.debe_cambiar_clave)
+
+    def test_crear_exige_una_empresa_propia(self):
+        for empresas, mensaje in (
+            ([], servicios.MENSAJE_FALTA_EMPRESA), ([self.uno, self.ajena], servicios.MENSAJE_EMPRESA_AJENA)
+        ):
+            with self.subTest(empresas=empresas):
+                respuesta = self.crear(empresas)
+                self.assertContains(respuesta, mensaje, count=1)
+                self.assertNotContains(respuesta, 'Panaderia Luna')
+                self.assertEqual(self.clave_mostrada(respuesta), self.TEMPORAL)
+                self.assertFalse(get_user_model().objects.filter(username='nuevo').exists())
+
+    def test_existente_avisa_sin_pedir_contrasenas_y_conserva_lo_marcado(self):
+        for clave in (self.TEMPORAL, ''):
+            with self.subTest(clave=clave):
+                aviso = self.crear([self.dos, self.tres], nombre='PEDRO', clave=clave)
+                self.assertContains(aviso, 'pedro ya existe y es gerente.')
+                self.assertContains(aviso, 'Darle acceso a las empresas marcadas')
+                self.assertIsNone(self.clave_mostrada(aviso))
+                self.assertNotContains(aviso, 'Contraseña temporal')
+                self.assertNotContains(aviso, 'error-campo')
+                self.assertNotContains(aviso, self.TEMPORAL)
+                self.assertNotContains(aviso, 'Panaderia Luna')
+                self.assertEqual(self.marcadas(aviso), {'Empresa Dos', 'Empresa Tres'})
+                self.assertEqual(self.asignadas(), {'Empresa Uno', 'Panaderia Luna'})
+
+        # El botón del aviso envía solo el usuario y las empresas: basta para guardar.
+        confirmar = re.search(r'name="confirmar" value="([^"]+)"', aviso.content.decode()).group(1)
+        respuesta = self.client.post(reverse('gerente_crear'), {
+            'usuario': 'PEDRO', 'empresas': [self.dos.pk, self.tres.pk], 'confirmar': confirmar,
+        }, follow=True)
+        self.assertRedirects(respuesta, reverse('gerente_lista'))
+        self.assertContains(respuesta, 'Se guardaron las empresas de pedro.')
+        self.assertEqual(self.asignadas(), {'Empresa Uno', 'Empresa Dos', 'Empresa Tres', 'Panaderia Luna'})
+        self.assertEqual(get_user_model().objects.filter(username__iexact='pedro').count(), 1)
+
+    def test_confirmar_sin_empresas_marcadas_tampoco_pide_contrasenas(self):
+        respuesta = self.crear([], nombre='pedro', clave='', confirmar='pedro')
+        self.assertContains(respuesta, servicios.MENSAJE_FALTA_EMPRESA, count=1)
+        self.assertContains(respuesta, 'Darle acceso a las empresas marcadas')
+        self.assertIsNone(self.clave_mostrada(respuesta))
+
+    def test_la_confirmacion_vale_solo_para_el_usuario_avisado(self):
+        lucia = crear_usuario(Rol.GERENTE, 'lucia')
+        respuesta = self.crear([self.dos], nombre='lucia', clave='', confirmar='pedro')
+        self.assertContains(respuesta, 'lucia ya existe y es gerente.')
+        self.assertEqual(self.asignadas(lucia), set())
+        # Con un nombre que no existe vuelve a ser un gerente nuevo. El aviso no traía la
+        # contraseña, así que se sugiere una y no se crea nada hasta que el contador la vea.
+        datos = {'usuario': 'nuevo', 'empresas': [self.dos.pk], 'confirmar': 'pedro'}
+        respuesta = self.client.post(reverse('gerente_crear'), datos)
+        self.assertContains(respuesta, forms.MENSAJE_CLAVE_SUGERIDA)
+        self.assertFalse(get_user_model().objects.filter(username='nuevo').exists())
+        clave = self.clave_mostrada(respuesta)
+        self.assertEqual(len(clave), 12)
+        self.client.post(reverse('gerente_crear'), {**datos, 'clave': clave})
+        self.assertTrue(get_user_model().objects.get(username='nuevo').check_password(clave))
+
+    # Contraseña temporal sugerida
+
+    def test_sugiere_una_contrasena_visible_distinta_cada_vez(self):
+        pantalla = self.client.get(reverse('gerente_crear'))
+        clave = self.clave_mostrada(pantalla)
+        self.assertRegex(clave, '^[A-Za-z0-9]{12}$')
+        self.assertNotEqual(clave, self.clave_mostrada(self.client.get(reverse('gerente_crear'))))
+        self.assertContains(
+            pantalla,
+            'Cópiala y dásela al gerente: después de crearlo no se vuelve a mostrar. '
+            'La cambiará la primera vez que entre.',
+        )
+        self.assertNotContains(pantalla, 'Repite la contraseña')
+        self.assertNotContains(pantalla, 'type="password"')
+        # El botón lo muestra el script: sin JavaScript no sale.
+        self.assertRegex(pantalla.content.decode(), r'<button type="button"[^>]*data-copiar="id_clave"[^>]* hidden>')
+
+    def test_la_sugerida_sirve_y_no_se_vuelve_a_mostrar(self):
+        clave = self.clave_mostrada(self.client.get(reverse('gerente_crear')))
+        respuesta = self.crear([self.uno], clave=clave)
+        self.assertNotIn(clave, respuesta.url)
+        self.assertNotIn(clave, str(dict(self.client.session)))
+        lista = self.client.get(respuesta.url)
+        self.assertContains(lista, 'Gerente creado.')
+        self.assertNotContains(lista, clave)
+        nuevo = get_user_model().objects.get(username='nuevo')
+        self.assertTrue(nuevo.check_password(clave))
+        self.assertNotIn(clave, nuevo.password)
+        self.assertTrue(nuevo.perfil.debe_cambiar_clave)
+
+    def test_un_error_conserva_la_misma_contrasena(self):
+        for nombre, empresas in (('', [self.uno]), ('con espacio', [self.uno]), ('nuevo', []), ('otro', [self.uno])):
+            with self.subTest(nombre=nombre, empresas=empresas):
+                respuesta = self.crear(empresas, nombre=nombre)
+                self.assertEqual(respuesta.status_code, 200)
+                self.assertEqual(self.clave_mostrada(respuesta), self.TEMPORAL)
+
+    def test_la_que_escribe_el_contador_tambien_se_valida(self):
+        for clave, motivo in (('12345678', 'completamente numérica'), ('Ab3', 'demasiado corta'),
+                              ('', servicios.MENSAJE_FALTA_CLAVE)):
+            with self.subTest(clave=clave):
+                respuesta = self.crear([self.uno], clave=clave)
+                self.assertContains(respuesta, motivo)
+                self.assertEqual(self.clave_mostrada(respuesta), clave)
+                self.assertFalse(get_user_model().objects.filter(username='nuevo').exists())
+
+    def test_la_pagina_no_queda_en_la_cache(self):
+        for respuesta in (self.client.get(reverse('gerente_crear')), self.crear([]), self.crear([self.uno])):
+            with self.subTest(estado=respuesta.status_code):
+                self.assertIn('no-store', respuesta['Cache-Control'])
+
+    def test_la_contrasena_no_sale_en_el_informe_de_un_error(self):
+        """El informe que Django arma con un error 500 trae lo enviado y las variables."""
+        informes = []
+
+        def guardar(sender, request, **kwargs):
+            informe = ExceptionReporter(request, *sys.exc_info())
+            informes.extend([informe.get_traceback_text(), informe.get_traceback_html()])
+
+        got_request_exception.connect(guardar)
+        self.addCleanup(got_request_exception.disconnect, guardar)
+        self.client.raise_request_exception = False
+        with patch('core.servicios.asignar_empresa', side_effect=RuntimeError('falla simulada')):
+            with self.assertLogs('django.request', 'ERROR') as registro:
+                self.assertEqual(self.crear([self.uno]).status_code, 500)
+        self.assertEqual(len(informes), 2)
+        for texto in informes + registro.output:
+            self.assertIn('nuevo' if texto in registro.output else 'falla simulada', texto)
+            self.assertNotIn(self.TEMPORAL, texto)
 
 
 class DatosPresupuesto:

@@ -9,11 +9,15 @@ from django.core.exceptions import ValidationError
 from calculos.servicios import HORIZONTE_MAXIMO, HORIZONTE_MINIMO
 from core.models import Empresa
 from core.servicios import (
+    MENSAJE_EMPRESA_AJENA,
     MENSAJE_FALTA_CLAVE,
+    MENSAJE_FALTA_EMPRESA,
     MENSAJE_PRIMER_PRODUCTO,
     buscar_usuario,
     categoria_tiene_datos_como_linea,
     empresa_tiene_datos,
+    es_gerente_activo,
+    generar_clave_temporal,
     validar_clave_nueva,
 )
 
@@ -401,38 +405,91 @@ class CambiarClaveForm(PasswordChangeForm):
                 self.add_error(password_field_name, error)
 
 
-# HU-01 (TI-01.6): el contador agrega un gerente a una empresa suya.
+# HU-01 (TI-01.6) y F-A16 (TI-00.6): el contador crea gerentes y elige qué empresas suyas ven.
 
-MENSAJE_CLAVES_DISTINTAS = "Las dos contraseñas no coinciden."
+MENSAJE_CLAVE_SUGERIDA = "Es un gerente nuevo: copia esta contraseña y vuelve a enviar."
+
+
+class CasillasEmpresas(forms.CheckboxSelectMultiple):
+    """Una casilla por empresa. Las de "bloqueadas" (sus pk) no se pueden marcar."""
+
+    bloqueadas = frozenset()
+
+    def create_option(self, name, value, *args, **kwargs):
+        opcion = super().create_option(name, value, *args, **kwargs)
+        if getattr(value, "value", value) in self.bloqueadas:
+            opcion["attrs"]["disabled"] = True
+        return opcion
+
+
+class CampoEmpresas(forms.ModelMultipleChoiceField):
+    """Las empresas que verá el gerente. Una ajena se rechaza sin decir cuál es."""
+
+    widget = CasillasEmpresas
+    default_error_messages = {
+        "required": MENSAJE_FALTA_EMPRESA,
+        "invalid_choice": MENSAJE_EMPRESA_AJENA,
+        "invalid_pk_value": MENSAJE_EMPRESA_AJENA,
+    }
+
+    def __init__(self, **kwargs):
+        # Las opciones las pone cada formulario, según el usuario conectado.
+        super().__init__(queryset=Empresa.objects.none(), label="Empresas que verá en la app", **kwargs)
+
+
+class EmpresasGerenteForm(forms.Form):
+    """Las empresas de un gerente que ya existe. Puede quedarse sin ninguna."""
+
+    empresas = CampoEmpresas(required=False)
+
+    def __init__(self, empresas, gerente, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        campo = self.fields["empresas"]
+        campo.queryset = empresas
+        campo.initial = set(
+            empresas.filter(pk__in=gerente.empresas_asignadas.values("empresa")).values_list("pk", flat=True)
+        )
+        if not gerente.is_active:
+            # D-H7: a un gerente desactivado no se le dan empresas nuevas.
+            campo.widget.bloqueadas = set(empresas.values_list("pk", flat=True)) - campo.initial
 
 
 class GerenteForm(forms.Form):
-    """Si el gerente ya existe, basta su usuario; la contraseña solo se usa para uno nuevo."""
+    """Un gerente nuevo. Si el usuario ya es un gerente activo, queda en gerente_existente
+    y no se le muestra ninguna contraseña: la pantalla pregunta si se le da acceso."""
+
+    gerente_existente = None
 
     usuario = forms.CharField(
-        label="Usuario del gerente",
-        max_length=150,
-        help_text="Si el gerente ya existe, escribe solo su usuario y elige la empresa.",
+        label="Usuario", max_length=150, widget=forms.TextInput(attrs={"autocomplete": "off"}),
     )
-    empresa = forms.ModelChoiceField(label="Empresa", queryset=Empresa.objects.none())
-    clave1 = forms.CharField(
-        label="Contraseña temporal", required=False, strip=False, widget=forms.PasswordInput,
-        help_text="Solo para un gerente nuevo. Deberá cambiarla la primera vez que entre.",
+    # Se ve a propósito, solo antes de crear: el contador la copia y se la da al gerente.
+    # Al abrir la pantalla trae una sugerida; si hay un error, sigue la que se envió.
+    clave = forms.CharField(
+        label="Contraseña temporal", required=False, strip=False, initial=generar_clave_temporal,
+        widget=forms.TextInput(attrs={
+            "autocomplete": "off", "autocapitalize": "none", "spellcheck": "false",
+        }),
+        help_text=(
+            "Cópiala y dásela al gerente: después de crearlo no se vuelve a mostrar. "
+            "La cambiará la primera vez que entre."
+        ),
     )
-    clave2 = forms.CharField(
-        label="Repite la contraseña", required=False, strip=False, widget=forms.PasswordInput,
-    )
+    empresas = CampoEmpresas()
 
     def __init__(self, empresas, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["empresa"].queryset = empresas
+        self.fields["empresas"].queryset = empresas
 
     def clean(self):
         datos = super().clean()
         nombre = datos.get("usuario")
-        if not nombre or buscar_usuario(nombre) is not None:
+        existente = buscar_usuario(nombre)
+        if existente is not None and es_gerente_activo(existente):
+            self.gerente_existente = existente
+        if not nombre or existente is not None:
             # Gerente existente: no se le cambia la contraseña (solo el superadministrador puede).
-            datos["clave1"] = ""
+            datos["clave"] = ""
             return datos
         Usuario = get_user_model()
         try:
@@ -440,16 +497,20 @@ class GerenteForm(forms.Form):
                 validador(nombre)
         except ValidationError as error:
             self.add_error("usuario", error)
-        clave1, clave2 = datos.get("clave1"), datos.get("clave2")
-        if not clave1:
-            self.add_error("clave1", MENSAJE_FALTA_CLAVE)
-        elif clave1 != clave2:
-            self.add_error("clave2", MENSAJE_CLAVES_DISTINTAS)
+        clave = datos.get("clave")
+        if "clave" not in self.data:
+            # Viene del aviso de un gerente existente, que no trae contraseña, con otro
+            # usuario. Se sugiere una y no se crea nada hasta que el contador la vea.
+            self.data = self.data.copy()
+            self.data["clave"] = generar_clave_temporal()
+            self.add_error("clave", MENSAJE_CLAVE_SUGERIDA)
+        elif not clave:
+            self.add_error("clave", MENSAJE_FALTA_CLAVE)
         else:
             try:
-                validate_password(clave1, user=Usuario(username=nombre))
+                validate_password(clave, user=Usuario(username=nombre))
             except ValidationError as error:
-                self.add_error("clave1", error)
+                self.add_error("clave", error)
         return datos
 
 

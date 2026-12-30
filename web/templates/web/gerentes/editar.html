@@ -1,0 +1,49 @@
+{% extends "web/base.html" %}
+
+{% block titulo %}Editar empresas | Predicont{% endblock %}
+
+{% block ruta %}Gerentes{% endblock %}
+
+{% block contenido %}
+
+<div class="encabezado-pagina">
+    <div>
+        <p class="migas"><a class="enlace" href="{% url 'gerente_lista' %}">Gerentes</a> / Editar empresas</p>
+        <h1 class="titulo-pagina texto-largo">Empresas de {{ gerente.username }}</h1>
+        <p class="descripcion-pagina">Marca las que puede ver y desmarca las que no.</p>
+    </div>
+</div>
+
+<div class="tarjeta formulario-empresa formulario-gerente">
+    <form method="post" novalidate>
+        {% csrf_token %}
+
+        {% for error in form.non_field_errors %}<div class="aviso aviso-error" role="alert">{{ error }}</div>{% endfor %}
+
+        {% if not gerente.is_active %}
+        <div class="aviso aviso-info">
+            <span class="aviso-icono" aria-hidden="true">i</span>
+            <div>
+                <strong>Este gerente está desactivado.</strong>
+                Puedes quitarle empresas, pero no darle nuevas.
+            </div>
+        </div>
+        {% endif %}
+
+        {% include "web/gerentes/_casillas.html" with campo=form.empresas %}
+
+        {# Con JavaScript sale en el momento y basta guardar una vez; sin él, lo muestra el servidor al guardar. #}
+        <div class="aviso aviso-error aviso-sin-empresas" role="alert" data-aviso-sin-empresas{% if not avisar_sin_empresas %} hidden{% endif %}>
+            <span>Sin ninguna empresa, no verá nada en la app y dejará de salir en tu lista. Su cuenta no se borra.
+            <noscript>Para confirmarlo, guarda otra vez.</noscript></span>
+            <input type="hidden" name="confirmar_sin_empresas" value="1"{% if not avisar_sin_empresas %} disabled{% endif %}>
+        </div>
+
+        <div class="acciones-formulario">
+            <button type="submit" class="boton boton-amarillo boton-grande">Guardar cambios</button>
+            <a href="{% url 'gerente_lista' %}" class="boton boton-secundario boton-grande">Cancelar</a>
+        </div>
+    </form>
+</div>
+
+{% endblock %}
