@@ -344,19 +344,21 @@ class DescuentosForm(forms.Form):
         return {clave: self.cleaned_data.get(campo) for campo, clave in self._claves.items()}
 
 
-MENSAJE_HORIZONTE = (
-    f"El horizonte debe ser de {HORIZONTE_MINIMO} a {HORIZONTE_MAXIMO} periodos."
-)
+MENSAJE_HORIZONTE = f"Escribe un número entero de {HORIZONTE_MINIMO} a {HORIZONTE_MAXIMO}."
 
 
 class HorizonteForm(forms.Form):
-    """Cuantos periodos se proyectan (HU-09)."""
+    """Cuantos periodos se proyectan (HU-09). El texto de la casilla lo pone la plantilla: "Meses a proyectar".
+
+    Es una casilla de texto con teclado de numeros: en una de tipo number el
+    navegador borra lo que no es un numero, y con un error debe seguir a la vista.
+    """
 
     horizonte = forms.IntegerField(
-        label="Periodos a proyectar",
+        widget=forms.TextInput(attrs={"inputmode": "numeric", "autocomplete": "off"}),
         min_value=HORIZONTE_MINIMO,
         max_value=HORIZONTE_MAXIMO,
-        help_text=f"De {HORIZONTE_MINIMO} a {HORIZONTE_MAXIMO} periodos.",
+        help_text=f"De {HORIZONTE_MINIMO} a {HORIZONTE_MAXIMO}",
         error_messages={
             "required": MENSAJE_HORIZONTE,
             "invalid": MENSAJE_HORIZONTE,

@@ -1,5 +1,6 @@
 {% comment %}
-Aviso según la confiabilidad (HU-11, TI-11.2). Lo usan "Resumen" y "Cómo se calculó" (F-A21).
+Aviso según la confiabilidad (HU-11, TI-11.2). Lo usan "Resumen" y las dos pestañas de "Proyección" (F-A21).
+Con "en_proyeccion" no lleva el botón para ir a proyectar, porque ya se está en esa pantalla.
 {% endcomment %}
     {# Alta y Media no llevan aviso. Sin nivel, la proyección es anterior a HU-11. #}
     {% if confiabilidad.nivel != 'ALTA' and confiabilidad.nivel != 'MEDIA' %}
@@ -15,7 +16,7 @@ Aviso según la confiabilidad (HU-11, TI-11.2). Lo usan "Resumen" y "Cómo se ca
             {% else %}
             <strong>Esta proyección no tiene su confiabilidad calculada.</strong>
             Se guardó con una versión anterior del sistema. Proyecta otra vez para verla.
-            <a class="boton boton-secundario boton-pequeno" href="{% url 'proyeccion_unidades' %}?empresa={{ empresa.pk }}">Ir a proyectar otra vez</a>
+            {% if not en_proyeccion %}<a class="boton boton-secundario boton-pequeno" href="{% url 'proyeccion_unidades' %}?empresa={{ empresa.pk }}">Ir a proyectar otra vez</a>{% endif %}
             {% endif %}
         </div>
     </div>

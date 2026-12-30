@@ -3,6 +3,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from functools import wraps
 from itertools import count, groupby
 from math import ceil, floor
+from types import SimpleNamespace
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -433,9 +434,24 @@ def _datos_confiabilidad(r2, nivel):
     }
 
 
+def _sin_cero_negativo(valor):
+    """El mismo valor, o 0 si con 4 decimales se vería 0,0000: así nunca sale "−0,0000".
+
+    Al dividir, un 0 puede quedar como −0,00…01 por la precisión de Decimal.
+    """
+    return Decimal(0) if Decimal(cuatro_decimales(valor).replace(',', '.')) == 0 else valor
+
+
 def _coeficiente(valor):
     """Solo presentación: a o b con 4 decimales, como en la ecuación, y el signo "−"."""
-    return cuatro_decimales(valor).replace('-', '−')
+    return cuatro_decimales(_sin_cero_negativo(valor)).replace('-', '−')
+
+
+def _ecuacion(recta):
+    """texto_ecuacion con el signo "−" y sin ceros negativos. Recibe la recta o la proyección guardada."""
+    return texto_ecuacion(SimpleNamespace(
+        a=_sin_cero_negativo(recta.a), b=_sin_cero_negativo(recta.b)
+    )).replace('-', '−')
 
 
 def _ejemplo_proyeccion(recta, etiquetas):
@@ -445,15 +461,16 @@ def _ejemplo_proyeccion(recta, etiquetas):
     decimales son solo para mostrarlas. Un resultado negativo se muestra tal cual.
     """
     (proyectado,) = proyectar(recta.a, recta.b, recta.n, 1, etiquetas)
-    exacto = valores_tendencia(recta.a, recta.b, proyectado.numero)[-1]
+    exacto = _sin_cero_negativo(valores_tendencia(recta.a, recta.b, proyectado.numero)[-1])
+    b = _sin_cero_negativo(recta.b)
     # El signo va aparte: entre −1 y 0 la parte entera es 0 y no lo lleva.
     signo = '−' if exacto < 0 else ''
     return {
         'periodo': _en_frase(proyectado.etiqueta),
         'x': proyectado.numero,
         'cuenta': (
-            f"{_coeficiente(recta.a)} {'−' if recta.b < 0 else '+'} "
-            f"{cuatro_decimales(abs(recta.b))} × {proyectado.numero}"
+            f"{_coeficiente(recta.a)} {'−' if b < 0 else '+'} "
+            f"{cuatro_decimales(abs(b))} × {proyectado.numero}"
         ),
         'exacto': f'{signo}{_suma_de_cuadrados(abs(exacto))}',
         'unidades': _con_menos(proyectado.unidades),
@@ -517,10 +534,9 @@ def proyeccion(request):
         },
         a_texto=_coeficiente(recta.a),
         b_texto=_coeficiente(recta.b),
-        # Con a negativa, texto_ecuacion deja el guion del teclado.
-        ecuacion=texto_ecuacion(recta).replace('-', '−'),
+        ecuacion=_ecuacion(recta),
         ejemplo=_ejemplo_proyeccion(recta, historial['etiquetas']),
-        interpretacion=interpretar_recta(recta.b),
+        interpretacion=interpretar_recta(_sin_cero_negativo(recta.b)),
         confiabilidad={
             **_datos_confiabilidad(resultado_r2.r2, resultado_r2.confiabilidad),
             'suma_residuos': _suma_de_cuadrados(resultado_r2.suma_residuos),
@@ -713,7 +729,7 @@ def _datos_grafico(proyeccion):
         'reales': dibujar('real'),
         'proyectados': dibujar('proyectado'),
         'escala': '1' if columna > 14 else '0.6',  # Con muchos periodos, puntos más pequeños.
-        'ecuacion': texto_ecuacion(proyeccion),
+        'ecuacion': _ecuacion(proyeccion),
         'filas': [
             {'nombre': nombre, 'x': punto['numero'], 'real': _unidades_o_vacio(punto['real']),
              # En un periodo proyectado, lo que marca la recta es lo proyectado: redondearla
@@ -754,8 +770,8 @@ def _datos_referencia(vigente, form=None):
     """
     datos = {
         'form': form or ReferenciaForm(vigente.presupuesto),
-        'a_oficial': cuatro_decimales(vigente.a).replace('-', '−'),
-        'b_oficial': cuatro_decimales(vigente.b).replace('-', '−'),
+        'a_oficial': _coeficiente(vigente.a),
+        'b_oficial': _coeficiente(vigente.b),
         'hay_guardados': _hay_referencia(vigente.presupuesto),
     }
     referencia = obtener_proyeccion_referencia(vigente)
@@ -809,6 +825,47 @@ def _guardar_referencia(presupuesto, form):
     return False
 
 
+def _pendiente_corta(b):
+    """Solo presentación: b con su signo y 1 decimal (+7,3). Un 0 va sin signo ni decimales.
+
+    Con una b tan pequeña que se vería 0,0 van 4 decimales, para no decir que no cambia.
+    """
+    if _sin_cero_negativo(b) == 0:
+        return '0'
+    corta = abs(b).quantize(Decimal('0.1'), rounding=ROUND_HALF_UP)
+    if corta:
+        entero, decimal = str(corta).split('.')
+        texto = f'{_sin_decimales(entero)},{decimal}'
+    else:
+        texto = cuatro_decimales(abs(b))
+    return f"{'−' if b < 0 else '+'}{texto}"
+
+
+def _tarjetas_resultado(vigente, detalles, confiabilidad):
+    """Las tres tarjetas de arriba: total, cambio por periodo y confiabilidad (F-A21).
+
+    Todo sale de la proyección guardada, no del historial de hoy.
+    """
+    empresa = vigente.presupuesto.empresa
+    primero, ultimo = _en_frase(detalles[0].etiqueta), _en_frase(detalles[-1].etiqueta)
+    r2 = confiabilidad['r2']
+    return [
+        {
+            'valor': f'{_sin_decimales(sum(d.unidades for d in detalles))} {empresa.unidad_medida}',
+            'detalle': f'en total, en {primero}' if len(detalles) == 1
+            else f'en total, de {primero} a {ultimo}',
+        },
+        {
+            'valor': f'{_pendiente_corta(vigente.b)} {empresa.unidad_medida}',
+            'detalle': f"cada {PALABRAS_PERIODO[empresa.tipo_periodo]['uno']}, en promedio",
+        },
+        {
+            'valor': confiabilidad['nombre'] or 'Sin calcular',
+            'detalle': f'confiabilidad (R² = {r2})' if r2 else 'confiabilidad',
+        },
+    ]
+
+
 def _datos_vigente(presupuesto, form_referencia=None):
     """Lo que "Proyección de unidades" muestra de la proyección vigente; {} si no hay ninguna.
 
@@ -820,7 +877,10 @@ def _datos_vigente(presupuesto, form_referencia=None):
         return {}
     periodos = obtener_distribucion(vigente)
     detalles = [periodo['total'] for periodo in periodos]
+    confiabilidad = _datos_confiabilidad(vigente.r2, confiabilidad_guardada(vigente))
     datos = {
+        'tarjetas': _tarjetas_resultado(vigente, detalles, confiabilidad),
+        'confiabilidad': confiabilidad,
         'filas': [
             {'etiqueta': d.etiqueta, 'x': d.numero_periodo,
              'unidades': _sin_decimales(d.unidades), 'negativo': False}
@@ -925,6 +985,11 @@ def proyeccion_unidades(request):
         contexto.update(_datos_vigente(presupuesto, form_referencia), error=str(error))
         return render(request, 'web/proyeccion/unidades.html', contexto)
 
+    contexto['registradas'] = {
+        'cantidad': len(y),
+        'desde': _en_frase(historial['etiquetas'][0]),
+        'hasta': _en_frase(historial['etiquetas'][-1]),
+    }
     if request.method == 'POST' and form_referencia is None:
         form = HorizonteForm(request.POST)
         if form.is_valid():
@@ -957,6 +1022,10 @@ def proyeccion_unidades(request):
                         total=_sin_decimales(sum(v.unidades for v in valores)),
                         advertencias=advertencias_proyeccion(valores),
                     )
+        if form.errors:
+            # El ultimo resultado se sigue viendo, y la casilla conserva lo que se escribio (F-A21).
+            contexto.update(_datos_vigente(presupuesto))
+            _cursor_en_error(form)
     else:
         form = HorizonteForm(initial={'horizonte': presupuesto.horizonte})
         contexto.update(_datos_vigente(presupuesto, form_referencia))
@@ -1468,7 +1537,7 @@ def resumen(request):
         aviso=aviso,
         detalle_aviso=detalle,
         faltantes=_faltantes(datos['periodos']),
-        ecuacion=texto_ecuacion(vigente),
+        ecuacion=_ecuacion(vigente),
         confiabilidad=_datos_confiabilidad(vigente.r2, confiabilidad_guardada(vigente)),
         filas=[
             {
@@ -1637,10 +1706,10 @@ def _clave_campo(clave):
 
 # Cómo se nombra cada tipo de periodo en los textos de las pantallas (F-A19).
 PALABRAS_PERIODO = {
-    TipoPeriodo.SEMANAL: {'uno': 'semana', 'varios': 'semanas', 'femenino': True, 'ejemplo': 'Semana 1'},
-    TipoPeriodo.MENSUAL: {'uno': 'mes', 'varios': 'meses', 'femenino': False, 'ejemplo': 'Enero'},
-    TipoPeriodo.TRIMESTRAL: {'uno': 'trimestre', 'varios': 'trimestres', 'femenino': False, 'ejemplo': 'T1'},
-    TipoPeriodo.ANUAL: {'uno': 'año', 'varios': 'años', 'femenino': False, 'ejemplo': '2026'},
+    TipoPeriodo.SEMANAL: {'uno': 'semana', 'varios': 'semanas', 'ventas': 'semanales', 'femenino': True, 'ejemplo': 'Semana 1'},
+    TipoPeriodo.MENSUAL: {'uno': 'mes', 'varios': 'meses', 'ventas': 'mensuales', 'femenino': False, 'ejemplo': 'Enero'},
+    TipoPeriodo.TRIMESTRAL: {'uno': 'trimestre', 'varios': 'trimestres', 'ventas': 'trimestrales', 'femenino': False, 'ejemplo': 'T1'},
+    TipoPeriodo.ANUAL: {'uno': 'año', 'varios': 'años', 'ventas': 'anuales', 'femenino': False, 'ejemplo': '2026'},
 }
 
 
