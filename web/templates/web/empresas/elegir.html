@@ -1,0 +1,45 @@
+{% extends "web/base.html" %}
+{% comment %}
+Elegir una empresa con tarjetas (F-A19). Se ve solo si no hay una empresa fijada.
+La extiende la pantalla empresas.html de cada opción del menú, que llena los bloques
+titulo, ruta, encabezado, descripcion, resumen (debajo del nombre), detalle (el resto
+de la tarjeta) y sin_empresas. La vista pasa "tarjetas", cada una con su "empresa", y
+"destino", el nombre de la URL que abre la tarjeta.
+{% endcomment %}
+
+{% block contenido %}
+
+<div class="encabezado-pagina">
+    <div>
+        <h1 class="titulo-pagina">{% block encabezado %}{% endblock %}</h1>
+        {% if tarjetas %}<p class="descripcion-pagina">{% block descripcion %}{% endblock %}</p>{% endif %}
+    </div>
+</div>
+
+{% if tarjetas %}
+    <div class="rejilla-empresas">
+        {% for tarjeta in tarjetas %}
+        <a class="tarjeta-elegir" href="{% url destino tarjeta.empresa.pk %}">
+            <span class="cabecera-numerada">
+                <span class="cuadro-numero" aria-hidden="true">{{ tarjeta.empresa.nombre|first|upper }}</span>
+                <span class="cabecera-numerada-texto">
+                    <strong>{{ tarjeta.empresa.nombre }}</strong>
+                    <span>{% block resumen %}{% endblock %}</span>
+                </span>
+                {% include "web/_icono.html" with nombre="abrir" %}
+            </span>
+            {% block detalle %}{% endblock %}
+        </a>
+        {% endfor %}
+    </div>
+{% else %}
+    <div class="aviso aviso-info">
+        <span class="aviso-icono" aria-hidden="true">i</span>
+        <div>
+            <strong>Todavía no hay empresas registradas.</strong>
+            <a href="{% url 'empresa_crear' %}">Registra la primera empresa</a> {% block sin_empresas %}{% endblock %}
+        </div>
+    </div>
+{% endif %}
+
+{% endblock %}

@@ -184,6 +184,51 @@ document.addEventListener('DOMContentLoaded', function () {
         window.addEventListener('pageshow', actualizar);
     });
 
+    // Subtotal de cada categoría y total del periodo, al agregar o editar uno (F-A19).
+    // Son solo una ayuda: sin JavaScript no se ven, y el servidor valida cada número.
+    function unidades(campo) {
+        var limpio = campo.value.replace(/\s/g, '');
+        if (limpio === '') return 0;
+        return /^\d+$/.test(limpio) ? Number(limpio) : NaN;
+    }
+
+    document.querySelectorAll('[data-suma-unidades]').forEach(function (formulario) {
+        var medida = formulario.dataset.sumaUnidades;
+        var total = formulario.querySelector('[data-total]');
+        var cuadros = Array.from(formulario.querySelectorAll('.cuadro-categoria'));
+
+        function mostrar(salida, suma) {
+            // Con un número mal escrito no hay suma: se pone "—", no un total equivocado.
+            salida.textContent = isNaN(suma)
+                ? '—'
+                : String(suma).replace(/\B(?=(\d{3})+$)/g, ' ') + ' ' + medida;
+        }
+
+        function actualizar() {
+            var sumaTotal = cuadros.reduce(function (acumulado, cuadro) {
+                var suma = Array.from(cuadro.querySelectorAll('input')).reduce(function (parcial, campo) {
+                    return parcial + unidades(campo);
+                }, 0);
+                var salida = cuadro.querySelector('[data-subtotal]');
+                mostrar(salida, suma);
+                salida.hidden = false;
+                return acumulado + suma;
+            }, 0);
+            mostrar(total.querySelector('strong'), sumaTotal);
+            total.hidden = false;
+        }
+
+        formulario.addEventListener('input', actualizar);
+        actualizar();
+        // Al volver con «Atrás», el navegador puede reponer lo escrito después de cargar.
+        window.addEventListener('pageshow', actualizar);
+    });
+
+    // La gráfica del historial empieza en lo más reciente, que está a la derecha.
+    document.querySelectorAll('[data-al-final]').forEach(function (cuadro) {
+        cuadro.scrollLeft = cuadro.scrollWidth;
+    });
+
     // Abrir y cerrar el menú lateral en pantallas pequeñas.
     var botonMenu = document.querySelector('[data-abrir-menu]');
 

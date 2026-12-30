@@ -19,7 +19,7 @@
 {% if tarjetas %}
     {% include "web/empresas/_leyenda.html" %}
     <div class="rejilla-empresas">
-        {% for tarjeta in tarjetas %}{% include "web/empresas/_tarjeta.html" %}{% endfor %}
+        {% for tarjeta in tarjetas %}{% include "web/empresas/_tarjeta.html" with con_fijar=True %}{% endfor %}
     </div>
 {% else %}
     <div class="aviso aviso-info">

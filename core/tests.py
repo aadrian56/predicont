@@ -48,6 +48,8 @@ from .servicios import (
     cambiar_clave_temporal,
     cambiar_modo_participacion,
     categoria_tiene_datos_como_linea,
+    categorias_con_datos_como_linea,
+    categorias_por_empresa,
     crear_categoria,
     crear_empresa,
     crear_gerente,
@@ -64,15 +66,22 @@ from .servicios import (
     guardar_empresas_gerente,
     guardar_porcentaje_contado,
     guardar_precios,
+    historial_por_empresa,
     lineas_sin_precio,
+    lineas_venta,
     marcar_clave_temporal,
     numeros_panel,
     obtener_disponibilidad,
     obtener_historial,
     obtener_precios,
+    periodo_anterior,
+    periodos_con_ventas,
+    precios_por_empresa,
     presupuesto_principal,
     quitar_empresa,
+    resumen_historial,
     resumen_presupuesto,
+    sugerir_etiqueta,
     rol_usuario,
     tarjetas_empresas,
     texto_ecuacion,
@@ -478,6 +487,40 @@ class CategoriasProductosTests(TestCase):
         self.assertFalse(categoria_tiene_datos_como_linea(bebidas))
         crear_producto(bebidas, "Agua")
         self.assertEqual(bebidas.productos.count(), 2)
+
+    def test_categorias_con_datos_como_linea(self):
+        """F-A19: las de toda la empresa en una sola consulta, sin contar los datos de sus productos."""
+        periodo = PeriodoHistorico.objects.create(presupuesto=self.presupuesto, numero=1, etiqueta="E")
+        libre, venta, precio, manual, con_producto, ajena = (
+            crear_categoria(self.empresa, nombre) for nombre in ("A", "B", "C", "D", "E", "F")
+        )
+        VentaHistorica.objects.create(periodo=periodo, categoria=venta, unidades=0)
+        for categoria in (precio, ajena):
+            PrecioLinea.objects.create(presupuesto=self.presupuesto, categoria=categoria, precio=1)
+        ParticipacionManual.objects.create(
+            presupuesto=self.presupuesto, categoria=manual, porcentaje=Decimal("1")
+        )
+        VentaHistorica.objects.create(
+            periodo=periodo, categoria=con_producto,
+            producto=crear_producto(con_producto, "P"), unidades=5,
+        )
+        with self.assertNumQueries(1):
+            con_datos = categorias_con_datos_como_linea([libre, venta, precio, manual, con_producto])
+        self.assertEqual(con_datos, {venta.pk, precio.pk, manual.pk})
+        self.assertEqual(categorias_con_datos_como_linea([]), set())
+
+    def test_categorias_por_empresa(self):
+        """F-A19: en el orden recibido, con sus nombres en orden y las mismas consultas para todas."""
+        for nombre in ("Zapatos", "Abrigos"):
+            crear_categoria(self.empresa, nombre)
+        vacia = crear_empresa("Sin nada", "cajas", TipoPeriodo.MENSUAL)
+        with self.assertNumQueries(1):
+            filas = categorias_por_empresa([vacia, self.empresa])
+        self.assertEqual(filas, [
+            {"empresa": vacia, "categorias": []},
+            {"empresa": self.empresa, "categorias": ["Zapatos", "Abrigos"]},
+        ])
+
 
 class PreciosTests(TestCase):
     """HU-05 (TI-05.1): precios por linea del presupuesto."""
@@ -1191,6 +1234,146 @@ class PruebaServiciosHistorial(TestCase):
 
 
 # Distribución por línea y recálculo (HU-13, TI-13.2).
+
+
+class PruebaPantallasHistorial(TestCase):
+    """F-A19 (TI-00.6): lo que leen las pantallas del historial de ventas."""
+
+    def setUp(self):
+        self.empresa = crear_empresa("Taller Norte", "cajas", TipoPeriodo.MENSUAL)
+        self.presupuesto = self.empresa.presupuestos.get()
+        self.ropa = crear_categoria(self.empresa, "Ropa")
+        self.pan = crear_categoria(self.empresa, "Pan")
+
+    def registrar(self, *periodos):
+        """Cada periodo: (nombre, unidades de Ropa, unidades de Pan); None es un dato vacío."""
+        for nombre, *unidades in periodos:
+            periodo = PeriodoHistorico.objects.create(
+                presupuesto=self.presupuesto, etiqueta=nombre,
+                numero=self.presupuesto.periodos_historicos.count() + 1,
+            )
+            for categoria, valor in zip((self.ropa, self.pan), unidades):
+                if valor is not None:
+                    VentaHistorica.objects.create(periodo=periodo, categoria=categoria, unidades=valor)
+
+    def resumen(self):
+        filas = periodos_con_ventas(self.presupuesto, lineas_venta(self.empresa))
+        with self.assertNumQueries(0):
+            resumen = resumen_historial(filas)
+        mejor = resumen["mejor"]
+        return [fila["total"] for fila in filas], resumen["total"], mejor and mejor["periodo"].etiqueta
+
+    def test_totales_y_mejor_periodo(self):
+        self.registrar(("A", 10, 5), ("B", 20, 1), ("C", 3, 4))
+        self.assertEqual(self.resumen(), ([15, 21, 7], 43, "B"))
+
+    def test_si_dos_empatan_el_mas_reciente(self):
+        self.registrar(("A", 10, 5), ("B", 7, 8), ("C", 1, 1))
+        self.assertEqual(self.resumen(), ([15, 15, 2], 32, "B"))
+
+    def test_un_dato_vacio_no_suma_y_sin_ninguno_no_hay_total(self):
+        self.registrar(("A", 10, None), ("B", None, None), ("C", 0, None))
+        self.assertEqual(self.resumen(), ([10, None, 0], 10, "A"))
+
+    def test_sin_ventas_no_hay_mejor_periodo(self):
+        self.assertEqual(self.resumen(), ([], None, None))
+        self.registrar(("A", 0, 0), ("B", 0, 0))
+        self.assertEqual(self.resumen(), ([0, 0], 0, None))
+
+    def test_periodo_anterior(self):
+        self.registrar(("Mayo", 10, None), ("Junio", 20, 0))
+        self.assertIsNone(periodo_anterior(self.presupuesto, 1))
+        self.assertEqual(
+            periodo_anterior(self.presupuesto, 2),
+            {"etiqueta": "Mayo", "unidades": {(self.ropa.pk, None): 10}},
+        )
+        # Al agregar: el que sigue todavía no existe.
+        self.assertEqual(
+            periodo_anterior(self.presupuesto, 3),
+            {"etiqueta": "Junio", "unidades": {(self.ropa.pk, None): 20, (self.pan.pk, None): 0}},
+        )
+
+    def test_sugerir_etiqueta(self):
+        casos = (
+            (["Mayo", "Junio"], "Julio"),
+            (["Noviembre 2026", "Diciembre 2026"], "Enero 2027"),
+            (["Semana 9", "Semana 10"], "Semana 11"),
+            (["T05", "T06"], "T07"),
+            (["2025", "2026"], "2027"),
+            # "Periodo" es también el nombre de relleno: aquí sí sigue la forma.
+            (["Periodo 1", "Periodo 2"], "Periodo 3"),
+            (["Periodo 7", "Periodo 8"], "Periodo 9"),
+            # Aquí la función solo devuelve el de relleno.
+            (["Feria", "Rebajas"], ""),
+            (["Periodo 2", "Periodo 1"], ""),
+            (["Abril", "Junio"], ""),
+            (["T" * 58 + "98", "T" * 58 + "99"], ""),  # El que sigue no entra en 60 letras.
+            (["Mayo"], ""),
+            ([], ""),
+        )
+        for nombres, esperado in casos:
+            with self.subTest(nombres=nombres):
+                self.presupuesto.periodos_historicos.all().delete()
+                for numero, nombre in enumerate(nombres, start=1):
+                    PeriodoHistorico.objects.create(
+                        presupuesto=self.presupuesto, numero=numero, etiqueta=nombre
+                    )
+                self.assertEqual(sugerir_etiqueta(self.presupuesto), esperado)
+
+    def test_historial_por_empresa(self):
+        self.registrar(("A", 10, 5), ("B", 20, None))
+        vacia = crear_empresa("Vacia", "cajas", TipoPeriodo.MENSUAL)
+        sin_presupuesto = Empresa.objects.create(nombre="Del admin")
+
+        def leer(empresas):
+            with CaptureQueriesContext(connection) as consultas:
+                filas = historial_por_empresa(empresas)
+            return [(fila["empresa"], fila["vendido"]) for fila in filas], len(consultas)
+
+        filas, pocas = leer([vacia, self.empresa, sin_presupuesto])
+        self.assertEqual(filas, [(vacia, []), (self.empresa, [15, 20]), (sin_presupuesto, [])])
+        otras = [crear_empresa(f"E{i}", "cajas", TipoPeriodo.MENSUAL) for i in range(6)]
+        for empresa in otras:
+            clave = (crear_categoria(empresa, "X").pk, None)
+            agregar_periodo(empresa.presupuestos.get(), "P1", {clave: 3})
+        filas, muchas = leer([self.empresa, *otras])
+        self.assertEqual([vendido for _, vendido in filas], [[15, 20]] + [[3]] * 6)
+        self.assertEqual(muchas, pocas)
+
+
+class PruebaPreciosPorEmpresa(TestCase):
+    """F-A19 (TI-00.6): cuántos precios tiene cada empresa, para elegir una."""
+
+    def leer(self, empresas):
+        with CaptureQueriesContext(connection) as consultas:
+            filas = precios_por_empresa(empresas)
+        return [(fila["empresa"], fila["con_precio"], fila["lineas"]) for fila in filas], len(consultas)
+
+    def test_cuenta_las_lineas_con_precio(self):
+        empresa = crear_empresa("Taller Norte", "cajas", TipoPeriodo.MENSUAL)
+        ropa = crear_categoria(empresa, "Ropa")
+        camisa, _ = crear_producto(ropa, "Camisa"), crear_producto(ropa, "Falda")
+        pan = crear_categoria(empresa, "Pan")
+        presupuesto = empresa.presupuestos.get()
+        guardar_precios(presupuesto, {(ropa.pk, camisa.pk): Decimal("2"), (pan.pk, None): Decimal("3")})
+        # Dos precios que no cuentan: el de una categoría con productos y el de otro presupuesto.
+        PrecioLinea.objects.create(presupuesto=presupuesto, categoria=ropa, precio=Decimal("9"))
+        otro = Presupuesto.objects.create(empresa=empresa, nombre="Otro")
+        PrecioLinea.objects.create(
+            presupuesto=otro, categoria=ropa, producto=ropa.productos.get(nombre="Falda"), precio=Decimal("9")
+        )
+        vacia = crear_empresa("Vacia", "cajas", TipoPeriodo.MENSUAL)
+        sin_presupuesto = Empresa.objects.create(nombre="Del admin")
+
+        filas, pocas = self.leer([vacia, empresa, sin_presupuesto])
+        self.assertEqual(filas, [(vacia, 0, 0), (empresa, 2, 3), (sin_presupuesto, 0, 0)])
+        otras = [crear_empresa(f"E{i}", "cajas", TipoPeriodo.MENSUAL) for i in range(6)]
+        for otra in otras:
+            clave = (crear_categoria(otra, "X").pk, None)
+            guardar_precios(otra.presupuestos.get(), {clave: Decimal("1")})
+        filas, muchas = self.leer([empresa, *otras])
+        self.assertEqual([fila[1:] for fila in filas], [(2, 3)] + [(1, 1)] * 6)
+        self.assertEqual(muchas, pocas)
 
 
 class _BaseDistribucion(TestCase):

@@ -29,6 +29,7 @@ from calculos.servicios import (
     contado_credito,
     controles_cuadre,
     distribuir,
+    etiquetas_siguientes,
     indicadores,
     proyeccion_valida,
     redondear_unidades,
@@ -891,11 +892,39 @@ def categoria_tiene_datos_como_linea(categoria):
     Cuenta ventas historicas, precios y participacion manual de cualquier
     presupuesto de la empresa (D-H5).
     """
-    return (
-        VentaHistorica.objects.filter(categoria=categoria, producto__isnull=True).exists()
-        or PrecioLinea.objects.filter(categoria=categoria, producto__isnull=True).exists()
-        or ParticipacionManual.objects.filter(categoria=categoria, producto__isnull=True).exists()
-    )
+    return bool(categorias_con_datos_como_linea([categoria]))
+
+
+def categorias_con_datos_como_linea(categorias):
+    """Los id de las categorias que tienen datos guardados como linea, en una sola consulta.
+
+    Es la regla de categoria_tiene_datos_como_linea para varias a la vez (F-A19).
+    """
+    consultas = [
+        modelo.objects.filter(categoria__in=categorias, producto__isnull=True)
+        .order_by()
+        .values_list("categoria_id", flat=True)
+        for modelo in (VentaHistorica, PrecioLinea, ParticipacionManual)
+    ]
+    return set(consultas[0].union(*consultas[1:]))
+
+
+def categorias_por_empresa(empresas):
+    """Los nombres de las categorias de cada empresa, para elegir una (F-A19).
+
+    Recibe empresas ya filtradas con empresas_visibles. Devuelve, en el mismo
+    orden, diccionarios con empresa y categorias (los nombres, en su orden). Lee
+    las de todas juntas: hace las mismas consultas con 3 empresas que con 200.
+    """
+    empresas = list(empresas)
+    prefetch_related_objects(empresas, "categorias")
+    return [
+        {
+            "empresa": empresa,
+            "categorias": [categoria.nombre for categoria in empresa.categorias.all()],
+        }
+        for empresa in empresas
+    ]
 
 
 def _siguiente_orden(consulta):
@@ -973,6 +1002,38 @@ def _lineas_con_precio(presupuesto):
 def obtener_precios(presupuesto):
     """Todas las lineas de la empresa con su precio (o None), en orden."""
     return _lineas_con_precio(presupuesto)
+
+
+def precios_por_empresa(empresas):
+    """Cuántas líneas tiene cada empresa y cuántas ya tienen precio, para elegir una (F-A19).
+
+    Recibe empresas ya filtradas con empresas_visibles. Devuelve, en el mismo
+    orden, diccionarios con empresa, lineas y con_precio, del "Presupuesto
+    principal". Hace las mismas consultas con 3 empresas que con 200.
+    """
+    empresas = list(empresas)
+    prefetch_related_objects(empresas, "categorias__productos")
+    con_precio = set(
+        PrecioLinea.objects.filter(
+            presupuesto__empresa__in=empresas, presupuesto__nombre=PRESUPUESTO_PRINCIPAL
+        ).values_list("categoria_id", "producto_id")
+    )
+    filas = []
+    for empresa in empresas:
+        # Las mismas líneas de _lineas_con_precio, con lo que ya se leyó.
+        claves = [
+            (categoria.pk, producto and producto.pk)
+            for categoria in empresa.categorias.all()
+            for producto in list(categoria.productos.all()) or [None]
+        ]
+        filas.append(
+            {
+                "empresa": empresa,
+                "lineas": len(claves),
+                "con_precio": sum(clave in con_precio for clave in claves),
+            }
+        )
+    return filas
 
 
 def lineas_sin_precio(presupuesto):
@@ -1316,6 +1377,49 @@ def periodos_con_ventas(presupuesto, lineas):
     return filas
 
 
+def resumen_historial(filas):
+    """Totales del historial y su mejor periodo, para la pantalla (F-A19).
+
+    filas es lo que devuelve periodos_con_ventas: a cada una le agrega total, la
+    suma de lo registrado, o None si no tiene ningún dato. Devuelve total (de
+    todo el historial, o None) y mejor (la fila de más ventas; si dos empatan,
+    la más reciente; None si nada se vendió). No hace consultas.
+    """
+    mejor = None
+    for fila in filas:
+        registrados = [valor for valor in fila["valores"] if valor is not None]
+        fila["total"] = sum(registrados) if registrados else None
+        if fila["total"] and (mejor is None or fila["total"] >= mejor["total"]):
+            mejor = fila
+    totales = [fila["total"] for fila in filas if fila["total"] is not None]
+    return {"total": sum(totales) if totales else None, "mejor": mejor}
+
+
+def periodo_anterior(presupuesto, numero):
+    """El periodo que va antes de numero: su etiqueta y sus unidades, o None si no hay (F-A19)."""
+    periodo = (
+        presupuesto.periodos_historicos.filter(numero__lt=numero).order_by("-numero").first()
+    )
+    if periodo is None:
+        return None
+    return {"etiqueta": periodo.etiqueta, "unidades": unidades_de_periodo(periodo)}
+
+
+def sugerir_etiqueta(presupuesto):
+    """El nombre que sigue a los del historial, o "" si no siguen un orden (F-A19).
+
+    Lo da etiquetas_siguientes, de calculos. Cuando no reconoce los nombres
+    devuelve "Periodo" y el número que recibe: por eso se le pregunta con dos
+    números distintos, y si la respuesta cambia es que solo era ese relleno.
+    """
+    etiquetas = list(
+        presupuesto.periodos_historicos.order_by("numero").values_list("etiqueta", flat=True)
+    )
+    cantidad = len(etiquetas)
+    [sugerida], [otra] = (etiquetas_siguientes(etiquetas, n, 1) for n in (cantidad, cantidad + 1))
+    return sugerida if sugerida == otra else ""
+
+
 # Usuarios, roles y empresas visibles (HU-01, TI-01.4). Los usan la web y la API.
 
 
@@ -1614,6 +1718,61 @@ def _agrupar(filas, campo):
     return grupos
 
 
+def _leer_historiales(empresas):
+    """El presupuesto principal y el historial de cada empresa: {id: (presupuesto o None, historial)}.
+
+    empresas es una lista. Lee los datos de todas juntas: hace las mismas
+    consultas con 3 que con 200. Cada historial es como el de obtener_historial,
+    con vendido: el total de cada periodo.
+    """
+    prefetch_related_objects(empresas, "categorias__productos")
+    presupuestos = {
+        presupuesto.empresa_id: presupuesto
+        for presupuesto in Presupuesto.objects.filter(
+            empresa__in=empresas, nombre=PRESUPUESTO_PRINCIPAL
+        )
+    }
+    ids = [presupuesto.pk for presupuesto in presupuestos.values()]
+    periodos = _agrupar(
+        PeriodoHistorico.objects.filter(presupuesto__in=ids).order_by("numero"),
+        "presupuesto_id",
+    )
+    unidades = {
+        (periodo, categoria, producto): cantidad
+        for periodo, categoria, producto, cantidad in VentaHistorica.objects.filter(
+            periodo__presupuesto__in=ids
+        )
+        .order_by()
+        .values_list("periodo_id", "categoria_id", "producto_id", "unidades")
+    }
+    historiales = {}
+    for empresa in empresas:
+        presupuesto = presupuestos.get(empresa.pk)
+        historial = _armar_historial(
+            periodos.get(presupuesto.pk, []) if presupuesto else [],
+            unidades,
+            empresa.categorias.all(),
+        )
+        # Sin categorías no hay líneas que sumar: cada periodo vale 0.
+        historial["vendido"] = serie_total(historial["lineas"]) or [0] * len(historial["numeros"])
+        historiales[empresa.pk] = (presupuesto, historial)
+    return historiales
+
+
+def historial_por_empresa(empresas):
+    """Lo vendido en cada periodo por cada empresa, para elegir una (F-A19).
+
+    Recibe empresas ya filtradas con empresas_visibles. Devuelve, en el mismo
+    orden, diccionarios con empresa y vendido (vacío sin historial).
+    """
+    empresas = list(empresas)
+    historiales = _leer_historiales(empresas)
+    return [
+        {"empresa": empresa, "vendido": historiales[empresa.pk][1]["vendido"]}
+        for empresa in empresas
+    ]
+
+
 def tarjetas_empresas(empresas):
     """Lo que muestra la tarjeta de cada empresa, en el orden recibido.
 
@@ -1627,14 +1786,8 @@ def tarjetas_empresas(empresas):
     que con 200. Las filas se arman igual que en obtener_historial y obtener_grafico.
     """
     empresas = list(empresas)
-    prefetch_related_objects(empresas, "categorias__productos")
-    presupuestos = {
-        presupuesto.empresa_id: presupuesto
-        for presupuesto in Presupuesto.objects.filter(
-            empresa__in=empresas, nombre=PRESUPUESTO_PRINCIPAL
-        )
-    }
-    ids = [presupuesto.pk for presupuesto in presupuestos.values()]
+    historiales = _leer_historiales(empresas)
+    ids = [presupuesto.pk for presupuesto, _ in historiales.values() if presupuesto]
     # La última de cada presupuesto es la que da proyeccion_vigente.
     vigentes = {
         proyeccion.presupuesto_id: proyeccion
@@ -1649,31 +1802,13 @@ def tarjetas_empresas(empresas):
         ).order_by("numero_periodo"),
         "proyeccion_id",
     )
-    periodos = _agrupar(
-        PeriodoHistorico.objects.filter(presupuesto__in=ids).order_by("numero"),
-        "presupuesto_id",
-    )
-    unidades = {
-        (periodo, categoria, producto): cantidad
-        for periodo, categoria, producto, cantidad in VentaHistorica.objects.filter(
-            periodo__presupuesto__in=ids
-        )
-        .order_by()
-        .values_list("periodo_id", "categoria_id", "producto_id", "unidades")
-    }
 
     tarjetas = []
     for empresa in empresas:
-        presupuesto = presupuestos.get(empresa.pk)
-        id_presupuesto = presupuesto.pk if presupuesto else None
-        vigente = vigentes.get(id_presupuesto)
-        historial = _armar_historial(
-            periodos.get(id_presupuesto, []), unidades, empresa.categorias.all()
-        )
-        numeros = historial["numeros"]
-        # Sin categorías no hay líneas que sumar: cada periodo vale 0.
-        vendido = serie_total(historial["lineas"]) or [0] * len(numeros)
-        if not numeros:
+        presupuesto, historial = historiales[empresa.pk]
+        vigente = vigentes.get(presupuesto.pk) if presupuesto else None
+        vendido = historial["vendido"]
+        if not vendido:
             barras = []
         elif vigente is None:
             barras = [{"unidades": valor, "proyectado": False} for valor in vendido]

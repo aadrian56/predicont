@@ -11,6 +11,8 @@ Plantilla base de Predicont (TI-01.3). Todas las pantallas la extienden con
 {% extends "web/base.html" %} y llenan los bloques:
   - titulo: título de la pestaña del navegador.
   - contenido: cuerpo de la pantalla.
+  - aviso_fijada (opcional): el aviso "Estás viendo…" (F-A18). Sale solo si la vista
+    pasa "empresa" y no es la fijada; "Editar empresa" lo deja vacío.
   - ruta (opcional): nombre de la pantalla en la barra superior, que desde F-A15
     solo se ve en pantallas pequeñas.
 Con sesión iniciada muestra el menú lateral (_menu.html) y la barra superior;
@@ -37,6 +39,16 @@ sin sesión (inicio de sesión) muestra solo el contenido.
             </header>
 
             <main class="contenido">
+                {% block aviso_fijada %}
+                {% if empresa and request.empresa_fijada and empresa != request.empresa_fijada %}
+                <form class="aviso aviso-otra-empresa" method="post" action="{% url 'empresa_fijar' empresa.pk %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="volver" value="{{ volver|default:request.get_full_path }}">
+                    <span>Estás viendo <strong>{{ empresa.nombre }}</strong>. La empresa fijada es <strong>{{ request.empresa_fijada.nombre }}</strong>.</span>
+                    <button type="submit" class="boton boton-secundario boton-pequeno">Fijar esta</button>
+                </form>
+                {% endif %}
+                {% endblock %}
                 {% if messages %}
                     <div class="mensajes">
                         {% for mensaje in messages %}

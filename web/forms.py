@@ -148,12 +148,32 @@ class ProductoForm(forms.Form):
         return datos
 
 
+def agrupar_casillas(form, lineas_campos):
+    """Las casillas de un formulario por línea, agrupadas por categoría, en su orden (F-A19).
+
+    lineas_campos va del nombre del campo a su línea (como las de lineas_venta).
+    Devuelve una lista de diccionarios con categoria, id_titulo (para unir el
+    título del cuadro con sus casillas) y casillas; cada casilla
+    lleva campo y producto, que es None si la línea es la categoría.
+    """
+    grupos = []
+    for nombre_campo, linea in lineas_campos.items():
+        if not grupos or grupos[-1]["categoria"] != linea["categoria"]:
+            categoria = linea["categoria"]
+            grupos.append(
+                {"categoria": categoria, "id_titulo": f"categoria-{categoria.pk}", "casillas": []}
+            )
+        grupos[-1]["casillas"].append({"campo": form[nombre_campo], "producto": linea["producto"]})
+    return grupos
+
+
 class PreciosForm(forms.Form):
     """Un campo de precio por linea (HU-05). Vacio = la linea queda sin precio."""
 
     def __init__(self, lineas, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._claves = {}
+        self.lineas_campos = {}
         for linea in lineas:
             categoria = linea["categoria"]
             producto = linea["producto"]
@@ -165,6 +185,7 @@ class PreciosForm(forms.Form):
                 decimal_places=2,
                 min_value=Decimal("0.01"),
                 localize=True,
+                widget=forms.TextInput(attrs={"inputmode": "decimal", "autocomplete": "off"}),
                 initial=linea["precio"],
                 error_messages={
                     "min_value": "El precio debe ser mayor que 0.",
@@ -175,6 +196,11 @@ class PreciosForm(forms.Form):
                 },
             )
             self._claves[nombre_campo] = (categoria.id, producto.id if producto else None)
+            self.lineas_campos[nombre_campo] = linea
+
+    def grupos(self):
+        """Para la plantilla: las casillas de cada categoría (agrupar_casillas)."""
+        return agrupar_casillas(self, self.lineas_campos)
 
     def precios(self):
         """Precios listos para guardar_precios: (categoria_id, producto_id o None) -> Decimal o None."""
@@ -356,8 +382,8 @@ class PeriodoHistoricoForm(forms.Form):
 
     etiqueta = forms.CharField(
         max_length=60,
-        label="Etiqueta del periodo",
-        error_messages={"required": "Escribe la etiqueta del periodo."},
+        label="Nombre del periodo",
+        error_messages={"required": "Escribe el nombre del periodo."},
     )
 
     def __init__(self, lineas, *args, **kwargs):
@@ -387,6 +413,10 @@ class PeriodoHistoricoForm(forms.Form):
     def unidades(self):
         """Unidades listas para los servicios: (categoria_id, producto_id o None) -> int."""
         return {clave: self.cleaned_data[campo] for campo, clave in self._claves.items()}
+
+    def grupos(self):
+        """Para la plantilla: las casillas de cada categoría (agrupar_casillas)."""
+        return agrupar_casillas(self, self.lineas_campos)
 
 
 # HU-35 (TI-35.1): cambiar la contraseña, con las mismas reglas que la API.
