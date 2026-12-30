@@ -1,9 +1,90 @@
 <?xml version="1.0" encoding="utf-8"?>
-<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- La pestaña "Confiabilidad". Está vacía hasta que llegan los datos: la carga y los errores se ven en la pantalla de
+     la empresa. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:gravity="center"
-    android:padding="32dp"
-    android:text="@string/confiabilidad_provisional"
-    android:textColor="@color/texto_ayuda"
-    android:textSize="16sp" />
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:id="@+id/contenido"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="20dp"
+        android:paddingTop="16dp"
+        android:paddingBottom="14dp"
+        android:visibility="gone"
+        tools:visibility="visible">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/fondo_panel"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                style="@style/Widget.Predicont.Pregunta"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:accessibilityHeading="true"
+                android:text="@string/confiabilidad_pregunta"
+                android:textColor="@color/blanco"
+                tools:targetApi="p" />
+
+            <!-- Si no hay R² porque no aplica, aquí va el motivo en lugar del medidor. -->
+            <TextView
+                android:id="@+id/motivo"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:textColor="@color/texto_sobre_grafito"
+                android:textSize="16sp"
+                android:visibility="gone"
+                tools:text="@string/confiabilidad_no_aplica" />
+
+            <predicont.espoch.pantallas.confiabilidad.MedidorConTexto
+                android:id="@+id/medidor_con_texto"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:divider="@drawable/separacion_medidor"
+                android:gravity="center"
+                android:showDividers="middle">
+
+                <predicont.espoch.pantallas.confiabilidad.MedidorView
+                    android:id="@+id/medidor"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/nivel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="false"
+                        android:letterSpacing="-0.026"
+                        android:textSize="38sp"
+                        app:fontFamily="@font/bricolage_negrita"
+                        tools:text="@string/confiabilidad_alta"
+                        tools:textColor="@color/zona_alta" />
+
+                    <TextView
+                        android:id="@+id/consejo"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:textColor="@color/blanco"
+                        android:textSize="15sp"
+                        tools:text="@string/confiabilidad_consejo_alta" />
+                </LinearLayout>
+            </predicont.espoch.pantallas.confiabilidad.MedidorConTexto>
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

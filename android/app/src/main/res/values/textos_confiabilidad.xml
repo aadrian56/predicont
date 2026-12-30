@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="confiabilidad_provisional">Esta parte todavía no está disponible.</string>
+    <string name="confiabilidad_pregunta">¿Qué tan segura es la proyección?</string>
+    <!-- Lo que dice el lector de pantalla en lugar del dibujo: "Medidor en 95 %, en la zona Alta". -->
+    <string name="confiabilidad_medidor">Medidor en %1$s, en la zona %2$s</string>
 
     <string name="confiabilidad_alta">Alta</string>
     <string name="confiabilidad_media">Media</string>

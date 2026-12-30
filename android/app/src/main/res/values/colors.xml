@@ -52,6 +52,9 @@
     <!-- Los de exito y error, más claros para que se lean sobre el fondo oscuro. -->
     <color name="sube_sobre_grafito">#6FCF97</color>
     <color name="baja_sobre_grafito">#FF9A73</color>
+    <!-- Las zonas del medidor, sobre el fondo oscuro. La Media es el amarillo. -->
+    <color name="zona_alta">#49B97E</color>
+    <color name="zona_baja">#E8A07C</color>
     <!-- Detrás de las barras de lo que está por vender. -->
     <color name="por_vender_fondo">#FCF9D2</color>
 </resources>
