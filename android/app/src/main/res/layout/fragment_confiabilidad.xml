@@ -86,5 +86,86 @@
                 </LinearLayout>
             </predicont.espoch.pantallas.confiabilidad.MedidorConTexto>
         </LinearLayout>
+
+        <!-- "¿Por qué es alta?". Sin R² no se ve. -->
+        <LinearLayout
+            android:id="@+id/por_que"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/por_que_titulo"
+                style="@style/Widget.Predicont.Pregunta"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:accessibilityHeading="true"
+                tools:targetApi="p"
+                tools:text="@string/confiabilidad_por_que_alta" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="9dp"
+                android:background="@drawable/fondo_recuadro"
+                android:orientation="vertical"
+                android:paddingHorizontal="8dp"
+                android:paddingTop="13dp"
+                android:paddingBottom="8dp">
+
+                <!-- El periodo elegido: lo que vendió, lo que marcaba la tendencia y cuánto se alejó. -->
+                <predicont.espoch.pantallas.detalle.DosPartesLayout
+                    android:id="@+id/comparacion"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="8dp"
+                    android:layout_marginBottom="12dp"
+                    app:alFinal="true"
+                    app:entreLineas="4dp"
+                    app:separacion="8dp">
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/vendido"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textColor="@color/texto"
+                            android:textSize="17sp"
+                            app:fontFamily="@font/bricolage_negrita"
+                            tools:text="@string/confiabilidad_vendido" />
+
+                        <TextView
+                            android:id="@+id/marcaba"
+                            style="@style/Widget.Predicont.Explicacion"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            tools:text="@string/confiabilidad_marcaba" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/diferencia"
+                        style="@style/Widget.Predicont.Etiqueta"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="4dp"
+                        android:textSize="15sp"
+                        tools:text="@string/confiabilidad_igual" />
+                </predicont.espoch.pantallas.detalle.DosPartesLayout>
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/barras"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:scrollbars="none"
+                    app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager" />
+            </LinearLayout>
+        </LinearLayout>
     </LinearLayout>
 </ScrollView>
