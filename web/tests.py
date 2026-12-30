@@ -5310,6 +5310,11 @@ class CompararReferenciaTests(DatosPresupuesto, TestCase):
     USA_COMA = 'Usa coma para los decimales, por ejemplo 80,5.'
     ES_UN_NUMERO = 'Escribe un número, por ejemplo 80,5.'
     LOS_DOS = 'Escribe los dos valores, o deja los dos vacíos.'
+    PARA_COMPARAR = 'Escribe los dos valores para comparar.'
+    SIN_TABLA = (
+        'Escribe los dos valores y presiona "Comparar" para ver la diferencia de cada periodo.'
+    )
+    PARA_QUITAR = 'Para quitar la comparación, vacía las dos casillas y presiona "Comparar".'
 
     # Acciones
 
@@ -5317,7 +5322,7 @@ class CompararReferenciaTests(DatosPresupuesto, TestCase):
         return self.url_de('proyeccion_unidades')
 
     def enviar(self, a, b, follow=True, **otros):
-        """Pulsa "Guardar" en la sección."""
+        """Pulsa "Comparar" en la sección."""
         datos = {'accion': 'guardar_referencia', 'a_referencia': a, 'b_referencia': b, **otros}
         return self.client.post(self.url(), datos, follow=follow)
 
@@ -5344,8 +5349,9 @@ class CompararReferenciaTests(DatosPresupuesto, TestCase):
         return html.partition('<section id="comparar"')[2].partition('</section>')[0]
 
     def filas(self, respuesta=None):
-        """La tabla de la sección, fila por fila, sin los títulos; [] si no sale."""
-        cuerpo = self.seccion(respuesta).partition('<tbody>')[2].partition('</table>')[0]
+        """La comparación de cada periodo, sin los títulos; [] si no sale."""
+        tabla = self.seccion(respuesta).partition('tabla-historial')[2]
+        cuerpo = tabla.partition('<tbody>')[2].partition('</table>')[0]
         return [
             [' '.join(re.sub(r'<[^>]+>', '', celda).split())
              for celda in re.findall(r'<t[hd][^>]*>(.*?)</t[hd]>', fila, re.S)]
@@ -5356,6 +5362,17 @@ class CompararReferenciaTests(DatosPresupuesto, TestCase):
         """La etiqueta <input> de una de las dos casillas."""
         [casilla] = re.findall(rf'<input[^>]*name="{campo}"[^>]*>', self.seccion(respuesta))
         return casilla
+
+    def valores_oficiales(self, respuesta=None):
+        """La fila "Oficial" de a y b, encima de las casillas."""
+        fila = self.seccion(respuesta).partition('<th scope="row">Oficial</th>')[2]
+        return re.findall(r'<td>(.*?)</td>', fila.partition('</tr>')[0])
+
+    def errores(self, respuesta):
+        """Los errores de las casillas: [(id, texto)], en orden."""
+        return re.findall(
+            r'<small class="error-campo" id="([^"]+)">(.*?)</small>', self.seccion(respuesta)
+        )
 
     def oficial(self, respuesta):
         """Las unidades de la proyección oficial, con su total."""
@@ -5414,7 +5431,7 @@ class CompararReferenciaTests(DatosPresupuesto, TestCase):
         # El formulario del horizonte sale como al abrir la pantalla.
         self.assertContains(respuesta, 'name="horizonte" value="3"')
         self.assertNotContains(respuesta, 'El horizonte debe ser')
-        self.assertNotContains(respuesta, 'Valores guardados.')
+        self.assertNotContains(respuesta, 'Comparación actualizada.')
         # La tabla sigue con lo que está guardado: 700 + 90 x 6 = 1240.
         self.assertEqual(self.filas(respuesta)[0], ['M6', '1 240', '1 240', '0'])
 
@@ -5476,8 +5493,11 @@ class CompararReferenciaTests(DatosPresupuesto, TestCase):
         orden = [
             '<h2>Gráfico de tendencia</h2>', self.TITULO,
             'Es solo para comparar. No cambia la proyección oficial ni el presupuesto.',
-            'Valor de a</label>', 'Oficial: 760,0000', 'Valor de b</label>', 'Oficial: 80,0000',
-            '>Guardar</button>', 'Periodo</th>', 'Oficial</th>', 'Con tus valores</th>',
+            '<th scope="col">Valor de a</th>', '<th scope="col">Valor de b</th>',
+            '<th scope="row">Oficial</th>', '<td>760,0000</td>', '<td>80,0000</td>',
+            '<th scope="row">Tus valores</th>', 'aria-label="Tu valor de a"',
+            'aria-label="Tu valor de b"', '>Comparar</button>', self.PARA_QUITAR,
+            'Periodo</th>', 'class="celda-numero">Oficial</th>', 'Con tus valores</th>',
             'Diferencia</th>', '<h2>Distribución por línea</h2>',
         ]
         seccion = self.seccion(respuesta)
@@ -5490,20 +5510,19 @@ class CompararReferenciaTests(DatosPresupuesto, TestCase):
         self.assertEqual(lugares, sorted(lugares))
         self.assertEqual(seccion.count('<button'), 1)
         self.assertNotIn('<a ', seccion)
+        self.assertNotIn('Guardar', seccion)
 
     def test_el_valor_oficial_es_el_guardado(self):
         self.caso_2()
         # El historial cambia: la recta de hoy ya no es la de la proyección.
         periodo = self.presupuesto.periodos_historicos.get(numero=6)
         servicios.editar_periodo(periodo, 'M6', dict.fromkeys(self.claves.values(), 0))
-        seccion = self.seccion()
-        self.assertIn('Oficial: 195,4667', seccion)
-        self.assertIn('Oficial: 14,3429', seccion)
+        self.assertEqual(self.valores_oficiales(), ['195,4667', '14,3429'])
 
     def test_oficial_negativo_lleva_el_signo_menos(self):
         self.crear({'General': [500, 490, 480, 470, 460]})
         self.proyectar(1)
-        self.assertIn('Oficial: −10,0000', self.seccion())
+        self.assertEqual(self.valores_oficiales(), ['510,0000', '−10,0000'])
 
     # Quitar y completar
 
@@ -5536,13 +5555,93 @@ class CompararReferenciaTests(DatosPresupuesto, TestCase):
         self.assertNotIn('value=', self.casilla('b_referencia'))
         self.assertEqual(self.filas(), [])
 
+    def test_vacias_sin_nada_guardado_da_un_error(self):
+        """No hay nada que quitar: no dice "Comparación quitada."."""
+        self.caso_1()
+        respuesta = self.enviar('', ' ')
+        self.assertEqual(respuesta.redirect_chain, [])
+        self.assertEqual(self.errores(respuesta), [('comparar-error', self.PARA_COMPARAR)])
+        self.assertNotContains(respuesta, 'Comparación quitada.')
+        for campo, con_cursor in (('a_referencia', True), ('b_referencia', False)):
+            with self.subTest(campo=campo):
+                casilla = self.casilla(campo, respuesta)
+                self.assertIn('aria-invalid="true"', casilla)
+                self.assertIn('aria-describedby="comparar-error"', casilla)
+                self.assertEqual(' autofocus' in casilla, con_cursor)
+        self.assertNotContains(self.client.get(self.url()), 'Comparación quitada.')
+
+    def test_el_formulario_lleva_su_direccion_sin_el_ancla(self):
+        """Sin ella, el envío conserva #comparar y el navegador no pone el cursor en el error."""
+        self.caso_1()
+        for nombre, respuesta in (
+            ('al abrir', self.client.get(self.url())),
+            ('después de comparar', self.enviar('766', '80')),
+            ('con un error', self.enviar('1.000', '80')),
+        ):
+            with self.subTest(nombre):
+                self.assertIn(
+                    f'<form method="post" action="{self.url()}" novalidate>', self.seccion(respuesta)
+                )
+
+    def test_quita_un_solo_valor_que_dejo_el_admin(self):
+        self.caso_1()
+        for a, b in (('766', None), (None, '0')):
+            with self.subTest(a=a, b=b):
+                self.referencia(a, b)
+                respuesta = self.enviar('', '')
+                self.assertContains(respuesta, 'Comparación quitada.', count=1)
+                self.assertEqual(self.errores(respuesta), [])
+                self.assertEqual(self.guardados(), (None, None))
+
+    def test_ayudas_segun_lo_guardado(self):
+        """Una dice cómo quitar; la otra ocupa el lugar de la tabla."""
+        self.caso_1()
+        for a, b, quitar, sin_tabla in (
+            (None, None, 0, 1), ('766', None, 1, 1), (None, '0', 1, 1),
+            ('766', '80', 1, 0), ('0', '0', 1, 0),
+        ):
+            with self.subTest(a=a, b=b):
+                self.referencia(a, b)
+                seccion = self.seccion()
+                self.assertEqual(seccion.count(self.PARA_QUITAR), quitar)
+                self.assertEqual(seccion.count(self.SIN_TABLA), sin_tabla)
+                self.assertEqual(bool(self.filas()), not sin_tabla)
+                if quitar:
+                    self.assertLess(
+                        seccion.index('>Comparar</button>'), seccion.index(self.PARA_QUITAR)
+                    )
+
+    def test_los_errores_van_debajo_de_las_casillas_con_su_nombre(self):
+        self.caso_1()
+        id_a, id_b = 'id_a_referencia_error', 'id_b_referencia_error'
+        for a, b, esperado in (
+            ('1.000', '80', [(id_a, f'Valor de a: {self.USA_COMA}')]),
+            ('766', '', [(id_b, f'Valor de b: {self.LOS_DOS}')]),
+            ('1.000', 'abc', [
+                (id_a, f'Valor de a: {self.USA_COMA}'), (id_b, f'Valor de b: {self.ES_UN_NUMERO}'),
+            ]),
+        ):
+            with self.subTest(a=a, b=b):
+                respuesta = self.enviar(a, b)
+                self.assertEqual(self.errores(respuesta), esperado)
+                seccion = self.seccion(respuesta)
+                # Fuera de la tabla de las casillas, y antes del botón.
+                self.assertNotIn('error-campo', seccion.partition('</table>')[0])
+                self.assertLess(seccion.index('error-campo'), seccion.index('>Comparar</button>'))
+                con_error = [identificador for identificador, _ in esperado]
+                for campo, identificador in (('a_referencia', id_a), ('b_referencia', id_b)):
+                    casilla = self.casilla(campo, respuesta)
+                    enlazada = f'aria-describedby="{identificador}"' in casilla
+                    self.assertEqual(enlazada, identificador in con_error)
+                    self.assertEqual('aria-invalid="true"' in casilla, identificador in con_error)
+
     # Mensaje al guardar
 
     def test_el_mensaje_sale_una_vez_dentro_de_la_seccion(self):
         self.caso_1()
         primera = self.empresa
         for a, b, texto in (
-            ('766', '80', 'Valores guardados.'), ('', '', 'Valores quitados.')
+            ('766', '80', 'Comparación actualizada.'), ('', '', 'Comparación quitada.')
         ):
             with self.subTest(texto=texto):
                 respuesta = self.enviar(a, b)
@@ -5557,9 +5656,9 @@ class CompararReferenciaTests(DatosPresupuesto, TestCase):
             fetch_redirect_response=False,
         )
         self.empresa = crear_empresa('Otra empresa', 'unidades', TipoPeriodo.MENSUAL)
-        self.assertNotContains(self.client.get(self.url()), 'Valores guardados.')
+        self.assertNotContains(self.client.get(self.url()), 'Comparación actualizada.')
         self.empresa = primera
-        self.assertContains(self.client.get(self.url()), 'Valores guardados.', count=1)
+        self.assertContains(self.client.get(self.url()), 'Comparación actualizada.', count=1)
 
     # Cómo se escribe
 

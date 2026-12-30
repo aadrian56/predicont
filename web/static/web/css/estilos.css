@@ -1909,13 +1909,56 @@ details:not([open]) .barra-modo-cerrar {
     color: var(--texto-suave);
 }
 
-.cuadro-comparar > :is(form, .aviso, .deslizable),
+.cuadro-comparar > :is(form, .aviso, .deslizable, form ~ p),
 .cuadro-comparar form > .boton {
     margin-top: 18px;
 }
 
 .cuadro-comparar + h2 {
     margin-top: 28px;
+}
+
+.cuadro-comparar form small {
+    margin-top: 8px;
+    font-size: 13px;
+}
+
+/* Los valores oficiales encima de las casillas. Las dos casillas se reparten el ancho
+   que sobra: así entran también en un celular angosto. */
+.tabla-valores {
+    table-layout: fixed;
+}
+
+.tabla-valores :is(th, td) {
+    padding: 6px 0 6px 10px;
+    border-bottom: 0;
+    background: none;
+    font-size: 15px;
+    color: var(--texto);
+    overflow-wrap: anywhere;
+}
+
+.tabla-valores :is(th, td):first-child {
+    width: 88px;
+    padding-left: 0;
+}
+
+.tabla-valores thead th {
+    font-size: 13px;
+    color: var(--texto-suave);
+}
+
+.tabla-valores td > input {
+    min-width: 0;
+    max-width: none;
+    min-height: 48px;
+    padding: 0 12px;
+    border-color: var(--texto-tenue);
+    font-size: 15px;
+}
+
+.tabla-valores td > input[aria-invalid="true"] {
+    border-color: var(--error);
 }
 
 .cuadro-comparar tfoot > tr > * {
@@ -2540,6 +2583,19 @@ details:not([open]) .barra-modo-cerrar {
 }
 
 @media (max-width: 600px) {
+    /* "Tus valores" pasa a dos líneas y deja más sitio a las casillas (HU-34). */
+    .tabla-valores :is(th, td):first-child {
+        width: 62px;
+    }
+
+    .tabla-valores :is(th, td):not(:first-child) {
+        padding-left: 8px;
+    }
+
+    .tabla-valores td > input {
+        padding: 0 8px;
+    }
+
     .rejilla-2,
     .rejilla-3,
     .rejilla-4,

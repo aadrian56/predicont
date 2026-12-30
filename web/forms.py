@@ -16,7 +16,6 @@ from core.servicios import (
     MENSAJE_PRIMER_PRODUCTO,
     buscar_usuario,
     categoria_tiene_datos_como_linea,
-    cuatro_decimales,
     empresa_tiene_datos,
     es_gerente_activo,
     generar_clave_temporal,
@@ -392,23 +391,34 @@ class CampoReferencia(forms.DecimalField):
 class ReferenciaForm(forms.Form):
     """Los valores de a y b con los que se compara la proyección oficial.
 
-    proyeccion es la vigente: de ella sale el valor oficial que va debajo de
-    cada casilla, y de su presupuesto, lo ya guardado. No guarda: la vista
-    llama a guardar_valores_referencia, que exige los dos valores o ninguno.
+    presupuesto es el de la empresa: de él sale lo ya guardado. No guarda: la
+    vista llama a guardar_valores_referencia, que exige los dos valores o ninguno.
     """
 
     a_referencia = CampoReferencia(label="Valor de a", required=False)
     b_referencia = CampoReferencia(label="Valor de b", required=False)
 
-    def __init__(self, proyeccion, *args, **kwargs):
+    # El error que es de las dos casillas a la vez (id en _referencia.html).
+    ID_ERROR_COMUN = "comparar-error"
+
+    def __init__(self, presupuesto, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        for nombre, oficial in (("a_referencia", proyeccion.a), ("b_referencia", proyeccion.b)):
-            campo = self.fields[nombre]
-            campo.help_text = f"Oficial: {cuatro_decimales(oficial)}".replace("-", "−")
-            guardado = getattr(proyeccion.presupuesto, nombre)
+        for nombre, campo in self.fields.items():
+            # La tabla muestra el nombre en su encabezado; el lector de pantalla lo lee aquí.
+            campo.widget.attrs["aria-label"] = f"Tu {campo.label[0].lower()}{campo.label[1:]}"
+            guardado = getattr(presupuesto, nombre)
             if guardado is not None:
                 # normalize quita los ceros de sobra; "f" evita que 80 salga como 8E+1.
                 campo.initial = f"{guardado.normalize():f}".replace(".", ",")
+
+    def pedir_los_dos(self):
+        """Error de las dos casillas: están vacías y no hay nada guardado que quitar."""
+        self.add_error(None, "Escribe los dos valores para comparar.")
+        for campo in self.fields.values():
+            campo.widget.attrs.update(
+                {"aria-invalid": "true", "aria-describedby": self.ID_ERROR_COMUN}
+            )
+        self.fields["a_referencia"].widget.attrs["autofocus"] = True
 
 
 # Historial de ventas (HU-04, TI-04.2).

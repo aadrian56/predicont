@@ -11,13 +11,33 @@ Comparar con otros valores (HU-34, TI-34.2): los valores de referencia de a y b,
         <div class="aviso aviso-exito" role="status">{{ referencia_guardada }}</div>
     {% endif %}
 
-    <form method="post" novalidate>
+    {# Con su dirección: sin ella conserva #comparar, y con un error el cursor no llega a la casilla. #}
+    <form method="post" action="{{ request.get_full_path }}" novalidate>
         {% csrf_token %}
-        <div class="casillas-cuadro">
-            {% include "web/_casilla.html" with campo=referencia.form.a_referencia nombre=referencia.form.a_referencia.label %}
-            {% include "web/_casilla.html" with campo=referencia.form.b_referencia nombre=referencia.form.b_referencia.label %}
-        </div>
-        <button type="submit" name="accion" value="guardar_referencia" class="boton boton-secundario">Guardar</button>
+        <table class="tabla tabla-valores">
+            <thead>
+                <tr>
+                    <td></td>
+                    {% for campo in referencia.form %}<th scope="col">{{ campo.label }}</th>{% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <th scope="row">Oficial</th>
+                    <td>{{ referencia.a_oficial }}</td>
+                    <td>{{ referencia.b_oficial }}</td>
+                </tr>
+                <tr>
+                    <th scope="row">Tus valores</th>
+                    {% for campo in referencia.form %}<td>{{ campo }}</td>{% endfor %}
+                </tr>
+            </tbody>
+        </table>
+        {# Los errores van a todo el ancho. Django une cada casilla con el suyo por el id (aria-describedby). #}
+        {% for error in referencia.form.non_field_errors %}<small class="error-campo" id="{{ referencia.form.ID_ERROR_COMUN }}">{{ error }}</small>{% endfor %}
+        {% for campo in referencia.form %}{% if campo.errors %}<small class="error-campo" id="{{ campo.id_for_label }}_error">{{ campo.label }}: {{ campo.errors|join:" " }}</small>{% endif %}{% endfor %}
+        <button type="submit" name="accion" value="guardar_referencia" class="boton boton-secundario">Comparar</button>
+        {% if referencia.hay_guardados %}<small class="ayuda-campo">Para quitar la comparación, vacía las dos casillas y presiona "Comparar".</small>{% endif %}
     </form>
 
     {% if referencia.filas %}
@@ -60,5 +80,7 @@ Comparar con otros valores (HU-34, TI-34.2): los valores de referencia de a y b,
                 </tfoot>
             </table>
         </div>
+    {% else %}
+        <p>Escribe los dos valores y presiona "Comparar" para ver la diferencia de cada periodo.</p>
     {% endif %}
 </section>
