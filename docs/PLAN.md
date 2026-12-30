@@ -1798,6 +1798,43 @@ Tareas de ingeniería:
 | TI-35.1 | API para cambiar la contraseña temporal, con pruebas | Desarrollo | 2 | Heidy | 28/12 |
 | TI-35.2 | Pantalla "Crea tu contraseña" en la app, con pruebas | Desarrollo | 2 | Rosa | 04/01 al 05/01 |
 
+#### Implementado
+
+Hecha el 30/12/2026. Pull requests #59 (especificación y plan), #65 (TI-35.1), #85 (plan de TI-35.2) y #86 (TI-35.2, pruebas de aceptación, revisión y cierre). Ficha: [HU-35](historias/HU-35.md).
+
+TI-35.1 (Heidy): `POST /api/sesion/clave/` cambia la contraseña temporal y devuelve los tokens; la web usa las mismas reglas. Corrige también F-R1: la API ya no recorta los espacios de la contraseña. Pruebas con CP-30 en `CrearClaveTests` y con CP-26 en `ClaveTemporalTests` (`api/tests.py`); las reglas, en `PruebaClaveNueva` (`core/tests.py`); y la web, en `GerentesYClaveTemporalTests` (`web/tests.py`).
+
+TI-35.2 (Rosa): si iniciar sesión responde 403, la app abre "Crea tu contraseña"; al guardarla, entra a "Mis empresas". Pruebas con CP-30 en `CrearClaveViewModelTest` y con CP-26 en `SesionRepositorioTest`; las reglas, en `ReglasClaveTest`; y el paso desde el inicio, en `AccesoViewModelTest`.
+
+En la web y la API:
+
+| Elemento | Qué hace |
+|---|---|
+| `validar_clave_nueva(usuario, actual, nueva)` (`core/servicios.py`) | Las reglas de Django y, mientras la contraseña sea temporal, no repetirla. Da todos los motivos a la vez |
+| `cambiar_clave_temporal(usuario, actual, nueva)` (`core/servicios.py`) | Valida, guarda la contraseña y quita la marca de temporal. Si algo falla, no cambia nada |
+| `CrearClave` (`api/views.py`) y `CrearClaveSerializer` (`api/serializers.py`) | El endpoint. No pide token |
+| `CambiarClaveForm` (`web/forms.py`) | El formulario de Django con `validar_clave_nueva`. Lo usa `CambiarClaveView` |
+
+En la app, las rutas parten de `android/app/src/main/java/predicont/espoch/`:
+
+| Elemento | Qué hace |
+|---|---|
+| `CrearClaveFragment` y `CrearClaveViewModel` (`pantallas/sesion/`) | La pantalla, dentro de `fragment_acceso.xml`, y qué hacer con cada respuesta |
+| `reglas(nueva, repetida)` (`pantallas/sesion/ReglasClave.kt`) | Cuáles de las tres reglas de la app se cumplen. No usa vistas |
+| `SesionRepositorio.crearClave(usuario, temporal, nueva)` (`datos/`) | Envía el cambio. Con 200 guarda los tokens y abre la sesión; con un error no guarda nada |
+| `claveTemporal` y `volverAlInicio(aviso)`, en `AccesoViewModel` (`pantallas/sesion/`) | Abren la pantalla y vuelven al inicio con un aviso |
+| `consejo_larga`, `consejo_mezcla`, `consejo_datos` y `consejo_tuya` (`res/drawable/`) | Los dibujos de las láminas, hechos por Anthony |
+
+Decisiones al construir:
+- La API revisa en este orden y se detiene en el primer error: datos que faltan (400), usuario y temporal (401), si todavía es temporal (403) y las reglas (400).
+- Repetir la temporal lo avisa la API, con su motivo, para que la regla esté en un solo lugar. Quien ya tiene una contraseña propia puede repetirla en la web, como antes.
+- El 403 de `/api/sesion/` dice "Tu contraseña es temporal: crea la tuya para entrar.".
+- Con un 401 la app vuelve al inicio y avisa que la temporal ya no sirve. Cubre el caso en que la contraseña cambió pero la respuesta no llegó.
+- Mientras se envía, el atrás no hace nada y varios toques envían una sola vez.
+- Las contraseñas quedan solo en memoria: ni Android ni la app las guardan en el teléfono.
+- Límites conocidos: en 360 x 640 las láminas se ven sin el dibujo, y con la letra en 1,3 o más se ocultan. Falta ver la app en Android 8.0 y con el servidor de Render, y escuchar la pantalla con el lector de pantalla.
+- Sin modelos ni migraciones nuevas.
+
 ### HU-21 Resumen en la app
 
 Responsable: Rosa. Puntos: 5. Depende de: HU-19 y HU-20. Épica: E6.
@@ -2223,7 +2260,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Agregar un gerente a una empresa del contador, con D-H7, y marca de contraseña temporal (`agregar_gerente`, `MENSAJE_NO_ES_GERENTE`, `MENSAJE_FALTA_CLAVE`, `marcar_clave_temporal`) | Servicio | `core/servicios.py` | HU-01 (TI-01.6) | 24/12/2026 |
 | Admin de usuarios del superadministrador: rol, empresas, nombre sin repetir, permisos según el rol y contraseña temporal (`UsuarioAdmin`, `PerfilUsuarioInline`, `UsuarioEmpresaInline`, `MENSAJE_USUARIO_REPETIDO`) | Admin | `core/admin.py` | HU-01 (TI-01.5 y TI-01.6) | 24/12/2026 |
 | Acceso a las pantallas de empresas por rol, empresa y contraseña temporal (`acceso_contador`, `MENSAJE_SOLO_CONTADOR`, `MENSAJE_SIN_ROL`, `MENSAJE_CLAVE_TEMPORAL`); todas las vistas de empresas filtran con `empresas_visibles` | Vista | `web/views.py` | HU-01 (TI-01.5 y TI-01.6) | 24/12/2026 |
-| Página para cambiar la propia contraseña (URL `cambiar_clave`, `CambiarClaveView`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/cambiar_clave.html` | HU-01 (TI-01.6) | 24/12/2026 |
+| Página para cambiar la propia contraseña (URL `cambiar_clave`, `CambiarClaveView`); desde HU-35 usa `CambiarClaveForm`, con las reglas de `validar_clave_nueva` | Vista y plantilla | `web/views.py`, `web/forms.py`, `web/urls.py`, `web/templates/web/cambiar_clave.html` | HU-01 (TI-01.6), HU-35 (TI-35.1) | 24/12/2026; modificado el 28/12/2026 |
 | Reglas de los gerentes de un contador (`gerentes_visibles`, `guardar_empresas_gerente`, `crear_gerente`, `generar_clave_temporal`) | Servicio | `core/servicios.py` | HU-01, F-A16 (TI-00.6) | 29/12/2026 |
 | Formularios para crear un gerente y editar sus empresas (`GerenteForm`, `EmpresasGerenteForm`, `CampoEmpresas`) | Formulario | `web/forms.py` | HU-01 (TI-01.6), F-A16 (TI-00.6) | 24/12/2026; modificado el 29/12/2026 |
 | Pantallas de gerentes del contador: lista, crear y editar empresas (URL `gerente_lista`, `gerente_crear`, `gerente_editar`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/gerentes/` | HU-01 (TI-01.6), F-A16 (TI-00.6) | 24/12/2026; modificado el 29/12/2026 |
@@ -2235,7 +2272,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Pantalla de contado y crédito (URL `contado_credito`), con su tabla por periodo (`_tabla_contado`, `_monto_o_vacio`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/contado/contado_credito.html` | HU-30 (TI-30.1) | 24/12/2026 |
 | Autenticación por token (`REST_FRAMEWORK`, `SIMPLE_JWT`) y rutas de la API bajo `api/` | Configuración | `config/settings.py`, `config/urls.py`, `api/urls.py` | HU-18 (TI-18.1) | 24/12/2026 |
 | Iniciar y renovar sesión (`POST /api/sesion/` y `/api/sesion/renovar/`) | Endpoint | `api/views.py` | HU-18 (TI-18.1) | 24/12/2026 |
-| Sin tokens con contraseña temporal (`IniciarSesionSerializer`) | Serializador | `api/serializers.py` | HU-18 (TI-18.2) | 24/12/2026 |
+| Sin tokens con contraseña temporal (`IniciarSesionSerializer`, `AVISO_CLAVE_TEMPORAL`); desde HU-35 no recorta los espacios de la contraseña (`_SesionSerializer`) | Serializador | `api/serializers.py` | HU-18 (TI-18.2), HU-35 (TI-35.1, F-R1) | 24/12/2026; modificado el 28/12/2026 |
 | Permiso por empresa (`AccesoEmpresa`): 404 si no existe, 403 si no está asignada | Permiso | `api/permisos.py` | HU-18 (TI-18.2) | 24/12/2026 |
 | Controles de cuadre e indicadores del presupuesto (`MONTOS_PERIODO`, `controles_cuadre`, `indicadores`) | Cálculo | `calculos/servicios.py` | HU-15 (TI-15.1) | 25/12/2026 |
 | Resumen de una proyección guardada, para la web y la API (`resumen_presupuesto`) | Servicio | `core/servicios.py` | HU-15 (TI-15.2) | 25/12/2026 |
@@ -2248,7 +2285,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Sumatorias, coeficientes, ecuación y unidades de la proyección vigente (`GET /api/empresas/<id>/proyeccion/`, `ProyeccionEmpresa`), con 404 si no hay (`proyeccion_o_404`); desde HU-11, también `r2`, `confiabilidad` y `tendencia` (`PeriodoTendenciaSerializer`); desde HU-31, `pendiente_recalculo` ya no va en `null` | Endpoint | `api/views.py`, `api/serializers.py`, `api/urls.py` | HU-19 (TI-19.1), HU-11 (TI-11.2), HU-31 (TI-31.1) | 25/12/2026; modificado el 28/12/2026 |
 | Unidades y montos por línea y periodo (`GET /api/empresas/<id>/presupuesto/`, `PresupuestoEmpresa`), con el mensaje de lo que falta (`_lo_que_falta`, `MENSAJES_AVISO`); desde HU-31, `pendiente_recalculo` ya no va en `null` | Endpoint | `api/views.py`, `api/serializers.py`, `api/urls.py` | HU-19 (TI-19.2), HU-31 (TI-31.1) | 25/12/2026; modificado el 28/12/2026 |
 | Totales, indicadores y controles de cuadre (`GET /api/empresas/<id>/resumen/`, `ResumenEmpresa`), con el mismo mensaje de lo que falta; desde HU-11, también `r2` y `confiabilidad`; desde HU-31, `pendiente_recalculo` ya no va en `null` | Endpoint | `api/views.py`, `api/serializers.py`, `api/urls.py` | HU-19 (TI-19.2), HU-11 (TI-11.2), HU-31 (TI-31.1) | 25/12/2026; modificado el 28/12/2026 |
-| Página de documentación de la API (`/api/docs/`, URL `api_docs` y `api_esquema`, `SPECTACULAR_SETTINGS`) | Documentación | `config/settings.py`, `api/urls.py` | HU-19 (TI-19.3) | 25/12/2026 |
+| Página de documentación de la API (`/api/docs/`, URL `api_docs` y `api_esquema`, `SPECTACULAR_SETTINGS`) | Documentación | `config/settings.py`, `api/urls.py` | HU-19 (TI-19.3), HU-35 (TI-35.1) | 25/12/2026; modificado el 28/12/2026 |
 | Respuesta de `/api/sesion/` en la página de documentación (`IniciarSesionDocumentacion`) | Documentación | `api/serializers.py` | HU-19 (TI-19.3, F-A4) | 25/12/2026 |
 | Última línea con ventas de un grupo, la que recibe el remanente (`ultima_con_ventas`) | Cálculo | `calculos/servicios.py` | HU-33 (TI-33.2) | 26/12/2026 |
 | Empresas de CP-15, CP-16 y CP-17 en el script de casos de prueba | Datos de prueba | `fixtures/cargar_casos_prueba.py` | HU-33 (TI-33.2) | 26/12/2026 |
@@ -2276,17 +2313,17 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Proyecto Android, con el identificador `predicont.espoch`, versiones fijas, Java 21 y Android 8.0 (API 26) como mínimo | Estructura (app) | `android/`, `android/gradle/libs.versions.toml`, `android/app/build.gradle.kts` | HU-20 (TI-20.1), HU-21 (TI-21.1) | 28/12/2026 |
 | Dirección de la API (`BuildConfig.URL_API`): la de la PC al desarrollar y la de Render en el APK final (`urlApiRender`, vacía hasta IT-02) | Configuración (app) | `android/app/build.gradle.kts`, `android/gradle.properties`, `android/app/src/debug/` | HU-20 (TI-20.1) | 28/12/2026 |
 | Clientes de la API y repositorios, creados una sola vez (`PredicontApp`, `Contenedor`) | Estructura (app) | `android/app/src/main/java/predicont/espoch/PredicontApp.kt`, `android/app/src/main/java/predicont/espoch/Contenedor.kt` | HU-20 (TI-20.1, TI-20.2), HU-25 (TI-25.1) | 28/12/2026; modificado el 30/12/2026 |
-| Consultas a la API (`ApiPredicont`, `Consultas`, `crearClienteHttp`) y su resultado (`Respuesta`) | Datos (app) | `android/app/src/main/java/predicont/espoch/datos/remoto/`, `android/app/src/main/java/predicont/espoch/datos/Respuesta.kt` | HU-20 (TI-20.1, TI-20.2), HU-21 (TI-21.1) | 28/12/2026 |
+| Consultas a la API (`ApiPredicont`, `Consultas`, `crearClienteHttp`) y su resultado (`Respuesta`) | Datos (app) | `android/app/src/main/java/predicont/espoch/datos/remoto/`, `android/app/src/main/java/predicont/espoch/datos/Respuesta.kt` | HU-20 (TI-20.1, TI-20.2), HU-21 (TI-21.1), HU-35 (TI-35.2) | 28/12/2026; modificado el 30/12/2026 |
 | Empresas de quien inició sesión y, de cada una, su resumen, presupuesto, datos y proyección (`EmpresaRepositorio`, `Empresa`). Desde HU-25 guarda lo último que llegó y hace juntas las cuatro consultas de una empresa (`completos`) | Datos (app) | `android/app/src/main/java/predicont/espoch/datos/EmpresaRepositorio.kt`, `android/app/src/main/java/predicont/espoch/datos/remoto/Empresa.kt` | HU-20 (TI-20.1), HU-21 (TI-21.1), HU-25 (TI-25.1) | 28/12/2026; modificado el 30/12/2026 |
-| Iniciar, mantener y cerrar la sesión (`SesionRepositorio`), con los tokens cifrados (`AlmacenSesion`, `SesionCifrada`) y fuera de las copias de Android. Al cerrarla se borran los datos guardados (`alCerrar`) | Datos (app) | `android/app/src/main/java/predicont/espoch/datos/SesionRepositorio.kt`, `android/app/src/main/java/predicont/espoch/datos/local/`, `android/app/src/main/res/xml/reglas_copia.xml` | HU-20 (TI-20.2), HU-25 (TI-25.1) | 28/12/2026; modificado el 30/12/2026 |
+| Iniciar, mantener y cerrar la sesión (`SesionRepositorio`), con los tokens cifrados (`AlmacenSesion`, `SesionCifrada`) y fuera de las copias de Android. Al cerrarla se borran los datos guardados (`alCerrar`). Desde HU-35 también cambia la contraseña temporal (`crearClave`) | Datos (app) | `android/app/src/main/java/predicont/espoch/datos/SesionRepositorio.kt`, `android/app/src/main/java/predicont/espoch/datos/local/`, `android/app/src/main/res/xml/reglas_copia.xml` | HU-20 (TI-20.2), HU-25 (TI-25.1), HU-35 (TI-35.2) | 28/12/2026; modificado el 30/12/2026 |
 | Token en cada consulta y su renovación automática (`InterceptorSesion`) | Datos (app) | `android/app/src/main/java/predicont/espoch/datos/remoto/InterceptorSesion.kt` | HU-20 (TI-20.2) | 28/12/2026 |
 | Franja de servidor lento a los 5 segundos (`AvisoServidor`) | Datos (app) | `android/app/src/main/java/predicont/espoch/datos/remoto/AvisoServidor.kt`, `android/app/src/main/java/predicont/espoch/pantallas/PrincipalActivity.kt` | HU-20 (TI-20.2) | 28/12/2026 |
-| Única actividad, que elige la pantalla según la sesión (`PrincipalActivity`), y navegación | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/PrincipalActivity.kt`, `android/app/src/main/res/navigation/navegacion.xml` | HU-20 (TI-20.1, TI-20.2), HU-21 (TI-21.1) | 28/12/2026 |
-| Inicio de sesión (`InicioSesionFragment`, `AccesoViewModel`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/sesion/`, `android/app/src/main/res/layout/formulario_inicio_sesion.xml` | HU-20 (TI-20.2) | 28/12/2026 |
+| Única actividad, que elige la pantalla según la sesión (`PrincipalActivity`), y navegación | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/PrincipalActivity.kt`, `android/app/src/main/res/navigation/navegacion.xml` | HU-20 (TI-20.1, TI-20.2), HU-21 (TI-21.1), HU-35 (TI-35.2) | 28/12/2026; modificado el 30/12/2026 |
+| Inicio de sesión (`InicioSesionFragment`, `AccesoViewModel`); desde HU-35, con una contraseña temporal abre "Crea tu contraseña" | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/sesion/`, `android/app/src/main/res/layout/formulario_inicio_sesion.xml` | HU-20 (TI-20.2), HU-35 (TI-35.2) | 28/12/2026; modificado el 30/12/2026 |
 | Láminas que pasan solas (`LaminasView`, `Lamina`) y diseño común de las pantallas de acceso | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/comun/`, `android/app/src/main/res/layout/fragment_acceso.xml` | HU-20 (TI-20.2) | 28/12/2026 |
 | "Mis empresas", con una tarjeta por empresa y el botón "Salir" (`EmpresasFragment`, `EmpresasViewModel`, `EmpresasAdapter`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/empresas/`, `android/app/src/main/res/layout/fragment_empresas.xml`, `android/app/src/main/res/layout/item_empresa.xml` | HU-20 (TI-20.2), HU-21 (TI-21.1, TI-21.2), HU-25 (TI-25.1) | 28/12/2026; modificado el 30/12/2026 |
 | Texto de cada error, igual en toda la app (`mensaje`) | Función (app) | `android/app/src/main/java/predicont/espoch/pantallas/comun/Mensajes.kt`, `android/app/src/main/res/values/textos_comunes.xml` | HU-20 (TI-20.2), HU-21 (TI-21.1) | 28/12/2026 |
-| Tema, letra, colores de la web y de las categorías (`colores_categorias`), estilos y medidas | Diseño (app) | `android/app/src/main/res/values/`, `android/app/src/main/res/font/` | HU-20 (TI-20.1, TI-20.2), HU-21 (TI-21.1, TI-21.2), HU-22 (TI-22.1), HU-24 (TI-24.1), HU-23 (TI-23.1, TI-23.2) | 28/12/2026; modificado el 29/12/2026 |
+| Tema, letra, colores de la web y de las categorías (`colores_categorias`), estilos y medidas | Diseño (app) | `android/app/src/main/res/values/`, `android/app/src/main/res/font/` | HU-20 (TI-20.1, TI-20.2), HU-21 (TI-21.1, TI-21.2), HU-22 (TI-22.1), HU-24 (TI-24.1), HU-23 (TI-23.1, TI-23.2), HU-35 (TI-35.2) | 28/12/2026; modificado el 30/12/2026 |
 | Librería de los gráficos, MPAndroidChart 3.1.0, instalada para HU-23 | Configuración (app) | `android/gradle/libs.versions.toml`, `android/app/build.gradle.kts` | HU-20 (TI-20.1) | 28/12/2026 |
 | Datos del gráfico de tendencia, una fila por periodo (`obtener_grafico`) | Servicio | `core/servicios.py` | HU-10 (TI-10.1) | 28/12/2026 |
 | Gráfico de tendencia en SVG, con su tabla "Ver los valores", para "Proyección de unidades" (`_datos_grafico`, `_marcas_eje`, `_unidades_o_vacio`) | Vista y plantilla | `web/views.py`, `web/templates/web/proyeccion/_grafico.html` | HU-10 (TI-10.2) | 28/12/2026 |
@@ -2328,6 +2365,11 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Cifrado con Android Keystore (`Cifrador`) y un archivo cifrado por cada dato guardado (`AlmacenDatos`, `DatosCifrados`) | Datos (app) | `android/app/src/main/java/predicont/espoch/datos/local/` | HU-25 (TI-25.1) | 30/12/2026 |
 | Qué dice el aviso cuando no se pudo consultar, de cuándo son los datos y si lleva botón (`Aviso`, `avisoDe`, `avisoDeEspera`) | Función (app) | `android/app/src/main/java/predicont/espoch/pantallas/comun/Aviso.kt`, `android/app/src/main/res/values/textos_avisos.xml` | HU-25 (TI-25.1) | 30/12/2026 |
 | Recuadro del aviso, con "Reintentar" (`AvisoView`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/comun/AvisoView.kt`, `android/app/src/main/res/layout/vista_aviso.xml`, `android/app/src/main/res/drawable/ic_sin_conexion.xml` | HU-25 (TI-25.1) | 30/12/2026 |
+| Reglas de una contraseña nueva y cambio de la temporal, para la web y la API (`validar_clave_nueva`, `cambiar_clave_temporal`, `MENSAJE_CLAVE_REPETIDA`) | Servicio | `core/servicios.py` | HU-35 (TI-35.1) | 28/12/2026 |
+| Cambiar la contraseña temporal (`POST /api/sesion/clave/`, URL `sesion_clave`, `CrearClave`, `CrearClaveSerializer`, `AVISO_CLAVE_PROPIA`) | Endpoint | `api/views.py`, `api/serializers.py`, `api/urls.py` | HU-35 (TI-35.1) | 28/12/2026 |
+| Formulario para cambiar la contraseña, con las reglas de la API (`CambiarClaveForm`) | Formulario | `web/forms.py` | HU-35 (TI-35.1) | 28/12/2026 |
+| "Crea tu contraseña" (`CrearClaveFragment`, `CrearClaveViewModel`), con sus láminas de consejos (`consejo_larga`, `consejo_mezcla`, `consejo_datos`, `consejo_tuya`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/sesion/`, `android/app/src/main/res/layout/formulario_crear_clave.xml`, `android/app/src/main/res/layout/item_regla.xml`, `android/app/src/main/res/values/textos_crear_clave.xml`, `android/app/src/main/res/drawable/` | HU-35 (TI-35.2) | 30/12/2026 |
+| Reglas de la contraseña nueva que revisa la app (`reglas`, `ReglaClave`) | Función (app) | `android/app/src/main/java/predicont/espoch/pantallas/sesion/ReglasClave.kt` | HU-35 (TI-35.2) | 30/12/2026 |
 
 ## 12. Material de referencia
 
