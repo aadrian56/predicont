@@ -1,0 +1,32 @@
+{% extends "web/empresas/elegir.html" %}
+{# F-A21: elegir la empresa que se va a proyectar. #}
+
+{% block titulo %}Proyección | Predicont{% endblock %}
+
+{% block ruta %}Proyección{% endblock %}
+
+{% block encabezado %}Proyección{% endblock %}
+
+{% block descripcion %}Elige una empresa para proyectar sus ventas.{% endblock %}
+
+{% block direccion %}{% url 'proyeccion_unidades' %}?empresa={{ tarjeta.empresa.pk }}{% endblock %}
+
+{% block resumen %}{% if tarjeta.cantidad %}{{ tarjeta.cantidad }} {{ tarjeta.registrados }}{% else %}{{ tarjeta.empresa.get_tipo_periodo_display }}{% endif %}{% endblock %}
+
+{% block detalle %}
+{% if tarjeta.barras %}
+            {# Es solo un dibujo: la cantidad de periodos ya está escrita arriba. #}
+            <span class="barras">
+                <svg width="{{ tarjeta.barras.ancho }}" height="{{ tarjeta.barras.alto }}" viewBox="0 0 {{ tarjeta.barras.ancho }} {{ tarjeta.barras.alto }}" preserveAspectRatio="none" aria-hidden="true">
+                    <path class="barra-vendido" d="{{ tarjeta.barras.vendido }}"/>
+                </svg>
+            </span>
+{% endif %}
+            <span class="etiquetas">
+                {% if tarjeta.con_proyeccion %}<span class="insignia insignia-exito">Con proyección</span>
+                {% elif tarjeta.cantidad %}<span class="insignia insignia-amarilla">Sin proyección</span>
+                {% else %}<span class="insignia insignia-amarilla">Falta registrar el historial</span>{% endif %}
+            </span>
+{% endblock %}
+
+{% block sin_empresas %}para proyectar sus ventas.{% endblock %}

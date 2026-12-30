@@ -1382,6 +1382,35 @@ details:not([open]) .barra-modo-cerrar {
     background: var(--amarillo);
 }
 
+/* ---------- Pestañas de "Proyección" (F-A21) ---------- */
+
+.pestanas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 28px;
+    margin-bottom: 22px;
+    border-bottom: 1px solid var(--borde);
+}
+
+.pestanas a {
+    margin-bottom: -1px;  /* La línea de la activa tapa la del borde. */
+    padding: 10px 2px;
+    border-bottom: 3px solid transparent;
+    color: var(--texto-suave);
+    font-size: 15px;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.pestanas a:hover {
+    color: var(--texto);
+}
+
+.pestanas a[aria-current="page"] {
+    border-bottom-color: var(--grafito);
+    color: var(--texto);
+}
+
 /* ---------- Registrar y editar empresa (F-A15) ---------- */
 
 .migas {

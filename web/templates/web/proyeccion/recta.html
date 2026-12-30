@@ -4,57 +4,15 @@ Procedimiento de la recta por mínimos cuadrados (HU-08, TI-08.3).
 Los valores llegan ya calculados por calculos.servicios y con formato desde la vista.
 {% endcomment %}
 
-{% block titulo %}Proyección | Predicont{% endblock %}
+{% block titulo %}Cómo se calculó la proyección de {{ empresa.nombre }} | Predicont{% endblock %}
 
 {% block ruta %}Proyección{% endblock %}
 
 {% block contenido %}
 
-<div class="encabezado-pagina">
-    <div>
-        <span class="antetitulo">Presupuesto de ventas</span>
-        <h1 class="titulo-pagina">{% if empresa %}{{ empresa.nombre }}{% else %}Recta de tendencia{% endif %}</h1>
-        <p class="descripcion-pagina">
-            Método de mínimos cuadrados con X consecutiva (X = 1, 2, … n) y el total de
-            unidades de la empresa en cada periodo.
-        </p>
-    </div>
-</div>
+{% include "web/proyeccion/_encabezado.html" with actual='proyeccion' %}
 
-{% if not empresa %}
-
-    <h2 class="titulo-seccion">Elige una empresa</h2>
-    {% if empresas %}
-    <div class="rejilla rejilla-3" style="margin-top: 16px;">
-        {% for item in empresas %}
-        <article class="tarjeta">
-            <h3>{{ item.nombre }}</h3>
-            <p>Periodo {{ item.get_tipo_periodo_display|lower }} · {{ item.unidad_medida }}</p>
-            <a class="boton boton-pequeno" href="?empresa={{ item.id }}">Ver procedimiento</a>
-        </article>
-        {% endfor %}
-    </div>
-    {% else %}
-    <div class="aviso aviso-info">
-        <span class="aviso-icono" aria-hidden="true">i</span>
-        <div>
-            <strong>No hay empresas registradas.</strong>
-            Regístralas en la pantalla de <a href="{% url 'empresa_lista' %}">Empresas</a>.
-        </div>
-    </div>
-    {% endif %}
-
-{% elif not presupuesto %}
-
-    <div class="aviso aviso-advertencia">
-        <span class="aviso-icono" aria-hidden="true">!</span>
-        <div>
-            <strong>Sin presupuesto.</strong>
-            La empresa no tiene un «Presupuesto principal» con historial de ventas.
-        </div>
-    </div>
-
-{% elif error %}
+{% if error %}
 
     <div class="aviso aviso-error" role="alert">
         <span class="aviso-icono" aria-hidden="true">!</span>
@@ -64,7 +22,7 @@ Los valores llegan ya calculados por calculos.servicios y con formato desde la v
         </div>
     </div>
 
-{% else %}
+{% elif recta %}
 
     <h2 class="titulo-seccion">Historial y sumatorias</h2>
     <p class="descripcion-pagina">Y es la suma de las unidades de todas las categorías y productos en cada periodo.</p>
@@ -123,9 +81,6 @@ Los valores llegan ya calculados por calculos.servicios y con formato desde la v
         <p>{{ interpretacion }}</p>
     </section>
     {% include "web/proyeccion/_confiabilidad.html" %}
-
-    {# HU-09 (TI-09.2) #}
-    <p><a class="boton" href="{% url 'proyeccion_unidades' %}?empresa={{ empresa.pk }}">Ir a proyectar</a></p>
 
     {% if a_referencia or b_referencia %}
     <hr class="separador">

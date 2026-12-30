@@ -179,7 +179,7 @@ class PlantillaBaseYMenuTests(TestCase):
         self.assertIn('href="/categorias/"', enlaces[2])
         self.assertIn('href="/historial/"', enlaces[3])
         self.assertIn('href="/precios/"', enlaces[4])
-        self.assertIn('href="/proyeccion/"', enlaces[5])
+        self.assertIn('href="/proyeccion/unidades/"', enlaces[5])  # F-A21: antes abría la recta.
         self.assertIn('href="/participacion/"', enlaces[6])
         self.assertIn('href="/descuentos/"', enlaces[7])
         self.assertIn('href="/contado-credito/"', enlaces[8])
@@ -228,7 +228,7 @@ class InicioPantallaTests(TestCase):
     ]
     ACCESOS = [
         ('Registrar empresa', 'empresa_crear', 'web/empresas/formulario.html'),
-        ('Proyectar ventas', 'proyeccion', 'web/proyeccion/recta.html'),
+        ('Proyectar ventas', 'proyeccion_unidades', 'web/proyeccion/empresas.html'),
         ('Ver un resumen', 'resumen', 'web/resumen/resumen.html'),
     ]
     ACCESO_CONTADOR = ('Administrar gerentes', 'gerente_lista', 'web/gerentes/lista.html')
@@ -421,19 +421,9 @@ class PantallaRectaTests(SeccionConfiabilidad, TestCase):
         respuesta = self.client.get(reverse('proyeccion'))
         self.assertRedirects(respuesta, '/login/?next=/proyeccion/')
 
-    def test_sin_empresa_muestra_la_lista(self):
-        empresa, _ = self.crear_empresa('Empresa Uno', [('Linea', None, self.CASO_1)])
-        respuesta = self.client.get(reverse('proyeccion'))
-        self.assertEqual(respuesta.status_code, 200)
-        self.assertTemplateUsed(respuesta, 'web/proyeccion/recta.html')
-        self.assertTemplateUsed(respuesta, 'web/base.html')
-        self.assertContains(respuesta, 'Empresa Uno')
-        self.assertContains(respuesta, f'href="?empresa={empresa.id}"')
-
-    def test_sin_empresas_registradas(self):
-        respuesta = self.client.get(reverse('proyeccion'))
-        self.assertContains(respuesta, 'No hay empresas registradas')
-        self.assertContains(respuesta, f'href="{reverse("empresa_lista")}"')
+    def test_sin_empresa_lleva_a_elegirla(self):
+        """F-A21: la empresa se elige en "Proyección"; la recta es su segunda pestaña."""
+        self.assertRedirects(self.client.get(reverse('proyeccion')), reverse('proyeccion_unidades'))
 
     def test_empresa_inexistente_da_404(self):
         respuesta = self.client.get(reverse('proyeccion'), {'empresa': 999999})
@@ -2038,10 +2028,6 @@ class ProyeccionUnidadesTests(TestCase):
         respuesta = self.client.get(reverse('proyeccion_unidades'))
         self.assertRedirects(respuesta, '/login/?next=/proyeccion/unidades/')
 
-    def test_sin_empresa_redirige_a_la_recta(self):
-        respuesta = self.client.get(reverse('proyeccion_unidades'))
-        self.assertRedirects(respuesta, reverse('proyeccion'))
-
     def test_empresa_inexistente_o_no_numerica_da_404(self):
         for valor in ('99999', 'abc'):
             with self.subTest(valor=valor):
@@ -2222,15 +2208,8 @@ class ProyeccionUnidadesTests(TestCase):
         empresa, presupuesto = self.caso_1()
         respuesta = self.client.get(self.url(empresa))
         self.assertContains(
-            respuesta, '<a href="/proyeccion/" class="menu-opcion activa" aria-current="page">'
+            respuesta, '<a href="/proyeccion/unidades/" class="menu-opcion activa" aria-current="page">'
         )
-
-    # Enlace desde la recta
-
-    def test_la_recta_enlaza_a_la_proyeccion(self):
-        empresa, presupuesto = self.caso_1()
-        respuesta = self.client.get(reverse('proyeccion'), {'empresa': empresa.pk})
-        self.assertContains(respuesta, f'href="/proyeccion/unidades/?empresa={empresa.pk}"')
 
     # Textos (F-A6)
 
@@ -2239,15 +2218,14 @@ class ProyeccionUnidadesTests(TestCase):
         empresa, presupuesto = self.caso_1()
         # Cada pantalla con un texto propio, para saber que se abrió la parte que se revisa.
         pantallas = [
-            (reverse('proyeccion'), 'Periodo mensual'),
+            (reverse('proyeccion_unidades'), '5 meses registrados'),
             (f"{reverse('proyeccion')}?empresa={empresa.pk}", '<th>Periodo</th>'),
-            (self.url(empresa), 'Proyección de unidades de Empresa impar'),
+            (self.url(empresa), 'name="horizonte"'),
         ]
         for url, propio in pantallas:
             respuesta = self.client.get(url)
             with self.subTest(url=url):
                 self.assertContains(respuesta, propio)
-                self.assertContains(respuesta, '<span class="antetitulo">Presupuesto de ventas</span>')
             for texto in ('Paso 1', 'Paso 2', 'período', 'Período'):
                 with self.subTest(url=url, texto=texto):
                     self.assertNotContains(respuesta, texto)
@@ -2263,7 +2241,7 @@ class ProyeccionUnidadesTests(TestCase):
                 respuesta = self.client.get(reverse(nombre), {'empresa': empresa.pk})
                 self.assertContains(respuesta, f'href="{self.url(empresa)}">{texto}</a>', count=1)
 
-        for nombre in ('proyeccion', 'descuentos', 'contado_credito', 'resumen'):
+        for nombre in ('descuentos', 'contado_credito', 'resumen'):
             comprobar_enlace(nombre, 'Ir a proyectar')
         with self.subTest('el que guarda'):
             guardar = '<button type="submit" class="boton">Proyectar y guardar</button>'
@@ -3679,7 +3657,7 @@ class AccesoPorEmpresaTests(TestCase):
 
     LISTAS = [
         'empresa_lista', 'categoria_empresas', 'historial_empresas',
-        'precio_empresas', 'proyeccion', 'participacion',
+        'precio_empresas', 'proyeccion_unidades', 'participacion',
     ]
 
     def test_contador_recibe_404_con_la_empresa_de_otro(self):
@@ -6345,7 +6323,7 @@ class EmpresaFijadaTests(DatosPresupuesto, TestCase):
         'categoria_empresas': '/empresas/{}/categorias/',
         'historial_empresas': '/empresas/{}/historial/',
         'precio_empresas': '/empresas/{}/precios/',
-        'proyeccion': '/proyeccion/?empresa={}',
+        'proyeccion_unidades': '/proyeccion/unidades/?empresa={}',
         'participacion': '/participacion/?empresa={}',
         'descuentos': '/descuentos/?empresa={}',
         'contado_credito': '/contado-credito/?empresa={}',
@@ -6353,7 +6331,7 @@ class EmpresaFijadaTests(DatosPresupuesto, TestCase):
         'resumen': '/resumen/?empresa={}',
     }
     # Las diez pantallas que tenían "Cambiar de empresa".
-    PANTALLAS = [*OPCIONES.values(), '/proyeccion/unidades/?empresa={}']
+    PANTALLAS = [*OPCIONES.values(), '/proyeccion/?empresa={}']
 
     @classmethod
     def setUpTestData(cls):
@@ -6556,9 +6534,11 @@ class EmpresaFijadaTests(DatosPresupuesto, TestCase):
             with self.subTest(opcion=nombre):
                 respuesta = self.client.get(reverse(nombre))
                 self.assertRedirects(respuesta, direccion.format(self.alfa.pk))
-        # Los accesos rápidos de Inicio usan "proyeccion" y "resumen": abren lo mismo.
-        respuesta = self.client.get(reverse('proyeccion_unidades'), follow=True)
-        self.assertEqual(respuesta.redirect_chain[-1][0], self.OPCIONES['proyeccion'].format(self.alfa.pk))
+        # La dirección de la recta sin empresa abre "Proyección" (F-A21).
+        respuesta = self.client.get(reverse('proyeccion'), follow=True)
+        self.assertEqual(
+            respuesta.redirect_chain[-1][0], self.OPCIONES['proyeccion_unidades'].format(self.alfa.pk)
+        )
 
     def test_sin_fijada_las_opciones_piden_elegir(self):
         for nombre in self.OPCIONES:
@@ -6770,3 +6750,124 @@ class EmpresaFijadaTests(DatosPresupuesto, TestCase):
                 with self.subTest(url=nombre, valor=valor):
                     respuesta = self.client.get(reverse(nombre), {'empresa': valor})
                     self.assertEqual(respuesta.status_code, 404)
+
+
+class PestanasProyeccionTests(DatosPresupuesto, TestCase):
+    """F-A21 (TI-00.6): "Proyección" y "Cómo se calculó" son dos pestañas de la misma empresa."""
+
+    PESTANAS = [('proyeccion_unidades', 'Proyección'), ('proyeccion', 'Cómo se calculó')]
+    VENTAS = {'General': [10, 20, 30, 40, 50]}
+
+    def pestanas(self, respuesta):
+        """(dirección, texto, si es la activa) de cada pestaña."""
+        html = respuesta.content.decode()
+        (barra,) = re.findall(r'<nav class="pestanas"[^>]*>(.*?)</nav>', html, re.S)
+        return [
+            (direccion, texto, 'aria-current="page"' in otros)
+            for direccion, otros, texto in re.findall(r'<a href="([^"]+)"([^>]*)>([^<]+)</a>', barra)
+        ]
+
+    def comprobar_pestanas(self, activa):
+        """Abre la pestaña y comprueba las dos: la activa y a dónde lleva cada una."""
+        respuesta = self.client.get(self.url_de(activa))
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(self.pestanas(respuesta), [
+            (self.url_de(nombre), texto, nombre == activa) for nombre, texto in self.PESTANAS
+        ])
+        return respuesta
+
+    def tarjetas(self):
+        """{dirección: texto} de las tarjetas para elegir empresa."""
+        html = self.client.get(reverse('proyeccion_unidades')).content.decode()
+        return {
+            direccion: ' '.join(re.sub(r'<[^>]+>', ' ', tarjeta).split())
+            for direccion, tarjeta in re.findall(
+                r'<a class="tarjeta-elegir" href="([^"]+)">(.*?)</a>', html, re.S
+            )
+        }
+
+    def test_las_dos_pestanas_llevan_a_la_misma_empresa(self):
+        self.crear(self.VENTAS)
+        for momento in ('sin proyectar', 'proyectada'):
+            for nombre, _ in self.PESTANAS:
+                with self.subTest(momento=momento, pestana=nombre):
+                    respuesta = self.comprobar_pestanas(nombre)
+                    self.assertContains(
+                        respuesta, '<h1 class="titulo-pagina">Proyección de Empresa de prueba</h1>', count=1
+                    )
+                    # Los botones que cambiaban de pantalla ya no hacen falta.
+                    self.assertNotContains(respuesta, 'Ver la recta')
+                    self.assertNotContains(respuesta, 'Ir a proyectar')
+                    # El menú sigue marcando "Proyección" en las dos.
+                    self.assertContains(
+                        respuesta,
+                        '<a href="/proyeccion/unidades/" class="menu-opcion activa" aria-current="page">',
+                        count=1,
+                    )
+            self.proyectar()
+
+    def test_con_menos_de_5_periodos_tambien_salen(self):
+        self.crear({'General': [10, 20, 30, 40]})
+        for nombre, _ in self.PESTANAS:
+            with self.subTest(pestana=nombre):
+                self.assertContains(self.comprobar_pestanas(nombre), 'hay 4.')
+
+    def test_la_descripcion_usa_el_periodo_y_la_unidad_de_la_empresa(self):
+        self.crear(self.VENTAS)
+        casos = {
+            TipoPeriodo.SEMANAL: 'las próximas semanas',
+            TipoPeriodo.MENSUAL: 'los próximos meses',
+            TipoPeriodo.TRIMESTRAL: 'los próximos trimestres',
+            TipoPeriodo.ANUAL: 'los próximos años',
+        }
+        for tipo, periodos in casos.items():
+            Empresa.objects.filter(pk=self.empresa.pk).update(tipo_periodo=tipo, unidad_medida='litros')
+            for nombre, _ in self.PESTANAS:
+                with self.subTest(tipo=tipo, pestana=nombre):
+                    self.assertContains(
+                        self.client.get(self.url_de(nombre)),
+                        f'Ventas esperadas en {periodos}, en litros, según las ventas registradas.',
+                    )
+
+    def test_empresa_sin_presupuesto_principal(self):
+        """El menú entra por "Proyección": avisa, igual que la recta, en lugar de dar 404."""
+        self.empresa = Empresa.objects.create(nombre='Sin presupuesto')
+        for nombre, _ in self.PESTANAS:
+            with self.subTest(pestana=nombre):
+                respuesta = self.comprobar_pestanas(nombre)
+                self.assertContains(respuesta, 'no tiene un «Presupuesto principal»', count=1)
+                self.assertNotContains(respuesta, 'name="horizonte"')
+        for datos in ({'horizonte': 3}, {'accion': 'guardar_referencia'}):
+            with self.subTest(datos=datos):
+                respuesta = self.client.post(self.url_de('proyeccion_unidades'), datos)
+                self.assertContains(respuesta, 'no tiene un «Presupuesto principal»', count=1)
+
+    # Elegir una empresa
+
+    def test_elegir_empresa(self):
+        self.crear(self.VENTAS)
+        proyectada = self.url_de('proyeccion_unidades')
+        self.proyectar()
+        Empresa.objects.filter(pk=self.empresa.pk).update(nombre='Norte')
+        self.crear({'General': [7]})
+        sin_proyectar = self.url_de('proyeccion_unidades')
+        Empresa.objects.filter(pk=self.empresa.pk).update(nombre='Sur', tipo_periodo=TipoPeriodo.SEMANAL)
+        nueva = crear_empresa('Zona', 'cajas', TipoPeriodo.ANUAL)
+        self.assertEqual(self.tarjetas(), {
+            proyectada: 'N Norte 5 meses registrados Con proyección',
+            sin_proyectar: 'S Sur 1 semana registrada Sin proyección',
+            f"{reverse('proyeccion_unidades')}?empresa={nueva.pk}": 'Z Zona Anual Falta registrar el historial',
+        })
+
+    def test_elegir_empresa_cuenta_el_historial_de_hoy(self):
+        """Un periodo registrado después de proyectar también cuenta."""
+        self.crear(self.VENTAS)
+        self.proyectar()
+        self.presupuesto.periodos_historicos.create(numero=6, etiqueta='Periodo 6')
+        (texto,) = self.tarjetas().values()
+        self.assertEqual(texto, 'E Empresa de prueba 6 meses registrados Con proyección')
+
+    def test_elegir_empresa_sin_empresas(self):
+        respuesta = self.client.get(reverse('proyeccion_unidades'))
+        self.assertContains(respuesta, 'Todavía no hay empresas registradas.')
+        self.assertContains(respuesta, f'href="{reverse("empresa_crear")}"')

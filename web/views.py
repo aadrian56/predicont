@@ -435,25 +435,25 @@ def _datos_confiabilidad(r2, nivel):
 def proyeccion(request):
     """Procedimiento de la recta del "Presupuesto principal" de una empresa.
 
-    Sin ?empresa= muestra la lista de empresas. El cálculo lo hacen las
-    funciones de calculos; aquí solo se leen los datos y se da formato.
+    Es la pestaña "Cómo se calculó" (F-A21); sin ?empresa= se elige una en
+    "Proyección". El cálculo lo hacen las funciones de calculos; aquí solo se
+    leen los datos y se da formato.
     """
-    contexto = {'empresa': None, 'recta': None, 'filas': [], 'error': None}
     id_empresa = request.GET.get('empresa')
-
     if not id_empresa:
-        if request.empresa_fijada:
-            return _abrir_empresa('proyeccion', request.empresa_fijada)
-        contexto['empresas'] = empresas_visibles(request.user).order_by('nombre')
-        return render(request, 'web/proyeccion/recta.html', contexto)
-
+        return redirect('proyeccion_unidades')
     if not id_empresa.isdigit():
         raise Http404('Empresa no encontrada.')
     empresa = get_object_or_404(empresas_visibles(request.user), pk=id_empresa)
-    contexto['empresa'] = empresa
-
     presupuesto = presupuesto_principal(empresa)
-    contexto['presupuesto'] = presupuesto
+    contexto = {
+        'empresa': empresa,
+        'presupuesto': presupuesto,
+        'palabras': PALABRAS_PERIODO[empresa.tipo_periodo],
+        'recta': None,
+        'filas': [],
+        'error': None,
+    }
     if presupuesto is None:
         return render(request, 'web/proyeccion/recta.html', contexto)
 
@@ -815,6 +815,19 @@ def _datos_vigente(presupuesto, form_referencia=None):
     return datos
 
 
+def _elegir_empresa_proyeccion(request):
+    """Las tarjetas para elegir la empresa que se va a proyectar (F-A21).
+
+    Los periodos registrados son los del historial de hoy. Los de tarjetas_empresas
+    no sirven para contarlos: siguen a la proyección guardada, que puede ser anterior.
+    """
+    empresas = list(empresas_visibles(request.user).order_by('nombre'))
+    tarjetas = _tarjetas_historial(empresas)
+    for tarjeta, estado in zip(tarjetas, tarjetas_empresas(empresas)):
+        tarjeta['con_proyeccion'] = estado['con_proyeccion']
+    return render(request, 'web/proyeccion/empresas.html', {'tarjetas': tarjetas})
+
+
 @acceso_contador
 def proyeccion_unidades(request):
     """Proyecta las unidades de 1 a 12 periodos y guarda la proyeccion si es valida.
@@ -824,24 +837,32 @@ def proyeccion_unidades(request):
 
     La pantalla tiene dos formularios: el del horizonte y el de comparar con
     otros valores (HU-34), que llega con accion=guardar_referencia.
+
+    Sin ?empresa= abre la empresa fijada o muestra las tarjetas para elegir una.
     """
     id_empresa = request.GET.get('empresa')
     if not id_empresa:
-        return redirect('proyeccion')
+        if request.empresa_fijada:
+            return _abrir_empresa('proyeccion_unidades', request.empresa_fijada)
+        return _elegir_empresa_proyeccion(request)
     if not id_empresa.isdigit():
         raise Http404('Empresa no encontrada.')
     empresa = get_object_or_404(empresas_visibles(request.user), pk=id_empresa)
-    presupuesto = get_object_or_404(empresa.presupuestos, nombre=PRESUPUESTO_PRINCIPAL)
+    presupuesto = presupuesto_principal(empresa)
     url = f"{reverse('proyeccion_unidades')}?empresa={empresa.pk}"
     contexto = {
         'empresa': empresa,
+        'presupuesto': presupuesto,
+        'palabras': PALABRAS_PERIODO[empresa.tipo_periodo],
         'error': None,
         'filas': [],
         'total': None,
         'advertencias': [],
         'aviso_incertidumbre': AVISO_INCERTIDUMBRE,
-        'pendiente_recalculo': presupuesto.pendiente_recalculo,
     }
+    if presupuesto is None:
+        return render(request, 'web/proyeccion/unidades.html', contexto)
+    contexto['pendiente_recalculo'] = presupuesto.pendiente_recalculo
 
     # HU-34: va antes de validar el historial, porque solo necesita la proyeccion vigente.
     form_referencia = None
@@ -1638,11 +1659,9 @@ def _mostrar_periodo(request, empresa, form, numero, periodo=None):
     })
 
 
-@acceso_contador
-def historial_empresas(request):
-    if request.empresa_fijada:
-        return redirect('historial_lista', empresa_pk=request.empresa_fijada.pk)
-    tarjetas = historial_por_empresa(empresas_visibles(request.user).order_by('nombre'))
+def _tarjetas_historial(empresas):
+    """historial_por_empresa con la cantidad de periodos y las barras listas para la plantilla."""
+    tarjetas = historial_por_empresa(empresas)
     for tarjeta in tarjetas:
         vendido = tarjeta['vendido']
         tarjeta['cantidad'] = len(vendido)
@@ -1650,8 +1669,16 @@ def historial_empresas(request):
         tarjeta['barras'] = _datos_barras(
             [{'unidades': unidades, 'proyectado': False} for unidades in vendido]
         )
+    return tarjetas
+
+
+@acceso_contador
+def historial_empresas(request):
+    if request.empresa_fijada:
+        return redirect('historial_lista', empresa_pk=request.empresa_fijada.pk)
     return render(request, 'web/historial/empresas.html', {
-        'tarjetas': tarjetas, 'destino': 'historial_lista',
+        'tarjetas': _tarjetas_historial(empresas_visibles(request.user).order_by('nombre')),
+        'destino': 'historial_lista',
     })
 
 

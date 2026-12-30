@@ -1,0 +1,27 @@
+{% comment %}
+F-A21: encabezado común de las dos pestañas de "Proyección". Recibe empresa, presupuesto,
+palabras (las del tipo de periodo) y "actual", el nombre de la URL de la pestaña abierta.
+Las pestañas son enlaces: cada una es una pantalla con su propia dirección.
+{% endcomment %}
+<div class="encabezado-pagina">
+    <div>
+        <p class="migas texto-largo">Proyección / {{ empresa.nombre }}</p>
+        <h1 class="titulo-pagina">Proyección de {{ empresa.nombre }}</h1>
+        <p class="descripcion-pagina">Ventas esperadas en {% if palabras.femenino %}las próximas{% else %}los próximos{% endif %} {{ palabras.varios }}, en {{ empresa.unidad_medida }}, según las ventas registradas.</p>
+    </div>
+</div>
+
+<nav class="pestanas" aria-label="Pestañas de Proyección">
+    <a href="{% url 'proyeccion_unidades' %}?empresa={{ empresa.pk }}"{% if actual == 'proyeccion_unidades' %} aria-current="page"{% endif %}>Proyección</a>
+    <a href="{% url 'proyeccion' %}?empresa={{ empresa.pk }}"{% if actual == 'proyeccion' %} aria-current="page"{% endif %}>Cómo se calculó</a>
+</nav>
+
+{% if not presupuesto %}
+    <div class="aviso aviso-advertencia">
+        <span class="aviso-icono" aria-hidden="true">!</span>
+        <div>
+            <strong>Sin presupuesto.</strong>
+            La empresa no tiene un «Presupuesto principal» con historial de ventas.
+        </div>
+    </div>
+{% endif %}
