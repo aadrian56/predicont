@@ -2496,7 +2496,8 @@ class HistorialPantallaTests(TestCase):
         self.client.post(self.url_nuevo, self.datos(producto='1270', categoria='12345'))
         crear_categoria(self.empresa, 'Vinos')
         html = self.client.get(self.url_lista).content.decode()
-        self.assertEqual(re.findall(r'class="celda-numero[^"]*">(.*?)</t[hd]>', html), [
+        celdas = re.findall(r'class="celda-numero[^"]*">(.*?)</t[hd]>', html)
+        self.assertEqual([self.texto(celda) for celda in celdas], [
             'X', 'Integral', 'Unidades', 'Unidades', 'Total',
             '1', '1 270', '12 345', '—', '13 615',
         ])
@@ -2733,10 +2734,13 @@ class HistorialPantallaTests(TestCase):
         crear_producto(self.categoria, 'Blanco')
         html = self.client.get(self.url_lista).content.decode()
         self.assertEqual(
-            re.findall(r'<th scope="colgroup" colspan="(\d+)">(.*?)</th>', html), [('2', 'Panes'), ('1', 'Tortas')]
+            [(columnas, self.texto(nombre))
+             for columnas, nombre in re.findall(r'<th scope="colgroup" colspan="(\d+)">(.*?)</th>', html)],
+            [('2', 'Panes'), ('1', 'Tortas')],
         )
         self.assertEqual(
-            re.findall(r'<th scope="col" class="celda-numero[^"]*">(.*?)</th>', html),
+            [self.texto(nombre)
+             for nombre in re.findall(r'<th scope="col" class="celda-numero[^"]*">(.*?)</th>', html)],
             ['X', 'Integral', 'Blanco', 'Unidades', 'Total'],
         )
 
@@ -2775,7 +2779,8 @@ class HistorialPantallaTests(TestCase):
         self.client.post(self.url_nuevo, self.datos(largo, '1000', '0'))
         html = self.client.get(self.url_lista).content.decode()
         self.assertIn(f'aria-label="Ventas por trimestre, en unidades: P1 3, {largo} 1 000"', html)
-        self.assertRegex(html, rf'<th scope="row"[^>]*>{largo}</th>')
+        nombres = re.findall(r'<th scope="row"[^>]*>(.*?)</th>', html)
+        self.assertEqual([self.texto(nombre) for nombre in nombres], [largo, 'P1'])
         self.assertIn(f'title="{largo}"', html)
 
     def test_grafica_en_proporcion(self):

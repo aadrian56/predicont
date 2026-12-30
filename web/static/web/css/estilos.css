@@ -1836,7 +1836,7 @@ details:not([open]) .barra-modo-cerrar {
 
 .tabla-historial th,
 .tabla-historial td {
-    padding: 11px 14px;
+    padding: 10px 8px;
     font-size: 15px;
 }
 
@@ -1844,7 +1844,20 @@ details:not([open]) .barra-modo-cerrar {
     background: none;
     font-size: 13px;
     color: var(--texto-suave);
+}
+
+/* Un nombre va completo hasta 125px si es de producto, o 140px si es de categoría o de periodo,
+   y después baja de línea. Solo se parte una palabra que no entra. */
+.nombre-celda {
+    display: inline-block;
+    width: max-content;
+    max-width: 125px;
     overflow-wrap: anywhere;
+}
+
+.tabla-historial th[scope="colgroup"] .nombre-celda,
+.tabla-historial th[scope="row"] .nombre-celda {
+    max-width: 140px;
 }
 
 /* La línea fina que separa cada categoría. */
@@ -1858,18 +1871,12 @@ details:not([open]) .barra-modo-cerrar {
 }
 
 .tabla-historial th[scope="colgroup"] {
-    min-width: 124px;
     text-align: center;
     font-size: 15px;
     color: var(--texto);
 }
 
-.tabla-historial thead .celda-numero:not(:first-child) {
-    min-width: 96px;
-}
-
 .tabla-historial tbody th {
-    min-width: 124px;
     font-size: 15px;
     font-weight: 700;
     color: var(--texto);

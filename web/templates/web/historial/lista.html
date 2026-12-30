@@ -70,13 +70,13 @@ más reciente arriba (F-A19). "palabras" dice cómo se llama su tipo de periodo.
                 <thead>
                     <tr>
                         <td colspan="2"></td>
-                        {% for grupo in grupos %}<th scope="colgroup" colspan="{{ grupo.columnas }}">{{ grupo.categoria.nombre }}</th>{% endfor %}
+                        {% for grupo in grupos %}<th scope="colgroup" colspan="{{ grupo.columnas }}"><span class="nombre-celda">{{ grupo.categoria.nombre }}</span></th>{% endfor %}
                         <td colspan="2"></td>
                     </tr>
                     <tr>
                         <th scope="col" class="celda-numero">X</th>
                         <th scope="col">{{ palabras.uno|capfirst }}</th>
-                        {% for linea in lineas %}<th scope="col" class="celda-numero">{% if linea.producto %}{{ linea.producto.nombre }}{% else %}Unidades{% endif %}</th>{% endfor %}
+                        {% for linea in lineas %}<th scope="col" class="celda-numero">{% if linea.producto %}<span class="nombre-celda">{{ linea.producto.nombre }}</span>{% else %}Unidades{% endif %}</th>{% endfor %}
                         <th scope="col" class="celda-numero">Total</th>
                         <th scope="col"><span class="solo-lector">Acciones</span></th>
                     </tr>
@@ -85,7 +85,7 @@ más reciente arriba (F-A19). "palabras" dice cómo se llama su tipo de periodo.
                     {% for fila in filas %}
                     <tr>
                         <td class="celda-numero">{{ fila.periodo.numero }}</td>
-                        <th scope="row">{{ fila.periodo.etiqueta }}</th>
+                        <th scope="row"><span class="nombre-celda">{{ fila.periodo.etiqueta }}</span></th>
                         {% for valor in fila.valores %}
                             {% if valor is None %}<td class="celda-numero sin-dato">—</td>{% else %}<td class="celda-numero">{{ valor }}</td>{% endif %}
                         {% endfor %}
