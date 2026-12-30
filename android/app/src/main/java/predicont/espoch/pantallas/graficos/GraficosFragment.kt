@@ -79,7 +79,11 @@ class GraficosFragment : Fragment(R.layout.fragment_graficos) {
         vista.circulo.root.isVisible = motivo == null
         mostrarTendencia(vista, datos, presupuesto, seleccion)
         if (motivo == null) mostrarCirculo(vista, datos, presupuesto, seleccion)
-        mostrarCuenta(vista.cuenta, cuenta(abierta.empresa, datos, presupuesto, estado.proyeccion, seleccion))
+
+        // Sin con qué escribir la cuenta no hay nada que abrir.
+        val cuenta = cuenta(abierta.empresa, datos, presupuesto, estado.proyeccion, seleccion)
+        vista.plegableCuenta.isVisible = cuenta != null
+        mostrarCuenta(vista.cuenta, cuenta)
     }
 
     private fun mostrarBotones(vista: FragmentGraficosBinding, datos: DatosEmpresa, seleccion: Seleccion) {
@@ -245,7 +249,7 @@ class GraficosFragment : Fragment(R.layout.fragment_graficos) {
         vista.circulo.circuloConLista.anchoFila = anchos.maxOrNull() ?: 0
     }
 
-    /** Llena "Ver cómo se calculó". No se ve hasta que llegue su plegable (TI-24.1). */
+    /** Llena "Ver cómo se calculó". El plegable queda como estaba, abierto o cerrado. */
     private fun mostrarCuenta(vista: VistaCuentaBinding, cuenta: Cuenta?) {
         vista.parteTitulo.mostrar(cuenta?.parte?.titulo)
         vista.parteValor.mostrar(cuenta?.parte?.valor)
