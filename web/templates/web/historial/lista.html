@@ -12,7 +12,6 @@
         <h1 class="titulo-pagina">Historial de {{ empresa.nombre }}</h1>
         <p class="descripcion-pagina">Unidades vendidas en {{ empresa.unidad_medida }} por periodo. Tipo de periodo: <strong>{{ empresa.get_tipo_periodo_display }}</strong>. Cada periodo es una X: 1, 2, 3…</p>
     </div>
-    <a href="{% url 'historial_empresas' %}" class="boton boton-secundario">Cambiar de empresa</a>
 </div>
 
 {% if not lineas %}

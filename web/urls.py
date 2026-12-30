@@ -24,6 +24,9 @@ urlpatterns = [
     path('empresas/', views.empresa_lista, name='empresa_lista'),
     path('empresas/nueva/', views.empresa_crear, name='empresa_crear'),
     path('empresas/<int:pk>/editar/', views.empresa_editar, name='empresa_editar'),
+    # F-A18 (TI-00.6): empresa fijada
+    path('empresas/<int:pk>/fijar/', views.empresa_fijar, name='empresa_fijar'),
+    path('empresas/<int:pk>/soltar/', views.empresa_soltar, name='empresa_soltar'),
     # HU-03 (TI-03.2): categorias y productos
     path('categorias/', views.categoria_empresas, name='categoria_empresas'),
     path('empresas/<int:empresa_pk>/categorias/', views.categoria_lista, name='categoria_lista'),

@@ -12,7 +12,6 @@
         <h1 class="titulo-pagina">Precios de {{ empresa.nombre }}</h1>
         <p class="descripcion-pagina">Precio unitario en {{ empresa.moneda }} de cada línea. Deja vacío un precio para quitarlo.</p>
     </div>
-    <a href="{% url 'precio_empresas' %}" class="boton boton-secundario">Cambiar de empresa</a>
 </div>
 
 {% if not form.fields %}

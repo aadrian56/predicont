@@ -8,9 +8,10 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import PasswordChangeView
 from django.core.exceptions import ValidationError
 from django.db.models import Max, Prefetch
-from django.http import Http404
+from django.http import Http404, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 from django.views.decorators.http import require_POST, require_safe
@@ -114,10 +115,36 @@ def _pedir_cambio_de_clave(request):
     return redirect('cambiar_clave')
 
 
+# Empresa fijada (F-A18, TI-00.6): la que abren las opciones del menú. En la sesión va solo su id.
+CLAVE_EMPRESA_FIJADA = 'empresa_fijada'
+
+
+def _cargar_empresa_fijada(request):
+    """Deja en request.empresa_fijada la empresa fijada, o None; la leen el menú y las vistas.
+
+    Se comprueba en cada página: si el usuario ya no la ve, se suelta sin dar error.
+    Nunca decide qué se muestra ni qué se guarda: eso lo decide la dirección.
+    """
+    request.empresa_fijada = None
+    pk = request.session.get(CLAVE_EMPRESA_FIJADA)
+    if pk is None:
+        return
+    if rol_usuario(request.user) in (Rol.CONTADOR, Rol.SUPERADMIN):
+        request.empresa_fijada = empresas_visibles(request.user).filter(pk=pk).first()
+    if request.empresa_fijada is None:
+        del request.session[CLAVE_EMPRESA_FIJADA]
+
+
+def _abrir_empresa(nombre, empresa):
+    """Redirige a la pantalla `nombre` con la empresa en la dirección (?empresa=<id>)."""
+    return redirect(f'{reverse(nombre)}?empresa={empresa.pk}')
+
+
 def acceso_contador(vista):
     """Exige sesión y rol CONTADOR o SUPERADMIN; a los demás los manda a inicio.
 
-    El filtro por empresa lo hace cada vista con empresas_visibles.
+    El filtro por empresa lo hace cada vista con empresas_visibles. También
+    carga la empresa fijada (F-A18).
     """
     @login_required
     @wraps(vista)
@@ -126,6 +153,7 @@ def acceso_contador(vista):
             return _pedir_cambio_de_clave(request)
         rol = rol_usuario(request.user)
         if rol in (Rol.CONTADOR, Rol.SUPERADMIN):
+            _cargar_empresa_fijada(request)
             return vista(request, *args, **kwargs)
         messages.error(request, MENSAJE_SIN_ROL if rol is None else MENSAJE_SOLO_CONTADOR)
         return redirect('inicio')
@@ -189,6 +217,7 @@ def _datos_tarjetas(empresas):
 def inicio(request):
     if tiene_clave_temporal(request.user):
         return _pedir_cambio_de_clave(request)
+    _cargar_empresa_fijada(request)
     rol = rol_usuario(request.user)
     if rol not in (Rol.CONTADOR, Rol.SUPERADMIN):
         return render(request, 'web/inicio.html')
@@ -206,6 +235,10 @@ class CambiarClaveView(PasswordChangeView):
     form_class = CambiarClaveForm
     template_name = 'web/cambiar_clave.html'
     success_url = reverse_lazy('inicio')
+
+    def dispatch(self, request, *args, **kwargs):
+        _cargar_empresa_fijada(request)  # Para el menú.
+        return super().dispatch(request, *args, **kwargs)
 
     def form_valid(self, form):
         respuesta = super().form_valid(form)
@@ -291,6 +324,8 @@ def gerente_editar(request, usuario_pk):
 @acceso_contador
 def empresa_lista(request):
     tarjetas = _datos_tarjetas(empresas_visibles(request.user).order_by('nombre'))
+    # La fijada va primera; las demás siguen por nombre.
+    tarjetas.sort(key=lambda tarjeta: tarjeta['empresa'] != request.empresa_fijada)
     con_proyeccion = sum(tarjeta['con_proyeccion'] for tarjeta in tarjetas)
     return render(request, 'web/empresas/lista.html', {
         'tarjetas': tarjetas,
@@ -326,6 +361,30 @@ def empresa_editar(request, pk):
     else:
         form = EmpresaForm(instance=empresa)
     return render(request, 'web/empresas/formulario.html', {'form': form, 'empresa': empresa})
+
+
+@acceso_contador
+@require_POST
+def empresa_fijar(request, pk):
+    empresa = get_object_or_404(empresas_visibles(request.user), pk=pk)
+    request.session[CLAVE_EMPRESA_FIJADA] = empresa.pk
+    # "Fijar esta" envía la página en la que estaba; solo se acepta una de este sitio.
+    volver = request.POST.get('volver', '')
+    if url_has_allowed_host_and_scheme(
+        volver, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        return HttpResponseRedirect(volver)
+    return redirect('empresa_lista')
+
+
+@acceso_contador
+@require_POST
+def empresa_soltar(request, pk):
+    empresa = get_object_or_404(empresas_visibles(request.user), pk=pk)
+    # Una página vieja puede pedir soltar una empresa que ya no es la fijada.
+    if empresa == request.empresa_fijada:
+        del request.session[CLAVE_EMPRESA_FIJADA]
+    return redirect('empresa_lista')
 
 
 # Pantalla de la recta (HU-08, TI-08.3).
@@ -371,6 +430,8 @@ def proyeccion(request):
     id_empresa = request.GET.get('empresa')
 
     if not id_empresa:
+        if request.empresa_fijada:
+            return _abrir_empresa('proyeccion', request.empresa_fijada)
         contexto['empresas'] = empresas_visibles(request.user).order_by('nombre')
         return render(request, 'web/proyeccion/recta.html', contexto)
 
@@ -746,6 +807,8 @@ CIFRAS_GRANDES = (
 
 @acceso_contador
 def precio_empresas(request):
+    if request.empresa_fijada:
+        return redirect('precio_lista', empresa_pk=request.empresa_fijada.pk)
     empresas = empresas_visibles(request.user).order_by('nombre')
     return render(request, 'web/precios/empresas.html', {'empresas': empresas})
 
@@ -835,6 +898,8 @@ def _mensaje_modo(presupuesto, texto):
 def participacion(request):
     empresa_id = request.GET.get('empresa')
     if empresa_id is None:
+        if request.empresa_fijada:
+            return _abrir_empresa('participacion', request.empresa_fijada)
         empresas = empresas_visibles(request.user).order_by('nombre')
         return render(
             request, 'web/participacion/participacion.html', {'empresa': None, 'empresas': empresas}
@@ -952,6 +1017,8 @@ def contado_credito(request):
     """
     id_empresa = request.GET.get('empresa')
     if not id_empresa:
+        if request.empresa_fijada:
+            return _abrir_empresa('contado_credito', request.empresa_fijada)
         empresas = empresas_visibles(request.user).order_by('nombre')
         return render(
             request, 'web/contado/contado_credito.html', {'empresa': None, 'empresas': empresas}
@@ -1017,6 +1084,8 @@ def descuentos(request):
     """
     id_empresa = request.GET.get('empresa')
     if not id_empresa:
+        if request.empresa_fijada:
+            return _abrir_empresa('descuentos', request.empresa_fijada)
         empresas = empresas_visibles(request.user).order_by('nombre')
         return render(request, 'web/descuentos/descuentos.html', {'empresa': None, 'empresas': empresas})
     if not id_empresa.isdecimal():
@@ -1111,6 +1180,8 @@ def disponibilidad(request):
     """
     id_empresa = request.GET.get('empresa')
     if not id_empresa:
+        if request.empresa_fijada:
+            return _abrir_empresa('disponibilidad', request.empresa_fijada)
         empresas = empresas_visibles(request.user).order_by('nombre')
         return render(
             request, 'web/disponibilidad/disponibilidad.html', {'empresa': None, 'empresas': empresas}
@@ -1172,6 +1243,8 @@ def resumen(request):
     """
     id_empresa = request.GET.get('empresa')
     if not id_empresa:
+        if request.empresa_fijada:
+            return _abrir_empresa('resumen', request.empresa_fijada)
         empresas = empresas_visibles(request.user).order_by('nombre')
         return render(request, 'web/resumen/resumen.html', {'empresa': None, 'empresas': empresas})
     if not id_empresa.isdecimal():
@@ -1244,6 +1317,8 @@ def resumen(request):
 
 @acceso_contador
 def categoria_empresas(request):
+    if request.empresa_fijada:
+        return redirect('categoria_lista', empresa_pk=request.empresa_fijada.pk)
     empresas = empresas_visibles(request.user).order_by('nombre')
     return render(request, 'web/categorias/empresas.html', {'empresas': empresas})
 
@@ -1270,6 +1345,8 @@ def _mostrar_categorias(request, empresa, form_categoria=None, form_producto=Non
         'empresa': empresa,
         'form_categoria': form_categoria or CategoriaForm(empresa),
         'categorias': filas,
+        # Al agregar, la dirección solo acepta POST: "Fijar esta" (base.html) vuelve a la lista.
+        'volver': reverse('categoria_lista', args=[empresa.pk]),
     }
     return render(request, 'web/categorias/lista.html', contexto)
 
@@ -1334,6 +1411,8 @@ def _mostrar_periodo(request, empresa, form, numero, editando):
 
 @acceso_contador
 def historial_empresas(request):
+    if request.empresa_fijada:
+        return redirect('historial_lista', empresa_pk=request.empresa_fijada.pk)
     empresas = empresas_visibles(request.user).order_by('nombre')
     return render(request, 'web/historial/empresas.html', {'empresas': empresas})
 

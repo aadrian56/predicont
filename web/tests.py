@@ -20,7 +20,9 @@ from django.views.debug import ExceptionReporter
 from core import servicios
 from core.models import (
     Categoria,
+    DescuentoLinea,
     DetalleProyeccion,
+    Disponibilidad,
     Empresa,
     ParticipacionManual,
     PerfilUsuario,
@@ -28,6 +30,7 @@ from core.models import (
     PrecioLinea,
     Presupuesto,
     Producto,
+    Proyeccion,
     Rol,
     TipoPeriodo,
     UsuarioEmpresa,
@@ -5208,7 +5211,7 @@ class TarjetasEmpresasTests(DatosPresupuesto, TestCase):
                 self.assertEqual(self.barras(tarjeta), barras)
                 if ultimo is None:
                     self.assertIn('Todavía no tiene historial de ventas.', tarjeta)
-                    self.assertNotIn('<svg', tarjeta)
+                    self.assertNotIn('class="barras"', tarjeta)
                     self.assertNotIn('Último periodo', tarjeta)
                 else:
                     self.assertIn(
@@ -5223,7 +5226,7 @@ class TarjetasEmpresasTests(DatosPresupuesto, TestCase):
         tarjeta = self.tarjetas(self.ver())['Proyectada']
         self.assertIn('Con proyección', tarjeta)
         self.assertIn('Todavía no tiene historial de ventas.', tarjeta)
-        self.assertNotIn('<svg', tarjeta)
+        self.assertNotIn('class="barras"', tarjeta)
 
     def test_las_barras_van_en_proporcion_y_dentro_del_dibujo(self):
         barras = [{'unidades': valor, 'proyectado': False} for valor in (100, 50, 0, None)]
@@ -5380,3 +5383,443 @@ class TarjetasEmpresasTests(DatosPresupuesto, TestCase):
                 self.assertContains(respuesta, forms.MENSAJE_PERIODO_BLOQUEADO, count=1 if bloqueadas else 0)
                 self.assertContains(respuesta, f'Cambia los datos de {empresa.nombre}.')
                 self.assertContains(respuesta, 'Guardar cambios</button>')
+
+
+class EmpresaFijadaTests(DatosPresupuesto, TestCase):
+    """F-A18 (TI-00.6): la empresa fijada, que abren las opciones del menú."""
+
+    LINEAS = {
+        'Ropa / Camisa': [10, 20, 30, 40, 50],
+        'Ropa / Falda': [5, 6, 7, 8, 9],
+        'Pan': [20, 21, 22, 23, 24],
+    }
+    # Las nueve opciones: la URL del menú y la dirección que abren con una empresa fijada.
+    OPCIONES = {
+        'categoria_empresas': '/empresas/{}/categorias/',
+        'historial_empresas': '/empresas/{}/historial/',
+        'precio_empresas': '/empresas/{}/precios/',
+        'proyeccion': '/proyeccion/?empresa={}',
+        'participacion': '/participacion/?empresa={}',
+        'descuentos': '/descuentos/?empresa={}',
+        'contado_credito': '/contado-credito/?empresa={}',
+        'disponibilidad': '/disponibilidad/?empresa={}',
+        'resumen': '/resumen/?empresa={}',
+    }
+    # Las diez pantallas que tenían "Cambiar de empresa".
+    PANTALLAS = [*OPCIONES.values(), '/proyeccion/unidades/?empresa={}']
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = crear_usuario(Rol.CONTADOR, 'contador')
+        cls.otro = crear_usuario(Rol.CONTADOR, 'otro')
+
+    def setUp(self):
+        super().setUp()
+        self.alfa = self.nueva('Alfa')
+        self.beta = self.nueva('Beta')
+        self.ajena = self.nueva('Ajena', self.otro)
+
+    def nueva(self, nombre, contador=None):
+        return crear_empresa(nombre, 'cajas', TipoPeriodo.MENSUAL, usuario=contador or self.usuario)
+
+    def completa(self, nombre):
+        """Una empresa del contador con todos sus datos y proyectada; queda en self.empresa."""
+        self.crear(self.LINEAS)
+        Empresa.objects.filter(pk=self.empresa.pk).update(nombre=nombre)
+        self.empresa.refresh_from_db()
+        servicios.asignar_empresa(self.usuario, self.empresa)
+        self.precios({linea: '10' for linea in self.LINEAS})
+        servicios.guardar_participacion_manual(self.presupuesto, {
+            (self.claves['Pan'][0], None): Decimal('0.4'),
+            (self.claves['Ropa / Camisa'][0], None): Decimal('0.6'),
+            self.claves['Ropa / Camisa']: Decimal('0.5'),
+            self.claves['Ropa / Falda']: Decimal('0.5'),
+        })
+        self.contado('60')
+        self.proyectar()
+        self.descuentos({('Pan', 6): '5'})
+        self.disponibilidad({6: 100})
+        return self.empresa
+
+    def fijar(self, empresa, cliente=None, **datos):
+        return (cliente or self.client).post(reverse('empresa_fijar', args=[empresa.pk]), datos)
+
+    def soltar(self, empresa):
+        return self.client.post(reverse('empresa_soltar', args=[empresa.pk]))
+
+    def cuadro(self, respuesta):
+        """El texto del cuadro del menú, sin etiquetas; None si no está."""
+        cuadro = re.search(r'<div class="empresa-fijada.*?</div>', respuesta.content.decode(), re.S)
+        return cuadro and ' '.join(re.sub(r'<[^>]+>', ' ', cuadro.group()).split())
+
+    def comprobar_fijada(self, empresa):
+        texto = f'Empresa fijada Cambiar {empresa.nombre}' if empresa else 'Sin empresa fijada Fijar una'
+        self.assertEqual(self.cuadro(self.client.get(reverse('empresa_lista'))), texto)
+        self.assertEqual(self.client.session.get('empresa_fijada'), empresa.pk if empresa else None)
+
+    def aviso(self, url):
+        """El texto del aviso "Estás viendo…"; None si no sale."""
+        respuesta = self.client.get(url)
+        self.assertEqual(respuesta.status_code, 200)
+        return self.texto_aviso(respuesta)
+
+    def texto_aviso(self, respuesta):
+        aviso = re.search(r'<form class="aviso aviso-otra-empresa".*?</form>', respuesta.content.decode(), re.S)
+        return aviso and ' '.join(re.sub(r'<[^>]+>', '', aviso.group()).split())
+
+    # Fijar y soltar
+
+    def test_fijar_cambiar_y_soltar(self):
+        self.comprobar_fijada(None)
+        self.assertRedirects(self.fijar(self.alfa), reverse('empresa_lista'))
+        self.comprobar_fijada(self.alfa)
+        self.fijar(self.beta)
+        self.comprobar_fijada(self.beta)
+        self.assertRedirects(self.soltar(self.beta), reverse('empresa_lista'))
+        self.comprobar_fijada(None)
+
+    def test_soltar_otra_no_suelta_la_fijada(self):
+        """Una pestaña vieja, que todavía muestra otra empresa como fijada."""
+        self.fijar(self.beta)
+        self.soltar(self.alfa)
+        self.comprobar_fijada(self.beta)
+
+    def test_solo_por_post(self):
+        self.fijar(self.alfa)
+        for nombre in ('empresa_fijar', 'empresa_soltar'):
+            with self.subTest(url=nombre):
+                self.assertEqual(self.client.get(reverse(nombre, args=[self.beta.pk])).status_code, 405)
+        self.comprobar_fijada(self.alfa)
+
+    def test_empresa_ajena_o_que_no_existe(self):
+        self.fijar(self.alfa)
+        for nombre in ('empresa_fijar', 'empresa_soltar'):
+            for pk in (self.ajena.pk, 999999):
+                with self.subTest(url=nombre, pk=pk):
+                    self.assertEqual(self.client.post(reverse(nombre, args=[pk])).status_code, 404)
+                    self.comprobar_fijada(self.alfa)
+
+    def test_perder_el_acceso_la_suelta_sin_error(self):
+        paginas = [reverse(n) for n in ('inicio', 'cambiar_clave', 'gerente_lista', 'resumen')]
+        for url in paginas:
+            with self.subTest(url=url):
+                servicios.asignar_empresa(self.usuario, self.alfa)
+                self.fijar(self.alfa)
+                UsuarioEmpresa.objects.filter(usuario=self.usuario, empresa=self.alfa).delete()
+                respuesta = self.client.get(url)
+                self.assertEqual(respuesta.status_code, 200)
+                self.assertEqual(self.cuadro(respuesta), 'Sin empresa fijada Fijar una')
+                self.assertNotIn('empresa_fijada', self.client.session)
+
+    def test_empresa_borrada(self):
+        self.fijar(self.alfa)
+        self.alfa.delete()
+        self.comprobar_fijada(None)
+
+    def test_dos_usuarios_con_sesiones_distintas(self):
+        otro = self.client_class()
+        otro.force_login(self.otro)
+        self.fijar(self.alfa)
+        self.fijar(self.ajena, otro)
+        self.comprobar_fijada(self.alfa)
+        self.assertEqual(self.cuadro(otro.get(reverse('inicio'))), 'Empresa fijada Cambiar Ajena')
+
+    def test_cerrar_sesion_la_pierde(self):
+        self.fijar(self.alfa)
+        self.client.post(reverse('logout'))
+        self.client.force_login(self.usuario)
+        self.comprobar_fijada(None)
+
+    def test_cambiar_la_contrasena_la_conserva(self):
+        self.fijar(self.alfa)
+        nueva = 'otra-clave-segura-2026'
+        respuesta = self.client.post(reverse('cambiar_clave'), {
+            'old_password': CLAVE, 'new_password1': nueva, 'new_password2': nueva,
+        })
+        self.assertRedirects(respuesta, reverse('inicio'))
+        self.comprobar_fijada(self.alfa)
+
+    def test_registrar_una_empresa_no_la_fija(self):
+        self.client.post(reverse('empresa_crear'), {
+            'nombre': 'Taller Norte', 'unidad_medida': 'cajas', 'tipo_periodo': 'MENSUAL',
+        })
+        self.assertTrue(Empresa.objects.filter(nombre='Taller Norte').exists())
+        self.comprobar_fijada(None)
+
+    def test_el_gerente_ni_la_ve_ni_puede_fijar(self):
+        gerente = crear_usuario(Rol.GERENTE, 'gerente')
+        servicios.asignar_empresa(gerente, self.alfa)
+        self.client.force_login(gerente)
+        for nombre in ('empresa_fijar', 'empresa_soltar'):
+            respuesta = self.client.post(reverse(nombre, args=[self.alfa.pk]))
+            self.assertRedirects(respuesta, reverse('inicio'))
+        self.assertNotIn('empresa_fijada', self.client.session)
+        for nombre in ('inicio', 'cambiar_clave'):
+            respuesta = self.client.get(reverse(nombre))
+            self.assertIsNone(self.cuadro(respuesta))
+            self.assertNotContains(respuesta, 'mpresa fijada')
+
+    def test_un_contador_que_pasa_a_gerente_la_pierde(self):
+        self.fijar(self.alfa)
+        PerfilUsuario.objects.filter(usuario=self.usuario).update(rol=Rol.GERENTE)
+        self.assertIsNone(self.cuadro(self.client.get(reverse('inicio'))))
+        self.assertNotIn('empresa_fijada', self.client.session)
+
+    def test_el_superadministrador_fija_cualquiera(self):
+        self.client.force_login(crear_usuario(Rol.SUPERADMIN, 'superadmin'))
+        self.fijar(self.ajena)
+        self.comprobar_fijada(self.ajena)
+
+    # "Empresas" e Inicio
+
+    def test_la_fijada_va_primera_y_las_demas_en_su_orden(self):
+        gama = self.nueva('Gama')
+
+        def tarjetas():
+            html = self.client.get(reverse('empresa_lista')).content.decode()
+            return [
+                (re.search(r'<h3>(.*?)</h3>', t).group(1),
+                 re.search(r'<button[^>]*>.*?</svg>\s*(.*?)</button>', t, re.S).group(1),
+                 re.search(r'action="([^"]+)"', t).group(1), 'tarjeta-empresa-fijada' in t)
+                for t in re.findall(r'<article.*?</article>', html, re.S)
+            ]
+
+        def sin_fijar(empresa):
+            return (empresa.nombre, 'Fijar empresa', f'/empresas/{empresa.pk}/fijar/', False)
+
+        self.assertEqual(tarjetas(), [sin_fijar(e) for e in (self.alfa, self.beta, gama)])
+        self.fijar(gama)
+        self.assertEqual(tarjetas(), [
+            ('Gama', 'Empresa fijada', f'/empresas/{gama.pk}/soltar/', True),
+            sin_fijar(self.alfa), sin_fijar(self.beta),
+        ])
+
+    def test_las_tarjetas_de_inicio_no_llevan_el_boton(self):
+        self.fijar(self.alfa)
+        respuesta = self.client.get(reverse('inicio'))
+        self.assertContains(respuesta, '<article class="tarjeta-empresa">', count=2)
+        self.assertNotContains(respuesta, 'Fijar empresa')
+        self.assertNotContains(respuesta, '/soltar/')
+
+    # Las nueve opciones del menú
+
+    def test_las_opciones_abren_la_fijada(self):
+        self.fijar(self.alfa)
+        for nombre, direccion in self.OPCIONES.items():
+            with self.subTest(opcion=nombre):
+                respuesta = self.client.get(reverse(nombre))
+                self.assertRedirects(respuesta, direccion.format(self.alfa.pk))
+        # Los accesos rápidos de Inicio usan "proyeccion" y "resumen": abren lo mismo.
+        respuesta = self.client.get(reverse('proyeccion_unidades'), follow=True)
+        self.assertEqual(respuesta.redirect_chain[-1][0], self.OPCIONES['proyeccion'].format(self.alfa.pk))
+
+    def test_sin_fijada_las_opciones_piden_elegir(self):
+        for nombre in self.OPCIONES:
+            with self.subTest(opcion=nombre):
+                respuesta = self.client.get(reverse(nombre))
+                self.assertContains(respuesta, 'Alfa')
+                self.assertContains(respuesta, 'Beta')
+                self.assertNotContains(respuesta, 'Ajena')
+
+    def test_ya_no_sale_cambiar_de_empresa(self):
+        empresa = self.completa('Completa')
+        for fijada in (None, empresa):
+            if fijada:
+                self.fijar(fijada)
+            for direccion in self.PANTALLAS:
+                with self.subTest(pantalla=direccion, fijada=bool(fijada)):
+                    respuesta = self.client.get(direccion.format(empresa.pk))
+                    self.assertContains(respuesta, 'Completa')
+                    self.assertNotContains(respuesta, 'Cambiar de empresa')
+
+    # El aviso de estar viendo otra
+
+    def test_avisa_en_las_pantallas_de_otra_empresa(self):
+        empresa = self.completa('Completa')
+        direcciones = [
+            *self.PANTALLAS, '/empresas/{}/historial/nuevo/', '/empresas/{}/historial/1/editar/',
+        ]
+        for direccion in direcciones:
+            url = direccion.format(empresa.pk)
+            with self.subTest(pantalla=url):
+                self.soltar(self.alfa)
+                self.assertIsNone(self.aviso(url))
+                self.fijar(self.alfa)
+                self.assertEqual(
+                    self.aviso(url), 'Estás viendo Completa. La empresa fijada es Alfa. Fijar esta'
+                )
+                if direccion in self.PANTALLAS:
+                    self.assertIsNone(self.aviso(direccion.format(self.alfa.pk)))
+        self.comprobar_fijada(self.alfa)  # Abrir otra no cambia la fijada.
+
+    def test_fijar_esta_vuelve_a_la_misma_pagina(self):
+        self.fijar(self.alfa)
+        for direccion in self.PANTALLAS:
+            url = direccion.format(self.beta.pk)
+            with self.subTest(pantalla=url):
+                self.fijar(self.alfa)
+                html = self.client.get(url).content.decode()
+                volver = re.search(r'name="volver" value="([^"]+)"', html).group(1)
+                self.assertEqual(volver, url)
+                self.assertRedirects(self.fijar(self.beta, volver=volver), url)
+                self.assertIsNone(self.aviso(url))
+
+    def test_fijar_esta_no_sale_del_sitio(self):
+        for volver in ('https://otro.example/', '//otro.example/', 'javascript:alert(1)', '/\\otro.example', ''):
+            with self.subTest(volver=volver):
+                self.assertRedirects(self.fijar(self.alfa, volver=volver), reverse('empresa_lista'))
+
+    def test_el_aviso_no_sale_en_editar_empresa(self):
+        self.fijar(self.alfa)
+        url = reverse('empresa_editar', args=[self.beta.pk])
+        self.assertIsNone(self.aviso(url))
+        respuesta = self.client.post(url, {'nombre': ''})  # Tampoco con errores.
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertIsNone(self.texto_aviso(respuesta))
+
+    def test_el_aviso_no_sale_en_gerentes(self):
+        """En gerentes/<id>/empresas/ el número es del gerente, aunque coincida con el de una empresa."""
+        gerente = get_user_model().objects.create_user(
+            pk=self.beta.pk + 1000, username='gerente', password=CLAVE
+        )
+        PerfilUsuario.objects.create(usuario=gerente, rol=Rol.GERENTE)
+        homonima = Empresa.objects.create(
+            pk=gerente.pk, nombre='Mismo numero', unidad_medida='cajas', tipo_periodo=TipoPeriodo.MENSUAL
+        )
+        servicios.asignar_empresa(self.usuario, homonima)
+        servicios.asignar_empresa(gerente, self.beta)
+        self.fijar(self.alfa)
+        for url in (
+            reverse('gerente_editar', args=[gerente.pk]), reverse('gerente_lista'), reverse('gerente_crear')
+        ):
+            with self.subTest(url=url):
+                self.assertIsNone(self.aviso(url))
+
+    def test_el_aviso_no_sale_en_las_paginas_sin_empresa(self):
+        self.fijar(self.alfa)
+        for nombre in ('inicio', 'empresa_lista', 'empresa_crear', 'cambiar_clave'):
+            with self.subTest(url=nombre):
+                self.assertIsNone(self.aviso(reverse(nombre)))
+
+    def test_al_agregar_un_producto_usa_la_empresa_de_su_categoria(self):
+        """La dirección trae el número de la categoría, que puede ser también el de otra empresa."""
+        self.fijar(self.alfa)
+        categoria = Categoria.objects.create(pk=self.alfa.pk, empresa=self.beta, nombre='Ropa', orden=1)
+        url = reverse('producto_crear', args=[categoria.pk])
+        lista = reverse('categoria_lista', args=[self.beta.pk])
+        respuesta = self.client.post(url, {f'producto-{categoria.pk}-nombre': ''})
+        self.assertEqual(self.texto_aviso(respuesta), 'Estás viendo Beta. La empresa fijada es Alfa. Fijar esta')
+        # Esa dirección solo acepta POST: "Fijar esta" vuelve a la lista de categorías.
+        self.assertContains(respuesta, f'name="volver" value="{lista}"')
+        respuesta = self.client.post(url, {f'producto-{categoria.pk}-nombre': 'Camisa'})
+        self.assertRedirects(respuesta, lista)
+        self.assertEqual(categoria.productos.get().nombre, 'Camisa')
+        # Si la fijada es la de la categoría, no avisa.
+        self.fijar(self.beta)
+        respuesta = self.client.post(url, {f'producto-{categoria.pk}-nombre': ''})
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertIsNone(self.texto_aviso(respuesta))
+
+    def test_error_al_agregar_una_categoria(self):
+        self.fijar(self.alfa)
+        respuesta = self.client.post(reverse('categoria_crear', args=[self.beta.pk]), {'nombre': ''})
+        self.assertContains(
+            respuesta, f'name="volver" value="{reverse("categoria_lista", args=[self.beta.pk])}"'
+        )
+
+    def test_los_nombres_se_escapan(self):
+        Empresa.objects.filter(pk=self.alfa.pk).update(nombre='<b>Uno</b>')
+        self.fijar(self.alfa)
+        respuesta = self.client.get(reverse('resumen'), {'empresa': self.beta.pk})
+        self.assertNotContains(respuesta, '<b>Uno</b>')
+        self.assertContains(respuesta, '&lt;b&gt;Uno&lt;/b&gt;', count=3)  # Dos en el menú y una en el aviso.
+
+    # Manda la dirección, también al guardar
+
+    def datos_de(self, empresa):
+        """Todas las filas guardadas de una empresa, en todas las tablas."""
+        consultas = [
+            Empresa.objects.filter(pk=empresa.pk),
+            Categoria.objects.filter(empresa=empresa),
+            Producto.objects.filter(categoria__empresa=empresa),
+            Presupuesto.objects.filter(empresa=empresa),
+            VentaHistorica.objects.filter(periodo__presupuesto__empresa=empresa),
+            DetalleProyeccion.objects.filter(proyeccion__presupuesto__empresa=empresa),
+        ] + [
+            modelo.objects.filter(presupuesto__empresa=empresa)
+            for modelo in (PeriodoHistorico, PrecioLinea, ParticipacionManual, Proyeccion,
+                           DescuentoLinea, Disponibilidad)
+        ]
+        return [list(consulta.order_by('pk').values()) for consulta in consultas]
+
+    def enviar(self, pagina, datos, marca):
+        """Envía el formulario de la página que tiene `marca`, a la dirección que él indica."""
+        html = self.client.get(pagina).content.decode()
+        formularios = [f for f in re.findall(r'<form.*?</form>', html, re.S) if marca in f]
+        self.assertEqual(len(formularios), 1, f'{pagina}: {marca}')
+        accion = re.match(r'<form[^>]*? action="([^"]+)"', formularios[0])
+        respuesta = self.client.post(accion.group(1) if accion else pagina, datos)
+        self.assertEqual(respuesta.status_code, 302, f'{pagina}: {marca}')
+
+    def test_guardar_en_otra_no_toca_la_fijada(self):
+        """Cada formulario de las diez pantallas; la recta y el resumen no tienen."""
+        fijada = self.completa('Fijada')
+        otra = self.completa('Otra')  # Desde aquí, self.claves son las de esta.
+        self.fijar(fijada)
+        ropa, camisa = self.claves['Ropa / Camisa']
+        falda, pan = self.claves['Ropa / Falda'][1], self.claves['Pan'][0]
+        unidades = {f'unidades_{ropa}_{camisa}': 60, f'unidades_{ropa}_{falda}': 10, f'unidades_{pan}_0': 25}
+        porcentajes = {
+            f'porcentaje_{ropa}_0': 70, f'porcentaje_{pan}_0': 30,
+            f'porcentaje_{ropa}_{camisa}': 20, f'porcentaje_{ropa}_{falda}': 80,
+        }
+        historial = f'/empresas/{otra.pk}/historial/'
+        participacion = f'/participacion/?empresa={otra.pk}'
+        # Página, datos y un texto que identifica su formulario. Las líneas nuevas van al
+        # final, porque los demás formularios piden los datos de todas.
+        envios = [
+            (f'{historial}1/editar/', {'etiqueta': 'Enero', **unidades}, 'name="etiqueta"'),
+            (f'/empresas/{otra.pk}/precios/', {f'precio_{pan}_0': '7'}, 'Guardar precios'),
+            (f'/proyeccion/unidades/?empresa={otra.pk}', {'horizonte': 4}, 'name="horizonte"'),
+            (participacion, {'accion': 'usar_calculada'}, 'usar_calculada'),
+            (participacion, {'accion': 'usar_manual'}, 'usar_manual'),
+            (participacion, {'accion': 'guardar_manual', **porcentajes}, 'guardar_manual'),
+            (f'/descuentos/?empresa={otra.pk}', {f'descuento_{pan}_0_6': '9'}, f'descuento_{pan}_0_6'),
+            (f'/contado-credito/?empresa={otra.pk}', {'porcentaje': '35'}, 'name="porcentaje"'),
+            (f'/disponibilidad/?empresa={otra.pk}', {'disponibilidad_6': '77'}, 'name="disponibilidad_6"'),
+            (historial, {}, 'id="eliminar-ultimo"'),
+            (f'{historial}nuevo/', {'etiqueta': 'Junio', **unidades}, 'name="etiqueta"'),
+            (f'/empresas/{otra.pk}/categorias/', {'nombre': 'Nueva'}, 'Agregar categoría</button>'),
+            (f'/empresas/{otra.pk}/categorias/', {f'producto-{ropa}-nombre': 'Gorra'}, f'producto-{ropa}-nombre'),
+        ]
+        for pagina, datos, marca in envios:
+            with self.subTest(pagina=pagina, formulario=marca):
+                antes_fijada, antes_otra = self.datos_de(fijada), self.datos_de(otra)
+                self.enviar(pagina, datos, marca)
+                self.assertNotEqual(self.datos_de(otra), antes_otra)
+                self.assertEqual(self.datos_de(fijada), antes_fijada)
+        self.comprobar_fijada(fijada)
+
+    def test_un_post_sin_empresa_no_guarda_en_la_fijada(self):
+        fijada = self.completa('Fijada')
+        self.fijar(fijada)
+        antes = self.datos_de(fijada)
+        pan = self.claves['Pan'][0]
+        for nombre, datos in {
+            'proyeccion_unidades': {'horizonte': 7},
+            'participacion': {'accion': 'usar_calculada'},
+            'descuentos': {f'descuento_{pan}_0_6': '50'},
+            'contado_credito': {'porcentaje': '1'},
+            'disponibilidad': {'disponibilidad_6': '1'},
+        }.items():
+            with self.subTest(url=nombre):
+                self.assertEqual(self.client.post(reverse(nombre), datos).status_code, 302)
+                self.assertEqual(self.datos_de(fijada), antes)
+
+    def test_una_direccion_no_valida_no_abre_la_fijada(self):
+        self.fijar(self.alfa)
+        for nombre in ('proyeccion', 'participacion', 'descuentos', 'contado_credito', 'disponibilidad', 'resumen'):
+            for valor in ('abc', self.ajena.pk):
+                with self.subTest(url=nombre, valor=valor):
+                    respuesta = self.client.get(reverse(nombre), {'empresa': valor})
+                    self.assertEqual(respuesta.status_code, 404)
