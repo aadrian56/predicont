@@ -782,7 +782,7 @@ def _filas_periodos(valores):
 
 
 def _unir_nombres(nombres):
-    """"T7", "T7 y T8" o "T7, T8 y T9"."""
+    """"T2", "T2 y T3" o "T2, T3 y T4"."""
     return ' y '.join(filter(None, [', '.join(nombres[:-1]), *nombres[-1:]]))
 
 

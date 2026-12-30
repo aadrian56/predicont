@@ -440,7 +440,6 @@ a.menu-opcion:not(.activa):hover {
 }
 
 .rejilla-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.rejilla-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .rejilla-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 
 /* ---------- Tarjetas y bloques ---------- */
@@ -488,17 +487,6 @@ a.menu-opcion:not(.activa):hover {
     color: #d6d5cf;
     font-size: 13px;
     max-width: 620px;
-}
-
-.bloque-amarillo {
-    background: var(--amarillo);
-    color: var(--grafito);
-    border-radius: var(--radio);
-    padding: 22px;
-}
-
-.bloque-amarillo .antetitulo {
-    color: var(--grafito);
 }
 
 /* ---------- Botones ---------- */
@@ -952,11 +940,6 @@ details:not([open]) .barra-modo-cerrar {
     white-space: nowrap;
 }
 
-.tabla .fila-resaltada td {
-    background: var(--amarillo-claro);
-    font-weight: 600;
-}
-
 .tabla .fila-total td {
     font-weight: 700;
 }
@@ -969,10 +952,6 @@ details:not([open]) .barra-modo-cerrar {
     grid-template-columns: minmax(0, 1fr);
     gap: 16px;
     margin-top: 16px;
-}
-
-.grafico-y-lista + h2 {
-    margin-top: 28px;
 }
 
 .cuadro-periodos {
@@ -1641,10 +1620,6 @@ details:not([open]) .barra-modo-cerrar {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 16px;
-}
-
-.proyeccion-arriba + h2 {
-    margin-top: 28px;
 }
 
 /* El espacio lo pone la rejilla: sin esto, dos avisos seguidos quedarían más separados. */
@@ -2409,6 +2384,11 @@ p.cuadro-calculo {
     color: var(--texto-suave);
 }
 
+/* Los valores oficiales. */
+.tabla-valores td {
+    font-weight: 700;
+}
+
 .tabla-valores td > input {
     min-width: 0;
     max-width: none;
@@ -3028,7 +3008,6 @@ p.cuadro-calculo {
 
 @media (max-width: 1000px) {
     .rejilla-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .rejilla-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 900px) {
@@ -3168,7 +3147,6 @@ p.cuadro-calculo {
     }
 
     .rejilla-2,
-    .rejilla-3,
     .rejilla-4,
     .atajos {
         grid-template-columns: 1fr;
