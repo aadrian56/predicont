@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
+import predicont.espoch.Casos
 import predicont.espoch.R
 
 /** La tabla "Cómo se escriben los datos" de HU-21, fila por fila. */
@@ -83,11 +84,42 @@ class FormatoTest {
         comprobar("0", hastaDecimales(decimal("0E-8"), 4))
     }
 
+    /** Como la ecuación de la API, que se lee al lado: con todos sus decimales y sin separar los miles. */
+    @Test
+    fun `los coeficientes llevan siempre cuatro decimales`() {
+        assertEquals("0,9907", conCuatroDecimales(Casos.caso1.proyeccion.r2))
+        assertEquals("760,0000", conCuatroDecimales(Casos.caso1.proyeccion.a))
+        assertEquals("80,0000", conCuatroDecimales(Casos.caso1.proyeccion.b))
+        assertEquals("0,9581", conCuatroDecimales(Casos.caso2.proyeccion.r2))
+        assertEquals("195,4667", conCuatroDecimales(Casos.caso2.proyeccion.a))
+        assertEquals("14,3429", conCuatroDecimales(Casos.caso2.proyeccion.b))
+        assertEquals("1234,5000", conCuatroDecimales(decimal("1234.5")))
+        assertEquals("0,1235", conCuatroDecimales(decimal("0.12345")))
+        assertEquals("−14,3429", conCuatroDecimales(decimal("-14.34285714")))
+        // Lo que se redondea a 0 no lleva signo.
+        assertEquals("0,0000", conCuatroDecimales(decimal("-0.00001")))
+    }
+
+    /** CP-06 y CP-14, tal como los entrega la API. */
+    @Test
+    fun `los casos de confiabilidad traen los valores del PLAN`() {
+        val media = Casos.confiabilidadMedia.proyeccion
+        val baja = Casos.confiabilidadBaja.proyeccion
+        val constantes = Casos.ventasConstantes.proyeccion
+
+        assertEquals("0,8705" to "MEDIA", conCuatroDecimales(media.r2) to media.confiabilidad)
+        assertEquals("0,5814" to "BAJA", conCuatroDecimales(baja.r2) to baja.confiabilidad)
+        assertEquals(null to "NO_APLICA", constantes.r2 to constantes.confiabilidad)
+        assertEquals("0,0000", conCuatroDecimales(constantes.b))
+        assertEquals(listOf(100L, 100L, 100L), constantes.periodos.map { it.unidades })
+    }
+
     @Test
     fun `un dato que falta es una raya y nunca un cero`() {
         val escritos = listOf(
             monto(null), conMoneda(null, "USD"), unidades(null, "pares"), porcentaje(null), porcentajeCorto(null),
             parteDelTotal(null, decimal("10.00")), parteDelTotal(decimal("10.00"), null), parteDelTotal(0, 0),
+            conCuatroDecimales(null),
         )
 
         assertEquals(setOf("—"), escritos.toSet())
