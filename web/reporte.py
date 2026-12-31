@@ -10,7 +10,8 @@ from itertools import groupby
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from reportlab.lib.colors import HexColor
+from reportlab.graphics.shapes import Circle, Drawing, Group, Line, Polygon, Rect, String
+from reportlab.lib.colors import HexColor, white
 from reportlab.lib.enums import TA_RIGHT
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import ParagraphStyle
@@ -37,6 +38,7 @@ pdfmetrics.registerFont(TTFont(RESERVA, 'Vera.ttf'))
 # Los colores de la web (estilos.css).
 TEXTO, SUAVE, BORDE = HexColor('#1f201e'), HexColor('#6b6a63'), HexColor('#e6e4dc')
 AVISO, AVISO_BORDE = HexColor('#fdfbe0'), HexColor('#efe9a6')
+EJE, RECTA, AMARILLO = HexColor('#9a988f'), HexColor('#7a7400'), HexColor('#f2e600')
 
 # Medidas en puntos: 72 son una pulgada.
 MARGEN = 36
@@ -45,6 +47,10 @@ LETRA = 9
 AIRE = 12  # Espacio a los lados del texto de una celda, sumados.
 ANCHO_NOMBRE = 90  # Mínimo para la columna del nombre de un periodo.
 ANCHO_TITULO_COLUMNA = 80  # Un título de columna más largo baja a otra línea.
+
+# Medidas del gráfico, en las unidades del dibujo de la web.
+LETRA_GRAFICO = 13
+ALTO_LEYENDA = 30
 
 
 def _estilo(nombre, **cambios):
@@ -157,6 +163,11 @@ def _tabla(titulos, filas, anchos, total=True, estilos=None):
     return Table([encabezado, *cuerpo], colWidths=anchos, repeatRows=1, style=formato)
 
 
+def _alto(partes, ancho):
+    """Lo que ocupan varias piezas, una debajo de otra."""
+    return sum(parte.wrap(ancho, A4[1])[1] + parte.getSpaceAfter() for parte in partes)
+
+
 def _titulo(texto, tabla, ancho, nota=None):
     """El título de una tabla, con ella debajo.
 
@@ -165,8 +176,7 @@ def _titulo(texto, tabla, ancho, nota=None):
     """
     partes = [_parrafo(texto, TITULO)] + ([_parrafo(nota, SECUNDARIO)] if nota else [])
     tabla.wrap(ancho, A4[1])  # Calcula el alto de las filas.
-    alto = sum(parte.wrap(ancho, A4[1])[1] + parte.getSpaceAfter() for parte in partes)
-    alto += sum(tabla._rowHeights[:3])
+    alto = _alto(partes, ancho) + sum(tabla._rowHeights[:3])
     return [Spacer(1, 18), CondPageBreak(alto), *partes, tabla]
 
 
@@ -188,6 +198,98 @@ def _cuadros(cuadros, ancho, borde):
             ('BOTTOMPADDING', (0, 0), (-1, -1), 8),
         ]
     return Table([celdas], colWidths=[ancho / len(celdas)] * len(celdas), style=formato)
+
+
+# Gráfico de tendencia
+
+
+def _rotulo(x, y, texto, ancla='start', destacado=False):
+    """Un texto del gráfico. Si le falta alguna letra a la de la web, va todo en la de reserva."""
+    letra = NEGRITA if destacado else NORMAL
+    if any(ord(signo) not in pdfmetrics.getFont(letra).face.charToGlyph for signo in texto):
+        letra = RESERVA
+    return String(
+        x, y, texto, textAnchor=ancla, fontName=letra, fontSize=LETRA_GRAFICO,
+        fillColor=TEXTO if destacado else SUAVE,
+    )
+
+
+def _punto_real(x, y, escala=1):
+    return Circle(x, y, 5 * escala, fillColor=TEXTO, strokeColor=white, strokeWidth=escala)
+
+
+def _punto_proyectado(x, y, escala=1):
+    lado = 7 * escala
+    return Polygon(
+        [x, y + lado, x + lado, y, x, y - lado, x - lado, y],
+        fillColor=AMARILLO, strokeColor=TEXTO, strokeWidth=1.5 * escala,
+    )
+
+
+def _linea_recta(x1, y1, x2, y2):
+    return Line(x1, y1, x2, y2, strokeColor=RECTA, strokeWidth=2, strokeLineCap=1)
+
+
+def _leyenda(y):
+    """Qué es cada figura, en una fila."""
+    leyenda, x = Group(), 0
+    for texto, ancho, figura in (
+        ('Ventas reales', 14, lambda x: _punto_real(x + 7, y)),
+        ('Recta de tendencia', 22, lambda x: _linea_recta(x + 1, y, x + 21, y)),
+        ('Proyección', 16, lambda x: _punto_proyectado(x + 8, y)),
+    ):
+        leyenda.add(figura(x))
+        leyenda.add(_rotulo(x + ancho + 7, y - 4, texto))
+        x += ancho + 7 + pdfmetrics.stringWidth(texto, NORMAL, LETRA_GRAFICO) + 20
+    return leyenda
+
+
+def dibujar_tendencia(grafico, unidad_medida, nombre_periodo):
+    """El gráfico de la web (_grafico.html), con líneas y figuras, y su leyenda encima.
+
+    grafico es lo que da _datos_grafico: posiciones y textos ya listos. Allí la
+    altura se mide desde arriba y en ReportLab desde abajo: arriba() la da vuelta.
+    """
+    def arriba(y):
+        return grafico['alto'] - float(y)
+
+    izquierda, derecha = float(grafico['izquierda']), float(grafico['derecha'])
+    futuro, recta, escala = grafico['futuro'], grafico['recta'], float(grafico['escala'])
+    dibujo = Drawing(grafico['ancho'], grafico['alto'] + ALTO_LEYENDA)
+    dibujo.hAlign = 'CENTER'
+    dibujo.add(_leyenda(grafico['alto'] + ALTO_LEYENDA - 10))
+    dibujo.add(Rect(
+        float(futuro['x']), arriba(futuro['y'] + futuro['alto']),
+        float(futuro['ancho']), futuro['alto'], fillColor=AVISO, strokeColor=None,
+    ))
+    dibujo.add(_rotulo(0, arriba(14), _en_mayuscula(unidad_medida), destacado=True))
+    for marca in grafico['marcas']:
+        y = arriba(marca['y'])
+        dibujo.add(Line(
+            izquierda, y, derecha, y, strokeColor=EJE if marca['principal'] else BORDE, strokeWidth=1
+        ))
+        dibujo.add(_rotulo(izquierda - 8, y - 4, marca['texto'], 'end'))
+    base = arriba(grafico['base'])
+    for nombre in grafico['nombres']:
+        dibujo.add(_rotulo(float(nombre['x']), base - 18, nombre['texto'], 'middle'))
+    dibujo.add(_rotulo(
+        float(grafico['centro']), base - 42, _en_mayuscula(nombre_periodo), 'middle', destacado=True
+    ))
+    dibujo.add(_linea_recta(
+        float(recta['x1']), arriba(recta['y1']), float(recta['x2']), arriba(recta['y2'])
+    ))
+    # Un fondo claro separa cada número de la recta y las guías. Va antes que los puntos.
+    for punto in grafico['proyectados']:
+        if punto['con_valor']:
+            x, y = float(punto['x']), arriba(punto['y']) + 13
+            ancho = pdfmetrics.stringWidth(punto['valor'], NEGRITA, LETRA_GRAFICO) + 4
+            dibujo.add(Rect(x - ancho / 2, y - 2, ancho, 13, fillColor=AVISO, strokeColor=None))
+            dibujo.add(_rotulo(x, y, punto['valor'], 'middle', destacado=True))
+    for punto in grafico['reales']:
+        dibujo.add(_punto_real(float(punto['x']), arriba(punto['y']), escala))
+    for punto in grafico['proyectados']:
+        dibujo.add(_punto_proyectado(float(punto['x']), arriba(punto['y']), escala))
+    return dibujo
 
 
 # Partes del reporte, en su orden
@@ -236,13 +338,20 @@ def _destacados(datos, ancho):
     ], ancho, borde=True)
 
 
-def _tendencia(datos):
-    return [
-        Spacer(1, 18),
+def _tendencia(datos, ancho):
+    """El título, la ecuación y el gráfico, siempre juntos en una hoja."""
+    grafico = dibujar_tendencia(
+        datos['grafico'], datos['empresa'].unidad_medida, datos['nombre_periodo']
+    )
+    grafico.renderScale = min(1, ancho / grafico.width)  # Se achica si no entra; no se agranda.
+    partes = [
         _parrafo('Tendencia de las ventas', TITULO),
         _parrafo(f"Ecuación de la recta: {datos['ecuacion']}"),
         _parrafo('Y son las unidades de la empresa y X es el número del periodo.', SECUNDARIO),
+        Spacer(1, 10),
+        grafico,
     ]
+    return [Spacer(1, 18), CondPageBreak(_alto(partes, ancho)), *partes]
 
 
 def _por_periodo(datos, ancho):
@@ -293,7 +402,7 @@ def partes_reporte(datos):
         *_encabezado(datos),
         *_avisos(datos, ancho),
         _destacados(datos, ancho),
-        *_tendencia(datos),
+        *_tendencia(datos, ancho),
         *_por_periodo(datos, ancho),
         *_por_categoria(datos, ancho),
         *_indicadores(datos, ancho),
