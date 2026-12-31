@@ -1,4 +1,8 @@
-{# F-A23: encabezado de "Descuentos". Recibe empresa, palabras, vigente y periodos (los de la proyección). #}
+{% comment %}
+F-A23: encabezado de "Descuentos" y sus pestañas. Recibe empresa, palabras, vigente, periodos (los de la
+proyección), url, vista (la pestaña abierta) y resumen: sin montos solo existe la primera, y no salen.
+Las pestañas son enlaces: funcionan sin JavaScript, y principal.js pregunta si hay cambios sin guardar.
+{% endcomment %}
 <div class="encabezado-pagina">
     <div>
         <p class="migas texto-largo">Descuentos / {{ empresa.nombre }}</p>
@@ -6,3 +10,11 @@
         <p class="descripcion-pagina">Las rebajas que darás en {% if periodos|length == 1 %}{% if palabras.femenino %}la{% else %}el{% endif %} {{ palabras.uno }}{% else %}{% if palabras.femenino %}las{% else %}los{% endif %} {{ palabras.varios }}{% endif %} que {% if vigente %}proyectaste{% else %}proyectes{% endif %}. Las ventas del historial no cambian.</p>
     </div>
 </div>
+
+{% if resumen %}
+<nav class="pestanas pestanas-descuentos" aria-label="Pestañas de Descuentos">
+    <a href="{{ url }}"{% if not vista %} aria-current="page"{% endif %}>Descuentos</a>
+    <a href="{{ url }}&amp;vista=detalle"{% if vista == 'detalle' %} aria-current="page"{% endif %}>Detalle por {% if periodos|length == 1 %}producto{% else %}{{ palabras.uno }}{% endif %}</a>
+    {% if periodos|length > 1 %}<a href="{{ url }}&amp;vista=comparar"{% if vista == 'comparar' %} aria-current="page"{% endif %}>Comparar {{ palabras.varios }}</a>{% endif %}
+</nav>
+{% endif %}

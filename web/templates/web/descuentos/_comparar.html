@@ -1,0 +1,11 @@
+{# Pestaña "Comparar (periodos)" (F-A23): un solo monto, con los periodos en columnas y el total al final. #}
+<section class="cuadro-periodos" aria-labelledby="titulo-comparar">
+    <h2 id="titulo-comparar">{{ monto_elegido }} de cada {{ palabras.uno }}</h2>
+    <p>En {{ empresa.moneda }}, {% if palabras.femenino %}las{% else %}los{% endif %} {{ periodos|length }} {{ palabras.varios }} lado a lado.</p>
+    <nav class="botones-vista" aria-label="Elegir monto">
+        {% for opcion in opciones_monto %}
+        <a href="{{ opcion.url }}"{% if opcion.nombre == monto_elegido %} aria-current="true"{% endif %}>{{ opcion.nombre }}</a>
+        {% endfor %}
+    </nav>
+    {% include "web/descuentos/_tabla_montos.html" with nombre="titulo-comparar" clase="tabla-comparar" %}
+</section>

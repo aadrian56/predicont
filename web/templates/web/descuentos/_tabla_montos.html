@@ -1,0 +1,43 @@
+{% comment %}
+La tabla de "Detalle" y la de "Comparar" (F-A23): cada categoría con sus productos y su total, y el total general.
+Recibe "nombre" (la etiqueta de la tabla), "clase", columnas, grupos y totales.
+Si no entra, se desliza dentro de su cuadro; tabindex permite hacerlo con el teclado.
+{% endcomment %}
+<div class="deslizable" tabindex="0" role="group" aria-labelledby="{{ nombre }}">
+    <table class="tabla tabla-lineas tabla-montos {{ clase }}{% if columnas|length > 4 %} varios-periodos{% endif %}">
+        <thead>
+            <tr>
+                <th scope="col">Producto</th>
+                {% for columna in columnas %}
+                <th scope="col" class="celda-numero">{% if columna.corta == columna.etiqueta %}{{ columna.etiqueta }}{% else %}<span class="mes-largo">{{ columna.etiqueta }}</span><span class="mes-corto">{{ columna.corta }}</span>{% endif %}</th>
+                {% endfor %}
+            </tr>
+        </thead>
+        {% for grupo in grupos %}
+        <tbody>
+            {% if grupo.productos %}
+            <tr class="fila-categoria">
+                <th scope="rowgroup"><span>{{ grupo.nombre }}</span></th>
+                {% for columna in columnas %}<td></td>{% endfor %}
+            </tr>
+            {% for producto in grupo.productos %}
+            <tr class="fila-producto">
+                <th scope="row"><span>{{ producto.nombre }}</span></th>
+                {% for monto in producto.montos %}<td class="celda-numero">{{ monto }}</td>{% endfor %}
+            </tr>
+            {% endfor %}
+            {% endif %}
+            <tr class="{% if grupo.productos %}fila-producto fila-total-categoria{% else %}fila-categoria{% endif %}">
+                <th scope="row"><span>{% if grupo.productos %}Total {% endif %}{{ grupo.nombre }}</span></th>
+                {% for monto in grupo.montos %}<td class="celda-numero">{{ monto }}</td>{% endfor %}
+            </tr>
+        </tbody>
+        {% endfor %}
+        <tfoot>
+            <tr>
+                <th scope="row">Total</th>
+                {% for monto in totales %}<td class="celda-numero">{{ monto }}</td>{% endfor %}
+            </tr>
+        </tfoot>
+    </table>
+</div>

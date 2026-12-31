@@ -1095,6 +1095,70 @@ html:has(.con-cambios) {
     color: var(--texto);
 }
 
+/* Botones para elegir qué muestra la tabla. Son enlaces; el elegido lleva además el borde más grueso. */
+.botones-vista {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 14px;
+}
+
+.botones-vista a {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px 16px;
+    border: 1px solid var(--borde);
+    border-radius: 22px;
+    background: var(--blanco);
+    color: var(--texto-suave);
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+
+.botones-vista a:hover {
+    border-color: var(--grafito);
+    color: var(--texto);
+}
+
+.botones-vista a[aria-current] {
+    border-color: var(--grafito);
+    box-shadow: inset 0 0 0 1px var(--grafito);
+    background: var(--amarillo-claro);
+    color: var(--texto);
+}
+
+.botones-vista-raya {
+    align-self: center;
+    width: 1px;
+    height: 24px;
+    margin: 0 4px;
+    background: var(--borde);
+}
+
+.tabla.tabla-montos .fila-categoria > * {
+    padding-top: 14px;
+    padding-bottom: 8px;
+}
+
+.tabla.tabla-montos .fila-total-categoria > * {
+    padding-top: 9px;
+    padding-bottom: 10px;
+    border-top: 1px solid var(--borde);
+    font-weight: 700;
+    color: var(--texto);
+}
+
+/* No tiene columna de total: la última es un monto más. */
+.tabla.tabla-detalle tr > :last-child {
+    position: static;
+    border-left: 0;
+}
+
 /* Va siempre al final del cuadro, aunque el de al lado tenga más casillas. */
 .suma-porcentajes {
     display: flex;
@@ -3323,6 +3387,43 @@ p.cuadro-calculo {
 
     .tabla.tabla-ventas thead th {
         font-size: 12px;
+    }
+
+    /* Los tres montos entran en la pantalla de un celular, como en la captura. */
+    .tabla.tabla-detalle :is(thead, tbody, tfoot) :is(th, td) {
+        padding-left: 3px;
+        padding-right: 3px;
+        font-size: 13px;
+    }
+
+    .tabla.tabla-detalle thead th {
+        font-size: 12px;
+    }
+
+    .tabla.tabla-detalle .fila-producto > th {
+        padding-left: 12px;
+    }
+
+    .botones-vista a {
+        padding-left: 14px;
+        padding-right: 14px;
+    }
+
+    .botones-vista-raya {
+        display: none;
+    }
+
+    /* Tres pestañas: el nombre pasa a dos líneas, no la pestaña. */
+    .pestanas-descuentos {
+        flex-wrap: nowrap;
+        align-items: stretch;
+        gap: 0 18px;
+    }
+
+    .pestanas-descuentos a {
+        display: flex;
+        align-items: center;
+        text-align: center;
     }
 
     .celda-barra {

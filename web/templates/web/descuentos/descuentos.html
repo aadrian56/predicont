@@ -23,70 +23,13 @@
 
 <div class="cuadros-pagina">
     {% include "web/proyeccion/_pendiente_recalculo.html" %}
+    {% if vista == 'detalle' %}
+    {% include "web/descuentos/_detalle.html" %}
+    {% elif vista == 'comparar' %}
+    {% include "web/descuentos/_comparar.html" %}
+    {% else %}
     {% include "web/descuentos/_casillas.html" %}
     {% include "web/descuentos/_ventas.html" %}
-
-    {# Las dos tablas de antes: la parte 2 de F-A23 las cambia por las pestañas "Detalle" y "Comparar". #}
-    {% if resumen %}
-    <div>
-        <h3>Descuentos por línea ({{ empresa.moneda }})</h3>
-        <div class="tabla-contenedor">
-            <table class="tabla">
-                <thead>
-                    <tr>
-                        <th scope="col">Línea</th>
-                        {% for periodo in periodos %}<th scope="col" class="celda-numero">{{ periodo.etiqueta }}</th>{% endfor %}
-                        <th scope="col" class="celda-numero">Total</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for linea in filas_descuentos %}
-                        <tr>
-                            <td>{% if linea.es_producto %}&nbsp;&nbsp;↳ {% endif %}{{ linea.nombre }}</td>
-                            {% for monto in linea.montos %}<td class="celda-numero">{{ monto }}</td>{% endfor %}
-                            <td class="celda-numero">{{ linea.total }}</td>
-                        </tr>
-                    {% endfor %}
-                </tbody>
-                <tfoot>
-                    <tr>
-                        <th scope="row">Total</th>
-                        {% for monto in descuentos_periodos %}<th class="celda-numero">{{ monto }}</th>{% endfor %}
-                        <th class="celda-numero">{{ resumen_total.descuento }}</th>
-                    </tr>
-                </tfoot>
-            </table>
-        </div>
-
-        <h3>Ventas netas por línea ({{ empresa.moneda }})</h3>
-        <div class="tabla-contenedor">
-            <table class="tabla">
-                <thead>
-                    <tr>
-                        <th scope="col">Línea</th>
-                        {% for periodo in periodos %}<th scope="col" class="celda-numero">{{ periodo.etiqueta }}</th>{% endfor %}
-                        <th scope="col" class="celda-numero">Total</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for linea in filas_netas %}
-                        <tr>
-                            <td>{% if linea.es_producto %}&nbsp;&nbsp;↳ {% endif %}{{ linea.nombre }}</td>
-                            {% for monto in linea.montos %}<td class="celda-numero">{{ monto }}</td>{% endfor %}
-                            <td class="celda-numero">{{ linea.total }}</td>
-                        </tr>
-                    {% endfor %}
-                </tbody>
-                <tfoot>
-                    <tr>
-                        <th scope="row">Total</th>
-                        {% for monto in netas_periodos %}<th class="celda-numero">{{ monto }}</th>{% endfor %}
-                        <th class="celda-numero">{{ resumen_total.netas }}</th>
-                    </tr>
-                </tfoot>
-            </table>
-        </div>
-    </div>
     {% endif %}
 </div>
 

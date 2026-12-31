@@ -5034,6 +5034,330 @@ class DescuentosDisenoTests(DatosPresupuesto, TestCase):
         self.assertContains(respuesta, 'data-guardar-porcentajes>Guardar</button>', count=1)
 
 
+class DescuentosPestanasTests(DatosPresupuesto, TestCase):
+    """F-A23, parte 2: las pestañas "Detalle por (periodo)" y "Comparar (periodos)"."""
+
+    VENTAS = 'id="titulo-ventas"'
+    DETALLE = 'id="titulo-detalle"'
+    COMPARAR = 'id="titulo-comparar"'
+
+    def ver(self, extra=''):
+        respuesta = self.client.get(self.url_de('descuentos') + extra)
+        self.assertEqual(respuesta.status_code, 200)
+        return respuesta
+
+    def pestanas(self, respuesta):
+        """[(nombre, si está abierta)]; [] si no salen."""
+        nav = re.search(r'<nav class="pestanas [^>]*>(.*?)</nav>', respuesta.content.decode(), re.S)
+        return [
+            (nombre, 'aria-current="page"' in atributos)
+            for atributos, nombre in re.findall(r'<a ([^>]*)>(.*?)</a>', nav[1])
+        ] if nav else []
+
+    def botones(self, respuesta):
+        """[(nombre, dirección, si es el elegido)]; [] si no salen."""
+        nav = re.search(r'<nav class="botones-vista"[^>]*>(.*?)</nav>', respuesta.content.decode(), re.S)
+        return [
+            (nombre, url.replace('&amp;', '&'), 'aria-current="true"' in resto)
+            for url, resto, nombre in re.findall(r'<a href="([^"]*)"([^>]*)>(.*?)</a>', nav[1])
+        ] if nav else []
+
+    def titulo(self, respuesta):
+        return re.search(r'<h2 id="titulo-[a-z]+">(.*?)</h2>', respuesta.content.decode())[1]
+
+    def comprobar_primera(self, respuesta):
+        self.assertContains(respuesta, 'id="titulo-casillas"', count=1)
+        self.assertNotContains(respuesta, self.DETALLE)
+        self.assertNotContains(respuesta, self.COMPARAR)
+
+    def numero(self, texto):
+        return Decimal(texto.replace(' ', '').replace(',', '.'))
+
+    def llamar_periodos(self, *nombres):
+        detalles = self.presupuesto.proyecciones.get(vigente=True).detalles
+        for numero, nombre in enumerate(nombres, start=6):
+            detalles.filter(numero_periodo=numero).update(etiqueta=nombre)
+
+    # Pestañas
+
+    def test_la_primera_pestana_ya_no_lleva_las_tablas_por_linea(self):
+        self.caso_1()
+        respuesta = self.ver()
+        self.comprobar_primera(respuesta)
+        self.assertEqual(
+            self.pestanas(respuesta),
+            [('Descuentos', True), ('Detalle por mes', False), ('Comparar meses', False)],
+        )
+        self.assertNotContains(respuesta, 'por línea (')
+        self.assertContains(respuesta, '<table', count=2)
+
+    def test_cada_pestana_abre_solo_lo_suyo(self):
+        self.caso_1()
+        for vista, abierta, suyo, ajeno in (
+            ('detalle', 1, self.DETALLE, self.COMPARAR), ('comparar', 2, self.COMPARAR, self.DETALLE),
+        ):
+            with self.subTest(vista=vista):
+                respuesta = self.ver(f'&vista={vista}')
+                self.assertEqual([activa for _, activa in self.pestanas(respuesta)].index(True), abierta)
+                self.assertContains(respuesta, suyo, count=1)
+                self.assertNotContains(respuesta, ajeno)
+                self.assertNotContains(respuesta, '<form method="post" action="/descuentos/')
+                self.assertContains(respuesta, '<table', count=1)
+
+    def test_un_valor_desconocido_abre_lo_normal(self):
+        self.caso_1()
+        for extra in ('&vista=', '&vista=otra', '&periodo=7', '&monto=netas'):
+            with self.subTest(extra=extra):
+                self.comprobar_primera(self.ver(extra))
+        for periodo in ('99', '5', 'abc', '-7', '', '٧', '7.0'):
+            with self.subTest(periodo=periodo):
+                self.assertEqual(
+                    self.titulo(self.ver(f'&vista=detalle&periodo={periodo}')), 'Productos, los 3 meses juntos'
+                )
+        for monto in ('', 'otro', 'ventas_netas'):
+            with self.subTest(monto=monto):
+                self.assertEqual(self.titulo(self.ver(f'&vista=comparar&monto={monto}')), 'Descuento de cada mes')
+
+    def test_sin_montos_solo_existe_la_primera(self):
+        self.caso_1()
+        detalles = self.presupuesto.proyecciones.get(vigente=True).detalles
+
+        def comprobar(motivo):
+            for extra in ('', '&vista=detalle', '&vista=detalle&periodo=7', '&vista=comparar'):
+                with self.subTest(motivo=motivo, extra=extra):
+                    respuesta = self.ver(extra)
+                    self.comprobar_primera(respuesta)
+                    self.assertEqual(self.pestanas(respuesta), [])
+                    self.assertContains(respuesta, motivo)
+
+        detalles.update(descuento=None, ventas_netas=None)
+        comprobar('Esta proyección se guardó antes de calcular las ventas netas.')
+        self.precios({'Niños': None})
+        comprobar('Falta el precio de Niños.')
+        self.precios({'Niños': '28'})
+        detalles.filter(categoria__isnull=False).delete()
+        comprobar('No se pudieron repartir las unidades por línea.')
+
+    def test_sin_proyeccion_no_hay_pestanas(self):
+        self.crear({'A': [10] * 5})
+        for extra in ('', '&vista=detalle', '&vista=comparar'):
+            with self.subTest(extra=extra):
+                respuesta = self.ver(extra)
+                self.assertContains(respuesta, 'Primero proyecta las unidades')
+                self.assertEqual(self.pestanas(respuesta), [])
+
+    def test_con_errores_al_guardar_se_queda_en_la_primera(self):
+        self.caso_1()
+        campo = f"descuento_{self.claves['Damas'][0]}_0_7"
+        respuesta = self.client.post(self.url_de('descuentos') + '&vista=detalle', {campo: '120'})
+        self.comprobar_primera(respuesta)
+        self.assertContains(respuesta, 'El porcentaje debe estar entre 0 y 100.')
+        self.assertEqual(self.pestanas(respuesta)[0], ('Descuentos', True))
+
+    def test_el_aviso_de_recalculo_sale_en_las_tres(self):
+        self.caso_1()
+        servicios.agregar_periodo(self.presupuesto, 'M6', {clave: 1 for clave in self.claves.values()})
+        for extra in ('', '&vista=detalle', '&vista=comparar'):
+            with self.subTest(extra=extra):
+                self.assertContains(self.ver(extra), 'La proyección está pendiente de recalcular.', count=1)
+
+    def test_empresa_de_otro_contador_da_404(self):
+        self.caso_1()
+        self.client.force_login(crear_usuario(Rol.CONTADOR, 'ajeno'))
+        for vista in ('detalle', 'comparar'):
+            with self.subTest(vista=vista):
+                url = f"{self.url_de('descuentos')}&vista={vista}"
+                self.assertEqual(self.client.get(url).status_code, 404)
+
+    # Detalle
+
+    def test_detalle_de_todos_los_periodos_y_de_uno(self):
+        self.caso_2()  # Snacks, 10 % en el periodo 8 de 7 a 10.
+        titulos = ['Producto', 'Ventas brutas', 'Descuento', 'Ventas netas']
+        self.assertEqual(self.tabla(self.ver('&vista=detalle'), self.DETALLE), [
+            titulos,
+            ['Bebidas', '', '', ''],
+            ['Jugo', '635,00', '0,00', '635,00'],
+            ['Agua', '204,00', '0,00', '204,00'],
+            ['Total Bebidas', '839,00', '0,00', '839,00'],
+            ['Snacks', '1 064,70', '26,04', '1 038,66'],
+            ['Total', '1 903,70', '26,04', '1 877,66'],
+        ])
+        self.assertEqual(self.tabla(self.ver('&vista=detalle&periodo=8'), self.DETALLE), [
+            titulos,
+            ['Bebidas', '', '', ''],
+            ['Jugo', '155,00', '0,00', '155,00'],
+            ['Agua', '49,60', '0,00', '49,60'],
+            ['Total Bebidas', '204,60', '0,00', '204,60'],
+            ['Snacks', '260,40', '26,04', '234,36'],
+            ['Total', '465,00', '26,04', '438,96'],
+        ])
+
+    def test_botones_del_detalle(self):
+        self.caso_1()
+        self.llamar_periodos('Agosto', 'Septiembre 2026', 'Periodo 8')
+        url = self.url_de('descuentos') + '&vista=detalle'
+        esperados = [
+            ('Los 3 meses', url), ('Agosto', f'{url}&periodo=6'),
+            ('Septiembre 2026', f'{url}&periodo=7'), ('Periodo 8', f'{url}&periodo=8'),
+        ]
+        titulos = ['Productos, los 3 meses juntos', 'Productos en agosto',
+                   'Productos en septiembre 2026', 'Productos en Periodo 8']
+        for i, titulo in enumerate(titulos):
+            with self.subTest(titulo=titulo):
+                respuesta = self.client.get(esperados[i][1])
+                self.assertEqual(self.titulo(respuesta), titulo)
+                self.assertEqual(
+                    self.botones(respuesta), [(*boton, i == j) for j, boton in enumerate(esperados)]
+                )
+
+    # Comparar
+
+    def test_comparar_los_tres_montos(self):
+        self.caso_1()
+        esperado = {
+            'brutas': ('Ventas brutas', ['47 678,00', '50 754,00', '53 830,00', '152 262,00']),
+            'descuento': ('Descuento', ['0,00', '1 128,60', '1 117,20', '2 245,80']),
+            'netas': ('Ventas netas', ['47 678,00', '49 625,40', '52 712,80', '150 016,20']),
+        }
+        for clave, (nombre, totales) in esperado.items():
+            with self.subTest(monto=clave):
+                respuesta = self.ver(f'&vista=comparar&monto={clave}')
+                tabla = self.tabla(respuesta, self.COMPARAR)
+                self.assertEqual(tabla[0], ['Producto', 'M6', 'M7', 'M8', 'Total'])
+                self.assertEqual(tabla[-1], ['Total', *totales])
+                self.assertEqual(self.titulo(respuesta), f'{nombre} de cada mes')
+                self.assertEqual([b[0] for b in self.botones(respuesta) if b[2]], [nombre])
+        self.assertEqual(self.tabla(self.ver('&vista=comparar'), self.COMPARAR)[1:4], [
+            ['Damas', '0,00', '1 128,60', '0,00', '1 128,60'],
+            ['Caballeros', '0,00', '0,00', '882,00', '882,00'],
+            ['Niños', '0,00', '0,00', '235,20', '235,20'],
+        ])
+
+    def test_en_comparar_los_meses_se_acortan_donde_falta_espacio(self):
+        self.caso_1(horizonte=5)
+        self.llamar_periodos('Septiembre', 'Periodo 7')
+        respuesta = self.ver('&vista=comparar')
+        self.assertContains(
+            respuesta, '<span class="mes-largo">Septiembre</span><span class="mes-corto">Sep</span>', count=1
+        )
+        self.assertNotContains(respuesta, 'mes-corto">Per')
+        self.assertContains(respuesta, 'varios-periodos', count=1)
+
+    # Los totales coinciden
+
+    def test_los_totales_coinciden_en_las_tres_pestanas(self):
+        """Con 1, 3 y 12 periodos: por periodo, por categoría y el general, contra lo guardado."""
+        lineas = {
+            'Bebidas / Jugo': [84, 92, 91, 102, 108], 'Bebidas / Agua': [42, 46, 46, 51, 54],
+            'Snacks': [84, 92, 91, 102, 108], 'Dulces / Uno': [7, 9, 8, 11, 13],
+        }
+        self.crear(lineas)
+        self.precios(dict(zip(lineas, ('1.27', '0.83', '2.19', '3.33'))))
+        campos = {'brutas': 'ventas_brutas', 'descuento': 'descuento', 'netas': 'ventas_netas'}
+        for horizonte in (1, 3, 12):
+            self.proyectar(horizonte)
+            numeros = range(6, 6 + horizonte)
+            self.descuentos({
+                (nombre, n): f'{(i * 7 + n) % 40}.33' for i, nombre in enumerate(lineas) for n in numeros
+            })
+            detalles = self.presupuesto.proyecciones.get(vigente=True).detalles
+            guardado = {
+                nombre: [
+                    [sum(detalles.filter(numero_periodo=n, categoria__nombre=nombre).values_list(c, flat=True))
+                     for n in numeros] for c in campos.values()
+                ] for nombre in ('Bebidas', 'Snacks', 'Dulces')
+            }
+            guardado['Total'] = [
+                [detalles.get(numero_periodo=n, categoria=None).__dict__[c] for n in numeros]
+                for c in campos.values()
+            ]
+
+            def leer(tabla):
+                """{categoría o Total: sus montos}, sin los títulos ni los productos."""
+                filas = {fila[0].removeprefix('Total ') if fila[0] != 'Total' else 'Total': fila[1:]
+                         for fila in tabla[1:] if fila[1]}
+                return {nombre: [self.numero(m) for m in filas[nombre]] for nombre in guardado}
+
+            with self.subTest(horizonte=horizonte):
+                ventas = [[self.numero(m) for m in f[1:]] for f in self.tabla(self.ver(), self.VENTAS)[1:]]
+                por_campo = guardado['Total']
+                self.assertEqual(ventas[:horizonte], [list(fila) for fila in zip(*por_campo)])
+                self.assertEqual(ventas[-1], [sum(valores) for valores in por_campo])
+
+                detalle = leer(self.tabla(self.ver('&vista=detalle'), self.DETALLE))
+                for nombre, valores in guardado.items():
+                    self.assertEqual(detalle[nombre], [sum(v) for v in valores])
+                for i, n in enumerate(numeros):
+                    uno = leer(self.tabla(self.ver(f'&vista=detalle&periodo={n}'), self.DETALLE))
+                    for nombre, valores in guardado.items():
+                        self.assertEqual(uno[nombre], [v[i] for v in valores])
+                for j, clave in enumerate(campos):
+                    respuesta = self.ver(f'&vista=comparar&monto={clave}')
+                    if horizonte == 1:
+                        self.comprobar_primera(respuesta)
+                        continue
+                    comparar = leer(self.tabla(respuesta, self.COMPARAR))
+                    for nombre, valores in guardado.items():
+                        self.assertEqual(comparar[nombre], [*valores[j], sum(valores[j])])
+                # Los totales son la suma de sus categorías.
+                self.assertEqual(
+                    detalle['Total'],
+                    [sum(v) for v in zip(*(detalle[n] for n in ('Bebidas', 'Snacks', 'Dulces')))],
+                )
+
+    # Un solo periodo y palabras del periodo
+
+    def test_un_solo_periodo(self):
+        self.caso_1(horizonte=1)
+        for extra in ('&vista=detalle', '&vista=detalle&periodo=6', '&vista=detalle&periodo=99'):
+            with self.subTest(extra=extra):
+                respuesta = self.ver(extra)
+                self.assertEqual(
+                    self.pestanas(respuesta), [('Descuentos', False), ('Detalle por producto', True)]
+                )
+                self.assertEqual(self.botones(respuesta), [])
+                self.assertEqual(self.titulo(respuesta), 'Productos en M6')
+        self.comprobar_primera(self.ver('&vista=comparar'))
+
+    def test_las_palabras_siguen_el_tipo_de_periodo(self):
+        self.caso_1()
+        self.empresa.moneda = 'EUR'
+        casos = {
+            TipoPeriodo.SEMANAL: ('semana', 'semanas', 'las', 'juntas'),
+            TipoPeriodo.TRIMESTRAL: ('trimestre', 'trimestres', 'los', 'juntos'),
+            TipoPeriodo.ANUAL: ('año', 'años', 'los', 'juntos'),
+        }
+        for tipo, (uno, varios, articulo, juntos) in casos.items():
+            with self.subTest(tipo=tipo):
+                self.empresa.tipo_periodo = tipo
+                self.empresa.save()
+                detalle, comparar = self.ver('&vista=detalle'), self.ver('&vista=comparar')
+                self.assertEqual(
+                    [nombre for nombre, _ in self.pestanas(detalle)],
+                    ['Descuentos', f'Detalle por {uno}', f'Comparar {varios}'],
+                )
+                self.assertEqual(self.botones(detalle)[0][0], f'{articulo.capitalize()} 3 {varios}')
+                self.assertEqual(self.titulo(detalle), f'Productos, {articulo} 3 {varios} {juntos}')
+                self.assertContains(detalle, f'aria-label="Elegir {uno}"')
+                self.assertContains(detalle, 'En EUR. Ventas brutas − descuento = ventas netas.')
+                self.assertEqual(self.titulo(comparar), f'Descuento de cada {uno}')
+                self.assertContains(comparar, f'En EUR, {articulo} 3 {varios} lado a lado.')
+                for respuesta in (detalle, comparar):
+                    self.assertNotContains(respuesta, 'USD')
+                    self.assertNotRegex(respuesta.content.decode(), r'\bmes(es)?\b(?!-)')
+
+    def test_los_nombres_se_escapan(self):
+        self.crear({'<b>A</b> / <i>B</i>': [10] * 5})
+        self.precios({'<b>A</b> / <i>B</i>': '1'})
+        self.proyectar(3)
+        for vista in ('detalle', 'comparar'):
+            with self.subTest(vista=vista):
+                respuesta = self.ver(f'&vista={vista}')
+                self.assertNotContains(respuesta, '<b>A</b>')
+                self.assertContains(respuesta, 'Total &lt;b&gt;A&lt;/b&gt;')
+
+
 class ResumenPantallaTests(DatosPresupuesto, SeccionConfiabilidad, TestCase):
     """HU-15 (TI-15.2): resumen del presupuesto, de principio a fin (CP-11, CP-12)."""
 

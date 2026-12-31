@@ -625,7 +625,7 @@ def _monto(valor):
 def _filas_montos(periodos, campo):
     """Filas de una tabla de montos por linea y periodo, ya formateados con _monto.
 
-    La usan las ventas brutas (HU-14) y los descuentos y ventas netas (HU-29).
+    La usan las ventas brutas (HU-14) y las pestañas de "Descuentos" (F-A23).
     """
     filas = _filas_por_linea_y_periodo(periodos, campo)
     for fila in filas:
@@ -1563,6 +1563,67 @@ def _lineas_por_proyectar(lineas, periodos):
     ]
 
 
+# Los montos de "Descuentos": valor de ?monto=, campo de DetalleProyeccion y nombre (F-A23).
+MONTOS_DESCUENTOS = (
+    ('brutas', 'ventas_brutas', 'Ventas brutas'),
+    ('descuento', 'descuento', 'Descuento'),
+    ('netas', 'ventas_netas', 'Ventas netas'),
+)
+
+
+def _agrupar_por_categoria(filas):
+    """Las filas de _filas_montos, en un grupo por categoria: sus productos y su total (F-A23).
+
+    Una categoria sin productos queda como un grupo de una sola fila.
+    """
+    grupos = []
+    for fila in filas:
+        if fila['es_producto']:
+            grupos[-1]['productos'].append(fila)
+        else:
+            grupos.append({**fila, 'productos': []})
+    return grupos
+
+
+def _detalle_descuentos(periodos, elegido):
+    """Pestaña "Detalle": los tres montos por linea, en el periodo elegido o en todos juntos."""
+    usados = [elegido] if elegido else periodos
+    # Las tres tablas tienen las mismas filas: de cada una se toma el total de la fila.
+    tablas = [_filas_montos(usados, campo) for _, campo, _ in MONTOS_DESCUENTOS]
+    return {
+        'elegido': elegido and {**elegido, 'en_frase': _en_frase(elegido['etiqueta'])},
+        'columnas': [{'etiqueta': nombre, 'corta': nombre} for _, _, nombre in MONTOS_DESCUENTOS],
+        'grupos': _agrupar_por_categoria(
+            {**filas[0], 'montos': [fila['total'] for fila in filas]} for filas in zip(*tablas)
+        ),
+        'totales': [
+            _monto(sum(getattr(periodo['total'], campo) for periodo in usados))
+            for _, campo, _ in MONTOS_DESCUENTOS
+        ],
+    }
+
+
+def _comparar_descuentos(periodos, monto, url):
+    """Pestaña "Comparar": un solo monto por linea, con los periodos en columnas y el total."""
+    campo, elegido = next(
+        ((campo, nombre) for clave, campo, nombre in MONTOS_DESCUENTOS if clave == monto),
+        ('descuento', 'Descuento'),
+    )
+    valores = [getattr(periodo['total'], campo) for periodo in periodos]
+    return {
+        'monto_elegido': elegido,
+        'opciones_monto': [
+            {'nombre': nombre, 'url': f'{url}&vista=comparar&monto={clave}'}
+            for clave, _, nombre in MONTOS_DESCUENTOS
+        ],
+        'columnas': [*periodos, {'etiqueta': 'Total', 'corta': 'Total'}],
+        'grupos': _agrupar_por_categoria(
+            {**fila, 'montos': [*fila['montos'], fila['total']]} for fila in _filas_montos(periodos, campo)
+        ),
+        'totales': [_monto(valor) for valor in (*valores, sum(valores))],
+    }
+
+
 @acceso_contador
 def descuentos(request):
     """Descuentos de una empresa por linea y periodo proyectado, y sus ventas netas.
@@ -1570,6 +1631,9 @@ def descuentos(request):
     Sin ?empresa= muestra las tarjetas para elegir una. Los periodos son los de la
     proyeccion vigente: sin ella no hay formulario. La vista solo lee los
     montos que guarda recalcular_presupuesto; no recalcula en un GET.
+
+    Con montos, ?vista=detalle (&periodo=) y ?vista=comparar (&monto=) abren las
+    otras pestañas (F-A23). Un valor desconocido abre lo normal.
     """
     id_empresa = request.GET.get('empresa')
     if not id_empresa:
@@ -1643,11 +1707,19 @@ def descuentos(request):
                 'descuento': _monto(sum(total.descuento for total in totales)),
                 'netas': _monto(sum(total.ventas_netas for total in totales)),
             },
+            # La pantalla ya no los usa: los lee la prueba de la API que la compara con la web.
             filas_descuentos=_filas_montos(periodos, 'descuento'),
             filas_netas=_filas_montos(periodos, 'ventas_netas'),
-            descuentos_periodos=[_monto(total.descuento) for total in totales],
-            netas_periodos=[_monto(total.ventas_netas) for total in totales],
         )
+        # Con errores al guardar se queda en la primera pestaña.
+        vista = request.GET.get('vista') if request.method == 'GET' else None
+        if vista == 'detalle':
+            elegido = periodos[0] if len(periodos) == 1 else next(
+                (periodo for periodo in periodos if str(periodo['numero']) == request.GET.get('periodo')), None
+            )
+            contexto.update(vista=vista, **_detalle_descuentos(periodos, elegido))
+        elif vista == 'comparar' and len(periodos) > 1:
+            contexto.update(vista=vista, **_comparar_descuentos(periodos, request.GET.get('monto'), url))
     return render(request, 'web/descuentos/descuentos.html', contexto)
 
 
