@@ -839,7 +839,7 @@ a:focus-visible {
     border: 6px solid var(--grafito);
 }
 
-/* HU-16: el gráfico a la izquierda de la tabla. Mientras no esté, la tabla ocupa todo el ancho. */
+/* El gráfico (HU-16) a la izquierda de la tabla. */
 .grafico-y-tabla {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -1403,6 +1403,89 @@ html:has(.con-cambios) {
 
 .tabla .fila-total td {
     font-weight: 700;
+}
+
+/* ---------- Gráfico circular de la participación (HU-16) ---------- */
+
+/* Los cinco primeros son los de las categorías en la app. --encima es el del texto sobre cada uno. */
+.circulo-color-1 { --color: var(--grafito); --encima: var(--blanco); }
+.circulo-color-2 { --color: var(--oliva); --encima: var(--blanco); }
+.circulo-color-3 { --color: var(--amarillo); --encima: var(--texto); }
+.circulo-color-4 { --color: #4a90d9; --encima: var(--texto); }
+.circulo-color-5 { --color: #5b3fa0; --encima: var(--blanco); }
+.circulo-color-6 { --color: #24724a; --encima: var(--blanco); }
+.circulo-color-7 { --color: #b4380a; --encima: var(--blanco); }
+.circulo-color-8 { --color: #8fd0c8; --encima: var(--texto); }
+.circulo-color-9 { --color: #e08fb0; --encima: var(--texto); }
+.circulo-color-10 { --color: #a8a69c; --encima: var(--texto); }
+
+.circulo-cuadro {
+    scroll-margin-top: 74px; /* Al abrir una categoría se llega aquí: que no lo tape la barra del celular. */
+}
+
+.circulo-dibujo {
+    display: block;
+    width: 100%;
+    max-width: 290px;
+    height: auto;
+    margin: 18px auto 0;
+}
+
+/* El borde blanco separa las partes, también si se repite un color. */
+.circulo-parte {
+    fill: var(--color);
+    stroke: var(--blanco);
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+}
+
+.circulo-texto {
+    fill: var(--encima);
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.circulo-lista {
+    margin-top: 16px;
+    list-style: none;
+    font-size: 15px;
+}
+
+.circulo-lista li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    border-top: 1px solid var(--borde);
+}
+
+.circulo-muestra {
+    flex-shrink: 0;
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    background: var(--color);
+}
+
+.circulo-nombre {
+    flex: 1;
+    min-width: 0;
+    padding: 11px 0;
+    overflow-wrap: anywhere;
+}
+
+a.circulo-nombre {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+a.circulo-nombre:hover {
+    color: var(--oliva);
+}
+
+.circulo-porcentaje {
+    font-weight: 600;
+    white-space: nowrap;
 }
 
 /* ---------- Gráfico de tendencia (HU-10) ---------- */

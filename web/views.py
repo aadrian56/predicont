@@ -2,7 +2,7 @@ import re
 from decimal import ROUND_HALF_UP, Decimal
 from functools import wraps
 from itertools import count, groupby
-from math import ceil, floor
+from math import ceil, cos, floor, pi, sin
 from types import SimpleNamespace
 
 from django.contrib import messages
@@ -1220,6 +1220,72 @@ def _filas_participacion(resultado):
     return filas
 
 
+COLORES_CIRCULO = 10  # Los .circulo-color-n de estilos.css. Desde la línea siguiente se repiten.
+RADIO_CIRCULO, RADIO_TEXTO = 100, 68
+PARTE_CON_TEXTO = Decimal('0.1')  # En una parte menor no entra su porcentaje.
+
+
+def _punto_circulo(fraccion, radio):
+    """El punto que queda a esa fracción de vuelta, desde arriba y hacia la derecha: 'x y'."""
+    angulo = 2 * pi * float(fraccion)
+    return f'{radio * sin(angulo):.3f} {-radio * cos(angulo):.3f}'
+
+
+def _datos_circulo(resultado, categoria):
+    """El gráfico circular de la participación, listo para dibujar (HU-16).
+
+    resultado es lo que da obtener_participacion, y categoria, el número que
+    viene en la dirección: si es el de una con productos, se ven ellos; si no,
+    todas las categorías. El centro del dibujo es el punto 0 0. Las posiciones
+    van como texto con punto decimal, por lo mismo que en _datos_grafico.
+    """
+    abierta = next(
+        (dato for dato in resultado if dato['productos'] and str(dato['categoria'].pk) == categoria),
+        None,
+    )
+    if abierta:
+        lineas = [(dato['producto'].nombre, dato, None) for dato in abierta['productos']]
+    else:
+        lineas = [
+            (dato['categoria'].nombre, dato, dato['categoria'].pk if dato['productos'] else None)
+            for dato in resultado
+        ]
+    filas, partes, desde = [], [], Decimal('0')
+    for i, (nombre, dato, abrir) in enumerate(lineas):
+        parte = dato['participacion']
+        fila = {
+            'nombre': nombre,
+            'porcentaje': _porcentaje(parte),
+            'color': i % COLORES_CIRCULO + 1,
+            'abrir': abrir,  # La categoría que abre su enlace, si tiene productos.
+        }
+        filas.append(fila)
+        if not parte:
+            continue  # Un 0 % va en la lista, pero no se puede dibujar.
+        hasta = desde + parte
+        x, y = _punto_circulo(desde + parte / 2, RADIO_TEXTO).split()
+        partes.append({
+            **fila,
+            # Una porción de vuelta entera empieza y termina en el mismo punto y no se vería:
+            # sin trazo, la plantilla dibuja un círculo.
+            'trazo': None if parte == 1 else (
+                f'M0 0L{_punto_circulo(desde, RADIO_CIRCULO)}'
+                f'A{RADIO_CIRCULO} {RADIO_CIRCULO} 0 {int(parte * 2 > 1)} 1 '
+                f'{_punto_circulo(hasta, RADIO_CIRCULO)}Z'
+            ),
+            'con_texto': parte >= PARTE_CON_TEXTO,
+            'x': '0' if parte == 1 else x,
+            'y': '0' if parte == 1 else y,
+        })
+        desde = hasta
+    return {
+        'abierta': abierta['categoria'].nombre if abierta else None,
+        'filas': filas,
+        'partes': partes,
+        'se_puede_abrir': any(fila['abrir'] for fila in filas),
+    }
+
+
 def _nombre_campo(categoria, producto=None):
     """El nombre de la casilla de una linea en ParticipacionForm."""
     return f'porcentaje_{categoria.id}_{producto.id if producto else 0}'
@@ -1300,7 +1366,8 @@ def participacion(request):
     """Los porcentajes que usa el presupuesto, calculados o manuales (HU-12 y F-A22).
 
     Con &editar=1 abre el formulario de los manuales; un envio con errores tambien
-    vuelve a el. Editar no cambia nada hasta guardar.
+    vuelve a el. Editar no cambia nada hasta guardar. Con &categoria=<id>, el
+    grafico muestra los productos de esa categoria (HU-16).
     """
     empresa_id = request.GET.get('empresa')
     if empresa_id is None:
@@ -1398,6 +1465,7 @@ def participacion(request):
         hay_guardados=bool(guardados),
         # Con los manuales incompletos no hay tabla: su suma no seria 100 %.
         filas=[] if manual and motivo else _filas_participacion(resultado),
+        grafico=_datos_circulo(resultado, request.GET.get('categoria')),
         error_lectura=error_lectura,
         sin_ventas=not any(dato['unidades'] for dato in resultado),
         total_unidades=_sin_decimales(sum(dato['unidades'] for dato in resultado)),

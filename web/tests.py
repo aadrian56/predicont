@@ -5,6 +5,7 @@ import sys
 from dataclasses import replace
 from datetime import datetime, timezone
 from decimal import Decimal
+from math import atan2, pi
 from pathlib import Path
 from unittest.mock import patch
 from xml.etree import ElementTree
@@ -1820,12 +1821,14 @@ class ParticipacionPantallaTests(TestCase):
         self.assertContains(respuesta, 'Esta empresa todavía no tiene categorías.')
         self.assertNotContains(respuesta, 'value="guardar_manual"')
 
-    def test_no_queda_hueco_para_el_grafico(self):
-        """HU-16: mientras no exista, la tabla es el único cuadro de su fila."""
+    def test_el_grafico_y_la_tabla_son_los_dos_cuadros_de_su_fila(self):
+        """El gráfico (HU-16) va antes de la tabla."""
         html = self.client.get(self.url(self.crear_caso_2())).content.decode()
-        fila = html.split('<div class="grafico-y-tabla">')[1]
-        self.assertTrue(fila.lstrip().startswith('<section'))
-        self.assertEqual(fila.split('<details')[0].count('<section'), 1)
+        fila = html.split('<div class="grafico-y-tabla">')[1].split('<details')[0]
+        self.assertEqual(
+            re.findall(r'<section[^>]*aria-labelledby="(.*?)"', fila),
+            ['titulo-circulo', 'titulo-participacion'],
+        )
         self.assertNotIn('HU-16', html)
 
     def test_usar_manual_sin_guardados_abre_la_edicion(self):
@@ -4731,6 +4734,251 @@ class DatosPresupuesto:
             ]
             for fila in re.findall(r'<tr[^>]*>(.*?)</tr>', html, re.S)
         ]
+
+
+class GraficoParticipacionTests(DatosPresupuesto, TestCase):
+    """HU-16 (TI-16.1): el gráfico circular de "Participación"."""
+
+    # Lectura de la pantalla
+
+    def ver(self, categoria=None):
+        """Abre "Participación"; categoria es el nombre de la que se abre en el gráfico."""
+        direccion = self.url_de('participacion')
+        if categoria is not None:
+            direccion += f'&categoria={self.empresa.categorias.get(nombre=categoria).pk}'
+        return self.leer(direccion)
+
+    def leer(self, direccion):
+        respuesta = self.client.get(direccion)
+        self.assertEqual(respuesta.status_code, 200)
+        self.html = respuesta.content.decode()
+        inicio = self.html.index('<section class="cuadro-periodos circulo-cuadro"')
+        # Leerlo como XML comprueba que está bien escrito.
+        return ElementTree.fromstring(
+            self.html[inicio:self.html.index('</section>', inicio) + len('</section>')]
+        )
+
+    def lista(self, cuadro):
+        """[(nombre, porcentaje)] de la lista."""
+        return [
+            (fila.find('*[@class="circulo-nombre"]').text,
+             fila.find('*[@class="circulo-porcentaje"]').text)
+            for fila in cuadro.iter('li')
+        ]
+
+    def dibujadas(self, cuadro):
+        """Lo que dice cada parte del círculo al acercar el cursor."""
+        return [titulo.text for titulo in cuadro.iter('title')]
+
+    def enlaces(self, cuadro):
+        return {a.text: a.get('href') for a in cuadro.iter('a') if a.get('class') == 'circulo-nombre'}
+
+    def tabla_participacion(self):
+        """[(nombre, porcentaje, si es producto)] de la tabla de al lado, sin el total."""
+        cuerpo = self.html.split('tabla-participacion">')[1].split('<tbody>')[1].split('</tbody>')[0]
+        return [
+            (re.search(r'<th scope="row"><span>(.*?)</span>', fila).group(1),
+             re.findall(r'<td class="celda-numero">(.*?)</td>', fila)[-1],
+             'fila-producto' in fila)
+            for fila in cuerpo.split('</tr>')[:-1]
+        ]
+
+    def comprobar_igual_a_la_tabla(self):
+        """Las categorías, y los productos de cada una, dicen lo mismo que la tabla."""
+        lista = self.lista(self.ver())
+        grupos = {}
+        for nombre, porcentaje, es_producto in self.tabla_participacion():
+            if not es_producto:
+                grupos[nombre] = (porcentaje, [])
+            else:
+                grupos[nombre_categoria][1].append((nombre, porcentaje))
+                continue
+            nombre_categoria = nombre
+        self.assertEqual(lista, [(nombre, porcentaje) for nombre, (porcentaje, _) in grupos.items()])
+        for nombre, (_, productos) in grupos.items():
+            if productos:
+                self.assertEqual(self.lista(self.ver(nombre)), productos)
+
+    def angulos(self, cuadro):
+        """[(desde, hasta)] de cada porción, como fracción de la vuelta."""
+        def fraccion(x, y):
+            return atan2(float(x), -float(y)) / (2 * pi) % 1
+
+        porciones = []
+        for trazo in cuadro.iter('path'):
+            x1, y1, grande, x2, y2 = re.fullmatch(
+                r'M0 0L(\S+) (\S+)A100 100 0 ([01]) 1 (\S+) (\S+)Z', trazo.get('d')
+            ).groups()
+            desde, hasta = fraccion(x1, y1), fraccion(x2, y2)
+            hasta = hasta if hasta > desde else hasta + 1
+            self.assertEqual(grande, '1' if hasta - desde > 0.5 else '0')
+            porciones.append((desde, hasta))
+        return porciones
+
+    # Valores (CP-07 y Caso 1)
+
+    def test_caso_2(self):
+        """CP-07."""
+        self.caso_2()
+        cuadro = self.ver()
+        esperado = [('Bebidas', '60,04 %'), ('Snacks', '39,96 %')]
+        self.assertEqual(self.lista(cuadro), esperado)
+        self.assertEqual(self.dibujadas(cuadro), [f'{n}: {p}' for n, p in esperado])
+        self.assertEqual(cuadro.find('h2').text, 'Participación por categoría')
+        cuadro = self.ver('Bebidas')
+        esperado = [('Jugo', '66,55 %'), ('Agua', '33,45 %')]
+        self.assertEqual(self.lista(cuadro), esperado)
+        self.assertEqual(self.dibujadas(cuadro), [f'{n}: {p}' for n, p in esperado])
+        self.assertEqual(cuadro.find('h2').text, 'Productos de Bebidas')
+
+    def test_caso_1_con_manuales(self):
+        self.caso_1()
+        cuadro = self.ver()
+        self.assertEqual(
+            self.lista(cuadro), [('Damas', '45,00 %'), ('Caballeros', '35,00 %'), ('Niños', '20,00 %')]
+        )
+        self.assertEqual(self.enlaces(cuadro), {})
+
+    def test_dice_lo_mismo_que_la_tabla(self):
+        self.caso_2()
+        self.comprobar_igual_a_la_tabla()
+        manuales = {
+            (categoria, producto): Decimal(valor) for (categoria, producto), valor in {
+                (self.claves['Bebidas / Jugo'][0], None): '0.7',
+                self.claves['Snacks']: '0.3',
+                self.claves['Bebidas / Jugo']: '0.1234',
+                self.claves['Bebidas / Agua']: '0.8766',
+            }.items()
+        }
+        servicios.guardar_participacion_manual(self.presupuesto, manuales)
+        self.comprobar_igual_a_la_tabla()
+        self.assertEqual(self.lista(self.ver('Bebidas')), [('Jugo', '12,34 %'), ('Agua', '87,66 %')])
+        self.client.post(self.url_de('participacion'), {'accion': 'usar_calculada'})
+        self.comprobar_igual_a_la_tabla()
+        self.assertEqual(self.lista(self.ver()), [('Bebidas', '60,04 %'), ('Snacks', '39,96 %')])
+
+    # Dibujo
+
+    def test_cada_parte_mide_su_porcentaje(self):
+        self.caso_1()
+        porciones = self.angulos(self.ver())
+        for (desde, hasta), (inicio, fin) in zip(porciones, ((0, .45), (.45, .8), (.8, 1)), strict=True):
+            self.assertAlmostEqual(desde, inicio, places=4)
+            self.assertAlmostEqual(hasta, fin, places=4)
+
+    def test_muchas_lineas(self):
+        """Completan el círculo, repiten los colores desde la once y solo las grandes llevan texto."""
+        self.crear({'Grande': [100], **{f'Línea {n}': [n] for n in range(1, 12)}})
+        cuadro = self.ver()
+        porciones = self.angulos(cuadro)
+        self.assertEqual(len(porciones), 12)
+        for (_, hasta), (desde, _) in zip(porciones, porciones[1:]):
+            self.assertAlmostEqual(hasta, desde, places=4)
+        self.assertAlmostEqual(porciones[-1][1], 1, places=4)
+        colores = [grupo.get('class') for grupo in cuadro.iter('g')]
+        self.assertEqual(colores, [f'circulo-color-{n}' for n in (*range(1, 11), 1, 2)])
+        muestras = [fila.find('span').get('class').split()[1] for fila in cuadro.iter('li')]
+        self.assertEqual(muestras, colores)
+        self.assertEqual([texto.text for texto in cuadro.iter('text')], [self.lista(cuadro)[0][1]])
+
+    def test_todos_los_colores_estan_en_los_estilos(self):
+        estilos = (Path(__file__).resolve().parent / 'static/web/css/estilos.css').read_text('utf-8')
+        numeros = [int(n) for n in re.findall(r'^\.circulo-color-(\d+) ', estilos, re.M)]
+        self.assertEqual(numeros, list(range(1, views.COLORES_CIRCULO + 1)))
+
+    def test_una_sola_linea_es_un_circulo_completo(self):
+        self.crear({'A': [10], 'B': [0]})
+        cuadro = self.ver()
+        self.assertEqual(self.angulos(cuadro), [])
+        self.assertEqual(len(list(cuadro.iter('circle'))), 1)
+        self.assertEqual(self.dibujadas(cuadro), ['A: 100,00 %'])
+
+    # Líneas en 0 %
+
+    def test_linea_sin_ventas(self):
+        """CP-15 y CP-16: sale en la lista y no en el dibujo."""
+        for ventas, porcentajes in (
+            ((100, 100, 0), ['50,00 %', '50,00 %', '0,00 %']),
+            ((1, 1, 4, 0), ['16,67 %', '16,67 %', '66,66 %', '0,00 %']),
+        ):
+            with self.subTest(ventas=ventas):
+                self.crear({nombre: [cantidad] for nombre, cantidad in zip('ABCD', ventas)})
+                cuadro = self.ver()
+                lista = self.lista(cuadro)
+                self.assertEqual([porcentaje for _, porcentaje in lista], porcentajes)
+                self.assertEqual(self.dibujadas(cuadro), [f'{n}: {p}' for n, p in lista[:-1]])
+                self.empresa.delete()
+
+    def test_todo_en_cero(self):
+        """CP-17: la lista sin círculo, y una frase; también al abrir una categoría sin ventas."""
+        frase = 'Todo está en 0 %: todavía no hay ventas que dibujar.'
+        self.crear({'A': [0], 'B / P1': [0], 'B / P2': [0]})
+        for categoria, nombres in ((None, 'A B'), ('B', 'P1 P2')):
+            with self.subTest(categoria=categoria):
+                cuadro = self.ver(categoria)
+                self.assertEqual(self.lista(cuadro), [(n, '0,00 %') for n in nombres.split()])
+                self.assertIsNone(cuadro.find('svg'))
+                self.assertIn(frase, [parrafo.text for parrafo in cuadro.iter('p')])
+
+    # Abrir una categoría
+
+    def test_abrir_y_volver(self):
+        self.caso_2()
+        cuadro = self.ver()
+        bebidas = self.empresa.categorias.get(nombre='Bebidas')
+        url = self.url_de('participacion')
+        self.assertEqual(self.enlaces(cuadro), {'Bebidas': f'{url}&categoria={bebidas.pk}#grafico'})
+        self.assertEqual(cuadro.get('id'), 'grafico')
+        cuadro = self.leer(self.enlaces(cuadro)['Bebidas'])
+        self.assertEqual([nombre for nombre, _ in self.lista(cuadro)], ['Jugo', 'Agua'])
+        (volver,) = cuadro.iter('a')
+        self.assertEqual((volver.text, volver.get('href')), ('Ver todas las categorías', f'{url}#grafico'))
+
+    def test_una_categoria_que_no_se_puede_abrir(self):
+        """Sin productos, de otra empresa, que no existe o mal escrita: se ven todas."""
+        self.crear({'Ajena / P1': [5]})
+        ajena = self.empresa.categorias.get().pk
+        Empresa.objects.update(nombre='Otra empresa')
+        self.caso_2()
+        snacks = self.empresa.categorias.get(nombre='Snacks').pk
+        for categoria in (snacks, ajena, 999999, 'abc', '', '²', '9' * 5000):
+            with self.subTest(categoria=str(categoria)[:10]):
+                cuadro = self.leer(f"{self.url_de('participacion')}&categoria={categoria}")
+                self.assertEqual([nombre for nombre, _ in self.lista(cuadro)], ['Bebidas', 'Snacks'])
+
+    # Cuándo no sale, y lo demás
+
+    def test_sin_tabla_no_hay_grafico(self):
+        self.caso_2()
+        url = self.url_de('participacion')
+        self.assertNotContains(self.client.get(f'{url}&editar=1'), 'id="grafico"')
+        servicios.guardar_participacion_manual(self.presupuesto, {
+            (self.claves['Bebidas / Jugo'][0], None): Decimal('0.6'), self.claves['Snacks']: Decimal('0.4'),
+            self.claves['Bebidas / Jugo']: Decimal('0.7'), self.claves['Bebidas / Agua']: Decimal('0.3'),
+        })
+        crear_categoria(self.empresa, 'Nueva')
+        self.assertNotContains(self.client.get(url), 'id="grafico"')
+        self.empresa = crear_empresa('Sin categorías', 'unidades', TipoPeriodo.MENSUAL)
+        self.assertNotContains(self.client.get(self.url_de('participacion')), 'id="grafico"')
+
+    def test_nombres_con_signos(self):
+        self.crear({'<b>Té & café</b> / <i>Verde</i>': [10]})
+        cuadro = self.ver()
+        self.assertEqual(self.lista(cuadro), [('<b>Té & café</b>', '100,00 %')])
+        self.assertEqual(self.dibujadas(cuadro), ['<b>Té & café</b>: 100,00 %'])
+        cuadro = self.ver('<b>Té & café</b>')
+        self.assertEqual(cuadro.find('h2').text, 'Productos de <b>Té & café</b>')
+        self.assertEqual(self.lista(cuadro), [('<i>Verde</i>', '100,00 %')])
+
+    def test_no_agrega_consultas(self):
+        self.caso_2()
+        vacio = {'abierta': None, 'filas': [], 'partes': [], 'se_puede_abrir': False}
+        with CaptureQueriesContext(connection) as con_grafico:
+            self.ver()
+        with patch('web.views._datos_circulo', return_value=vacio):
+            with CaptureQueriesContext(connection) as sin_grafico:
+                self.ver()
+        self.assertEqual(len(con_grafico), len(sin_grafico))
 
 
 class DescuentosDisenoTests(DatosPresupuesto, TestCase):
