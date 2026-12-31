@@ -762,66 +762,203 @@ a:focus-visible {
 
 /* ---------- Participación ---------- */
 
-/* Barra del modo en uso; en modo calculado es el <summary> del formulario. */
-.barra-modo {
+/* Los cuadros de la pantalla, uno debajo del otro (F-A22). */
+.participacion {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+}
+
+.participacion > .aviso {
+    margin-top: 0;
+    font-size: 14px;
+}
+
+.participacion .aviso .boton {
     display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
+    width: max-content;
+    margin-top: 10px;
+}
+
+/* Calculados y Manuales: siempre las dos, y la que está en uso lleva la marca llena. */
+.opciones-modo {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 14px;
+}
+
+.opcion-modo {
+    display: flex;
     align-items: center;
-    gap: 14px;
-    border-left: 4px solid var(--amarillo);
-}
-
-.barra-modo .titulo-seccion {
-    display: block;
-}
-
-summary.barra-modo {
-    list-style: none;
+    gap: 12px;
+    min-width: 0;
+    padding: 14px 16px;
+    border: 1px solid var(--texto-tenue);
+    border-radius: 12px;
+    background: var(--blanco);
+    font-size: 14px;
+    line-height: 1.35;
+    text-align: left;
+    color: var(--texto-suave);
     cursor: pointer;
 }
 
-summary.barra-modo::-webkit-details-marker {
-    display: none;
+.opcion-modo:hover {
+    border-color: var(--grafito);
 }
 
-summary.barra-modo:focus-visible {
+.opcion-modo:focus-visible {
     outline: 2px solid var(--grafito);
     outline-offset: 2px;
 }
 
-details[open] .barra-modo-abrir,
-details:not([open]) .barra-modo-cerrar {
-    display: none;
+.opcion-modo strong {
+    display: block;
+    font-size: 16px;
+    color: var(--texto);
+}
+
+.opcion-modo-marca {
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    border: 2px solid var(--texto-suave);
+    border-radius: 50%;
+}
+
+.opcion-modo[aria-pressed="true"] {
+    border-color: var(--grafito);
+    background: var(--amarillo-claro);
+    cursor: default;
+}
+
+.opcion-modo[aria-pressed="true"] .opcion-modo-marca {
+    border: 6px solid var(--grafito);
+}
+
+/* HU-16: el gráfico a la izquierda de la tabla. Mientras no esté, la tabla ocupa todo el ancho. */
+.grafico-y-tabla {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 16px;
+}
+
+.grafico-y-tabla .cabecera-lineas {
+    flex-wrap: nowrap;
+}
+
+.boton-editar {
+    min-height: 44px;
+    border-color: var(--texto-tenue);
+    border-radius: var(--radio);
+    font-size: 14px;
+}
+
+.grafico-y-tabla .deslizable {
+    margin-top: 8px;
+}
+
+/* La participación no se queda fija al deslizar: la tabla tiene pocas columnas y entra completa. */
+.tabla.tabla-participacion tr > :last-child {
+    position: static;
+    border-left: 0;
+}
+
+.tabla.tabla-participacion tbody th > span {
+    width: auto;
+    max-width: none;
+}
+
+.tabla-participacion small {
+    display: block;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--texto-suave);
+}
+
+.tabla-participacion .celda-barra {
+    width: 34%;
+}
+
+.celda-barra > span {
+    display: block;
+    height: 8px;
+    overflow: hidden;
+    border-radius: 4px;
+    background: var(--gris-claro);
+}
+
+.celda-barra > span > span {
+    display: block;
+    height: 100%;
+    border-radius: 4px;
+    background: var(--texto-tenue);
+}
+
+.fila-categoria .celda-barra > span > span {
+    background: var(--grafito);
+}
+
+.calculo-participacion > p {
+    margin: 0 22px 10px;
 }
 
 .seccion-participacion {
     margin-top: 28px;
 }
 
-.seccion-participacion > .descripcion-pagina {
-    margin-bottom: 12px;
-}
-
 .seccion-participacion > .tabla-contenedor {
     margin-top: 10px;
 }
 
-/* La usan las tarjetas de productos y, con otra separación, los campos de cada tarjeta. */
+/* Editar los manuales: un cuadro por grupo. Los de una misma fila terminan a la misma altura. */
+.cabecera-manuales > div {
+    flex: 1 1 250px;
+    min-width: 0;
+}
+
+.cabecera-manuales p,
+.cuadro-periodos.cuadro-porcentajes > p {
+    margin-top: 2px;
+    font-size: 14px;
+    color: var(--texto-suave);
+}
+
 .rejilla-porcentajes {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
-    align-items: start;
     gap: 16px;
 }
 
-.tarjeta > .rejilla-porcentajes {
-    gap: 12px 40px;
+.cuadro-porcentajes {
+    display: flex;
+    flex-direction: column;
 }
 
-.rejilla-porcentajes h3 {
-    font-size: 15px;
-    margin-bottom: 12px;
+.cuadro-porcentajes .campo-porcentaje {
+    grid-template-columns: minmax(0, 1fr) 96px auto;
+    margin-top: 12px;
+}
+
+.cuadro-porcentajes .campo-porcentaje label {
+    font-size: 14px;
+    font-weight: 400;
+}
+
+.cuadro-porcentajes .campo-porcentaje input {
+    min-height: 44px;
+    border-color: var(--texto-tenue);
+    border-radius: var(--radio);
+}
+
+.cuadro-porcentajes .campo-porcentaje input:focus {
+    border-color: var(--grafito);
+}
+
+.cuadro-porcentajes .campo-porcentaje input[aria-invalid="true"] {
+    border-color: var(--error);
 }
 
 .campo-porcentaje {
@@ -854,16 +991,35 @@ details:not([open]) .barra-modo-cerrar {
     grid-template-columns: 90px auto;
 }
 
+/* Va siempre al final del cuadro, aunque el de al lado tenga más casillas. */
 .suma-porcentajes {
-    margin-top: 16px;
-    padding-top: 12px;
-    border-top: 1px solid var(--borde);
-    font-size: 13px;
-    font-weight: 600;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 12px;
+    margin-top: auto;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.suma-porcentajes[hidden] {
+    display: none;
+}
+
+.suma-porcentajes::before {
+    content: "";
+    flex: 0 0 100%;
+    margin: 16px 0 12px;
+    border-top: 2px solid var(--grafito);
+}
+
+.suma-porcentajes strong {
+    margin-left: auto;
+    text-align: right;
     color: var(--error);
 }
 
-.suma-porcentajes.suma-correcta {
+.suma-porcentajes.suma-correcta strong {
     color: var(--exito);
 }
 
@@ -877,6 +1033,20 @@ details:not([open]) .barra-modo-cerrar {
 
 .acciones-participacion .error-campo {
     margin-top: 0;
+}
+
+.participacion > .acciones-participacion {
+    margin-top: 4px;
+}
+
+.participacion > .acciones-participacion .boton {
+    min-height: 44px;
+}
+
+.participacion > .acciones-participacion .error-campo {
+    min-width: 0;
+    font-size: 14px;
+    overflow-wrap: anywhere;
 }
 
 /* ---------- Tablas ---------- */
@@ -2948,6 +3118,10 @@ p.cuadro-calculo {
 }
 
 @media (min-width: 1100px) {
+    .grafico-y-tabla:has(> :nth-child(2)) {
+        grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    }
+
     .cuadro-comparar {
         grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
     }
@@ -2999,6 +3173,20 @@ p.cuadro-calculo {
 
     .tabla-lineas .mes-corto {
         display: inline;
+    }
+}
+
+@media (max-width: 640px) {
+    .opciones-modo {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .celda-barra {
+        display: none;
+    }
+
+    .calculo-participacion > p {
+        margin: 0 14px 10px;
     }
 }
 

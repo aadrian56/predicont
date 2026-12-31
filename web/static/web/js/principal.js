@@ -58,6 +58,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function prepararGrupo(grupo) {
         var campos = Array.from(grupo.querySelectorAll('input'));
         var salida = grupo.querySelector('[data-suma-total]');
+        var resultado = salida.querySelector('strong');
         var titulo = document.getElementById(grupo.getAttribute('aria-labelledby'));
 
         function sumar() {
@@ -66,23 +67,27 @@ document.addEventListener('DOMContentLoaded', function () {
             }, 0);
         }
 
+        // Suma 100 % y ninguna casilla está vacía ni tiene error.
+        function completo() { return sumar() === 10000 && !campos.some(errorDe); }
+
         return {
             campos: campos,
             nombre: titulo.textContent.trim(),
-            suma100: function () { return sumar() === 10000; },
+            completo: completo,
             actualizar: function () {
                 var suma = sumar();
                 var texto;
                 if (isNaN(suma)) {
-                    texto = 'No se puede sumar: revisa los números escritos';
+                    texto = 'Revisa los números escritos';
                 } else if (suma === 10000) {
-                    texto = '✓ Suma: 100,00 %';
+                    texto = completo() ? '✓ 100,00 %' : '100,00 % · revisa las casillas';
                 } else {
-                    texto = 'Suma: ' + comoPorcentaje(suma) + ', ' +
-                        (suma < 10000 ? 'falta ' : 'sobra ') + comoPorcentaje(Math.abs(10000 - suma));
+                    var diferencia = Math.abs(10000 - suma);
+                    texto = comoPorcentaje(suma) + ' · ' + (suma < 10000 ? 'falta' : 'sobra') +
+                        (diferencia === 100 ? ' ' : 'n ') + comoPorcentaje(diferencia);
                 }
-                salida.textContent = texto;
-                salida.classList.toggle('suma-correcta', suma === 10000);
+                resultado.textContent = texto;
+                salida.classList.toggle('suma-correcta', completo());
                 salida.hidden = false;
             }
         };
@@ -137,10 +142,9 @@ document.addEventListener('DOMContentLoaded', function () {
         document.addEventListener('pointercancel', function () { pulsando = false; }, true);
 
         function actualizar() {
-            var nombres = grupos.filter(function (grupo) {
-                return !grupo.suma100() || grupo.campos.some(errorDe);
-            }).map(function (grupo) { return grupo.nombre; });
-            var texto = nombres.length ? 'Antes de guardar, revisa: ' + nombres.join(', ') : '';
+            var nombres = grupos.filter(function (grupo) { return !grupo.completo(); })
+                .map(function (grupo) { return grupo.nombre; });
+            var texto = nombres.length ? 'Falta completar: ' + nombres.join(', ') + '.' : '';
             // Solo se cambia si es distinto, para que el lector de pantalla no lo repita.
             if (pendientes && pendientes.textContent !== texto) pendientes.textContent = texto;
             grupos.forEach(function (grupo) { grupo.actualizar(); });
@@ -168,11 +172,10 @@ document.addEventListener('DOMContentLoaded', function () {
         formulario.querySelector('[data-guardar-porcentajes]').addEventListener('click', function (evento) {
             campos.forEach(function (campo) { mostrarError(campo, errorDe(campo)); });
             actualizar();
-            var revisar = campos.find(errorDe);
-            if (!revisar) {
-                var grupo = grupos.find(function (uno) { return !uno.suma100(); });
-                revisar = grupo && grupo.campos[0];
-            }
+            // El primer error que se ve: en el primer cuadro sin completar, su casilla con
+            // error o, si lo que falla es la suma, la primera. Sin cuadros, la casilla con error.
+            var grupo = grupos.find(function (uno) { return !uno.completo(); });
+            var revisar = (grupo ? grupo.campos : campos).find(errorDe) || (grupo && grupo.campos[0]);
             if (revisar) {
                 evento.preventDefault();
                 revisar.focus();

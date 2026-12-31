@@ -1,0 +1,13 @@
+{% comment %}
+Un cuadro de la edición de los manuales (F-A22): las categorías, o los productos de una de ellas.
+La suma la escribe principal.js mientras se edita; sin JavaScript no sale, y el servidor valida siempre.
+Recibe id_titulo, nombre, ayuda y campos.
+{% endcomment %}
+<div class="cuadro-periodos cuadro-porcentajes" role="group" aria-labelledby="{{ id_titulo }}" data-suma-grupo>
+    <h2 id="{{ id_titulo }}">{{ nombre }}</h2>
+    <p>{{ ayuda }}</p>
+    {% for campo in campos %}
+        {% include "web/participacion/_campo_porcentaje.html" %}
+    {% endfor %}
+    <div class="suma-porcentajes" data-suma-total aria-live="polite" aria-atomic="true" hidden><span>Suma</span> <strong></strong></div>
+</div>

@@ -1196,6 +1196,9 @@ class ParticipacionPantallaTests(TestCase):
     def url(self, empresa):
         return f"{reverse('participacion')}?empresa={empresa.pk}"
 
+    def url_editar(self, empresa):
+        return f'{self.url(empresa)}&editar=1'
+
     def manual_caso_1(self, empresa, valores):
         datos = {'accion': 'guardar_manual'}
         for categoria, valor in zip(self.categorias, valores):
@@ -1249,11 +1252,10 @@ class ParticipacionPantallaTests(TestCase):
         respuesta = self.client.get(self.url(self.crear_caso_2()))
         html = respuesta.content.decode()
         for texto in ('60,04 %', '39,96 %', '66,55 %', '33,45 %', '885 ÷ 1 474', '589 ÷ 1 474',
-                      '589 ÷ 885', '296 ÷ 885', 'Participación calculada'):
+                      '589 ÷ 885', '296 ÷ 885'):
             with self.subTest(texto=texto):
                 self.assertIn(texto, html)
-        self.assertEqual(html.count('<td>Calculado</td>'), 4)
-        self.assertNotIn('<td>Manual</td>', html)
+        self.assertEqual(self.en_uso(respuesta), ['Calculados'])
         # Snacks es la ultima categoria y Agua el ultimo producto de Bebidas.
         self.assertEqual(html.count('Recibe 100 % menos la suma de las demás'), 2)
 
@@ -1271,7 +1273,7 @@ class ParticipacionPantallaTests(TestCase):
                 self.assertIn(texto, html)
 
     def test_formulario_parte_de_los_valores_calculados(self):
-        respuesta = self.client.get(self.url(self.crear_caso_2()))
+        respuesta = self.client.get(self.url_editar(self.crear_caso_2()))
         self.assertContains(respuesta, f'name="porcentaje_{self.bebidas.id}_0" value="60,04"')
         self.assertContains(respuesta, f'name="porcentaje_{self.bebidas.id}_{self.agua.id}" value="33,45"')
 
@@ -1287,8 +1289,8 @@ class ParticipacionPantallaTests(TestCase):
             ParticipacionManual.objects.get(categoria=self.categorias[0]).porcentaje, Decimal('0.4500')
         )
         html = respuesta.content.decode()
-        self.assertEqual(html.count('<td>Manual</td>'), 3)
-        self.assertIn('Participación manual:', html)
+        self.assertEqual(self.en_uso(respuesta), ['Manuales'])
+        self.assertEqual(len(re.findall(r'<tr class="fila-', html)), 3)
 
     def test_cp_08_no_suma_100_se_rechaza(self):
         empresa = self.crear_caso_1()
@@ -1353,7 +1355,7 @@ class ParticipacionPantallaTests(TestCase):
         self.assertNotContains(respuesta, 'value="usar_manual"')
         self.assertNotContains(respuesta, 'value="usar_calculada"')
 
-    # Modo en uso y formulario plegable (F-A3)
+    # Las dos opciones y el formulario (F-A3 y F-A22)
 
     def errores(self, respuesta):
         """Errores visibles junto a las casillas (no los textos de los atributos data-)."""
@@ -1361,69 +1363,88 @@ class ParticipacionPantallaTests(TestCase):
             r'<small class="error-campo"[^>]*>(.*?)</small>', respuesta.content.decode()
         )
 
-    def barra(self, respuesta):
-        """Texto de la barra del modo en uso."""
-        html = respuesta.content.decode().split('barra-modo')[1]
-        html = re.split(r'</summary>|</form>', html)[0].split('>', 1)[1]
-        return ' '.join(re.sub(r'<[^>]+>', ' ', html).split())
+    def opciones(self, respuesta):
+        """Las dos opciones: [(nombre, en uso, etiqueta html), ...], en orden."""
+        html = respuesta.content.decode().split('class="opciones-modo"')[1].split('</form>')[0]
+        return [
+            (nombre, 'aria-pressed="true"' in inicio, inicio)
+            for inicio, nombre in re.findall(
+                r'(<(?:button|a) class="opcion-modo"[^>]*>).*?<strong>(.*?)</strong>', html, re.S
+            )
+        ]
 
-    AVISO_CALCULADA = 'Los porcentajes salen de tu historial de ventas.'
-    AVISO_MANUAL = 'Los porcentajes los escribiste tú.'
-    AL_GUARDAR = 'Al guardar, dejarás de usar la participación calculada'
+    def en_uso(self, respuesta):
+        return [nombre for nombre, usada, _ in self.opciones(respuesta) if usada]
 
-    def test_calculada_muestra_el_modo_y_el_formulario_cerrado(self):
-        respuesta = self.client.get(self.url(self.crear_caso_2()))
-        self.assertTrue(self.barra(respuesta).startswith(
-            f'Estás usando Participación calculada {self.AVISO_CALCULADA}'
-        ))
-        self.assertNotContains(respuesta, self.AVISO_MANUAL)
-        html = respuesta.content.decode()
-        self.assertIn('<details>', html)
-        # La barra es el resumen; al abrirlo estan el aviso y el formulario.
-        plegado = html.split('<details>')[1].split('</details>')[0]
-        resumen, contenido = plegado.split('</summary>')
-        self.assertIn('Usar porcentajes manuales', resumen)
-        self.assertIn('Cerrar', resumen)
-        self.assertIn(self.AL_GUARDAR, contenido)
-        self.assertIn('value="guardar_manual"', contenido)
-        self.assertNotIn('Volver a los porcentajes que ya guardé', html)
+    AL_GUARDAR = 'Cada cuadro tiene que sumar 100 %. Se usan solo cuando los guardes.'
 
-    def test_manual_muestra_el_modo_y_el_formulario_abierto(self):
+    def test_calculados_sin_manuales_guardados(self):
+        empresa = self.crear_caso_2()
+        respuesta = self.client.get(self.url(empresa))
+        calculados, manuales = self.opciones(respuesta)
+        # La que está en uso no envía nada; "Manuales" abre la edición.
+        self.assertEqual(calculados[:2], ('Calculados', True))
+        self.assertIn('type="button"', calculados[2])
+        self.assertEqual(manuales[:2], ('Manuales', False))
+        self.assertIn(f'href="/participacion/?empresa={empresa.pk}&amp;editar=1"', manuales[2])
+        self.assertContains(respuesta, 'Salen de tu historial de ventas')
+        self.assertContains(respuesta, 'Los escribes tú')
+        self.assertNotContains(respuesta, 'value="guardar_manual"')
+        self.assertNotContains(respuesta, '>Editar</a>')
+        self.assertContains(respuesta, 'Ver cómo se calculó')
+        self.assertNotContains(respuesta, '<details open')
+
+    def test_editar_la_primera_vez_no_cambia_nada(self):
+        empresa = self.crear_caso_2()
+        respuesta = self.client.get(self.url_editar(empresa))
+        self.assertContains(respuesta, self.AL_GUARDAR)
+        self.assertContains(respuesta, 'value="guardar_manual"')
+        self.assertContains(respuesta, f'href="/participacion/?empresa={empresa.pk}">Cancelar</a>')
+        self.assertNotContains(respuesta, self.YA_NO_SIRVEN)
+        self.assertFalse(ParticipacionManual.objects.exists())
+        self.assertEqual(self.modo(empresa), 'CALCULADA')
+
+    def test_manuales_en_uso(self):
         empresa = self.crear_caso_2()
         self.client.post(self.url(empresa), self.datos_caso_2())
         respuesta = self.client.get(self.url(empresa))
-        self.assertEqual(
-            self.barra(respuesta),
-            f'Estás usando Participación manual {self.AVISO_MANUAL} Usar la participación calculada',
-        )
-        self.assertNotContains(respuesta, self.AVISO_CALCULADA)
+        calculados, manuales = self.opciones(respuesta)
+        self.assertEqual(calculados[:2], ('Calculados', False))
+        self.assertIn('value="usar_calculada"', calculados[2])
+        self.assertEqual(manuales[:2], ('Manuales', True))
+        self.assertIn('type="button"', manuales[2])
         self.assertNotContains(respuesta, '<details')
-        self.assertNotContains(respuesta, self.AL_GUARDAR)
         self.assertNotContains(respuesta, 'value="usar_manual"')
         self.assertContains(respuesta, 'value="usar_calculada"', count=1)
+        self.assertContains(respuesta, '>Editar</a>', count=1)
+
+        respuesta = self.client.get(self.url_editar(empresa))
+        self.assertContains(respuesta, self.AL_GUARDAR)
         self.assertContains(respuesta, f'name="porcentaje_{self.bebidas.id}_0" value="60,00"')
 
-    def test_calculada_con_porcentajes_guardados_ofrece_volver(self):
+    def test_calculados_con_manuales_guardados(self):
         empresa = self.crear_caso_2()
         self.client.post(self.url(empresa), self.datos_caso_2())
         respuesta = self.client.post(self.url(empresa), {'accion': 'usar_calculada'}, follow=True)
-        contenido = respuesta.content.decode().split('<details>')[1].split('</details>')[0]
-        self.assertIn('Volver a los porcentajes que ya guardé', contenido)
-        self.assertIn('value="usar_manual"', contenido)
+        self.assertEqual(self.en_uso(respuesta), ['Calculados'])
+        self.assertIn('value="usar_manual"', self.opciones(respuesta)[1][2])
+        # La edición parte de los guardados, no de los calculados (60,04).
+        respuesta = self.client.get(self.url_editar(empresa))
+        self.assertContains(respuesta, f'name="porcentaje_{self.bebidas.id}_0" value="60,00"')
 
-    def test_con_errores_el_formulario_queda_abierto_con_lo_escrito(self):
+    def test_con_errores_se_queda_en_la_edicion_con_lo_escrito(self):
         empresa = self.crear_caso_2()
         casos = {'error de campo': ('abc', '40'), 'no suma 100': ('55', '40')}
         for nombre, (bebidas, snacks) in casos.items():
             with self.subTest(caso=nombre):
                 respuesta = self.client.post(
-                    self.url(empresa), self.datos_caso_2(bebidas=bebidas, snacks=snacks)
+                    self.url_editar(empresa), self.datos_caso_2(bebidas=bebidas, snacks=snacks)
                 )
-                self.assertContains(respuesta, '<details open>')
+                self.assertContains(respuesta, 'value="guardar_manual"')
                 self.assertContains(
                     respuesta, f'name="porcentaje_{self.bebidas.id}_0" value="{bebidas}"'
                 )
-                self.assertIn('Participación calculada', self.barra(respuesta))
+                self.assertEqual(self.modo(empresa), 'CALCULADA')
 
     def grupos(self, respuesta):
         """Grupos del formulario: [(titulo, [etiquetas], [campos])], en orden."""
@@ -1440,14 +1461,11 @@ class ParticipacionPantallaTests(TestCase):
             grupos.append((titulo, etiquetas, campos))
         return grupos
 
-    AYUDA_CATEGORIAS = 'Cuánto representa cada una en las ventas de la empresa. Deben sumar 100 %.'
-    TITULO_PRODUCTOS = 'Productos de cada categoría'
-    AYUDA_PRODUCTOS = (
-        'Cómo se reparte cada categoría entre sus productos. Cada tarjeta debe sumar 100 %.'
-    )
+    AYUDA_CATEGORIAS = 'Parte de las ventas de la empresa'
+    AYUDA_PRODUCTOS = 'Cómo se reparte entre sus productos'
 
     def test_formulario_separa_categorias_y_productos(self):
-        respuesta = self.client.get(self.url(self.crear_caso_2()))
+        respuesta = self.client.get(self.url_editar(self.crear_caso_2()))
         b = self.bebidas.id
         self.assertEqual(self.grupos(respuesta), [
             ('Categorías', ['Bebidas', 'Snacks'],
@@ -1455,21 +1473,18 @@ class ParticipacionPantallaTests(TestCase):
             ('Bebidas', ['Jugo', 'Agua'],
              [f'porcentaje_{b}_{self.jugo.id}', f'porcentaje_{b}_{self.agua.id}']),
         ])
-        self.assertContains(respuesta, self.AYUDA_CATEGORIAS)
-        self.assertContains(respuesta, self.TITULO_PRODUCTOS)
-        self.assertContains(respuesta, self.AYUDA_PRODUCTOS)
+        self.assertContains(respuesta, self.AYUDA_CATEGORIAS, count=1)
+        self.assertContains(respuesta, self.AYUDA_PRODUCTOS, count=1)
         self.assertNotContains(respuesta, 'Bebidas / Jugo')
 
-    def test_sin_productos_no_se_muestra_la_segunda_parte(self):
-        respuesta = self.client.get(self.url(self.crear_caso_1()))
+    def test_sin_productos_solo_sale_el_cuadro_de_las_categorias(self):
+        respuesta = self.client.get(self.url_editar(self.crear_caso_1()))
         self.assertEqual(len(self.grupos(respuesta)), 1)
-        self.assertNotContains(respuesta, self.TITULO_PRODUCTOS)
         self.assertNotContains(respuesta, self.AYUDA_PRODUCTOS)
 
     def test_el_error_de_un_producto_queda_junto_a_su_campo(self):
         empresa = self.crear_caso_2()
         respuesta = self.client.post(self.url(empresa), self.datos_caso_2(jugo='abc'))
-        self.assertContains(respuesta, '<details open>')
         html = respuesta.content.decode()
         id_campo = f'id_porcentaje_{self.bebidas.id}_{self.jugo.id}'
         campo = html.split(f'id="{id_campo}"')[1].split('<label')[0]
@@ -1502,14 +1517,46 @@ class ParticipacionPantallaTests(TestCase):
     def test_solo_guardar_lleva_la_revision_del_navegador(self):
         empresa = self.crear_caso_2()
         self.client.post(self.url(empresa), self.datos_caso_2())
-        respuesta = self.client.post(self.url(empresa), {'accion': 'usar_calculada'}, follow=True)
+        # Las opciones van en otro formulario, sin la revisión de los porcentajes.
+        self.assertNotContains(self.client.get(self.url(empresa)), 'data-porcentajes')
+        respuesta = self.client.get(self.url_editar(empresa))
         botones = re.findall(r'<button[^>]*name="accion"[^>]*>', respuesta.content.decode())
         con_revision = [b for b in botones if 'data-guardar-porcentajes' in b]
-        self.assertEqual(len(botones), 2)
+        self.assertEqual(len(botones), 1)
         self.assertEqual(len(con_revision), 1)
         self.assertIn('value="guardar_manual"', con_revision[0])
         self.assertNotIn('disabled', con_revision[0])
+        self.assertContains(respuesta, 'data-guardar-porcentajes>Guardar</button>', count=1)
         self.assertContains(respuesta, 'data-pendientes aria-live="polite"', count=1)
+
+    def con_cursor(self, respuesta):
+        return re.findall(r'<input[^>]* name="([^"]+)"[^>]* autofocus', respuesta.content.decode())
+
+    def test_el_cursor_va_al_primer_error_que_se_ve(self):
+        empresa = self.crear_caso_2()
+        b, s = f'porcentaje_{self.bebidas.id}', f'porcentaje_{self.snacks.id}'
+        casos = {
+            'una casilla': ({'agua': 'abc'}, f'{b}_{self.agua.id}'),
+            # Los productos de Bebidas se ven después de todas las categorías.
+            'un producto y una categoría': ({'jugo': 'abc', 'snacks': ''}, f'{s}_0'),
+            'suma de las categorías': ({'snacks': '30', 'agua': '20'}, f'{b}_0'),
+            'suma de los productos': ({'agua': '20'}, f'{b}_{self.jugo.id}'),
+        }
+        for nombre, (valores, campo) in casos.items():
+            with self.subTest(caso=nombre):
+                respuesta = self.client.post(self.url_editar(empresa), self.datos_caso_2(**valores))
+                self.assertEqual(self.con_cursor(respuesta), [campo])
+        self.assertEqual(self.con_cursor(self.client.get(self.url_editar(empresa))), [])
+
+    def test_el_error_de_la_suma_dice_que_cuadro_corregir(self):
+        empresa = self.crear_caso_2()
+        respuesta = self.client.post(self.url_editar(empresa), self.datos_caso_2(agua='20'))
+        self.assertContains(
+            respuesta,
+            'Productos de «Bebidas»: Los porcentajes deben sumar 100 %; suman 90,00 %.',
+            count=1,
+        )
+        self.assertEqual(self.errores(respuesta), [])
 
     def test_acepta_punto_decimal(self):
         empresa = self.crear_caso_2()
@@ -1547,16 +1594,27 @@ class ParticipacionPantallaTests(TestCase):
         return empresa
 
     def procedimiento(self, respuesta):
-        """Filas del procedimiento: [[linea, division, participacion], ...]."""
-        tabla = respuesta.content.decode().split('Procedimiento</h2>')[1].split('</table>')[0]
+        """Filas de "Ver cómo se calculó": [[linea, division con su nota, participacion], ...]."""
+        tabla = respuesta.content.decode().split('Ver cómo se calculó</summary>')[1].split('</table>')[0]
         filas = []
-        for fila in re.findall(r'<tr>(.*?)</tr>', tabla.split('<tbody>')[1], re.S):
-            celdas = [
-                ' '.join(re.sub(r'<[^>]+>|&nbsp;|↳', ' ', celda).split())
-                for celda in re.findall(r'<td[^>]*>(.*?)</td>', fila, re.S)
-            ]
-            filas.append([celdas[0], celdas[3], celdas[4]])
+        for fila in re.findall(r'<tr[^>]*>(.*?)</tr>', tabla.split('<tbody>')[1], re.S):
+            nombre, nota = re.search(r'<th scope="row"><span>(.*?)</span>(.*?)</th>', fila, re.S).groups()
+            division, porcentaje = re.findall(r'<td[^>]*>(.*?)</td>', fila, re.S)
+            nota = re.sub(r'<[^>]+>', '', nota).strip()
+            filas.append([nombre, f'{division} {nota}'.strip(), porcentaje])
         return filas
+
+    def tabla(self, respuesta):
+        """Filas de "Por categoría y producto", con el encabezado y el total, sin las barras."""
+        html = respuesta.content.decode().split('id="titulo-participacion"')[1].split('</table>')[0]
+        return [
+            [
+                re.sub(r'<[^>]+>', '', celda).strip()
+                for clase, celda in re.findall(r'<t[hd]([^>]*)>(.*?)</t[hd]>', fila, re.S)
+                if 'celda-barra' not in clase
+            ]
+            for fila in re.findall(r'<tr[^>]*>(.*?)</tr>', html, re.S)
+        ]
 
     def test_cp_16_el_remanente_va_en_la_ultima_linea_con_ventas(self):
         empresa = self.crear_con_ventas([
@@ -1614,8 +1672,12 @@ class ParticipacionPantallaTests(TestCase):
             ['Martillo', 'Sin ventas', '0,00 %'],
             ['Alicate', 'Sin ventas', '0,00 %'],
         ])
-        # El formulario manual empieza en 0,00 y se puede usar.
-        self.assertContains(respuesta, 'value="0,00"', count=3)
+        self.assertContains(respuesta, 'Todavía no hay ventas registradas.')
+        self.assertContains(respuesta, f'href="/empresas/{empresa.pk}/historial/"')
+        # El formulario manual empieza vacío (F-A22) y se puede usar.
+        respuesta = self.client.get(self.url_editar(empresa))
+        self.assertNotContains(respuesta, 'value="0,00"')
+        self.assertEqual(len(re.findall(r'name="porcentaje_\d+_\d+"', respuesta.content.decode())), 3)
         self.assertContains(respuesta, 'value="guardar_manual"')
 
     def test_las_unidades_de_mil_o_mas_llevan_su_espacio(self):
@@ -1624,14 +1686,23 @@ class ParticipacionPantallaTests(TestCase):
             ('A', None, [1500] * 5), ('B', 'P1', [500] * 5), ('C', 'P2', [0] * 5),
         ])
         respuesta = self.client.get(self.url(empresa))
-        tabla = respuesta.content.decode().split('Procedimiento</h2>')[1].split('</table>')[0]
-        self.assertEqual(re.findall(r'class="celda-numero">(.*?)</(?:th|td|span)>', tabla), [
-            'Unidades', 'Unidades del grupo', 'Participación',
-            '7 500', '10 000', '7 500 ÷ 10 000', '75,00 %',
-            '2 500', '10 000', '2 500 ÷ 10 000', '25,00 %',
-            '2 500', '2 500', '2 500 ÷ 2 500', '100,00 %',
-            '0', '10 000', '0 ÷ 10 000', '0,00 %',
-            '0', '0', '0,00 %',
+        self.assertEqual(self.tabla(respuesta), [
+            ['Categoría', 'Unidades', 'Participación'],
+            ['A', '7 500', '75,00 %'],
+            ['B', '2 500', '25,00 %'],
+            ['P1', '2 500', '100,00 %'],
+            ['C', '0', '0,00 %'],
+            ['P2', '0', '0,00 %'],
+            ['Total', '10 000', '100,00 %'],
+        ])
+        tabla = respuesta.content.decode().split('Ver cómo se calculó</summary>')[1].split('</table>')[0]
+        self.assertEqual(re.findall(r'class="celda-numero">(.*?)</(?:th|td)>', tabla), [
+            'División', 'Participación',
+            '7 500 ÷ 10 000', '75,00 %',
+            '2 500 ÷ 10 000', '25,00 %',
+            '2 500 ÷ 2 500', '100,00 %',
+            '0 ÷ 10 000', '0,00 %',
+            'Sin ventas', '0,00 %',
         ])
         # El último producto no divide: su categoría no vendió nada.
         self.assertEqual(self.procedimiento(respuesta)[-1], ['P2', 'Sin ventas', '0,00 %'])
@@ -1647,8 +1718,177 @@ class ParticipacionPantallaTests(TestCase):
         respuesta = self.client.get(self.url(empresa))
         self.assertContains(respuesta, self.AVISO_ERROR)
         self.assertContains(respuesta, 'use la participación manual')
+        self.assertNotContains(respuesta, 'Ver cómo se calculó')
+        self.assertNotContains(respuesta, 'id="titulo-participacion"')
+        # Se puede escribir a mano, con las casillas vacías.
+        respuesta = self.client.get(self.url_editar(empresa))
         self.assertContains(respuesta, 'value="guardar_manual"')
-        self.assertNotContains(respuesta, 'Procedimiento')
+        self.assertNotRegex(respuesta.content.decode(), r'name="porcentaje_\d+_0" value=')
+
+    # Diseño de F-A22 (TI-00.6)
+
+    YA_NO_SIRVEN = 'Los porcentajes manuales ya no sirven.'
+
+    def modo(self, empresa):
+        return empresa.presupuestos.get().modo_participacion
+
+    def test_tarjetas_para_elegir_empresa(self):
+        calculada = self.crear_caso_2()
+        manual = self.crear_caso_1()
+        self.manual_caso_1(manual, ['45', '35', '20'])
+        vacia = crear_empresa('Panaderia Luna', 'unidades', TipoPeriodo.MENSUAL)
+        html = self.client.get(reverse('participacion')).content.decode()
+        estados = {
+            empresa.pk: re.search(
+                rf'href="/participacion/\?empresa={empresa.pk}">.*?class="insignia[^>]*>(.*?)</span>', html, re.S
+            )[1]
+            for empresa in (calculada, manual, vacia)
+        }
+        self.assertEqual(estados, {
+            calculada.pk: 'Porcentajes calculados',
+            manual.pk: 'Porcentajes manuales',
+            vacia.pk: 'Falta registrar el historial',
+        })
+
+    def test_las_tarjetas_no_consultan_por_cada_empresa(self):
+        self.crear_caso_2()
+        with CaptureQueriesContext(connection) as con_una:
+            self.client.get(reverse('participacion'))
+        for i in range(4):
+            crear_empresa(f'Otra {i}', 'unidades', TipoPeriodo.MENSUAL)
+        with self.assertNumQueries(len(con_una)):
+            self.client.get(reverse('participacion'))
+
+    def test_tabla_en_calculados_y_en_manuales(self):
+        empresa = self.crear_caso_2()
+        self.assertEqual(self.tabla(self.client.get(self.url(empresa))), [
+            ['Categoría', 'Unidades', 'Participación'],
+            ['Bebidas', '885', '60,04 %'],
+            ['Jugo', '589', '66,55 %'],
+            ['Agua', '296', '33,45 %'],
+            ['Snacks', '589', '39,96 %'],
+            ['Total', '1 474', '100,00 %'],
+        ])
+        respuesta = self.client.post(self.url(empresa), self.datos_caso_2(), follow=True)
+        self.assertEqual(self.tabla(respuesta), [
+            ['Categoría', 'Participación'],
+            ['Bebidas', '60,00 %'],
+            ['Jugo', '70,00 %'],
+            ['Agua', '30,00 %'],
+            ['Snacks', '40,00 %'],
+            ['Total', '100,00 %'],
+        ])
+
+    def test_el_ancho_de_la_barra_lleva_punto_decimal(self):
+        html = self.client.get(self.url(self.crear_caso_2())).content.decode()
+        self.assertEqual(
+            re.findall(r'style="width: (.*?)"', html), ['60.04%', '66.55%', '33.45%', '39.96%']
+        )
+
+    def test_el_total_sin_ventas_es_cero(self):
+        empresa = self.crear_con_ventas([('A', None, [0] * 5), ('B', 'P1', [0] * 5)])
+        respuesta = self.client.get(self.url(empresa))
+        self.assertEqual(self.tabla(respuesta)[-1], ['Total', '0', '0,00 %'])
+        self.assertContains(respuesta, 'Todavía no hay ventas registradas.')
+        self.assertNotContains(respuesta, self.REMANENTE)
+
+    def test_una_sola_categoria(self):
+        empresa = self.crear_con_ventas([('A', None, [10] * 5)])
+        respuesta = self.client.get(self.url(empresa))
+        self.assertEqual(self.tabla(respuesta)[1:], [['A', '50', '100,00 %'], ['Total', '50', '100,00 %']])
+        self.assertNotContains(respuesta, 'Todavía no hay ventas registradas.')
+
+    def test_muchas_categorias_con_nombres_largos(self):
+        nombres = [f'{"Nombre largo " * 6}{i}' for i in range(20)]
+        empresa = self.crear_con_ventas([(nombre, None, [1] * 5) for nombre in nombres])
+        filas = self.tabla(self.client.get(self.url(empresa)))
+        self.assertEqual([fila[0] for fila in filas[1:-1]], nombres)
+        self.assertEqual(filas[-1], ['Total', '100', '100,00 %'])
+
+    def test_un_grupo_sin_ventas_empieza_vacio(self):
+        """La categoría sí tiene un 0 % calculado; el reparto entre sus productos, no."""
+        empresa = self.crear_con_ventas([('A', None, [10] * 5), ('B', 'P1', [0] * 5)])
+        html = self.client.get(self.url_editar(empresa)).content.decode()
+        self.assertEqual(re.findall(r'name="porcentaje_\d+_0" value="(.*?)"', html), ['100,00', '0,00'])
+        self.assertNotRegex(html, r'name="porcentaje_\d+_[1-9]\d*" value=')
+
+    def test_sin_categorias_la_edicion_muestra_el_aviso(self):
+        empresa = crear_empresa('Panaderia Luna', 'unidades', TipoPeriodo.MENSUAL)
+        respuesta = self.client.get(self.url_editar(empresa))
+        self.assertContains(respuesta, 'Esta empresa todavía no tiene categorías.')
+        self.assertNotContains(respuesta, 'value="guardar_manual"')
+
+    def test_no_queda_hueco_para_el_grafico(self):
+        """HU-16: mientras no exista, la tabla es el único cuadro de su fila."""
+        html = self.client.get(self.url(self.crear_caso_2())).content.decode()
+        fila = html.split('<div class="grafico-y-tabla">')[1]
+        self.assertTrue(fila.lstrip().startswith('<section'))
+        self.assertEqual(fila.split('<details')[0].count('<section'), 1)
+        self.assertNotIn('HU-16', html)
+
+    def test_usar_manual_sin_guardados_abre_la_edicion(self):
+        empresa = self.crear_caso_2()
+        respuesta = self.client.post(self.url(empresa), {'accion': 'usar_manual'})
+        self.assertRedirects(respuesta, self.url_editar(empresa))
+        self.assertEqual(self.modo(empresa), 'CALCULADA')
+
+    def dejar_de_servir(self, cambio):
+        """Guarda los manuales del Caso 2 y cambia sus líneas. Devuelve la empresa."""
+        empresa = self.crear_caso_2()
+        self.client.post(self.url(empresa), self.datos_caso_2())
+        {
+            'nueva categoria': lambda: crear_categoria(empresa, 'Dulces'),
+            'nuevo producto': lambda: crear_producto(self.bebidas, 'Te'),
+            'categoria borrada': self.snacks.delete,
+            'producto borrado': self.agua.delete,
+        }[cambio]()
+        return empresa
+
+    MOTIVOS = {
+        'nueva categoria': 'Falta el porcentaje de «Dulces».',
+        'nuevo producto': 'Falta el porcentaje de «Te».',
+        'categoria borrada': 'Los porcentajes deben sumar 100 %; suman 60,00 %.',
+        'producto borrado': 'Productos de «Bebidas»: Los porcentajes deben sumar 100 %; suman 70,00 %.',
+    }
+
+    def test_manuales_en_uso_que_ya_no_sirven(self):
+        for cambio, motivo in self.MOTIVOS.items():
+            with self.subTest(cambio=cambio):
+                empresa = self.dejar_de_servir(cambio)
+                respuesta = self.client.get(self.url(empresa))
+                self.assertEqual(self.en_uso(respuesta), ['Manuales'])
+                self.assertContains(respuesta, self.YA_NO_SIRVEN)
+                self.assertContains(respuesta, motivo)
+                self.assertContains(respuesta, '>Corregir porcentajes</a>', count=1)
+                self.assertNotContains(respuesta, '>Editar</a>')
+                self.assertNotContains(respuesta, 'id="titulo-participacion"')
+                empresa.delete()
+
+    def test_usar_manuales_que_ya_no_sirven_abre_la_edicion(self):
+        """Sin proyección, cambiar_modo_participacion no lo comprueba: lo hace la pantalla."""
+        for cambio, motivo in self.MOTIVOS.items():
+            with self.subTest(cambio=cambio):
+                empresa = self.dejar_de_servir(cambio)
+                self.client.post(self.url(empresa), {'accion': 'usar_calculada'})
+                respuesta = self.client.post(self.url(empresa), {'accion': 'usar_manual'}, follow=True)
+                self.assertRedirects(respuesta, self.url_editar(empresa))
+                self.assertContains(respuesta, motivo)
+                self.assertContains(respuesta, f'name="porcentaje_{self.bebidas.id}_0" value="60,00"')
+                self.assertNotContains(respuesta, 'Ahora usas la participación manual que ya habías guardado.')
+                self.assertEqual(self.modo(empresa), 'CALCULADA')
+                empresa.delete()
+
+    def test_la_linea_nueva_sale_vacia_y_se_puede_corregir(self):
+        empresa = self.dejar_de_servir('nueva categoria')
+        dulces = empresa.categorias.get(nombre='Dulces')
+        html = self.client.get(self.url_editar(empresa)).content.decode()
+        self.assertIn(f'name="porcentaje_{self.snacks.id}_0" value="40,00"', html)
+        self.assertNotIn(f'name="porcentaje_{dulces.id}_0" value=', html)
+        datos = {**self.datos_caso_2(snacks='30'), f'porcentaje_{dulces.id}_0': '10'}
+        respuesta = self.client.post(self.url_editar(empresa), datos, follow=True)
+        self.assertRedirects(respuesta, self.url(empresa))
+        self.assertNotContains(respuesta, self.YA_NO_SIRVEN)
+        self.assertEqual(self.tabla(respuesta)[-2:], [['Dulces', '10,00 %'], ['Total', '100,00 %']])
 
     # Menu y formulario
 
@@ -3047,6 +3287,7 @@ class DistribucionPantallaTests(TestCase):
         self.assertEqual(antes[1], ['A', '3', '3', '3', '9'])
         respuesta = self.participacion({'accion': 'usar_manual'})
         self.assertContains(respuesta, 'corrige los porcentajes')
+        self.assertContains(respuesta, 'value="guardar_manual"')  # Abre la edición (F-A22).
         self.assertNotContains(respuesta, 'Ahora usas la participación manual que ya habías guardado.')
         self.assertEqual(self.modo(), 'CALCULADA')
         self.assertEqual(self.tabla_guardada(), antes)
@@ -3057,7 +3298,7 @@ class DistribucionPantallaTests(TestCase):
         self.assertEqual(antes[1], ['A', '3', '3', '3', '9'])
         respuesta = self.manual('20', '20', '20', '20', '20')
         self.assertContains(respuesta, 'corrige los porcentajes')
-        self.assertContains(respuesta, 'Participación calculada:')
+        self.assertContains(respuesta, 'value="guardar_manual"')
         self.assertEqual(self.modo(), 'CALCULADA')
         self.assertFalse(ParticipacionManual.objects.exists())
         self.assertEqual(self.tabla_guardada(), antes)
@@ -6705,7 +6946,7 @@ class CifrasGrandesPreciosYParticipacionTests(DatosPresupuesto, TestCase):
             self.url_de('participacion'), {'accion': 'usar_calculada'},
             'No se cambió la participación:',
         )
-        self.assertContains(respuesta, 'Usar la participación calculada')
+        self.assertContains(respuesta, 'value="usar_calculada"')
 
     def test_cambiar_a_manual(self):
         self.manual('0.50', '0.50')
@@ -6716,7 +6957,7 @@ class CifrasGrandesPreciosYParticipacionTests(DatosPresupuesto, TestCase):
             self.url_de('participacion'), {'accion': 'usar_manual'},
             'No se cambió la participación:',
         )
-        self.assertContains(respuesta, 'Volver a los porcentajes que ya guardé')
+        self.assertContains(respuesta, 'value="usar_manual"')
 
     def test_los_servicios_avisan_y_conservan_el_modo(self):
         self.precios({'Comun': '1', 'Cara': '5000000'})
@@ -7387,7 +7628,7 @@ class EmpresaFijadaTests(DatosPresupuesto, TestCase):
             (f'/proyeccion/unidades/?empresa={otra.pk}', {'horizonte': 4}, 'name="horizonte"'),
             (participacion, {'accion': 'usar_calculada'}, 'usar_calculada'),
             (participacion, {'accion': 'usar_manual'}, 'usar_manual'),
-            (participacion, {'accion': 'guardar_manual', **porcentajes}, 'guardar_manual'),
+            (f'{participacion}&editar=1', {'accion': 'guardar_manual', **porcentajes}, 'guardar_manual'),
             (f'/descuentos/?empresa={otra.pk}', {f'descuento_{pan}_0_6': '9'}, f'descuento_{pan}_0_6'),
             (f'/contado-credito/?empresa={otra.pk}', {'porcentaje': '35'}, 'name="porcentaje"'),
             (f'/disponibilidad/?empresa={otra.pk}', {'disponibilidad_6': '77'}, 'name="disponibilidad_6"'),
