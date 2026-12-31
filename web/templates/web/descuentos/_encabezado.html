@@ -1,0 +1,8 @@
+{# F-A23: encabezado de "Descuentos". Recibe empresa, palabras, vigente y periodos (los de la proyección). #}
+<div class="encabezado-pagina">
+    <div>
+        <p class="migas texto-largo">Descuentos / {{ empresa.nombre }}</p>
+        <h1 class="titulo-pagina">Descuentos de {{ empresa.nombre }}</h1>
+        <p class="descripcion-pagina">Las rebajas que darás en {% if periodos|length == 1 %}{% if palabras.femenino %}la{% else %}el{% endif %} {{ palabras.uno }}{% else %}{% if palabras.femenino %}las{% else %}los{% endif %} {{ palabras.varios }}{% endif %} que {% if vigente %}proyectaste{% else %}proyectes{% endif %}. Las ventas del historial no cambian.</p>
+    </div>
+</div>

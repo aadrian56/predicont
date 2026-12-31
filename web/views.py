@@ -41,7 +41,16 @@ from calculos.servicios import (
     validar_participacion_manual,
     valores_tendencia,
 )
-from core.models import Categoria, Presupuesto, Proyeccion, Rol, TipoPeriodo, UsuarioEmpresa
+from core.models import (
+    Categoria,
+    DescuentoLinea,
+    DetalleProyeccion,
+    Presupuesto,
+    Proyeccion,
+    Rol,
+    TipoPeriodo,
+    UsuarioEmpresa,
+)
 from core.servicios import (
     PRESUPUESTO_PRINCIPAL,
     CifrasDemasiadoGrandes,
@@ -1486,14 +1495,79 @@ def contado_credito(request):
     return render(request, 'web/contado/contado_credito.html', contexto)
 
 
-# HU-29 (TI-29.2): descuentos por linea y periodo, y ventas netas.
+# HU-29 (TI-29.2): descuentos por linea y periodo, y ventas netas. Diseño de F-A23.
+
+
+def _empresas_con_descuentos(vigentes):
+    """Las empresas con algun descuento que se usa en su proyeccion vigente (F-A23).
+
+    vigentes va de empresa_id a su Proyeccion. No cuentan los descuentos
+    guardados de periodos, categorias o productos que esa proyeccion no tiene.
+    Sin reparto no hay lineas que comparar: cuentan los de sus periodos.
+    """
+    lineas, periodos = {}, set()
+    for proyeccion_id, numero, categoria_id, producto_id in DetalleProyeccion.objects.filter(
+        proyeccion__in=vigentes.values()
+    ).values_list('proyeccion_id', 'numero_periodo', 'categoria_id', 'producto_id'):
+        if categoria_id is None:
+            periodos.add((proyeccion_id, numero))
+        else:
+            lineas.setdefault(proyeccion_id, set()).add((numero, categoria_id, producto_id))
+
+    empresas = set()
+    for empresa_id, numero, *linea in DescuentoLinea.objects.filter(
+        presupuesto__in=[proyeccion.presupuesto_id for proyeccion in vigentes.values()],
+        porcentaje__gt=0,
+    ).values_list('presupuesto__empresa_id', 'numero_periodo', 'categoria_id', 'producto_id'):
+        proyeccion_id = vigentes[empresa_id].pk
+        if proyeccion_id in lineas:
+            if (numero, *linea) in lineas[proyeccion_id]:
+                empresas.add(empresa_id)
+        elif (proyeccion_id, numero) in periodos:
+            empresas.add(empresa_id)
+    return empresas
+
+
+def _elegir_empresa_descuentos(request):
+    """Las tarjetas para elegir empresa: si tiene descuentos o si falta proyectar (F-A23)."""
+    empresas = list(empresas_visibles(request.user).order_by('nombre'))
+    # Si hubiera mas de una, queda la ultima, como en proyeccion_vigente.
+    vigentes = {
+        proyeccion.presupuesto.empresa_id: proyeccion
+        for proyeccion in Proyeccion.objects.filter(
+            presupuesto__empresa__in=empresas,
+            presupuesto__nombre=PRESUPUESTO_PRINCIPAL,
+            vigente=True,
+        ).select_related('presupuesto').order_by('fecha_calculo', 'id')
+    }
+    con_descuentos = _empresas_con_descuentos(vigentes)
+    tarjetas = _tarjetas_historial(empresas)
+    for tarjeta in tarjetas:
+        tarjeta['con_proyeccion'] = tarjeta['empresa'].pk in vigentes
+        tarjeta['con_descuentos'] = tarjeta['empresa'].pk in con_descuentos
+    return render(request, 'web/descuentos/empresas.html', {'tarjetas': tarjetas})
+
+
+def _lineas_por_proyectar(lineas, periodos):
+    """Los nombres de las lineas que no estan en la proyeccion guardada (F-A23).
+
+    Se agregaron despues de proyectar. Sin reparto la proyeccion no tiene
+    ninguna linea, y eso ya lo dice otro aviso.
+    """
+    proyectadas = {(linea.categoria_id, linea.producto_id) for linea in periodos[0]['lineas']}
+    if not proyectadas:
+        return []
+    return [
+        linea['nombre'] for linea in lineas
+        if (linea['categoria'].id, linea['producto'].id if linea['producto'] else None) not in proyectadas
+    ]
 
 
 @acceso_contador
 def descuentos(request):
     """Descuentos de una empresa por linea y periodo proyectado, y sus ventas netas.
 
-    Sin ?empresa= muestra la lista de empresas. Los periodos son los de la
+    Sin ?empresa= muestra las tarjetas para elegir una. Los periodos son los de la
     proyeccion vigente: sin ella no hay formulario. La vista solo lee los
     montos que guarda recalcular_presupuesto; no recalcula en un GET.
     """
@@ -1501,39 +1575,54 @@ def descuentos(request):
     if not id_empresa:
         if request.empresa_fijada:
             return _abrir_empresa('descuentos', request.empresa_fijada)
-        empresas = empresas_visibles(request.user).order_by('nombre')
-        return render(request, 'web/descuentos/descuentos.html', {'empresa': None, 'empresas': empresas})
+        return _elegir_empresa_descuentos(request)
     if not id_empresa.isdecimal():
         raise Http404('Empresa no encontrada.')
     empresa, presupuesto = _presupuesto_principal(request.user, id_empresa)
 
     vigente = proyeccion_vigente(presupuesto)
-    contexto = {'empresa': empresa, 'vigente': vigente}
+    url = f"{reverse('descuentos')}?empresa={empresa.pk}"
+    contexto = {
+        'empresa': empresa,
+        'vigente': vigente,
+        'url': url,
+        'palabras': PALABRAS_PERIODO[empresa.tipo_periodo],
+    }
     if vigente is None:
         return render(request, 'web/descuentos/descuentos.html', contexto)
 
     periodos = obtener_distribucion(vigente)
+    for periodo in periodos:
+        periodo['corta'] = _abreviar_mes(periodo['etiqueta'])
     lineas = lineas_venta(empresa)
+    guardados = obtener_descuentos(presupuesto)
     if request.method == 'POST':
-        form = DescuentosForm(lineas, periodos, {}, request.POST)
+        form = DescuentosForm(lineas, periodos, guardados, request.POST)
         if form.is_valid():
             try:
-                guardar_descuentos(presupuesto, form.descuentos())
+                # Se llama aunque no cambie nada: tambien recalcula los montos de una proyeccion antigua.
+                guardar_descuentos(presupuesto, form.cambios())
             except ValidationError as error:
                 form.add_error(None, error)
             else:
                 messages.success(request, 'Descuentos guardados.')
-                return redirect(f"{reverse('descuentos')}?empresa={empresa.pk}")
+                return redirect(url)
+        else:
+            _cursor_en_error(form)
     else:
-        form = DescuentosForm(lineas, periodos, obtener_descuentos(presupuesto))
+        form = DescuentosForm(lineas, periodos, guardados)
 
     totales = [periodo['total'] for periodo in periodos]
     faltan = precios_faltantes(vigente)
     motivo = motivo_sin_reparto(vigente)
     calculadas = all(total.ventas_netas is not None for total in totales)
+    lineas_nuevas = _lineas_por_proyectar(lineas, periodos)
     contexto.update(
         form=form,
         periodos=periodos,
+        lineas_nuevas=lineas_nuevas,
+        # Lo agregado en el admin no deja la marca, pero tampoco entra en los montos.
+        pendiente_recalculo=presupuesto.pendiente_recalculo or bool(lineas_nuevas),
         faltan_precios=faltan,
         motivo_sin_reparto=motivo,
         netas_sin_calcular=not faltan and not motivo and not calculadas,

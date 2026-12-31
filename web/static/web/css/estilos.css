@@ -763,13 +763,15 @@ a:focus-visible {
 /* ---------- Participación ---------- */
 
 /* Los cuadros de la pantalla, uno debajo del otro (F-A22). */
-.participacion {
+.participacion,
+.cuadros-pagina {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 16px;
 }
 
-.participacion > .aviso {
+.participacion > .aviso,
+.cuadros-pagina > .aviso {
     margin-top: 0;
     font-size: 14px;
 }
@@ -986,9 +988,111 @@ a:focus-visible {
     grid-column: 1 / -1;
 }
 
-/* En una tabla no lleva etiqueta: la línea y el periodo ya están en los títulos. */
-.tabla .campo-porcentaje {
-    grid-template-columns: 90px auto;
+/* ---------- Descuentos (F-A23) ---------- */
+
+.cuadro-periodos > .aviso {
+    margin-top: 10px;
+    font-size: 14px;
+}
+
+.cuadro-periodos > .deslizable {
+    margin-top: 8px;
+}
+
+/* No tiene columna de total: la última se desliza como las demás. */
+.tabla.tabla-casillas tr > :last-child {
+    position: static;
+    border-left: 0;
+}
+
+.tabla.tabla-casillas tbody td {
+    padding-top: 5px;
+    padding-bottom: 5px;
+    vertical-align: top;
+}
+
+/* El nombre queda a la altura de su casilla aunque debajo salga un error. */
+.tabla.tabla-casillas tbody :is(.fila-producto, .fila-categoria) > th[scope="row"] {
+    padding-top: 15px;
+    vertical-align: top;
+}
+
+/* Sin etiqueta: la línea y el periodo ya están en los títulos de la tabla. */
+.tabla-casillas .campo-porcentaje {
+    grid-template-columns: 78px auto;
+    justify-content: end;
+    gap: 0 6px;
+    font-weight: 400;
+    color: var(--texto-suave);
+}
+
+.tabla-casillas .campo-porcentaje input {
+    min-height: 44px;
+    padding: 8px 10px;
+    border-color: var(--texto-tenue);
+    border-radius: var(--radio);
+    font-size: 15px;
+}
+
+.tabla-casillas .campo-porcentaje input::placeholder {
+    color: var(--texto-suave);
+}
+
+.tabla-casillas .con-descuento input {
+    background: var(--amarillo-claro);
+}
+
+.tabla-casillas .campo-porcentaje input:focus {
+    border-color: var(--grafito);
+}
+
+.tabla-casillas .campo-porcentaje input[aria-invalid="true"] {
+    border-color: var(--error);
+}
+
+.tabla-casillas .campo-porcentaje .error-campo {
+    width: 0;
+    min-width: 100%;
+    font-size: 12px;
+    text-align: right;
+}
+
+.guardar-cambios {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    margin: 14px -22px -20px;
+    padding: 14px 22px;
+    border-top: 1px solid var(--borde);
+    border-radius: 0 0 var(--radio-grande) var(--radio-grande);
+    background: var(--blanco);
+    font-size: 14px;
+    color: var(--texto-suave);
+}
+
+.guardar-cambios .boton {
+    min-height: 44px;
+}
+
+/* Con cambios, "Guardar" queda a la vista abajo. Al pasar de casilla, la página deja libre su lugar. */
+.con-cambios > .guardar-cambios {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+}
+
+html:has(.con-cambios) {
+    scroll-padding-bottom: 96px;
+}
+
+.aviso.aviso-cambios[hidden] {
+    display: none;
+}
+
+.tabla-ventas td:last-child {
+    font-weight: 700;
+    color: var(--texto);
 }
 
 /* Va siempre al final del cuadro, aunque el de al lado tenga más casillas. */
@@ -3179,6 +3283,46 @@ p.cuadro-calculo {
 @media (max-width: 640px) {
     .opciones-modo {
         grid-template-columns: minmax(0, 1fr);
+    }
+
+    .tabla-casillas .campo-porcentaje {
+        grid-template-columns: 62px;
+    }
+
+    .tabla-casillas .campo-porcentaje > span {
+        display: none;
+    }
+
+    /* Con un error, la columna se ensancha para que se lea; la casilla no cambia. */
+    .tabla-casillas .campo-porcentaje:has(.error-campo) {
+        grid-template-columns: 110px;
+    }
+
+    .tabla-casillas .campo-porcentaje:has(.error-campo) input {
+        width: 62px;
+        justify-self: end;
+    }
+
+    .cuadros-pagina > .cuadro-periodos {
+        padding-left: 16px;
+        padding-right: 16px;
+    }
+
+    .guardar-cambios {
+        margin-left: -16px;
+        margin-right: -16px;
+        padding-left: 16px;
+        padding-right: 16px;
+    }
+
+    .tabla.tabla-ventas :is(thead, tbody, tfoot) :is(th, td) {
+        padding-left: 3px;
+        padding-right: 3px;
+        font-size: 13px;
+    }
+
+    .tabla.tabla-ventas thead th {
+        font-size: 12px;
     }
 
     .celda-barra {

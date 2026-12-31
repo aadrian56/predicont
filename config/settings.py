@@ -190,6 +190,10 @@ STATIC_URL = 'static/'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
+# "Descuentos" envía una casilla por producto y periodo: con 84 productos y 12 periodos
+# pasa de las 1000 que Django acepta por defecto, y daba error 400 (F-A23).
+DATA_UPLOAD_MAX_NUMBER_FIELDS = 10000
+
 # Inicio y cierre de sesión de la web (nombres de URL de web/urls.py)
 
 LOGIN_URL = "login"

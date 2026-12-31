@@ -1,5 +1,5 @@
 import re
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from django import forms
 from django.contrib.auth import get_user_model
@@ -251,6 +251,23 @@ def _campo_porcentaje(etiqueta, obligatorio=True):
     return campo
 
 
+def _sin_ceros(porcentaje):
+    """El porcentaje como se escribe: "5", "45,50"; vacio si es 0 o no hay."""
+    if not porcentaje:
+        return ""
+    if porcentaje == porcentaje.to_integral_value():
+        return f"{porcentaje:.0f}"
+    return f"{porcentaje:.2f}".replace(".", ",")
+
+
+def _mayor_que_cero(texto):
+    """Si lo escrito en una casilla es un numero mayor que 0; con letras o vacio, no."""
+    try:
+        return Decimal((texto or "").strip().replace(",", ".")) > 0
+    except InvalidOperation:
+        return False
+
+
 class ParticipacionForm(forms.Form):
     """Porcentajes manuales (HU-12): uno por categoria y uno por producto.
 
@@ -318,15 +335,16 @@ class DescuentosForm(forms.Form):
     """Descuentos por linea y periodo (HU-29): una casilla de 0 a 100 por cada par.
 
     lineas es lo que devuelve lineas_venta; periodos, lo que devuelve
-    obtener_distribucion (numero y etiqueta); iniciales, lo que devuelve
-    obtener_descuentos. Vacio cuenta como 0 %. No guarda: la vista llama a
-    guardar_descuentos con descuentos().
+    obtener_distribucion (numero y etiqueta); guardados, lo que devuelve
+    obtener_descuentos. Vacio cuenta como 0 %, y un 0 guardado se ve vacio
+    (F-A23). No guarda: la vista llama a guardar_descuentos con cambios().
     """
 
-    def __init__(self, lineas, periodos, iniciales, *args, **kwargs):
+    def __init__(self, lineas, periodos, guardados, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self._guardados = guardados
         self._claves = {}
-        self._filas = []
+        self._categorias = []
         for linea in lineas:
             categoria_id = linea["categoria"].id
             producto_id = linea["producto"].id if linea["producto"] else None
@@ -335,21 +353,52 @@ class DescuentosForm(forms.Form):
                 numero = periodo["numero"]
                 nombre_campo = f"descuento_{categoria_id}_{producto_id or 0}_{numero}"
                 campo = _campo_porcentaje(f"{linea['nombre']}, {periodo['etiqueta']}", obligatorio=False)
-                campo.initial = iniciales.get((categoria_id, producto_id, numero), Decimal("0"))
+                campo.initial = _sin_ceros(guardados.get((categoria_id, producto_id, numero)))
+                # principal.js compara lo escrito con data-guardado para avisar de los cambios sin guardar.
+                campo.widget.attrs.update({"placeholder": "0", "data-guardado": campo.initial})
                 # La tabla muestra la linea y el periodo en sus encabezados; el lector de pantalla los lee aqui.
                 campo.widget.attrs["aria-label"] = campo.label
                 self.fields[nombre_campo] = campo
                 self._claves[nombre_campo] = (categoria_id, producto_id, numero)
                 nombres.append(nombre_campo)
-            self._filas.append((linea["nombre"], nombres))
+            if not self._categorias or self._categorias[-1][0] != linea["categoria"]:
+                self._categorias.append((linea["categoria"], []))
+            self._categorias[-1][1].append((linea["producto"], nombres))
 
-    def filas(self):
-        """Para la plantilla: (nombre de la linea, [casillas de cada periodo])."""
-        return [(nombre, [self[campo] for campo in campos]) for nombre, campos in self._filas]
+    def categorias(self):
+        """Para la plantilla: cada categoria con sus filas de casillas.
 
-    def descuentos(self):
-        """Listo para guardar_descuentos: (categoria_id, producto_id o None, numero) -> Decimal o None."""
-        return {clave: self.cleaned_data.get(campo) for campo, clave in self._claves.items()}
+        Una categoria sin productos tiene una sola fila, la suya (es_producto falso).
+        """
+        return [
+            {
+                "nombre": categoria.nombre,
+                "filas": [
+                    {
+                        "nombre": (producto or categoria).nombre,
+                        "es_producto": producto is not None,
+                        "casillas": [
+                            {"campo": self[campo], "con_descuento": _mayor_que_cero(self[campo].value())}
+                            for campo in campos
+                        ],
+                    }
+                    for producto, campos in filas
+                ],
+            }
+            for categoria, filas in self._categorias
+        ]
+
+    def cambios(self):
+        """Listo para guardar_descuentos: solo lo que vale distinto de lo guardado.
+
+        (categoria_id, producto_id o None, numero) -> Decimal o None. Vacio y 0
+        valen lo mismo. guardar_descuentos consulta la base por cada casilla.
+        """
+        return {
+            clave: self.cleaned_data[campo]
+            for campo, clave in self._claves.items()
+            if (self.cleaned_data[campo] or 0) != self._guardados.get(clave, 0)
+        }
 
 
 MENSAJE_HORIZONTE = f"Escribe un número entero de {HORIZONTE_MINIMO} a {HORIZONTE_MAXIMO}."

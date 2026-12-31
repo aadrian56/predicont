@@ -11,6 +11,7 @@ from xml.etree import ElementTree
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.core.signals import got_request_exception
 from django.db import connection
 from django.test import SimpleTestCase, TestCase
@@ -4729,6 +4730,308 @@ class DatosPresupuesto:
             ]
             for fila in re.findall(r'<tr[^>]*>(.*?)</tr>', html, re.S)
         ]
+
+
+class DescuentosDisenoTests(DatosPresupuesto, TestCase):
+    """F-A23, parte 1: elegir empresa, las casillas, "Así quedan tus ventas" y los avisos."""
+
+    PENDIENTE = 'La proyección está pendiente de recalcular.'
+    NO_ENTRA = 'su descuento se guarda, pero no entra en los montos hasta entonces.'
+
+    def ver(self):
+        return self.client.get(self.url_de('descuentos'))
+
+    def campo(self, nombre, numero):
+        categoria_id, producto_id = self.claves[nombre]
+        return f'descuento_{categoria_id}_{producto_id or 0}_{numero}'
+
+    def enviar(self, valores):
+        datos = {self.campo(nombre, numero): valor for (nombre, numero), valor in valores.items()}
+        return self.client.post(self.url_de('descuentos'), datos, follow=True)
+
+    def casilla(self, respuesta, nombre, numero):
+        """La casilla con lo que la rodea: su clase, su valor y su error."""
+        html = respuesta.content.decode()
+        campo = self.campo(nombre, numero)
+        return next(celda for celda in re.findall(r'<td>.*?</td>', html, re.S) if f'name="{campo}"' in celda)
+
+    def guardados(self):
+        return servicios.obtener_descuentos(self.presupuesto)
+
+    def renombrar(self, nombre):
+        self.empresa.nombre = nombre
+        self.empresa.save()
+
+    # Elegir empresa
+
+    def estados(self):
+        html = self.client.get(reverse('descuentos')).content.decode()
+        return {
+            int(pk): re.search(r'class="insignia[^"]*">(.*?)</span>', tarjeta)[1]
+            for pk, tarjeta in re.findall(
+                r'<a class="tarjeta-elegir" href="/descuentos/\?empresa=(\d+)">(.*?)</a>', html, re.S
+            )
+        }
+
+    def test_las_tarjetas_dicen_si_hay_descuentos_o_falta_proyectar(self):
+        esperados = {}
+        self.caso_1()
+        esperados[self.empresa.pk] = 'Con descuentos'
+        self.renombrar('Primera')
+        self.caso_1()
+        self.descuentos({('Damas', 7): '0', ('Caballeros', 8): '0', ('Niños', 8): '0'})
+        esperados[self.empresa.pk] = 'Sin descuentos'
+        self.renombrar('Segunda')
+        # Con descuentos guardados, pero sin proyección.
+        self.crear({'A': [10] * 5})
+        self.descuentos({('A', 6): '5'})
+        esperados[self.empresa.pk] = 'Falta proyectar'
+        self.assertEqual(self.estados(), esperados)
+
+    def test_la_tarjeta_no_cuenta_los_descuentos_que_la_proyeccion_no_usa(self):
+        self.caso_2()  # Snacks, 10 % en el periodo 8 de 7 a 10.
+        self.assertEqual(self.estados(), {self.empresa.pk: 'Con descuentos'})
+        self.proyectar(1)
+        self.assertEqual(self.guardados(), {(*self.claves['Snacks'], 8): Decimal('10')})
+        self.assertEqual(self.estados(), {self.empresa.pk: 'Sin descuentos'})
+        # Una categoría agregada después de proyectar tampoco cuenta.
+        nueva = crear_categoria(self.empresa, 'Nueva')
+        servicios.guardar_descuentos(self.presupuesto, {(nueva.pk, None, 7): Decimal('5')})
+        self.assertEqual(self.estados(), {self.empresa.pk: 'Sin descuentos'})
+
+    def test_las_tarjetas_no_consultan_por_cada_empresa(self):
+        self.caso_1()
+        with CaptureQueriesContext(connection) as con_una:
+            self.client.get(reverse('descuentos'))
+        consultas = len(con_una)
+        for i in range(3):
+            self.renombrar(f'Otra {i}')
+            self.caso_1()
+        with self.assertNumQueries(consultas):
+            self.client.get(reverse('descuentos'))
+
+    # Casillas
+
+    def test_las_casillas_van_agrupadas_por_categoria(self):
+        self.caso_2()
+        html = self.ver().content.decode()
+        self.assertEqual(
+            re.findall(r'<th scope="(rowgroup|row)"><span>(.*?)</span>', html),
+            [('rowgroup', 'Bebidas'), ('row', 'Jugo'), ('row', 'Agua'), ('row', 'Snacks')],
+        )
+        self.assertEqual(html.count('data-guardado='), 12)
+
+    def test_el_cero_se_ve_vacio_y_el_descuento_como_se_escribe(self):
+        self.caso_1()
+        self.descuentos({('Damas', 7): '5', ('Damas', 8): '45.50', ('Niños', 6): '100'})
+        respuesta = self.ver()
+        for nombre, numero, valor in (('Damas', 7, '5'), ('Damas', 8, '45,50'), ('Niños', 6, '100')):
+            with self.subTest(valor=valor):
+                casilla = self.casilla(respuesta, nombre, numero)
+                self.assertIn(f' value="{valor}"', casilla)
+                self.assertIn(f'data-guardado="{valor}"', casilla)
+                self.assertIn('con-descuento', casilla)
+        vacia = self.casilla(respuesta, 'Damas', 6)
+        self.assertNotIn(' value=', vacia)
+        self.assertIn('placeholder="0"', vacia)
+        self.assertIn('data-guardado=""', vacia)
+        self.assertNotIn('con-descuento', vacia)
+
+    def test_vacio_y_cero_quitan_el_descuento(self):
+        for valor in ('', '0', '0,00'):
+            with self.subTest(valor=valor):
+                self.caso_1()
+                self.enviar({('Damas', 7): valor, ('Caballeros', 8): '4', ('Niños', 8): '3'})
+                self.assertNotIn((*self.claves['Damas'], 7), self.guardados())
+                self.assertEqual(len(self.guardados()), 2)
+                self.renombrar(f'Con {valor!r}')
+
+    def test_los_errores_salen_junto_a_su_casilla_sin_perder_lo_escrito(self):
+        rango = 'El porcentaje debe estar entre 0 y 100.'
+        casos = {
+            '100,01': rango, '-1': rango, '3,125': 'El porcentaje admite como máximo 2 decimales.',
+            'abc': 'Escribe un número, por ejemplo 45,50.',
+        }
+        self.caso_1()
+        antes = self.guardados()
+        for escrito, mensaje in casos.items():
+            with self.subTest(escrito=escrito):
+                respuesta = self.enviar({('Damas', 6): '12', ('Caballeros', 7): escrito})
+                casilla = self.casilla(respuesta, 'Caballeros', 7)
+                self.assertIn(f' value="{escrito}"', casilla)
+                self.assertIn(f'_error">{mensaje}</small>', casilla)
+                self.assertIn(' autofocus', casilla)
+                self.assertIn(' value="12"', self.casilla(respuesta, 'Damas', 6))
+                # Lo guardado sigue a la vista de principal.js, para avisar de los cambios.
+                self.assertIn('data-guardado="5"', self.casilla(respuesta, 'Damas', 7))
+                self.assertEqual(respuesta.content.decode().count(' autofocus'), 1)
+                self.assertEqual(self.guardados(), antes)
+
+    def test_solo_se_guarda_lo_que_cambio(self):
+        """guardar_descuentos consulta la base por cada casilla."""
+        self.caso_1()
+        with patch('web.views.guardar_descuentos', wraps=servicios.guardar_descuentos) as guardar:
+            self.enviar({
+                ('Damas', 6): '0', ('Damas', 7): '5,00', ('Damas', 8): '2',
+                ('Caballeros', 8): '', ('Niños', 8): '3',
+            })
+        self.assertEqual(guardar.call_args.args[1], {
+            (*self.claves['Damas'], 8): Decimal('2'), (*self.claves['Caballeros'], 8): None,
+        })
+
+    def test_guardar_sin_cambios_calcula_una_proyeccion_antigua(self):
+        self.caso_1()
+        self.presupuesto.proyecciones.get(vigente=True).detalles.update(descuento=None, ventas_netas=None)
+        respuesta = self.ver()
+        self.assertContains(respuesta, 'Guarda los descuentos o proyecta otra vez para verlas.')
+        self.assertNotContains(respuesta, '150 016,20')
+        respuesta = self.enviar({('Damas', 7): '5', ('Caballeros', 8): '4', ('Niños', 8): '3'})
+        self.assertContains(respuesta, 'Descuentos guardados.')
+        self.assertContains(respuesta, '150 016,20')
+
+    def test_84_productos_y_12_periodos_se_pueden_guardar(self):
+        """Son 1008 casillas: Django acepta 1000 por defecto y respondía 400."""
+        self.crear({f'A / {i}': [10] * 5 for i in range(84)})
+        self.precios({nombre: '1' for nombre in self.claves})
+        self.proyectar(12)
+        valores = {(nombre, numero): '' for nombre in self.claves for numero in range(6, 18)}
+        valores['A / 83', 17] = '5'
+        respuesta = self.enviar(valores)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, 'Descuentos guardados.')
+        self.assertEqual(self.guardados(), {(*self.claves['A / 83'], 17): Decimal('5')})
+
+    # Así quedan tus ventas
+
+    def test_ventas_por_periodo_con_su_total(self):
+        self.caso_1()
+        self.assertEqual(self.tabla(self.ver(), 'Se actualiza cuando guardas.'), [
+            ['Mes', 'Ventas brutas', 'Descuento', 'Ventas netas'],
+            ['M6', '47 678,00', '0,00', '47 678,00'],
+            ['M7', '50 754,00', '1 128,60', '49 625,40'],
+            ['M8', '53 830,00', '1 117,20', '52 712,80'],
+            ['Total', '152 262,00', '2 245,80', '150 016,20'],
+        ])
+
+    def test_un_solo_periodo_no_repite_el_total(self):
+        self.caso_1(horizonte=1)
+        respuesta = self.ver()
+        self.assertEqual(self.tabla(respuesta, 'Se actualiza cuando guardas.')[1:], [
+            ['M6', '47 678,00', '0,00', '47 678,00'],
+        ])
+        self.assertContains(respuesta, 'en el mes que proyectaste')
+
+    def test_las_palabras_siguen_el_tipo_de_periodo(self):
+        self.caso_1()
+        casos = {
+            TipoPeriodo.SEMANAL: ('Semana', 'en las semanas que'),
+            TipoPeriodo.TRIMESTRAL: ('Trimestre', 'en los trimestres que'),
+            TipoPeriodo.ANUAL: ('Año', 'en los años que'),
+        }
+        for tipo, (titulo, frase) in casos.items():
+            with self.subTest(tipo=tipo):
+                self.empresa.tipo_periodo = tipo
+                self.empresa.moneda = 'EUR'
+                self.empresa.save()
+                respuesta = self.ver()
+                self.assertContains(respuesta, f'<th scope="col">{titulo}</th>')
+                self.assertContains(respuesta, frase)
+                self.assertContains(respuesta, 'En EUR. Se actualiza')
+                self.assertNotContains(respuesta, 'USD')
+
+    def test_solo_los_meses_se_acortan(self):
+        self.caso_1()
+        vigente = self.presupuesto.proyecciones.get(vigente=True)
+        for numero, nombre in ((6, 'Septiembre'), (7, 'Periodo 7')):
+            vigente.detalles.filter(numero_periodo=numero).update(etiqueta=nombre)
+        respuesta = self.ver()
+        self.assertContains(
+            respuesta, '<span class="mes-largo">Septiembre</span><span class="mes-corto">Sep</span>', count=1
+        )
+        self.assertNotContains(respuesta, 'mes-corto">Per')
+
+    # Avisos
+
+    def test_sin_montos_las_casillas_se_guardan(self):
+        self.caso_1()
+        self.precios({'Niños': None})
+        respuesta = self.enviar({('Damas', 6): '7'})
+        self.assertContains(respuesta, 'Descuentos guardados.')
+        self.assertContains(respuesta, 'Falta el precio de Niños.')
+        self.assertNotContains(respuesta, '<th scope="col" class="celda-numero">Ventas netas</th>')
+        self.assertEqual(self.guardados(), {(*self.claves['Damas'], 6): Decimal('7')})
+
+    def test_sin_reparto_dice_el_motivo_y_no_que_se_agregaron_lineas(self):
+        self.caso_1()
+        self.presupuesto.proyecciones.get(vigente=True).detalles.filter(categoria__isnull=False).delete()
+        respuesta = self.ver()
+        self.assertContains(respuesta, 'No se pudieron repartir las unidades por línea.')
+        self.assertContains(respuesta, 'data-guardado=', count=9)
+        self.assertNotContains(respuesta, self.NO_ENTRA)
+
+    def test_aviso_de_recalculo(self):
+        self.caso_1()
+        self.assertNotContains(self.ver(), self.PENDIENTE)
+        servicios.agregar_periodo(self.presupuesto, 'M6', {clave: 1 for clave in self.claves.values()})
+        respuesta = self.ver()
+        self.assertContains(respuesta, self.PENDIENTE, count=1)
+        self.assertNotContains(respuesta, self.NO_ENTRA)
+
+    def test_un_producto_agregado_despues_se_guarda_y_no_entra_en_los_montos(self):
+        self.caso_2()
+        producto = crear_producto(Categoria.objects.get(pk=self.claves['Bebidas / Jugo'][0]), 'Té')
+        self.claves['Bebidas / Té'] = (producto.categoria_id, producto.pk)
+        respuesta = self.ver()
+        self.assertContains(respuesta, self.PENDIENTE, count=1)
+        self.assertContains(respuesta, f'Bebidas / Té: {self.NO_ENTRA}', count=1)
+        antes = self.tabla(respuesta, 'Se actualiza cuando guardas.')
+        respuesta = self.enviar({('Bebidas / Té', 7): '50', ('Snacks', 8): '10'})
+        self.assertIn(' value="50"', self.casilla(respuesta, 'Bebidas / Té', 7))
+        self.assertEqual(self.tabla(respuesta, 'Se actualiza cuando guardas.'), antes)
+
+    def primer_producto(self, categoria):
+        """Le agrega a la categoría su primer producto, con el servicio (D-H5)."""
+        producto = crear_producto(categoria, 'Uno')
+        self.claves['Nueva / Uno'] = (categoria.pk, producto.pk)
+        respuesta = self.ver()
+        self.assertContains(respuesta, f'Nueva / Uno: {self.NO_ENTRA}', count=1)
+        casilla = self.casilla(respuesta, 'Nueva / Uno', 7)
+        self.assertNotIn(' value=', casilla)
+        self.assertNotContains(respuesta, f'name="descuento_{categoria.pk}_0_7"')
+        # El de la categoría sigue guardado: no pasa al producto.
+        self.assertEqual(self.guardados()[categoria.pk, None, 7], Decimal('5'))
+
+    def test_una_categoria_agregada_despues_con_descuento_recibe_su_primer_producto(self):
+        self.caso_2()
+        nueva = crear_categoria(self.empresa, 'Nueva')
+        self.claves['Nueva'] = (nueva.pk, None)
+        self.enviar({('Nueva', 7): '5', ('Snacks', 8): '10'})
+        self.primer_producto(nueva)
+
+    def test_una_categoria_sin_datos_ya_proyectada_tambien_admite_su_primer_producto(self):
+        """Sin ventas, precio ni porcentaje manual, D-H5 no la rechaza aunque esté en la proyección."""
+        self.caso_2()
+        nueva = crear_categoria(self.empresa, 'Nueva')
+        self.claves['Nueva'] = (nueva.pk, None)
+        self.proyectar(4)
+        self.assertNotContains(self.ver(), self.PENDIENTE)
+        self.enviar({('Nueva', 7): '5'})
+        self.primer_producto(nueva)
+
+    def test_una_categoria_con_ventas_no_admite_su_primer_producto(self):
+        self.caso_1()
+        with self.assertRaises(ValidationError):
+            crear_producto(Categoria.objects.get(pk=self.claves['Damas'][0]), 'Uno')
+
+    # Cambios sin guardar: los hace principal.js; aquí, lo que necesita para trabajar
+
+    def test_los_avisos_de_cambios_salen_ocultos(self):
+        self.caso_1()
+        respuesta = self.ver()
+        self.assertContains(respuesta, 'data-cambios="vacio-es-cero"', count=1)
+        self.assertContains(respuesta, 'data-sin-guardar hidden>Tienes cambios sin guardar.', count=2)
+        self.assertContains(respuesta, 'Estos montos todavía no los incluyen.', count=1)
+        self.assertContains(respuesta, 'data-guardar-porcentajes>Guardar</button>', count=1)
 
 
 class ResumenPantallaTests(DatosPresupuesto, SeccionConfiabilidad, TestCase):
