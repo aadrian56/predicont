@@ -55,7 +55,7 @@
 
         {# Con un solo cuadro, la tabla ocupa todo el ancho; con dos, van uno al lado del otro. #}
         <div class="grafico-y-tabla">
-            {# HU-16: el gráfico va aquí, antes de la tabla, en un include cuya raíz sea un solo cuadro. #}
+            {% include "web/participacion/_grafico.html" %}
             {% include "web/participacion/_tabla.html" %}
         </div>
 

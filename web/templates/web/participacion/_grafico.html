@@ -1,0 +1,35 @@
+{% comment %}
+Gráfico circular de la participación (HU-16), en un dibujo SVG: las categorías o, con una abierta, sus productos.
+"grafico" sale de _datos_circulo (web/views.py), con los trazos y los textos ya listos. No usa internet ni JavaScript.
+Cada nombre y porcentaje va también en la lista, para no depender del color. Recibe además empresa y url.
+{% endcomment %}
+<section class="cuadro-periodos circulo-cuadro" id="grafico" aria-labelledby="titulo-circulo">
+    <h2 id="titulo-circulo">{% if grafico.abierta %}Productos de {{ grafico.abierta }}{% else %}Participación por categoría{% endif %}</h2>
+    {% if grafico.abierta %}
+        <p><a class="boton boton-secundario boton-pequeno" href="{{ url }}#grafico">Ver todas las categorías</a></p>
+    {% elif grafico.se_puede_abrir %}
+        <p>Elige una categoría subrayada para ver sus productos.</p>
+    {% endif %}
+    {% if grafico.partes %}
+        <svg class="circulo-dibujo" viewBox="-102 -102 204 204" role="img" aria-label="Gráfico circular. Los nombres y los porcentajes están en la lista de abajo.">
+            {% for parte in grafico.partes %}
+                <g class="circulo-color-{{ parte.color }}">
+                    <title>{{ parte.nombre }}: {{ parte.porcentaje }} %</title>
+                    {% if parte.trazo %}<path class="circulo-parte" d="{{ parte.trazo }}"/>{% else %}<circle class="circulo-parte" r="100"/>{% endif %}
+                    {% if parte.con_texto %}<text class="circulo-texto" x="{{ parte.x }}" y="{{ parte.y }}" dy="4" text-anchor="middle">{{ parte.porcentaje }} %</text>{% endif %}
+                </g>
+            {% endfor %}
+        </svg>
+    {% else %}
+        <p>Todo está en 0 %: todavía no hay ventas que dibujar.</p>
+    {% endif %}
+    <ul class="circulo-lista">
+        {% for fila in grafico.filas %}
+        <li>
+            <span class="circulo-muestra circulo-color-{{ fila.color }}" aria-hidden="true"></span>
+            {% if fila.abrir %}<a class="circulo-nombre" href="{{ url }}&amp;categoria={{ fila.abrir|stringformat:"d" }}#grafico">{{ fila.nombre }}</a>{% else %}<span class="circulo-nombre">{{ fila.nombre }}</span>{% endif %}
+            <span class="circulo-porcentaje">{{ fila.porcentaje }} %</span>
+        </li>
+        {% endfor %}
+    </ul>
+</section>
