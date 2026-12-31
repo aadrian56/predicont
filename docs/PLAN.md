@@ -188,7 +188,7 @@ El mismo criterio se aplica si el remanente sale negativo:
 | Cuándo sale negativo | Qué pasa |
 |---|---|
 | Al proyectar, con una participación ya guardada | Se guarda el total de cada periodo; las unidades por línea y los montos quedan vacíos, con un aviso del motivo |
-| Al guardar porcentajes manuales, o al pulsar "usar calculada" o "usar manual" | No se guarda ningún cambio, el modo sigue igual y se muestra el motivo |
+| Al guardar porcentajes manuales, o al pulsar "Calculados" o "Manuales" | No se guarda ningún cambio, el modo sigue igual y se muestra el motivo |
 
 Si la participación es calculada, el aviso recomienda usar la manual; el sistema no cambia de modo solo.
 
@@ -820,7 +820,7 @@ Hecha el 21/12/2026. Pull requests #8 (TI-12.1), #16 (TI-12.2) y #21 (cierre). F
 
 TI-12.1 (Anthony): `ParticipacionInvalida`, `calcular_participacion` y `validar_participacion_manual` en `calculos/servicios.py`; `obtener_participacion` y `guardar_participacion_manual` en `core/servicios.py`; pruebas con CP-07, CP-08 y el criterio 1.
 
-TI-12.2 (Heidy): `ParticipacionForm` en `web/forms.py`; pantalla `participacion` (`/participacion/?empresa=<id>`, `web/templates/web/participacion/participacion.html`) con el procedimiento, el origen de cada valor, el formulario manual y el cambio de modo; opción "Participación" en el menú; pruebas en `web/tests.py`.
+TI-12.2 (Heidy): `ParticipacionForm` en `web/forms.py`; pantalla `participacion` (`/participacion/?empresa=<id>`, `web/templates/web/participacion/participacion.html`) con el procedimiento, el origen de cada valor, el formulario manual y el cambio de modo; opción "Participación" en el menú; pruebas en `web/tests.py`. Desde F-A22, el procedimiento es "Ver cómo se calculó", el origen lo dice la opción marcada y los manuales se escriben en `editar.html` (`&editar=1`).
 
 Decisiones al construir:
 - Modo único por presupuesto.
@@ -874,7 +874,7 @@ Criterios de aceptación:
 4. Si el remanente de la última línea sale negativo, no se acepta y se pide corregir los porcentajes.
 5. Si toda la empresa está sin ventas, se informa que no se puede hacer la distribución calculada.
 
-Además: TI-13.2 crea en `core/servicios.py` el servicio único de recálculo (sección 5). TI-14.2, TI-29.2 y TI-30.1 le agregan su monto; nadie crea otro. Si no hay proyección vigente, el servicio no hace nada. Si el remanente sale negativo, se aplica la tabla de la sección 5. Los botones "usar calculada" y "usar manual" pasan por un servicio de `core` que cambia el modo y ejecuta el recálculo; si no hay proyección vigente, solo cambia el modo.
+Además: TI-13.2 crea en `core/servicios.py` el servicio único de recálculo (sección 5). TI-14.2, TI-29.2 y TI-30.1 le agregan su monto; nadie crea otro. Si no hay proyección vigente, el servicio no hace nada. Si el remanente sale negativo, se aplica la tabla de la sección 5. Los botones "Calculados" y "Manuales" pasan por un servicio de `core` que cambia el modo y ejecuta el recálculo; si no hay proyección vigente, solo cambia el modo.
 
 La última línea con ventas se determina por las unidades vendidas en el historial (`unidades`, que ya devuelve `obtener_participacion`), no por la participación redondeada: una línea con muy pocas ventas puede quedar en 0,0000 y aun así tiene ventas.
 
@@ -904,7 +904,7 @@ Servicios de `core/servicios.py` que usan las historias siguientes:
 | Función | Qué hace |
 |---|---|
 | `recalcular_presupuesto(presupuesto, repartir=False)` | Servicio único de recálculo. Sin proyección vigente no hace nada. Con `repartir=True` (cambió la participación) reemplaza las filas por línea; con `repartir=False` conserva las unidades guardadas. No cambia los totales de unidades por periodo. Si no se puede repartir, lanza `ParticipacionInvalida` y no cambia nada |
-| `cambiar_modo_participacion(presupuesto, modo)` | Cambia el modo y llama a `recalcular_presupuesto` con `repartir=True` en la misma transacción. Lo usan los botones "usar calculada" y "usar manual" |
+| `cambiar_modo_participacion(presupuesto, modo)` | Cambia el modo y llama a `recalcular_presupuesto` con `repartir=True` en la misma transacción. Lo usan los botones "Calculados" y "Manuales" |
 | `proyeccion_vigente(presupuesto)` | Devuelve la proyección vigente o `None` |
 | `obtener_distribucion(proyeccion)` | Devuelve los periodos, cada uno con `numero`, `etiqueta`, `total` y `lineas` (vacía si no hay reparto); `total` y `lineas` son filas de `DetalleProyeccion` |
 | `motivo_sin_reparto(proyeccion)` | Devuelve `None` si hay reparto; si no, el texto del aviso |
@@ -912,10 +912,10 @@ Servicios de `core/servicios.py` que usan las historias siguientes:
 TI-14.2, TI-29.2 y TI-30.1 agregan su monto dentro de `recalcular_presupuesto`, después del reparto y en ese orden. Cada una llama a `recalcular_presupuesto(presupuesto)` al guardar su dato (precio, descuento y % de contado). Desde el 24/12/2026, el servicio calcula los tres: ventas brutas (HU-14), descuentos y ventas netas (HU-29) y contado y crédito (HU-30).
 
 Cambios en la pantalla de Participación, que es de HU-12 (falta F-A3, corregida en TI-13.2):
-- Una barra muestra el modo en uso y el botón para cambiarlo. En modo calculado, el formulario manual queda plegado; con errores queda abierto con lo escrito.
-- El formulario separa las categorías y los productos de cada categoría en tarjetas (`grupo_categorias` y `grupos_productos` en `ParticipacionForm`, plantilla `_campo_porcentaje.html`). Los nombres de los campos enviados no cambian.
-- `principal.js` muestra la suma de cada tarjeta al escribir y avisa de los errores antes de guardar. Es solo una ayuda: el servidor siempre valida.
-- Los mensajes dicen qué participación se usa ahora y si se actualizó el reparto. El procedimiento pasó debajo del formulario.
+- Desde F-A22, dos opciones fijas, "Calculados" y "Manuales", muestran cuál está en uso. Los manuales se escriben aparte, con `&editar=1`; con errores se queda ahí, con lo escrito. Si se agrega o se borra una categoría o un producto y los guardados ya no sirven, se avisa cuál falta y el modo no cambia hasta corregirlos.
+- El formulario separa las categorías y los productos de cada categoría en cuadros (`grupo_categorias` y `grupos_productos` en `ParticipacionForm`, plantillas `_cuadro_porcentajes.html` y `_campo_porcentaje.html`). Los nombres de los campos enviados no cambian.
+- `principal.js` muestra la suma de cada cuadro y cuánto falta o sobra, y al guardar dice qué cuadro completar. Es solo una ayuda: el servidor siempre valida.
+- Los mensajes dicen qué participación se usa ahora y si se actualizó el reparto. Desde F-A22, el procedimiento es "Ver cómo se calculó", debajo de la tabla y solo en Calculados.
 
 También se corrigió F-A1, de HU-09: la opción "Proyección" del menú se marca como activa en `proyeccion_unidades`.
 
@@ -1212,7 +1212,7 @@ Hecha el 26/12/2026. Pull requests #47 (TI-33.1), #49 (TI-33.2) y #50 (revisión
 
 TI-33.1 (Heidy): sugerencias en "Unidad de medida" al registrar y al editar una empresa, con `UNIDADES_SUGERIDAS` en `web/forms.py` y un `datalist` en `web/templates/web/empresas/formulario.html`; pruebas en `web/tests.py`.
 
-TI-33.2 (Anthony): `ultima_con_ventas` y la regla nueva de `calcular_participacion` en `calculos/servicios.py`; procedimiento de la pantalla de participación en `web/views.py` y `participacion.html`; empresas de CP-15, CP-16 y CP-17 en `fixtures/cargar_casos_prueba.py`; pruebas en `calculos/tests.py`, `core/tests.py` y `web/tests.py`.
+TI-33.2 (Anthony): `ultima_con_ventas` y la regla nueva de `calcular_participacion` en `calculos/servicios.py`; procedimiento de la pantalla de participación en `web/views.py` y `participacion.html` (desde F-A22, en `_como_se_calculo.html`); empresas de CP-15, CP-16 y CP-17 en `fixtures/cargar_casos_prueba.py`; pruebas en `calculos/tests.py`, `core/tests.py` y `web/tests.py`.
 
 Decisiones al construir:
 - Las sugerencias no validan: el campo sigue siendo texto libre, con "unidades" por defecto y hasta 50 caracteres.
@@ -2168,7 +2168,7 @@ Criterios de aceptación:
 2. Permite ver la participación de los productos de una categoría.
 3. Los porcentajes coinciden con el cálculo de la participación.
 
-Además: va en "Participación", con los porcentajes que usa la empresa, calculados o manuales. Empieza después de HU-17 y cuando Anthony termine el diseño nuevo de "Participación", que ya le deja su lugar. Va en su propio archivo dentro de `web/templates/web/`, para no chocar.
+Además: va en "Participación", con los porcentajes que usa la empresa, calculados o manuales. Empieza después de HU-17. El diseño nuevo de "Participación" (F-A22) ya le deja su lugar: un `include` antes de la tabla, en `participacion.html`. Va en su propio archivo dentro de `web/templates/web/`, para no chocar.
 
 Se dibuja en SVG y sin internet, como el de HU-10. Cada parte lleva su nombre y su porcentaje en texto, para no depender solo del color. Una línea en 0 % sale en la lista y no en el dibujo. Una categoría sin productos no se puede abrir. Los porcentajes salen de `obtener_participacion`, sin otro cálculo. Sin modelos ni migraciones nuevas.
 
@@ -2178,7 +2178,7 @@ Tareas de ingeniería:
 
 | Tarea | Nombre | Tipo | Horas | Responsable | Fechas |
 |---|---|---|---|---|---|
-| TI-16.1 | Gráfico circular en "Participación", con pruebas | Desarrollo | 3 | Heidy | Después de HU-17 y del diseño de "Participación" |
+| TI-16.1 | Gráfico circular en "Participación", con pruebas | Desarrollo | 3 | Heidy | Después de HU-17 |
 
 ## 11. Inventario de lo construido
 
@@ -2196,7 +2196,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Diagrama entidad-relación | Documentación | `docs/diagrama_er_predicont.jpg` | IT-01 (TI-01.2) | 20/12/2026 |
 | Plantilla base (bloques `titulo` y `contenido`); desde HU-10, ya no pide la letra a Google; desde F-A18, el aviso de estar viendo una empresa distinta de la fijada | Plantilla | `web/templates/web/base.html` | IT-01 (TI-01.3), HU-10 (TI-10.2, F-H3), F-A18 (TI-00.6) | 21/12/2026; modificado el 30/12/2026 |
 | Menú de la web ("Empresas" habilitada por HU-02, "Categorías y productos" por HU-03, "Historial de ventas" por HU-04, "Precios" por HU-05, "Proyección" por HU-08 y "Participación" agregada por HU-12; "Contado y crédito" por HU-30; "Descuentos" por HU-29; "Resumen" por HU-15; "Disponibilidad" por HU-28; desde HU-13, "Proyección" también se marca como activa en `proyeccion_unidades`; desde HU-01, las opciones de empresas solo para CONTADOR y SUPERADMIN, el rol debajo del nombre y la sección "Cuenta" con "Gerentes" y "Cambiar contraseña"; desde F-A15, un ícono en cada opción; desde F-A18, el cuadro de la empresa fijada, que abren directo las nueve opciones; desde F-A21, "Proyección" abre `proyeccion_unidades`) | Plantilla | `web/templates/web/_menu.html`, `web/templates/web/_icono.html` | IT-01 (TI-01.3), HU-02 (TI-02.1), HU-03 (TI-03.2), HU-04 (TI-04.1), HU-05 (TI-05.1), HU-08 (TI-08.3), HU-12 (TI-12.2), HU-13 (TI-13.2, F-A1), HU-30 (TI-30.1), HU-29 (TI-29.2), HU-01 (TI-01.5 y TI-01.6), HU-15 (TI-15.2), HU-28 (TI-28.2), F-A15, F-A18 y F-A21 (TI-00.6) | 21/12/2026; modificado el 30/12/2026 |
-| Estilos y script del menú; suma en vivo y avisos del formulario de participación, agregados por HU-13; desde HU-30, los avisos valen también para formularios de porcentajes sin suma; desde HU-10, los estilos del gráfico de tendencia y la letra guardada en el proyecto; desde F-A15, la lista de sugerencias de una casilla; desde F-A19, los subtotales y el total al agregar o editar un periodo; desde HU-34, los de "Comparar con otros valores"; desde F-A21, los estilos de las dos pestañas de "Proyección", los botones "Unidades" y "Ventas brutas" y el inicio del gráfico en lo proyectado | Estático | `web/static/web/css/estilos.css`, `web/static/web/js/principal.js` | IT-01 (TI-01.3), HU-13 (TI-13.2, F-A3), HU-30 (TI-30.1), HU-10 (TI-10.2, F-H3), F-A15, F-A18, F-A19 y F-A21 (TI-00.6), HU-34 (TI-34.2) | 21/12/2026; modificado el 30/12/2026 |
+| Estilos y script del menú; suma en vivo y avisos del formulario de participación, agregados por HU-13; desde HU-30, los avisos valen también para formularios de porcentajes sin suma; desde HU-10, los estilos del gráfico de tendencia y la letra guardada en el proyecto; desde F-A15, la lista de sugerencias de una casilla; desde F-A19, los subtotales y el total al agregar o editar un periodo; desde HU-34, los de "Comparar con otros valores"; desde F-A21, los estilos de las dos pestañas de "Proyección", los botones "Unidades" y "Ventas brutas" y el inicio del gráfico en lo proyectado; desde F-A22, los estilos de "Participación" y la suma por cuadro, con lo que falta o sobra | Estático | `web/static/web/css/estilos.css`, `web/static/web/js/principal.js` | IT-01 (TI-01.3), HU-13 (TI-13.2, F-A3), HU-30 (TI-30.1), HU-10 (TI-10.2, F-H3), F-A15, F-A18, F-A19, F-A21 y F-A22 (TI-00.6), HU-34 (TI-34.2) | 21/12/2026; modificado el 30/12/2026 |
 | Inicio de sesión, cierre de sesión e inicio (URL `login`, `logout`, `inicio`); desde HU-01 el inicio lleva a "Cambiar contraseña" si es temporal y muestra un aviso al gerente; desde F-A15, el inicio es un panel con números, accesos rápidos y las últimas empresas | Vista y plantilla | `web/urls.py`, `web/views.py`, `web/templates/web/login.html`, `web/templates/web/inicio.html` | IT-01 (TI-01.3), HU-01 (TI-01.5 y TI-01.6), F-A15 (TI-00.6) | 21/12/2026; modificado el 29/12/2026 |
 | Configuración de sesión (`LOGIN_URL`, `LOGIN_REDIRECT_URL`, `LOGOUT_REDIRECT_URL`) y rutas de la web | Configuración | `config/settings.py`, `config/urls.py` | IT-01 (TI-01.3) | 21/12/2026 |
 | Crear empresa con su "Presupuesto principal" (`crear_empresa`); desde HU-01 recibe `usuario` y, si es CONTADOR, le asigna la empresa | Servicio | `core/servicios.py` | HU-02 (TI-02.1), HU-01 (TI-01.5) | 21/12/2026; modificado el 24/12/2026 |
@@ -2236,8 +2236,8 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Validación de la participación manual (`validar_participacion_manual`) | Cálculo | `calculos/servicios.py` | HU-12 (TI-12.1) | 21/12/2026 |
 | Participación de un presupuesto, calculada o manual (`obtener_participacion`) | Servicio | `core/servicios.py` | HU-12 (TI-12.1) | 21/12/2026 |
 | Guardado de la participación manual (`guardar_participacion_manual`), que desde HU-13 reparte otra vez la proyección vigente | Servicio | `core/servicios.py` | HU-12 (TI-12.1), HU-13 (TI-13.2) | 21/12/2026; modificado el 24/12/2026 |
-| Formulario de participación manual (`ParticipacionForm`), con los campos agrupados en categorías y productos desde HU-13 (`grupo_categorias`, `grupos_productos`); desde HU-30, sus casillas salen de `_campo_porcentaje` | Formulario | `web/forms.py` | HU-12 (TI-12.2), HU-13 (TI-13.2, F-A3), HU-30 (TI-30.1) | 21/12/2026; modificado el 24/12/2026 |
-| Pantalla de participación (URL `participacion`), con la barra del modo en uso y el formulario en tarjetas desde HU-13; desde HU-33, el procedimiento señala la línea que recibe el remanente y los grupos sin ventas | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/participacion/participacion.html` | HU-12 (TI-12.2), HU-13 (TI-13.2, F-A3), HU-33 (TI-33.2) | 21/12/2026; modificado el 26/12/2026 |
+| Formulario de participación manual (`ParticipacionForm`), con los campos agrupados en categorías y productos desde HU-13 (`grupo_categorias`, `grupos_productos`); desde HU-30, sus casillas salen de `_campo_porcentaje`; desde F-A22, siguen el orden de la pantalla y `campo_por_corregir` dice dónde va el cursor | Formulario | `web/forms.py` | HU-12 (TI-12.2), HU-13 (TI-13.2, F-A3), HU-30 (TI-30.1), F-A22 (TI-00.6) | 21/12/2026; modificado el 30/12/2026 |
+| Pantalla de participación (URL `participacion`), que señala la línea que recibe el remanente y los grupos sin ventas (HU-33); desde F-A22, con tarjetas para elegir empresa, dos opciones fijas, tabla con barras, "Ver cómo se calculó" y la edición de los manuales con `&editar=1` | Vista y plantilla | `web/views.py`, `web/urls.py`, `participacion.html`, `empresas.html`, `editar.html`, `_encabezado.html`, `_opciones.html`, `_tabla.html`, `_como_se_calculo.html` y `_cuadro_porcentajes.html`, en `web/templates/web/participacion/` | HU-12 (TI-12.2), HU-13 (TI-13.2, F-A3), HU-33 (TI-33.2), F-A22 (TI-00.6) | 21/12/2026; modificado el 30/12/2026 |
 | Distribución de las unidades de un periodo en dos niveles, con remanente (`DistribucionInvalida`, `LineaReparto`, `distribuir`) | Cálculo | `calculos/servicios.py` | HU-13 (TI-13.1) | 24/12/2026 |
 | Servicio único de recálculo de la proyección vigente (`recalcular_presupuesto`); TI-14.2, TI-29.2 y TI-30.1 le agregan sus montos (las ventas brutas, desde HU-14; los descuentos y ventas netas, desde HU-29; el contado y crédito, desde HU-30) | Servicio | `core/servicios.py` | HU-13 (TI-13.2), HU-14 (TI-14.2), HU-29 (TI-29.2), HU-30 (TI-30.1) | 24/12/2026 |
 | Cambio entre participación calculada y manual, con recálculo (`cambiar_modo_participacion`) | Servicio | `core/servicios.py` | HU-13 (TI-13.2) | 24/12/2026 |
@@ -2352,7 +2352,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Datos para elegir una empresa, sin una consulta por empresa (`categorias_por_empresa`, `historial_por_empresa`, `precios_por_empresa`) | Servicio | `core/servicios.py` | F-A19 (TI-00.6) | 30/12/2026 |
 | Categorías que ya no admiten productos, leídas juntas (`categorias_con_datos_como_linea`) | Servicio | `core/servicios.py` | F-A19 (TI-00.6) | 30/12/2026 |
 | Totales y mejor periodo del historial, periodo anterior y nombre sugerido (`resumen_historial`, `periodo_anterior`, `sugerir_etiqueta`) | Servicio | `core/servicios.py` | F-A19 (TI-00.6) | 30/12/2026 |
-| Plantillas comunes de "Categorías y productos", "Historial de ventas", "Precios" y, para elegir empresa, "Proyección": elegir empresa, cabecera de categoría y casilla | Plantilla | `web/templates/web/empresas/elegir.html`, `web/templates/web/categorias/_cabecera.html`, `web/templates/web/_casilla.html` | F-A19 y F-A21 (TI-00.6) | 30/12/2026 |
+| Plantillas comunes de "Categorías y productos", "Historial de ventas", "Precios" y, para elegir empresa, "Proyección" y "Participación": elegir empresa, cabecera de categoría y casilla | Plantilla | `web/templates/web/empresas/elegir.html`, `web/templates/web/categorias/_cabecera.html`, `web/templates/web/_casilla.html` | F-A19, F-A21 y F-A22 (TI-00.6) | 30/12/2026 |
 | Pestaña "Gráficos", con los botones por categoría y producto (`GraficosFragment`), y lo elegido (`GraficosViewModel`, `Seleccion`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/graficos/`, `android/app/src/main/res/layout/fragment_graficos.xml`, `android/app/src/main/res/layout/boton_grafico.xml`, `android/app/src/main/res/values/textos_graficos.xml` | HU-23 (TI-23.1, TI-23.2) | 30/12/2026 |
 | Qué periodos cuentan como vendidos, sumas de una categoría o de un producto y diferencia con el último vendido (`yaVendidos`, `unidadesDe`, `ventasBrutasDe`, `Diferencia`) | Función (app) | `android/app/src/main/java/predicont/espoch/pantallas/comun/Periodos.kt` | HU-23 (TI-23.1) | 30/12/2026 |
 | Lo que se lee y se dibuja en la tendencia de la app (`tendencia`, `pregunta`, `motivoSinReparto`, `marcas`, `nombresQueSeVen`) | Función (app) | `android/app/src/main/java/predicont/espoch/pantallas/graficos/Tendencia.kt` | HU-23 (TI-23.1) | 30/12/2026 |
