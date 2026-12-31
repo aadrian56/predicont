@@ -1002,7 +1002,7 @@ Hecha el 24/12/2026. Pull request #37 (TI-29.1, TI-29.2, revisión y cierre). Fi
 
 TI-29.1 (Rosa): `aplicar_descuentos` en `calculos/servicios.py`; pruebas con CP-11 y CP-19 en `calculos/tests.py`.
 
-TI-29.2 (Rosa): descuentos y ventas netas dentro de `recalcular_presupuesto`, `obtener_descuentos` y `guardar_descuentos` en `core/servicios.py`; `DescuentosForm` en `web/forms.py`; pantalla "Descuentos" (`/descuentos/`) con su opción en el menú; descuentos de los Casos 1 y 2 en `fixtures/cargar_casos_prueba.py`; pruebas en `core/tests.py` y `web/tests.py`.
+TI-29.2 (Rosa): descuentos y ventas netas dentro de `recalcular_presupuesto`, `obtener_descuentos` y `guardar_descuentos` en `core/servicios.py`; `DescuentosForm` en `web/forms.py`; pantalla "Descuentos" (`/descuentos/`) con su opción en el menú; descuentos de los Casos 1 y 2 en `fixtures/cargar_casos_prueba.py`; pruebas en `core/tests.py` y `web/tests.py`. Desde F-A23 (TI-00.6), la empresa se elige con tarjetas y la pantalla tiene tres pestañas: "Descuentos", "Detalle por (periodo)" y "Comparar (periodos)".
 
 Funciones que usan las historias siguientes:
 
@@ -1016,10 +1016,10 @@ La fila del total de cada periodo de `DetalleProyeccion` lleva ahora `descuento`
 
 Decisiones al construir:
 - El descuento es por línea y periodo: cada producto, o la categoría si no tiene productos. Una categoría con productos no tiene descuento propio; su subtotal es la suma de sus productos.
-- Sin fila en `DescuentoLinea` el descuento es 0 %; por eso escribir 0 o dejar la casilla vacía borra la fila.
+- Sin fila en `DescuentoLinea` el descuento es 0 %; por eso escribir 0 o dejar la casilla vacía borra la fila. Desde F-A23, un 0 se ve como casilla vacía.
 - Los periodos de la pantalla son los de la proyección vigente; sin ella no hay formulario. Los descuentos de periodos fuera de la proyección se conservan y no se usan.
 - `recalcular_presupuesto` calcula ventas brutas y después descuentos y ventas netas; el contado y crédito (TI-30.1) va a continuación, donde está el comentario.
-- En `web/views.py`, `_filas_ventas_brutas` usa ahora `_filas_montos(periodos, campo)`, que también arma las tablas de descuentos y ventas netas.
+- En `web/views.py`, `_filas_ventas_brutas` usa ahora `_filas_montos(periodos, campo)`, que también arma las pestañas "Detalle" y "Comparar" de "Descuentos" (F-A23).
 - Sin modelos ni migraciones nuevas.
 
 ### HU-30 Ventas al contado y a crédito
@@ -1048,7 +1048,7 @@ Tareas de ingeniería:
 
 Hecha el 24/12/2026. Pull requests #33 (parte 1 de TI-30.1) y #38 (parte 2, revisión y cierre). Ficha: [HU-30](historias/HU-30.md).
 
-TI-30.1 (Anthony): `contado_credito` en `calculos/servicios.py`; `guardar_porcentaje_contado` y el contado y crédito dentro de `recalcular_presupuesto` en `core/servicios.py`; `ContadoForm` en `web/forms.py`; pantalla "Contado y crédito" (`/contado-credito/`) con su opción en el menú; pruebas con CP-12 y CP-19 en `calculos/tests.py`, `core/tests.py` y `web/tests.py`.
+TI-30.1 (Anthony): `contado_credito` en `calculos/servicios.py`; `guardar_porcentaje_contado` y el contado y crédito dentro de `recalcular_presupuesto` en `core/servicios.py`; `ContadoForm` en `web/forms.py`; pantalla "Contado y crédito" (`/contado-credito/`) con su opción en el menú; pruebas con CP-12 y CP-19 en `calculos/tests.py`, `core/tests.py` y `web/tests.py`. Desde F-A23 (TI-00.6), la empresa se elige con tarjetas y una barra muestra cómo se reparten las ventas netas.
 
 Funciones que usan las historias siguientes:
 
@@ -1555,7 +1555,7 @@ Criterios de aceptación:
 
 Además: también se marca al agregar una categoría o un producto. Cambiar solo la etiqueta de un periodo no marca, porque no cambia el cálculo. Si no hay proyección vigente, no se marca nada.
 
-El aviso sale en el historial, en "Proyección de unidades" y en el resumen, con un botón que lleva a proyectar otra vez. Pulsar "Proyectar y guardar" es la confirmación y quita la marca. Guardar un precio, un descuento, el % de contado o la participación no la quita.
+El aviso sale en el historial, en "Proyección de unidades", en el resumen y, desde F-A23, en "Descuentos" y "Contado y crédito", con un botón que lleva a proyectar otra vez. Pulsar "Proyectar y guardar" es la confirmación y quita la marca. Guardar un precio, un descuento, el % de contado o la participación no la quita.
 
 Si la proyección nueva tiene negativos, no se guarda: queda la anterior y el aviso sigue. Si al eliminar quedan menos de 5 periodos, no se puede proyectar, pero el último resultado se sigue viendo en "Proyección de unidades"; hoy esa pantalla solo muestra el error.
 
@@ -1576,7 +1576,7 @@ Hecha el 28/12/2026. Pull requests #66 (TI-31.1) y #67 (TI-31.2, revisión y cie
 
 TI-31.1 (Heidy): `_marcar_pendiente` en `core/servicios.py`, que usan los servicios que agregan, editan o eliminan periodos y los que crean categorías o productos; `guardar_proyeccion` quita la marca; `pendiente_recalculo` como `true` o `false` en `api/views.py` y `api/serializers.py`; pruebas con CP-27 en `core/tests.py` y `api/tests.py`.
 
-TI-31.2 (Heidy): aviso en `web/templates/web/proyeccion/_pendiente_recalculo.html`, que usan el historial, las dos pestañas de "Proyección" y "Resumen"; `_datos_vigente` en `web/views.py`, para ver el último resultado también con menos de 5 periodos; pruebas con CP-27 en `web/tests.py`.
+TI-31.2 (Heidy): aviso en `web/templates/web/proyeccion/_pendiente_recalculo.html`, que usan el historial, las dos pestañas de "Proyección", "Resumen" y, desde F-A23, "Descuentos" y "Contado y crédito"; `_datos_vigente` en `web/views.py`, para ver el último resultado también con menos de 5 periodos; pruebas con CP-27 en `web/tests.py`.
 
 Lo que usan las historias siguientes:
 
@@ -1586,7 +1586,7 @@ Lo que usan las historias siguientes:
 | `_marcar_pendiente(presupuestos)` (`core/servicios.py`) | Recibe una consulta y marca los presupuestos que tienen proyección vigente. Todo servicio nuevo que cambie el historial o las líneas, como el de HU-07, debe llamarla en la misma transacción |
 | `guardar_proyeccion` (`core/servicios.py`) | Es el único lugar que quita la marca. Si hay negativos no guarda nada, y la marca queda como estaba |
 | `pendiente_recalculo` (API) | `true` o `false` en `/proyeccion/`, `/presupuesto/` y `/resumen/`; ya nunca `null`. También es `true` al agregar una categoría o un producto, y HU-21 debe tenerlo en cuenta |
-| `_pendiente_recalculo.html` (`web/templates/web/proyeccion/`) | El aviso. Cada pantalla lo agrega con una línea `include`, y su vista le pasa `pendiente_recalculo` y `empresa`. Con `en_proyeccion=True` no lleva el botón para ir a proyectar. Con `en_calculo=True` dice que los números son los del historial de hoy |
+| `_pendiente_recalculo.html` (`web/templates/web/proyeccion/`) | El aviso. Cada pantalla lo agrega con una línea `include`, y su vista le pasa `pendiente_recalculo` y `empresa`. Con `en_proyeccion=True` no lleva el botón para ir a proyectar. Con `en_calculo=True` dice que los números son los del historial de hoy. Con `lineas_nuevas` ("Descuentos", F-A23) dice qué se agregó después de proyectar |
 | `_datos_vigente(presupuesto)` (`web/views.py`) | Lo que "Proyección de unidades" muestra de la proyección vigente, o `{}` si no hay. Ahora se ve también con menos de 5 periodos; HU-34 y HU-10 deben tenerlo en cuenta |
 
 Decisiones al construir:
@@ -2196,9 +2196,9 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Diagrama entidad-relación | Documentación | `docs/diagrama_er_predicont.jpg` | IT-01 (TI-01.2) | 20/12/2026 |
 | Plantilla base (bloques `titulo` y `contenido`); desde HU-10, ya no pide la letra a Google; desde F-A18, el aviso de estar viendo una empresa distinta de la fijada | Plantilla | `web/templates/web/base.html` | IT-01 (TI-01.3), HU-10 (TI-10.2, F-H3), F-A18 (TI-00.6) | 21/12/2026; modificado el 30/12/2026 |
 | Menú de la web ("Empresas" habilitada por HU-02, "Categorías y productos" por HU-03, "Historial de ventas" por HU-04, "Precios" por HU-05, "Proyección" por HU-08 y "Participación" agregada por HU-12; "Contado y crédito" por HU-30; "Descuentos" por HU-29; "Resumen" por HU-15; "Disponibilidad" por HU-28; desde HU-13, "Proyección" también se marca como activa en `proyeccion_unidades`; desde HU-01, las opciones de empresas solo para CONTADOR y SUPERADMIN, el rol debajo del nombre y la sección "Cuenta" con "Gerentes" y "Cambiar contraseña"; desde F-A15, un ícono en cada opción; desde F-A18, el cuadro de la empresa fijada, que abren directo las nueve opciones; desde F-A21, "Proyección" abre `proyeccion_unidades`) | Plantilla | `web/templates/web/_menu.html`, `web/templates/web/_icono.html` | IT-01 (TI-01.3), HU-02 (TI-02.1), HU-03 (TI-03.2), HU-04 (TI-04.1), HU-05 (TI-05.1), HU-08 (TI-08.3), HU-12 (TI-12.2), HU-13 (TI-13.2, F-A1), HU-30 (TI-30.1), HU-29 (TI-29.2), HU-01 (TI-01.5 y TI-01.6), HU-15 (TI-15.2), HU-28 (TI-28.2), F-A15, F-A18 y F-A21 (TI-00.6) | 21/12/2026; modificado el 30/12/2026 |
-| Estilos y script del menú; suma en vivo y avisos del formulario de participación, agregados por HU-13; desde HU-30, los avisos valen también para formularios de porcentajes sin suma; desde HU-10, los estilos del gráfico de tendencia y la letra guardada en el proyecto; desde F-A15, la lista de sugerencias de una casilla; desde F-A19, los subtotales y el total al agregar o editar un periodo; desde HU-34, los de "Comparar con otros valores"; desde F-A21, los estilos de las dos pestañas de "Proyección", los botones "Unidades" y "Ventas brutas" y el inicio del gráfico en lo proyectado; desde F-A22, los estilos de "Participación" y la suma por cuadro, con lo que falta o sobra | Estático | `web/static/web/css/estilos.css`, `web/static/web/js/principal.js` | IT-01 (TI-01.3), HU-13 (TI-13.2, F-A3), HU-30 (TI-30.1), HU-10 (TI-10.2, F-H3), F-A15, F-A18, F-A19, F-A21 y F-A22 (TI-00.6), HU-34 (TI-34.2) | 21/12/2026; modificado el 30/12/2026 |
+| Estilos y script del menú; suma en vivo y avisos del formulario de participación, agregados por HU-13; desde HU-30, los avisos valen también para formularios de porcentajes sin suma; desde HU-10, los estilos del gráfico de tendencia y la letra guardada en el proyecto; desde F-A15, la lista de sugerencias de una casilla; desde F-A19, los subtotales y el total al agregar o editar un periodo; desde HU-34, los de "Comparar con otros valores"; desde F-A21, los estilos de las dos pestañas de "Proyección", los botones "Unidades" y "Ventas brutas" y el inicio del gráfico en lo proyectado; desde F-A22, los estilos de "Participación" y la suma por cuadro, con lo que falta o sobra; desde F-A23, los estilos de "Descuentos" y "Contado y crédito" y el aviso de cambios sin guardar | Estático | `web/static/web/css/estilos.css`, `web/static/web/js/principal.js` | IT-01 (TI-01.3), HU-13 (TI-13.2, F-A3), HU-30 (TI-30.1), HU-10 (TI-10.2, F-H3), F-A15, F-A18, F-A19, F-A21, F-A22 y F-A23 (TI-00.6), HU-34 (TI-34.2) | 21/12/2026; modificado el 31/12/2026 |
 | Inicio de sesión, cierre de sesión e inicio (URL `login`, `logout`, `inicio`); desde HU-01 el inicio lleva a "Cambiar contraseña" si es temporal y muestra un aviso al gerente; desde F-A15, el inicio es un panel con números, accesos rápidos y las últimas empresas | Vista y plantilla | `web/urls.py`, `web/views.py`, `web/templates/web/login.html`, `web/templates/web/inicio.html` | IT-01 (TI-01.3), HU-01 (TI-01.5 y TI-01.6), F-A15 (TI-00.6) | 21/12/2026; modificado el 29/12/2026 |
-| Configuración de sesión (`LOGIN_URL`, `LOGIN_REDIRECT_URL`, `LOGOUT_REDIRECT_URL`) y rutas de la web | Configuración | `config/settings.py`, `config/urls.py` | IT-01 (TI-01.3) | 21/12/2026 |
+| Configuración de sesión (`LOGIN_URL`, `LOGIN_REDIRECT_URL`, `LOGOUT_REDIRECT_URL`) y rutas de la web; desde F-A23, hasta 10 000 casillas por envío (`DATA_UPLOAD_MAX_NUMBER_FIELDS`) | Configuración | `config/settings.py`, `config/urls.py` | IT-01 (TI-01.3), F-A23 (TI-00.6) | 21/12/2026; modificado el 31/12/2026 |
 | Crear empresa con su "Presupuesto principal" (`crear_empresa`); desde HU-01 recibe `usuario` y, si es CONTADOR, le asigna la empresa | Servicio | `core/servicios.py` | HU-02 (TI-02.1), HU-01 (TI-01.5) | 21/12/2026; modificado el 24/12/2026 |
 | Saber si una empresa tiene historial o proyecciones (`empresa_tiene_datos`) | Servicio | `core/servicios.py` | HU-02 (TI-02.2) | 21/12/2026 |
 | Formulario de empresa (`EmpresaForm`), con nombre sin repetir sin distinguir mayúsculas y tipo de periodo bloqueado con datos; desde HU-33, sugiere unidades de medida (`UNIDADES_SUGERIDAS`) | Formulario | `web/forms.py` | HU-02 (TI-02.1 y TI-02.2), HU-33 (TI-33.1) | 21/12/2026; modificado el 25/12/2026 |
@@ -2243,7 +2243,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Cambio entre participación calculada y manual, con recálculo (`cambiar_modo_participacion`) | Servicio | `core/servicios.py` | HU-13 (TI-13.2) | 24/12/2026 |
 | Proyección vigente de un presupuesto (`proyeccion_vigente`) | Servicio | `core/servicios.py` | HU-13 (TI-13.2) | 24/12/2026 |
 | Lectura del reparto por periodo y motivo si no lo hay (`obtener_distribucion`, `motivo_sin_reparto`) | Servicio | `core/servicios.py` | HU-13 (TI-13.2) | 24/12/2026 |
-| Casilla de un porcentaje en el formulario de participación; desde HU-30, también en el de contado | Plantilla | `web/templates/web/participacion/_campo_porcentaje.html` | HU-13 (TI-13.2, F-A3), HU-30 (TI-30.1) | 24/12/2026 |
+| Casilla de un porcentaje en el formulario de participación | Plantilla | `web/templates/web/participacion/_campo_porcentaje.html` | HU-13 (TI-13.2, F-A3) | 24/12/2026; modificado el 31/12/2026 |
 | Caso 3 en el script de casos de prueba | Datos de prueba | `fixtures/cargar_casos_prueba.py` | HU-13 (TI-13.2) | 24/12/2026 |
 | Ventas brutas de un periodo, con bloqueo por falta de precio (`DOS_DECIMALES`, `PrecioFaltante`, `ventas_brutas`) | Cálculo | `calculos/servicios.py` | HU-14 (TI-14.1) | 24/12/2026 |
 | Ventas brutas guardadas en `DetalleProyeccion` dentro del recálculo (`_calcular_ventas_brutas`, `_filas_por_linea_guardadas`) | Servicio | `core/servicios.py` | HU-14 (TI-14.2) | 24/12/2026 |
@@ -2252,8 +2252,8 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Descuentos y ventas netas de un periodo (`aplicar_descuentos`) | Cálculo | `calculos/servicios.py` | HU-29 (TI-29.1) | 24/12/2026 |
 | Descuentos y ventas netas guardados dentro del recálculo (`_calcular_descuentos`) | Servicio | `core/servicios.py` | HU-29 (TI-29.2) | 24/12/2026 |
 | Leer y guardar los descuentos por línea y periodo (`obtener_descuentos`, `guardar_descuentos`) | Servicio | `core/servicios.py` | HU-29 (TI-29.2) | 24/12/2026 |
-| Formulario de descuentos por línea y periodo (`DescuentosForm`) | Formulario | `web/forms.py` | HU-29 (TI-29.2) | 24/12/2026 |
-| Pantalla de descuentos y ventas netas (URL `descuentos`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/descuentos/descuentos.html` | HU-29 (TI-29.2) | 24/12/2026 |
+| Formulario de descuentos por línea y periodo (`DescuentosForm`); desde F-A23, agrupa las casillas por categoría y `cambios()` devuelve solo lo que cambió | Formulario | `web/forms.py` | HU-29 (TI-29.2), F-A23 (TI-00.6) | 24/12/2026; modificado el 31/12/2026 |
+| Pantalla de descuentos y ventas netas (URL `descuentos`); desde F-A23, con tarjetas para elegir empresa y las pestañas `vista=detalle` y `vista=comparar` | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/descuentos/` (`descuentos.html`, `empresas.html`, `_encabezado.html`, `_casillas.html`, `_ventas.html`, `_detalle.html`, `_comparar.html` y `_tabla_montos.html`) | HU-29 (TI-29.2), F-A23 (TI-00.6) | 24/12/2026; modificado el 31/12/2026 |
 | Descuentos de los Casos 1 y 2 en el script de casos de prueba | Datos de prueba | `fixtures/cargar_casos_prueba.py` | HU-29 (TI-29.2) | 24/12/2026 |
 | Modelos del Sprint 2: `Rol`, `PerfilUsuario`, `UsuarioEmpresa`, `DescuentoLinea` y los montos de `DetalleProyeccion` (`ventas_brutas`, `descuento`, `ventas_netas`, `contado`, `credito`) | Modelo | `core/models.py` | HU-01 (TI-01.4) | 24/12/2026 |
 | Migración del Sprint 2, con el perfil de los usuarios que ya existían | Migración | `core/migrations/0005_usuarios_descuentos_montos.py` | HU-01 (TI-01.4) | 24/12/2026 |
@@ -2270,8 +2270,8 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Contado y crédito de un periodo (`contado_credito`) | Cálculo | `calculos/servicios.py` | HU-30 (TI-30.1) | 24/12/2026 |
 | Guardar o quitar el porcentaje de contado (`guardar_porcentaje_contado`) | Servicio | `core/servicios.py` | HU-30 (TI-30.1) | 24/12/2026 |
 | Contado y crédito guardados dentro del recálculo (`_calcular_contado_credito`) | Servicio | `core/servicios.py` | HU-30 (TI-30.1) | 24/12/2026 |
-| Formulario del porcentaje de contado (`ContadoForm`) y casilla de porcentaje común a los formularios (`_campo_porcentaje`) | Formulario | `web/forms.py` | HU-30 (TI-30.1) | 24/12/2026 |
-| Pantalla de contado y crédito (URL `contado_credito`), con su tabla por periodo (`_tabla_contado`, `_monto_o_vacio`) | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/contado/contado_credito.html` | HU-30 (TI-30.1) | 24/12/2026 |
+| Formulario del porcentaje de contado (`ContadoForm`), casilla de porcentaje común a los formularios (`_campo_porcentaje`) y el porcentaje como se escribe (`escribir_porcentaje`, F-A23) | Formulario | `web/forms.py` | HU-30 (TI-30.1), F-A23 (TI-00.6) | 24/12/2026; modificado el 31/12/2026 |
+| Pantalla de contado y crédito (URL `contado_credito`), con su tabla por periodo (`_tabla_contado`, `_monto_o_vacio`); desde F-A23, con tarjetas para elegir empresa y una barra del reparto | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/contado/` (`contado_credito.html`, `empresas.html` y `_reparto.html`) | HU-30 (TI-30.1), F-A23 (TI-00.6) | 24/12/2026; modificado el 31/12/2026 |
 | Autenticación por token (`REST_FRAMEWORK`, `SIMPLE_JWT`) y rutas de la API bajo `api/` | Configuración | `config/settings.py`, `config/urls.py`, `api/urls.py` | HU-18 (TI-18.1) | 24/12/2026 |
 | Iniciar y renovar sesión (`POST /api/sesion/` y `/api/sesion/renovar/`) | Endpoint | `api/views.py` | HU-18 (TI-18.1) | 24/12/2026 |
 | Sin tokens con contraseña temporal (`IniciarSesionSerializer`, `AVISO_CLAVE_TEMPORAL`); desde HU-35 no recorta los espacios de la contraseña (`_SesionSerializer`) | Serializador | `api/serializers.py` | HU-18 (TI-18.2), HU-35 (TI-35.1, F-R1) | 24/12/2026; modificado el 28/12/2026 |
@@ -2310,7 +2310,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Alerta de los periodos en los que falta disponibilidad, para "Disponibilidad" y "Resumen" (`_faltantes`, `_texto_faltan`) | Vista y plantilla | `web/views.py`, `web/templates/web/resumen/_disponibilidad.html` | HU-28 (TI-28.2) | 28/12/2026 |
 | Disponibilidad de los Casos 1 y 2 en el script de casos de prueba | Datos de prueba | `fixtures/cargar_casos_prueba.py` | HU-28 (TI-28.2) | 28/12/2026 |
 | Marca de proyección pendiente de recalcular (`_marcar_pendiente`, que escribe `Presupuesto.pendiente_recalculo`) | Servicio | `core/servicios.py` | HU-31 (TI-31.1) | 28/12/2026 |
-| Aviso de recálculo, para el historial, las dos pestañas de "Proyección" y "Resumen" | Plantilla | `web/templates/web/proyeccion/_pendiente_recalculo.html` | HU-31 (TI-31.2), F-A21 (TI-00.6) | 28/12/2026; modificado el 30/12/2026 |
+| Aviso de recálculo, para el historial, las dos pestañas de "Proyección", "Resumen", "Descuentos" y "Contado y crédito" | Plantilla | `web/templates/web/proyeccion/_pendiente_recalculo.html` | HU-31 (TI-31.2), F-A21 y F-A23 (TI-00.6) | 28/12/2026; modificado el 31/12/2026 |
 | Datos de la proyección vigente para "Proyección de unidades" (`_datos_vigente`); desde HU-10, también los del gráfico; desde HU-34, también los de la comparación; desde F-A21, también las tarjetas y la lista por periodo | Vista | `web/views.py` | HU-31 (TI-31.2), HU-10 (TI-10.2), HU-34 (TI-34.2), F-A21 (TI-00.6) | 28/12/2026; modificado el 30/12/2026 |
 | Proyecto Android, con el identificador `predicont.espoch`, versiones fijas, Java 21 y Android 8.0 (API 26) como mínimo | Estructura (app) | `android/`, `android/gradle/libs.versions.toml`, `android/app/build.gradle.kts` | HU-20 (TI-20.1), HU-21 (TI-21.1) | 28/12/2026 |
 | Dirección de la API (`BuildConfig.URL_API`): la de la PC al desarrollar y la de Render en el APK final (`urlApiRender`, vacía hasta IT-02) | Configuración (app) | `android/app/build.gradle.kts`, `android/gradle.properties`, `android/app/src/debug/` | HU-20 (TI-20.1) | 28/12/2026 |
@@ -2352,7 +2352,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Datos para elegir una empresa, sin una consulta por empresa (`categorias_por_empresa`, `historial_por_empresa`, `precios_por_empresa`) | Servicio | `core/servicios.py` | F-A19 (TI-00.6) | 30/12/2026 |
 | Categorías que ya no admiten productos, leídas juntas (`categorias_con_datos_como_linea`) | Servicio | `core/servicios.py` | F-A19 (TI-00.6) | 30/12/2026 |
 | Totales y mejor periodo del historial, periodo anterior y nombre sugerido (`resumen_historial`, `periodo_anterior`, `sugerir_etiqueta`) | Servicio | `core/servicios.py` | F-A19 (TI-00.6) | 30/12/2026 |
-| Plantillas comunes de "Categorías y productos", "Historial de ventas", "Precios" y, para elegir empresa, "Proyección" y "Participación": elegir empresa, cabecera de categoría y casilla | Plantilla | `web/templates/web/empresas/elegir.html`, `web/templates/web/categorias/_cabecera.html`, `web/templates/web/_casilla.html` | F-A19, F-A21 y F-A22 (TI-00.6) | 30/12/2026 |
+| Plantillas comunes de "Categorías y productos", "Historial de ventas", "Precios" y, para elegir empresa, "Proyección", "Participación", "Descuentos" y "Contado y crédito": elegir empresa, cabecera de categoría y casilla | Plantilla | `web/templates/web/empresas/elegir.html`, `web/templates/web/categorias/_cabecera.html`, `web/templates/web/_casilla.html` | F-A19, F-A21, F-A22 y F-A23 (TI-00.6) | 30/12/2026; modificado el 31/12/2026 |
 | Pestaña "Gráficos", con los botones por categoría y producto (`GraficosFragment`), y lo elegido (`GraficosViewModel`, `Seleccion`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/graficos/`, `android/app/src/main/res/layout/fragment_graficos.xml`, `android/app/src/main/res/layout/boton_grafico.xml`, `android/app/src/main/res/values/textos_graficos.xml` | HU-23 (TI-23.1, TI-23.2) | 30/12/2026 |
 | Qué periodos cuentan como vendidos, sumas de una categoría o de un producto y diferencia con el último vendido (`yaVendidos`, `unidadesDe`, `ventasBrutasDe`, `Diferencia`) | Función (app) | `android/app/src/main/java/predicont/espoch/pantallas/comun/Periodos.kt` | HU-23 (TI-23.1) | 30/12/2026 |
 | Lo que se lee y se dibuja en la tendencia de la app (`tendencia`, `pregunta`, `motivoSinReparto`, `marcas`, `nombresQueSeVen`) | Función (app) | `android/app/src/main/java/predicont/espoch/pantallas/graficos/Tendencia.kt` | HU-23 (TI-23.1) | 30/12/2026 |
