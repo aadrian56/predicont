@@ -1,0 +1,25 @@
+{# "Ver cómo se calculó" (HU-12, HU-33 y F-A22): la división de cada línea, solo en Calculados. #}
+<details class="cuadro-periodos tendencia-valores calculo-participacion">
+    <summary>Ver cómo se calculó</summary>
+    <p>Participación = {{ empresa.unidad_medida }} de la línea ÷ {{ empresa.unidad_medida }} de su grupo. En cada grupo, la última línea con ventas recibe 100 % menos la suma de las demás.</p>
+    <div class="tendencia-marco" tabindex="0" role="group" aria-label="Cómo se calculó la participación">
+        <table class="tabla tabla-lineas tabla-participacion">
+            <thead>
+                <tr>
+                    <th scope="col">Línea</th>
+                    <th scope="col" class="celda-numero">División</th>
+                    <th scope="col" class="celda-numero">Participación</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for fila in filas %}
+                <tr class="{% if fila.es_producto %}fila-producto{% else %}fila-categoria{% endif %}">
+                    <th scope="row"><span>{{ fila.nombre }}</span>{% if fila.ultima %} <small>Recibe 100 % menos la suma de las demás</small>{% endif %}</th>
+                    <td class="celda-numero">{% if fila.sin_ventas %}Sin ventas{% else %}{{ fila.unidades }} ÷ {{ fila.unidades_grupo }}{% endif %}</td>
+                    <td class="celda-numero">{{ fila.porcentaje }} %</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</details>

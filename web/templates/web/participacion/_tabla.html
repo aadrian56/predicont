@@ -1,0 +1,41 @@
+{% comment %}
+"Por categoría y producto" (F-A22). Las unidades solo salen en Calculados y "Editar" solo en Manuales.
+Las barras son un dibujo del porcentaje, que ya está escrito al lado: en un celular no salen.
+{% endcomment %}
+<section class="cuadro-periodos" aria-labelledby="titulo-participacion">
+    <div class="cabecera-lineas">
+        <h2 id="titulo-participacion">Por categoría y producto</h2>
+        {% if manual %}<a class="boton boton-secundario boton-editar" href="{{ url_editar }}">Editar</a>{% endif %}
+    </div>
+    <p>Cada categoría, sobre el total. Cada producto, dentro de su categoría.</p>
+    <div class="deslizable" tabindex="0" role="group" aria-label="Participación por categoría y producto">
+        <table class="tabla tabla-lineas tabla-participacion">
+            <thead>
+                <tr>
+                    <th scope="col">Categoría</th>
+                    {% if not manual %}<th scope="col" class="celda-numero">{{ empresa.unidad_medida|capfirst }}</th>{% endif %}
+                    <td class="celda-barra" aria-hidden="true"></td>
+                    <th scope="col" class="celda-numero">Participación</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for fila in filas %}
+                <tr class="{% if fila.es_producto %}fila-producto{% else %}fila-categoria{% endif %}">
+                    <th scope="row"><span>{{ fila.nombre }}</span></th>
+                    {% if not manual %}<td class="celda-numero">{{ fila.unidades }}</td>{% endif %}
+                    <td class="celda-barra" aria-hidden="true"><span><span style="width: {{ fila.ancho }}%"></span></span></td>
+                    <td class="celda-numero">{{ fila.porcentaje }} %</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            <tfoot>
+                <tr>
+                    <th scope="row">Total</th>
+                    {% if not manual %}<td class="celda-numero">{{ total_unidades }}</td>{% endif %}
+                    <td class="celda-barra" aria-hidden="true"></td>
+                    <td class="celda-numero">{{ total }} %</td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+</section>

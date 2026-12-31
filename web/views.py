@@ -36,6 +36,7 @@ from calculos.servicios import (
     serie_total,
     ultima_con_ventas,
     validar_historial,
+    validar_participacion_manual,
     valores_tendencia,
 )
 from core.models import Categoria, Presupuesto, Proyeccion, Rol, TipoPeriodo, UsuarioEmpresa
@@ -1166,23 +1167,30 @@ CIEN = Decimal('100')
 DOS_DECIMALES = Decimal('0.01')
 
 
+def _porcentaje(fraccion):
+    """De la fraccion guardada (0,4550) al porcentaje que se muestra (45,50)."""
+    return (fraccion * CIEN).quantize(DOS_DECIMALES, rounding=ROUND_HALF_UP)
+
+
 def _fila_participacion(nombre, dato, ultima, es_producto):
-    """Una fila del procedimiento, con las unidades y el porcentaje listos para mostrar."""
+    """Una fila de la tabla y del procedimiento, con las unidades y el porcentaje listos para mostrar."""
+    porcentaje = _porcentaje(dato['participacion'])
     return {
         'nombre': nombre,
         'unidades': _sin_decimales(dato['unidades']),
         'unidades_grupo': _sin_decimales(dato['unidades_grupo']),
         # Se decide con el número: en la plantilla, el texto '0' no cuenta como vacío.
         'sin_ventas': not dato['unidades_grupo'],
-        'porcentaje': (dato['participacion'] * CIEN).quantize(DOS_DECIMALES, rounding=ROUND_HALF_UP),
-        'manual': dato['origen'] == Presupuesto.ModoParticipacion.MANUAL,
+        'porcentaje': porcentaje,
+        # El ancho de la barra va en el CSS, que solo entiende el punto decimal.
+        'ancho': str(porcentaje),
         'ultima': ultima,
         'es_producto': es_producto,
     }
 
 
 def _filas_participacion(resultado):
-    """Filas del procedimiento. ultima marca la que recibe el remanente de su grupo (HU-33)."""
+    """Filas de la tabla y del procedimiento. ultima marca la que recibe el remanente de su grupo (HU-33)."""
     filas = []
     ultima = ultima_con_ventas([dato['unidades'] for dato in resultado])
     for i, dato in enumerate(resultado):
@@ -1196,16 +1204,56 @@ def _filas_participacion(resultado):
     return filas
 
 
-def _iniciales_participacion(resultado):
+def _nombre_campo(categoria, producto=None):
+    """El nombre de la casilla de una linea en ParticipacionForm."""
+    return f'porcentaje_{categoria.id}_{producto.id if producto else 0}'
+
+
+def _iniciales_calculados(resultado):
+    """Las casillas con lo calculado. Un grupo sin ventas queda vacio: su 0 % no sale de ninguna venta."""
     iniciales = {}
     for dato in resultado:
-        categoria = dato['categoria']
-        iniciales[f'porcentaje_{categoria.id}_0'] = dato['participacion'] * CIEN
-        for producto in dato['productos']:
-            iniciales[f"porcentaje_{categoria.id}_{producto['producto'].id}"] = (
-                producto['participacion'] * CIEN
-            )
-    return {campo: valor.quantize(DOS_DECIMALES, rounding=ROUND_HALF_UP) for campo, valor in iniciales.items()}
+        lineas = [(dato['categoria'], None, dato)]
+        lineas += [(dato['categoria'], producto['producto'], producto) for producto in dato['productos']]
+        for categoria, producto, linea in lineas:
+            if linea['unidades_grupo']:
+                iniciales[_nombre_campo(categoria, producto)] = _porcentaje(linea['participacion'])
+    return iniciales
+
+
+def _iniciales_guardados(categorias, guardados):
+    """Las casillas con los manuales guardados; queda vacia la linea que no tiene el suyo."""
+    return {
+        _nombre_campo(categoria, producto): _porcentaje(guardados[clave])
+        for categoria in categorias
+        for producto in [None, *categoria.productos.all()]
+        if (clave := (categoria.id, producto.id if producto else None)) in guardados
+    }
+
+
+def _motivo_para_corregir(categorias, guardados):
+    """Por que los manuales guardados ya no sirven, o None si sirven (F-A22).
+
+    Pasa al agregar o borrar una categoria o un producto despues de guardarlos.
+    Se revisa aqui porque cambiar_modo_participacion solo lo nota si hay una
+    proyeccion que repartir. guardados va de (categoria_id, producto_id o None) a la fraccion.
+    """
+    grupos = [('', [(categoria.nombre, (categoria.id, None)) for categoria in categorias])]
+    for categoria in categorias:
+        productos = [(p.nombre, (categoria.id, p.id)) for p in categoria.productos.all()]
+        if productos:
+            grupos.append((f'Productos de «{categoria.nombre}»: ', productos))
+    faltan = [
+        f'«{nombre}»' for _, lineas in grupos for nombre, clave in lineas if clave not in guardados
+    ]
+    if faltan:
+        return f"Falta el porcentaje de {', '.join(faltan)}."
+    for inicio, lineas in grupos:
+        try:
+            validar_participacion_manual([guardados[clave] for _, clave in lineas])
+        except ParticipacionInvalida as error:
+            return f'{inicio}{error}'
+    return None
 
 
 def _mensaje_modo(presupuesto, texto):
@@ -1215,22 +1263,45 @@ def _mensaje_modo(presupuesto, texto):
     return texto
 
 
+def _elegir_empresa_participacion(request):
+    """Las tarjetas para elegir empresa: que porcentajes usa, o que le falta el historial (F-A22)."""
+    empresas = list(empresas_visibles(request.user).order_by('nombre'))
+    manuales = set(
+        Presupuesto.objects.filter(
+            empresa__in=empresas,
+            nombre=PRESUPUESTO_PRINCIPAL,
+            modo_participacion=Presupuesto.ModoParticipacion.MANUAL,
+        ).values_list('empresa_id', flat=True)
+    )
+    tarjetas = _tarjetas_historial(empresas)
+    for tarjeta in tarjetas:
+        tarjeta['manual'] = tarjeta['empresa'].pk in manuales
+    return render(request, 'web/participacion/empresas.html', {'tarjetas': tarjetas})
+
+
 @acceso_contador
 def participacion(request):
+    """Los porcentajes que usa el presupuesto, calculados o manuales (HU-12 y F-A22).
+
+    Con &editar=1 abre el formulario de los manuales; un envio con errores tambien
+    vuelve a el. Editar no cambia nada hasta guardar.
+    """
     empresa_id = request.GET.get('empresa')
     if empresa_id is None:
         if request.empresa_fijada:
             return _abrir_empresa('participacion', request.empresa_fijada)
-        empresas = empresas_visibles(request.user).order_by('nombre')
-        return render(
-            request, 'web/participacion/participacion.html', {'empresa': None, 'empresas': empresas}
-        )
+        return _elegir_empresa_participacion(request)
     if not empresa_id.isdigit():
         raise Http404('Empresa no válida.')
     empresa = get_object_or_404(empresas_visibles(request.user), pk=int(empresa_id))
     presupuesto = empresa.presupuestos.get(nombre='Presupuesto principal')
     categorias = empresa.categorias.prefetch_related('productos')
     url = f"{reverse('participacion')}?empresa={empresa.pk}"
+    url_editar = f'{url}&editar=1'
+    guardados = {
+        (fila.categoria_id, fila.producto_id): fila.porcentaje
+        for fila in presupuesto.participaciones_manuales.all()
+    }
     form = None
 
     if request.method == 'POST':
@@ -1247,11 +1318,15 @@ def participacion(request):
                     request, _mensaje_modo(presupuesto, 'Ahora usas la participación calculada.')
                 )
             return redirect(url)
-        if accion == 'usar_manual' and presupuesto.participaciones_manuales.exists():
+        if accion == 'usar_manual':
+            if not guardados or _motivo_para_corregir(categorias, guardados):
+                # No hay con que cambiar: se abre la edicion, que dice el motivo, y el modo sigue igual.
+                return redirect(url_editar)
             try:
                 cambiar_modo_participacion(presupuesto, Presupuesto.ModoParticipacion.MANUAL)
             except ParticipacionInvalida as error:
                 messages.error(request, f'No se cambió la participación. {error}')
+                return redirect(url_editar)
             except CifrasDemasiadoGrandes:
                 messages.error(request, f'No se cambió la participación: {CIFRAS_GRANDES}')
             else:
@@ -1281,24 +1356,33 @@ def participacion(request):
                     )
                     return redirect(url)
 
+    manual = presupuesto.modo_participacion == Presupuesto.ModoParticipacion.MANUAL
+    motivo = _motivo_para_corregir(categorias, guardados) if manual or guardados else None
     try:
         resultado = obtener_participacion(presupuesto)
         error_lectura = None
     except ParticipacionInvalida as error:
         resultado = []
         error_lectura = str(error)
+    contexto = {'empresa': empresa, 'url': url, 'url_editar': url_editar, 'manual': manual, 'motivo': motivo}
 
-    if form is None:
-        form = ParticipacionForm(categorias, initial=_iniciales_participacion(resultado))
+    if categorias and (form is not None or request.GET.get('editar') == '1'):
+        if form is None:
+            form = ParticipacionForm(categorias, initial=(
+                _iniciales_guardados(categorias, guardados) if guardados else _iniciales_calculados(resultado)
+            ))
+        return render(request, 'web/participacion/editar.html', {**contexto, 'form': form})
 
-    contexto = {
-        'empresa': empresa,
-        'manual': presupuesto.modo_participacion == Presupuesto.ModoParticipacion.MANUAL,
-        'filas': _filas_participacion(resultado),
-        'error_lectura': error_lectura,
-        'form': form,
-        'hay_manual_guardada': presupuesto.participaciones_manuales.exists(),
-    }
+    contexto.update(
+        sin_categorias=not categorias,
+        hay_guardados=bool(guardados),
+        # Con los manuales incompletos no hay tabla: su suma no seria 100 %.
+        filas=[] if manual and motivo else _filas_participacion(resultado),
+        error_lectura=error_lectura,
+        sin_ventas=not any(dato['unidades'] for dato in resultado),
+        total_unidades=_sin_decimales(sum(dato['unidades'] for dato in resultado)),
+        total=_porcentaje(sum((dato['participacion'] for dato in resultado), Decimal('0'))),
+    )
     return render(request, 'web/participacion/participacion.html', contexto)
 
 

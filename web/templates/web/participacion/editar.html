@@ -1,0 +1,74 @@
+{% extends "web/base.html" %}
+{# Escribir los porcentajes manuales (HU-12 y F-A22): ?empresa=<id>&editar=1. Nada cambia hasta guardar. #}
+
+{% block titulo %}Porcentajes manuales de {{ empresa.nombre }} | Predicont{% endblock %}
+
+{% block ruta %}Participación{% endblock %}
+
+{% block contenido %}
+
+{% include "web/participacion/_encabezado.html" %}
+
+{% if motivo and not form.is_bound %}
+    <div class="aviso aviso-advertencia" role="status">
+        <span class="aviso-icono" aria-hidden="true">!</span>
+        <div>
+            <strong>Los porcentajes manuales ya no sirven.</strong>
+            {{ motivo }}
+        </div>
+    </div>
+{% endif %}
+
+<form method="post" novalidate data-porcentajes>
+    {% csrf_token %}
+
+    {# La suma de cada tarjeta y los avisos antes de guardar los hace principal.js; el servidor valida siempre. #}
+    <div class="seccion-participacion">
+        {% if form.non_field_errors %}
+            <div class="mensajes">
+                <div class="aviso aviso-error" role="alert">
+                    {% for error in form.non_field_errors %}{{ error }}{% endfor %}
+                </div>
+            </div>
+        {% endif %}
+        <h2 class="titulo-seccion" id="titulo-categorias">Categorías</h2>
+        <p class="descripcion-pagina">Cuánto representa cada una en las ventas de la empresa. Deben sumar 100 %.</p>
+        <div class="tarjeta" role="group" aria-labelledby="titulo-categorias" data-suma-grupo>
+            <div class="rejilla-porcentajes">
+                {% for campo in form.grupo_categorias %}
+                    {% include "web/participacion/_campo_porcentaje.html" %}
+                {% endfor %}
+            </div>
+            <div class="suma-porcentajes" data-suma-total aria-live="polite" hidden></div>
+        </div>
+    </div>
+
+    {% if form.grupos_productos %}
+        <div class="seccion-participacion">
+            <h2 class="titulo-seccion">Productos de cada categoría</h2>
+            <p class="descripcion-pagina">Cómo se reparte cada categoría entre sus productos. Cada tarjeta debe sumar 100 %.</p>
+            <div class="rejilla-porcentajes">
+                {% for grupo in form.grupos_productos %}
+                    <div class="tarjeta" role="group" aria-labelledby="titulo-productos-{{ forloop.counter }}" data-suma-grupo>
+                        <h3 id="titulo-productos-{{ forloop.counter }}">{{ grupo.nombre }}</h3>
+                        <div class="rejilla-porcentajes">
+                            {% for campo in grupo.campos %}
+                                {% include "web/participacion/_campo_porcentaje.html" %}
+                            {% endfor %}
+                        </div>
+                        <div class="suma-porcentajes" data-suma-total aria-live="polite" hidden></div>
+                    </div>
+                {% endfor %}
+            </div>
+        </div>
+    {% endif %}
+
+    <div class="acciones-participacion">
+        <button type="submit" name="accion" value="guardar_manual" class="boton" data-guardar-porcentajes>Guardar participación manual</button>
+        <a class="boton boton-secundario" href="{{ url }}">Cancelar</a>
+        {% if not manual %}<span class="descripcion-pagina">Al guardar, dejarás de usar la participación calculada.</span>{% endif %}
+        <span class="error-campo" data-pendientes aria-live="polite"></span>
+    </div>
+</form>
+
+{% endblock %}
