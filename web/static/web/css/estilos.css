@@ -435,16 +435,6 @@ a.menu-opcion:not(.activa):hover {
     margin: 26px 0;
 }
 
-/* ---------- Rejillas ---------- */
-
-.rejilla {
-    display: grid;
-    gap: 16px;
-}
-
-.rejilla-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.rejilla-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-
 /* ---------- Tarjetas y bloques ---------- */
 
 .tarjeta {
@@ -453,12 +443,6 @@ a.menu-opcion:not(.activa):hover {
     border-radius: var(--radio);
     padding: 20px;
     box-shadow: var(--sombra);
-}
-
-.tarjeta h3 {
-    font-size: 14px;
-    font-weight: 700;
-    margin-bottom: 6px;
 }
 
 .tarjeta p {
@@ -474,16 +458,6 @@ a.menu-opcion:not(.activa):hover {
     color: var(--blanco);
     border-radius: var(--radio-grande);
     padding: 34px 36px;
-}
-
-.bloque-oscuro .antetitulo {
-    color: var(--amarillo);
-}
-
-.bloque-oscuro h2 {
-    font-size: 24px;
-    font-weight: 700;
-    margin-bottom: 8px;
 }
 
 .bloque-oscuro p {
@@ -915,14 +889,6 @@ a:focus-visible {
 
 .calculo-participacion > p {
     margin: 0 22px 10px;
-}
-
-.seccion-participacion {
-    margin-top: 28px;
-}
-
-.seccion-participacion > .tabla-contenedor {
-    margin-top: 10px;
 }
 
 /* Editar los manuales: un cuadro por grupo. Los de una misma fila terminan a la misma altura. */
@@ -1703,8 +1669,94 @@ html:has(.con-cambios) {
     gap: 2px 12px;
 }
 
-.tabla .fila-elegida > td {
+/* El nombre del periodo no se mueve al deslizar la tabla; uno largo pasa a otra línea. */
+.tabla.tabla-resumen tr > :first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--blanco);
+}
+
+.tabla-resumen tbody th {
+    min-width: clamp(108px, 30vw, 130px);
+    overflow-wrap: anywhere;
+}
+
+.tabla-resumen .celda-numero {
+    white-space: nowrap;
+}
+
+.tabla.tabla-resumen tr.fila-elegida > * {
     background: var(--amarillo-claro);
+}
+
+.respaldo-resumen {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px 28px;
+    margin-top: 14px;
+}
+
+.respaldo-resumen h3 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 26px;
+    font-size: 16px;
+}
+
+.respaldo-resumen h3 > span:last-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.respaldo-resumen :is(p, li) {
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--texto-suave);
+}
+
+.respaldo-resumen p {
+    margin-top: 8px;
+}
+
+.respaldo-resumen ul {
+    list-style: none;
+}
+
+.respaldo-resumen .regla-falla {
+    font-weight: 700;
+    color: var(--error);
+}
+
+.marca-respaldo {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: var(--naranja-fondo);
+    color: var(--naranja);
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.marca-bien {
+    background: var(--exito-fondo);
+    color: var(--exito);
+}
+
+.marca-error {
+    background: var(--error-fondo);
+    color: var(--error);
+}
+
+.marca-respaldo .icono {
+    width: 15px;
+    height: 15px;
+    stroke-width: 2.6;
 }
 
 /* Las barras crecen una sola vez, al abrir. Quien pide menos movimiento las ve quietas. */
@@ -1859,15 +1911,15 @@ html:has(.con-cambios) {
 /* ---------- Tablas ---------- */
 
 /* Separación entre bloques seguidos: un título va lejos de lo de arriba y cerca de lo suyo. */
-:is(.tabla-contenedor, .tarjeta, .aviso) + :is(h2, h3) {
+:is(.tarjeta, .aviso) + :is(h2, h3) {
     margin-top: 28px;
 }
 
-:is(h2, h3, .descripcion-pagina) + :is(.tabla-contenedor, .aviso, .rejilla) {
+:is(h2, h3, .descripcion-pagina) + .aviso {
     margin-top: 10px;
 }
 
-:is(.tabla-contenedor, .tarjeta, .aviso) + :is(.tabla-contenedor, .aviso, form, p, button) {
+:is(.tarjeta, .aviso) + :is(.aviso, form, p, button) {
     margin-top: 16px;
 }
 
@@ -1876,14 +1928,6 @@ html:has(.con-cambios) {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-}
-
-.tabla-contenedor {
-    background: var(--blanco);
-    border: 1px solid var(--borde);
-    border-radius: var(--radio);
-    padding: 16px;
-    overflow-x: auto;
 }
 
 .tabla {
@@ -1917,9 +1961,6 @@ html:has(.con-cambios) {
     white-space: nowrap;
 }
 
-.tabla .fila-total td {
-    font-weight: 700;
-}
 
 /* ---------- Gráfico de tendencia (HU-10) ---------- */
 
@@ -3951,6 +3992,12 @@ p.cuadro-calculo {
     }
 }
 
+@media (min-width: 768px) {
+    .respaldo-resumen {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
 /* De 4 a 6 meses con su nombre completo no entran en una pantalla mediana. */
 @media (max-width: 1099px) {
     .varios-periodos .mes-largo {
@@ -4178,10 +4225,6 @@ p.cuadro-calculo {
     .atajos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-@media (max-width: 1000px) {
-    .rejilla-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
 @media (max-width: 900px) {
     /* Menú lateral como panel desplegable */
     .menu-lateral {
@@ -4318,8 +4361,6 @@ p.cuadro-calculo {
         padding: 0 8px;
     }
 
-    .rejilla-2,
-    .rejilla-4,
     .atajos {
         grid-template-columns: 1fr;
     }

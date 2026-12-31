@@ -435,7 +435,7 @@ def _suma_de_cuadrados(valor):
 
 
 def _datos_confiabilidad(r2, nivel):
-    """Lo que muestra _confiabilidad.html: el R² con 4 decimales, el nivel y sus límites.
+    """Lo que muestran "Resumen" y las dos pestañas de "Proyección": el R² con 4 decimales, el nivel y sus límites.
 
     r2 es None si no aplica. nivel es None si la proyección se guardó antes de
     HU-11 (confiabilidad_guardada). Los límites son los de calculos.
@@ -1940,11 +1940,11 @@ def _datos_resumen(empresa, presupuesto, vigente):
     )
 
 
-# Lo de arriba de "Resumen" (F-A24): el panel, su gráfico y las tarjetas. No está en el reporte.
+# Lo que "Resumen" muestra con su propio diseño (F-A24): panel, tarjetas y respaldo. El reporte no lo usa.
 
 VENDIDOS_EN_RESUMEN = 6  # Los últimos periodos vendidos que entran en el gráfico.
 BARRAS_CON_NUMERO = 12  # Con más barras, los números no van encima.
-CATEGORIAS_EN_RESUMEN = 5  # Las demás se suman en "Otras".
+BARRAS_CATEGORIAS = 4  # Con más categorías salen las 3 mayores y "Otras", para que la tarjeta no crezca.
 # Anchos del gráfico, en píxeles, desde los que entran sus números o todos sus nombres (estilos.css).
 ANCHOS_GRAFICO_RESUMEN = (240, 280, 340, 400, 500, 600)
 LETRA_GRAFICO_RESUMEN = 8  # Lo que ocupa una letra, aproximado.
@@ -2074,7 +2074,7 @@ def _categorias_resumen(usados, campo):
     """Lo que vende cada categoría, de mayor a menor, con su barra (F-A24).
 
     El orden conserva el de las categorías si hay un empate, igual que la
-    categoría líder. Con muchas, las demás se suman en "Otras".
+    categoría líder. Si no entran todas, las menores se suman en "Otras".
     """
     formato = _sin_decimales if campo == 'unidades' else _monto
     filas = sorted(
@@ -2084,9 +2084,9 @@ def _categorias_resumen(usados, campo):
         ),
         key=lambda fila: fila[1], reverse=True,
     )
-    resto = filas[CATEGORIAS_EN_RESUMEN:]
-    if resto:
-        filas = [*filas[:CATEGORIAS_EN_RESUMEN], (f'Otras ({len(resto)})', sum(v for _, v in resto))]
+    if len(filas) > BARRAS_CATEGORIAS:
+        mayores, resto = filas[:BARRAS_CATEGORIAS - 1], filas[BARRAS_CATEGORIAS - 1:]
+        filas = [*mayores, (f'Otras ({len(resto)})', sum(valor for _, valor in resto))]
     # "Otras" puede sumar más que la primera: la escala es la de la mayor de todas.
     mayor = max(valor for _, valor in filas)
     return [
@@ -2201,14 +2201,56 @@ def _panel_resumen(presupuesto, vigente, datos_resumen, numero):
     }
 
 
+def _respaldo_resumen(datos, palabras):
+    """Lo que se lee en "Respaldo del cálculo": la confiabilidad y si las cuentas cuadran (F-A24).
+
+    datos es lo de _datos_resumen: aquí solo se eligen las palabras. Las reglas y
+    su resultado son los de los controles de cuadre, de todos los periodos.
+    """
+    confiabilidad, controles, filas = datos['confiabilidad'], datos['controles'], datos['filas']
+    nivel = confiabilidad['nivel']
+    if nivel is None:
+        titulo, marca = 'Confiabilidad sin calcular', 'falta'
+    elif confiabilidad['r2'] is None:
+        titulo, marca = 'Confiabilidad: no aplica', 'falta'
+    else:
+        titulo = f"Confiabilidad {confiabilidad['nombre'].lower()} · R² = {confiabilidad['r2']}"
+        marca = 'atencion' if nivel == Proyeccion.Confiabilidad.BAJA else 'bien'
+
+    resultados = [control['cumple'] for control in controles]
+    if len(filas) == 1:
+        donde = f"en {_en_frase(filas[0]['etiqueta'])}"
+    else:
+        donde = f"en {'las' if palabras['femenino'] else 'los'} {len(filas)} {palabras['varios']}"
+    if False in resultados:
+        cuentas = {'titulo': 'Las cuentas no cuadran', 'marca': 'error'}
+    elif True in resultados:
+        cuentas = {'titulo': 'Las cuentas cuadran', 'marca': 'bien'}
+    else:
+        cuentas = {'titulo': 'Cuentas sin revisar', 'marca': 'falta'}
+    if cuentas['marca'] == 'falta':
+        que_falta = 'precios' if datos['aviso'] == 'sin_precio' else 'montos'
+        cuentas['detalle'] = f'Faltan {que_falta} para comprobarlas:'
+        notas = {}
+    else:
+        cuentas['detalle'] = f'Se comprobó {donde}:'
+        falta = 'el porcentaje de contado' if datos['aviso'] == 'sin_porcentaje' else 'un monto'
+        notas = {False: 'no cuadra', None: f'sin revisar: falta {falta}'}
+    cuentas['reglas'] = [
+        {'texto': control['regla'], 'nota': notas.get(control['cumple']), 'falla': control['cumple'] is False}
+        for control in controles
+    ]
+    return {'confiabilidad': {'titulo': titulo, 'marca': marca}, 'cuentas': cuentas}
+
+
 @acceso_contador
 @require_safe
 def resumen(request):
-    """Resumen de la proyección vigente: panel, tarjetas, tabla por periodo, ecuación y cuadre.
+    """Resumen de la proyección vigente: panel, tarjetas, tabla por periodo y respaldo del cálculo.
 
     Sin ?empresa= muestra las tarjetas para elegir una. Es de solo consulta: los
-    datos salen de _datos_resumen, que también usa el reporte, y de _panel_resumen,
-    que es solo de la pantalla. &periodo= elige un periodo (F-A24). Lo que falta
+    datos salen de _datos_resumen, que también usa el reporte, y de _panel_resumen y
+    _respaldo_resumen, que son solo de la pantalla. &periodo= elige un periodo (F-A24). Lo que falta
     se muestra como "—", con un aviso que dice que es.
     """
     id_empresa = request.GET.get('empresa')
@@ -2226,9 +2268,11 @@ def resumen(request):
         return render(request, 'web/resumen/resumen.html', contexto)
 
     contexto.update(_datos_resumen(empresa, presupuesto, vigente))
+    palabras = PALABRAS_PERIODO[empresa.tipo_periodo]
     contexto.update(
         _panel_resumen(presupuesto, vigente, contexto, request.GET.get('periodo')),
-        palabras=PALABRAS_PERIODO[empresa.tipo_periodo],
+        respaldo=_respaldo_resumen(contexto, palabras),
+        palabras=palabras,
     )
     return render(request, 'web/resumen/resumen.html', contexto)
 

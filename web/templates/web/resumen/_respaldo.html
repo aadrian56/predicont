@@ -1,0 +1,27 @@
+{% comment %}
+"Respaldo del cálculo" de "Resumen" (F-A24): la confiabilidad, la ecuación y si las cuentas cuadran.
+Los textos llegan en "respaldo", de _respaldo_resumen. Qué hacer si la confiabilidad es baja,
+si no aplica o si no está calculada lo dice el aviso de arriba (_aviso_confiabilidad.html).
+{% endcomment %}
+<section class="cuadro-periodos" aria-labelledby="titulo-respaldo">
+    <h2 id="titulo-respaldo">Respaldo del cálculo</h2>
+    <div class="respaldo-resumen">
+        <div>
+            <h3>{% include "web/resumen/_marca.html" with marca=respaldo.confiabilidad.marca %}<span>{{ respaldo.confiabilidad.titulo }}</span></h3>
+            <p>El R² mide qué tanto siguen las ventas a la recta; su valor máximo es 1. Alta si R² ≥ {{ confiabilidad.minimo_alta }}; Media de {{ confiabilidad.minimo_media }} a menos de {{ confiabilidad.minimo_alta }}; Baja si es menor a {{ confiabilidad.minimo_media }}.</p>
+        </div>
+        <div>
+            <h3><span>{{ ecuacion }}</span></h3>
+            <p>Ecuación de la recta. Y son las unidades de la empresa y X es el número del periodo.</p>
+        </div>
+        <div>
+            <h3>{% include "web/resumen/_marca.html" with marca=respaldo.cuentas.marca %}<span>{{ respaldo.cuentas.titulo }}</span></h3>
+            <p>{{ respaldo.cuentas.detalle }}</p>
+            <ul>
+                {% for regla in respaldo.cuentas.reglas %}
+                <li{% if regla.falla %} class="regla-falla"{% endif %}>{{ regla.texto }}{% if regla.nota %} ({{ regla.nota }}){% endif %}</li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+</section>

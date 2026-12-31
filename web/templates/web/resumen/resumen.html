@@ -50,82 +50,12 @@
 {% endif %}
 {% include "web/resumen/_disponibilidad.html" with enlace=True %}
 {% if vigente %}
+{% include "web/proyeccion/_aviso_confiabilidad.html" %}
 {% include "web/resumen/_panel.html" %}
 {% include "web/resumen/_tarjetas.html" %}
+{% include "web/resumen/_tabla.html" %}
+{% include "web/resumen/_respaldo.html" %}
 {% endif %}
 </div>
-
-{% if vigente %}
-
-<section class="bloque-oscuro seccion-participacion">
-    <span class="antetitulo">Ecuación de la recta</span>
-    <h2>{{ ecuacion }}</h2>
-    <p>Y son las unidades de la empresa y X es el número del periodo.</p>
-</section>
-{% include "web/proyeccion/_confiabilidad.html" %}
-
-<div class="seccion-participacion">
-    <h2 class="titulo-seccion">Presupuesto por periodo ({{ empresa.moneda }})</h2>
-    <div class="tabla-contenedor">
-        <table class="tabla">
-            <thead>
-                <tr>
-                    <th scope="col">Periodo</th>
-                    <th scope="col" class="celda-numero">Unidades</th>
-                    <th scope="col" class="celda-numero">Ventas brutas</th>
-                    <th scope="col" class="celda-numero">Descuentos</th>
-                    <th scope="col" class="celda-numero">Ventas netas</th>
-                    <th scope="col" class="celda-numero">Contado</th>
-                    <th scope="col" class="celda-numero">Crédito</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for fila in filas %}
-                    <tr{% if forloop.counter0 == panel.posicion %} class="fila-elegida" aria-current="true"{% endif %}>
-                        <td>{{ fila.etiqueta }}</td>
-                        <td class="celda-numero">{{ fila.unidades }}</td>
-                        {% for monto in fila.montos %}<td class="celda-numero">{{ monto }}</td>{% endfor %}
-                    </tr>
-                {% endfor %}
-                <tr class="fila-total">
-                    <td>Total</td>
-                    <td class="celda-numero">{{ total_unidades }}</td>
-                    {% for monto in total_montos %}<td class="celda-numero">{{ monto }}</td>{% endfor %}
-                </tr>
-            </tbody>
-        </table>
-    </div>
-</div>
-
-<div class="seccion-participacion">
-    <h2 class="titulo-seccion">Controles de cuadre</h2>
-    <div class="tabla-contenedor">
-        <table class="tabla">
-            <thead>
-                <tr>
-                    <th scope="col">Control</th>
-                    <th scope="col">Qué se comprueba en cada periodo</th>
-                    <th scope="col">Resultado</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for control in controles %}
-                    <tr>
-                        <td>{{ control.nombre }}</td>
-                        <td>{{ control.regla }}</td>
-                        <td>
-                            {% if control.cumple is None %}—
-                            {% elif control.cumple %}<span class="insignia">Cuadra</span>
-                            {% else %}<span class="insignia insignia-amarilla">No cuadra</span>
-                            {% endif %}
-                        </td>
-                    </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
-</div>
-
-{% endif %}
 
 {% endblock %}
