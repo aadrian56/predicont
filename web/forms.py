@@ -268,6 +268,8 @@ class ParticipacionForm(forms.Form):
             campos = [self._agregar(categoria, producto) for producto in categoria.productos.all()]
             if campos:
                 self._campos_productos.append((categoria.nombre, campos))
+        # El mismo orden de la pantalla: primero todas las categorias y despues los productos.
+        self.order_fields([*self._campos_categorias, *(c for _, campos in self._campos_productos for c in campos)])
 
     def _agregar(self, categoria, producto):
         nombre_campo = f"porcentaje_{categoria.id}_{producto.id if producto else 0}"
@@ -287,6 +289,12 @@ class ParticipacionForm(forms.Form):
             {"nombre": nombre, "campos": [self[campo] for campo in campos]}
             for nombre, campos in self._campos_productos
         ]
+
+    def campo_por_corregir(self):
+        """Con las casillas validas, la primera del primer cuadro que no suma 100 %; si todos suman, la primera."""
+        grupos = [self._campos_categorias, *(campos for _, campos in self._campos_productos)]
+        no_suma = (g for g in grupos if sum(self.cleaned_data[campo] for campo in g) != CIEN)
+        return next(no_suma, grupos[0])[0]
 
     def fracciones(self):
         """(categoria_id, producto_id o None) -> fraccion con 4 decimales."""

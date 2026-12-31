@@ -1112,9 +1112,12 @@ def _cantidad_productos(cantidad):
     return f"{cantidad} producto{'' if cantidad == 1 else 's'}"
 
 
-def _cursor_en_error(form):
-    """Con errores, el cursor queda en la primera casilla por corregir: la página baja hasta ahí."""
-    con_error = next((campo for campo in form.fields if campo in form.errors), None)
+def _cursor_en_error(form, campo_sin_error=None):
+    """Con errores, el cursor queda en la primera casilla por corregir: la página baja hasta ahí.
+
+    campo_sin_error es la casilla que lo recibe si el error es de todo el formulario.
+    """
+    con_error = next((campo for campo in form.fields if campo in form.errors), campo_sin_error)
     if con_error:
         form.fields[con_error].widget.attrs['autofocus'] = True
 
@@ -1343,7 +1346,9 @@ def participacion(request):
                 try:
                     guardar_participacion_manual(presupuesto, form.fracciones())
                 except ParticipacionInvalida as error:
+                    por_corregir = form.campo_por_corregir()
                     form.add_error(None, str(error))
+                    _cursor_en_error(form, por_corregir)
                 except CifrasDemasiadoGrandes:
                     form.add_error(None, f'La participación no se guardó: {CIFRAS_GRANDES}')
                 else:
@@ -1355,6 +1360,8 @@ def participacion(request):
                         ),
                     )
                     return redirect(url)
+            else:
+                _cursor_en_error(form)
 
     manual = presupuesto.modo_participacion == Presupuesto.ModoParticipacion.MANUAL
     motivo = _motivo_para_corregir(categorias, guardados) if manual or guardados else None
