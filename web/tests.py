@@ -3564,7 +3564,7 @@ class ContadoCreditoPantallaTests(TestCase):
                 self.assertRedirects(respuesta, self.url)
                 self.assertContains(respuesta, 'Porcentaje de contado guardado.')
                 self.assertEqual(self.guardado(), Decimal(esperado))
-        self.assertIn('value="100,00"', self.casilla(respuesta))
+        self.assertIn('value="100"', self.casilla(respuesta))
 
     def test_vacio_quita_el_porcentaje(self):
         self.registrar(Decimal('45.50'))
@@ -3628,10 +3628,10 @@ class ContadoCreditoPantallaTests(TestCase):
         self.proyectar()
         respuesta = self.client.get(self.url)
         self.comprobar_avisos(respuesta, self.SIN_PRECIO, self.SIN_PORCENTAJE)
-        for titulo in ('Periodo', 'Ventas netas', 'Contado', 'Crédito'):
+        for titulo in ('Mes', 'Ventas netas', 'Contado', 'Crédito'):
             self.assertRegex(respuesta.content.decode(), rf'<th scope="col"[^>]*>{titulo}</th>')
         for numero in (6, 7, 8):
-            self.assertContains(respuesta, f'<td>M{numero}</td>')
+            self.assertContains(respuesta, f'<th scope="row">M{numero}</th>')
         # Tres montos en cada uno de los 3 periodos y en el total: vacíos, no en 0.
         self.assertContains(respuesta, '<td class="celda-numero">—</td>', count=12)
 
@@ -3649,7 +3649,7 @@ class ContadoCreditoMontosTests(TestCase):
     SIN_PRECIO = 'Falta el precio de'
     SIN_ACTUALIZAR = 'Esta proyección se guardó antes de calcular el contado y el crédito.'
     SIN_PORCENTAJE = 'Falta registrar el porcentaje de contado.'
-    ENCABEZADO = ['Periodo', 'Ventas netas', 'Contado', 'Crédito']
+    ENCABEZADO = ['Mes', 'Ventas netas', 'Contado', 'Crédito']
 
     @classmethod
     def setUpTestData(cls):
@@ -3734,7 +3734,7 @@ class ContadoCreditoMontosTests(TestCase):
             self.guardar_porcentaje(porcentaje)
 
     def tabla(self, respuesta):
-        html = respuesta.content.decode().split('Contado y crédito por periodo (USD)')[1]
+        html = respuesta.content.decode().split('id="titulo-periodos"')[1]
         filas = re.findall(r'<tr[^>]*>(.*?)</tr>', html.split('</table>')[0], re.S)
         return [
             [celda.strip() for celda in re.findall(r'<t[hd][^>]*>(.*?)</t[hd]>', fila, re.S)]
@@ -5055,10 +5055,13 @@ class DescuentosPestanasTests(DatosPresupuesto, TestCase):
         ] if nav else []
 
     def botones(self, respuesta):
-        """[(nombre, dirección, si es el elegido)]; [] si no salen."""
+        """[(nombre largo, dirección, si es el elegido)]; [] si no salen."""
         nav = re.search(r'<nav class="botones-vista"[^>]*>(.*?)</nav>', respuesta.content.decode(), re.S)
         return [
-            (nombre, url.replace('&amp;', '&'), 'aria-current="true"' in resto)
+            (
+                re.sub(r'<span class="mes-corto">.*?</span>|<[^>]+>', '', nombre),
+                url.replace('&amp;', '&'), 'aria-current="true"' in resto,
+            )
             for url, resto, nombre in re.findall(r'<a href="([^"]*)"([^>]*)>(.*?)</a>', nav[1])
         ] if nav else []
 
@@ -5347,6 +5350,15 @@ class DescuentosPestanasTests(DatosPresupuesto, TestCase):
                     self.assertNotContains(respuesta, 'USD')
                     self.assertNotRegex(respuesta.content.decode(), r'\bmes(es)?\b(?!-)')
 
+    def test_los_botones_llevan_el_mes_corto_para_las_pantallas_angostas(self):
+        self.caso_1(horizonte=5)
+        self.llamar_periodos('Septiembre 2026', 'Periodo 7')
+        respuesta = self.ver('&vista=detalle')
+        nav = re.search(r'<nav class="botones-vista varios-periodos".*?</nav>', respuesta.content.decode(), re.S)[0]
+        self.assertIn('<span class="mes-largo">Septiembre 2026</span><span class="mes-corto">Sep 2026</span></a>', nav)
+        self.assertIn('>Periodo 7</a>', nav)
+        self.assertEqual(nav.count('mes-corto'), 1)
+
     def test_los_nombres_se_escapan(self):
         self.crear({'<b>A</b> / <i>B</i>': [10] * 5})
         self.precios({'<b>A</b> / <i>B</i>': '1'})
@@ -5356,6 +5368,188 @@ class DescuentosPestanasTests(DatosPresupuesto, TestCase):
                 respuesta = self.ver(f'&vista={vista}')
                 self.assertNotContains(respuesta, '<b>A</b>')
                 self.assertContains(respuesta, 'Total &lt;b&gt;A&lt;/b&gt;')
+
+
+class ContadoDisenoTests(DatosPresupuesto, TestCase):
+    """F-A23, parte 3: elegir empresa, la casilla, la barra, la tabla y los avisos de "Contado y crédito"."""
+
+    def ver(self):
+        respuesta = self.client.get(self.url_de('contado_credito'))
+        self.assertEqual(respuesta.status_code, 200)
+        return respuesta
+
+    def enviar(self, valor):
+        return self.client.post(self.url_de('contado_credito'), {'porcentaje': valor}, follow=True)
+
+    def casilla(self, respuesta):
+        return re.search(r'<input[^>]*name="porcentaje"[^>]*>', respuesta.content.decode())[0]
+
+    def reparto(self, respuesta):
+        """El cuadro de la barra: (ancho o None, si lleva la raya del crédito, los textos)."""
+        html = respuesta.content.decode().split('id="titulo-reparto"')[1].split('</section>')[0]
+        if 'class="barra-contado"' not in html:
+            return None
+        ancho = re.search(r'style="width: ([^"]*)%"', html)
+        return (
+            ancho and ancho[1], 'class="con-credito"' in html,
+            re.findall(r'<d[td]>(.*?)</d[td]>', html),
+        )
+
+    def renombrar(self, nombre):
+        self.empresa.nombre = nombre
+        self.empresa.save()
+
+    # Elegir empresa
+
+    def estados(self):
+        html = self.client.get(reverse('contado_credito')).content.decode()
+        return {
+            int(pk): re.search(r'class="insignia[^"]*">(.*?)</span>', tarjeta)[1]
+            for pk, tarjeta in re.findall(
+                r'<a class="tarjeta-elegir" href="/contado-credito/\?empresa=(\d+)">(.*?)</a>', html, re.S
+            )
+        }
+
+    def test_las_tarjetas_dicen_el_porcentaje_o_lo_que_falta(self):
+        esperados = {}
+        for porcentaje, texto in (
+            ('60', '60 % al contado'), ('45.50', '45,50 % al contado'),
+            ('0', '0 % al contado'), (None, 'Falta el porcentaje'),
+        ):
+            self.caso_1()
+            self.contado(porcentaje)
+            self.renombrar(f'Con {porcentaje}')
+            esperados[self.empresa.pk] = texto
+        # Sin proyección, eso va primero: con porcentaje y sin él.
+        for porcentaje in ('60', None):
+            self.crear({'A': [10] * 5})
+            self.contado(porcentaje)
+            self.renombrar(f'Sin proyectar {porcentaje}')
+            esperados[self.empresa.pk] = 'Falta proyectar'
+        self.assertEqual(self.estados(), esperados)
+
+    def test_las_tarjetas_no_consultan_por_cada_empresa(self):
+        self.caso_1()
+        with CaptureQueriesContext(connection) as con_una:
+            self.client.get(reverse('contado_credito'))
+        consultas = len(con_una)
+        for i in range(3):
+            self.renombrar(f'Otra {i}')
+            self.caso_1()
+        with self.assertNumQueries(consultas):
+            self.client.get(reverse('contado_credito'))
+
+    # Casilla y cambios sin guardar
+
+    def test_la_casilla_se_ve_como_se_escribe_y_el_cero_no_es_vacio(self):
+        self.caso_1()
+        for guardado, valor in (('60', '60'), ('45.50', '45,50'), ('0', '0'), ('100', '100')):
+            with self.subTest(guardado=guardado):
+                self.contado(guardado)
+                casilla = self.casilla(self.ver())
+                self.assertIn(f' value="{valor}"', casilla)
+                self.assertIn(f' data-guardado="{valor}"', casilla)
+        self.contado(None)
+        casilla = self.casilla(self.ver())
+        self.assertNotIn(' value=', casilla)
+        self.assertIn(' data-guardado=""', casilla)
+        self.assertNotIn('placeholder', casilla)
+
+    def test_los_avisos_de_cambios_salen_ocultos(self):
+        self.caso_1()
+        respuesta = self.ver()
+        # Con "vacio-es-cero", como en "Descuentos", pasar de vacío a 0 no sería un cambio.
+        self.assertContains(respuesta, 'data-cambios="vacio-no-es-cero"', count=1)
+        self.assertContains(respuesta, 'data-sin-guardar hidden>Tienes cambios sin guardar.', count=2)
+        self.assertContains(respuesta, 'data-guardar-porcentajes>Guardar</button>', count=1)
+
+    def test_un_error_conserva_lo_escrito_y_lleva_el_cursor(self):
+        self.caso_1()
+        respuesta = self.enviar('120')
+        casilla = self.casilla(respuesta)
+        self.assertIn(' value="120"', casilla)
+        self.assertIn(' data-guardado="60"', casilla)
+        self.assertIn(' autofocus', casilla)
+        # Los montos siguen siendo los guardados.
+        self.assertEqual(self.reparto(respuesta)[0], '60.00')
+
+    # Barra
+
+    def test_la_barra_y_sus_montos(self):
+        self.caso_1()
+        for porcentaje, ancho, raya, textos in (
+            ('60', '60.00', True, ['Contado · 60 %', '90 009,72 USD', 'Crédito · 40 %', '60 006,48 USD']),
+            ('45.50', '45.50', True, ['Contado · 45,50 %', '68 257,37 USD', 'Crédito · 54,50 %', '81 758,83 USD']),
+            ('0', None, False, ['Contado · 0 %', '0,00 USD', 'Crédito · 100 %', '150 016,20 USD']),
+            ('100', '100.00', False, ['Contado · 100 %', '150 016,20 USD', 'Crédito · 0 %', '0,00 USD']),
+        ):
+            with self.subTest(porcentaje=porcentaje):
+                self.contado(porcentaje)
+                respuesta = self.ver()
+                self.assertEqual(self.reparto(respuesta), (ancho, raya, textos))
+                self.assertContains(respuesta, '150 016,20 USD en total, ya restados los descuentos')
+                self.assertEqual(
+                    self.tabla(respuesta, 'id="titulo-periodos"')[-1],
+                    ['Total', '150 016,20', textos[1][:-4], textos[3][:-4]],
+                )
+
+    def test_sin_todos_los_datos_no_hay_barra(self):
+        self.caso_1()
+        self.contado(None)
+        respuesta = self.ver()
+        self.assertIsNone(self.reparto(respuesta))
+        self.assertContains(respuesta, 'Sin él no se separan las ventas al contado y a crédito.', count=1)
+        self.assertContains(respuesta, '150 016,20 USD en total')
+        self.contado('60')
+        self.precios({'Niños': None})
+        respuesta = self.ver()
+        self.assertIsNone(self.reparto(respuesta))
+        self.assertContains(respuesta, 'Falta el precio de Niños.')
+        self.assertNotContains(respuesta, 'en total, ya restados')
+
+    # Avisos, periodos y palabras
+
+    def test_aviso_de_recalculo(self):
+        self.caso_1()
+        pendiente = 'La proyección está pendiente de recalcular.'
+        self.assertNotContains(self.ver(), pendiente)
+        servicios.agregar_periodo(self.presupuesto, 'M6', {clave: 1 for clave in self.claves.values()})
+        self.assertContains(self.ver(), pendiente, count=1)
+
+    def test_los_totales_con_1_3_y_12_periodos(self):
+        self.caso_1()
+        self.contado('33.33')
+        for horizonte in (1, 3, 12):
+            with self.subTest(horizonte=horizonte):
+                self.proyectar(horizonte)
+                totales = self.presupuesto.proyecciones.get(vigente=True).detalles.filter(categoria=None)
+                filas = self.tabla(self.ver(), 'id="titulo-periodos"')[1:]
+                numeros = [[Decimal(m.replace(' ', '').replace(',', '.')) for m in fila[1:]] for fila in filas]
+                self.assertEqual(
+                    numeros[:-1],
+                    [list(f) for f in totales.order_by('numero_periodo').values_list(
+                        'ventas_netas', 'contado', 'credito')],
+                )
+                self.assertEqual(numeros[-1], [sum(columna) for columna in zip(*numeros[:-1])])
+                self.assertEqual(numeros[-1][0], numeros[-1][1] + numeros[-1][2])
+
+    def test_las_palabras_siguen_el_tipo_de_periodo(self):
+        self.caso_1()
+        self.empresa.moneda = 'EUR'
+        for tipo, uno, varios in (
+            (TipoPeriodo.SEMANAL, 'semana', 'semanas'), (TipoPeriodo.TRIMESTRAL, 'trimestre', 'trimestres'),
+            (TipoPeriodo.ANUAL, 'año', 'años'),
+        ):
+            with self.subTest(tipo=tipo):
+                self.empresa.tipo_periodo = tipo
+                self.empresa.save()
+                respuesta = self.ver()
+                self.assertContains(respuesta, f'para todos los productos y {varios}. El resto queda a crédito.')
+                self.assertContains(respuesta, f'<h2 id="titulo-periodos">Por {uno}</h2>')
+                self.assertContains(respuesta, f'<th scope="col">{uno.capitalize()}</th>')
+                self.assertContains(respuesta, f'aplicado a las ventas netas de cada {uno}.')
+                self.assertNotContains(respuesta, 'USD')
+                self.assertNotRegex(respuesta.content.decode(), r'\bmes(es)?\b(?!-)')
 
 
 class ResumenPantallaTests(DatosPresupuesto, SeccionConfiabilidad, TestCase):

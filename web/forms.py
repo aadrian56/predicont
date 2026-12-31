@@ -251,9 +251,9 @@ def _campo_porcentaje(etiqueta, obligatorio=True):
     return campo
 
 
-def _sin_ceros(porcentaje):
-    """El porcentaje como se escribe: "5", "45,50"; vacio si es 0 o no hay."""
-    if not porcentaje:
+def escribir_porcentaje(porcentaje):
+    """El porcentaje como se escribe: "5", "45,50", "0"; vacio si no hay (F-A23)."""
+    if porcentaje is None:
         return ""
     if porcentaje == porcentaje.to_integral_value():
         return f"{porcentaje:.0f}"
@@ -324,11 +324,19 @@ class ParticipacionForm(forms.Form):
 class ContadoForm(forms.Form):
     """Porcentaje de las ventas netas que se cobra al contado (HU-30).
 
-    Vacio = la empresa queda sin porcentaje. No guarda: la vista llama a
+    guardado es el porcentaje de la empresa, o None. Vacio = la empresa queda
+    sin porcentaje; un 0 si es un dato. No guarda: la vista llama a
     guardar_porcentaje_contado con cleaned_data["porcentaje"].
     """
 
-    porcentaje = _campo_porcentaje("Se cobra al contado", obligatorio=False)
+    porcentaje = _campo_porcentaje("¿Qué parte se cobra al contado?", obligatorio=False)
+
+    def __init__(self, guardado, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        campo = self.fields["porcentaje"]
+        campo.initial = escribir_porcentaje(guardado)
+        # principal.js compara lo escrito con data-guardado para avisar de los cambios sin guardar.
+        campo.widget.attrs["data-guardado"] = campo.initial
 
 
 class DescuentosForm(forms.Form):
@@ -353,7 +361,8 @@ class DescuentosForm(forms.Form):
                 numero = periodo["numero"]
                 nombre_campo = f"descuento_{categoria_id}_{producto_id or 0}_{numero}"
                 campo = _campo_porcentaje(f"{linea['nombre']}, {periodo['etiqueta']}", obligatorio=False)
-                campo.initial = _sin_ceros(guardados.get((categoria_id, producto_id, numero)))
+                # Sin descuento, y tambien con un 0 guardado, la casilla se ve vacia.
+                campo.initial = escribir_porcentaje(guardados.get((categoria_id, producto_id, numero)) or None)
                 # principal.js compara lo escrito con data-guardado para avisar de los cambios sin guardar.
                 campo.widget.attrs.update({"placeholder": "0", "data-guardado": campo.initial})
                 # La tabla muestra la linea y el periodo en sus encabezados; el lector de pantalla los lee aqui.

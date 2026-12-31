@@ -1084,12 +1084,21 @@ class PresupuestoEmpresaTests(_BasePresupuestoTests):
         for empresa in (self.caso_1, self.caso_2):
             periodos = self.consultar(empresa)["periodos"]
             proyeccion = self.ver_pantalla("proyeccion_unidades", empresa).context
-            descuentos = self.ver_pantalla("descuentos", empresa).context
+
+            def comparar(monto):
+                """Las filas de la pestaña "Comparar" de "Descuentos", sin su columna del total."""
+                datos = {"empresa": empresa.pk, "vista": "comparar", "monto": monto}
+                contexto = self.client.get(reverse("descuentos"), datos).context
+                return [
+                    {**fila, "montos": fila["montos"][:-1]}
+                    for grupo in contexto["grupos"] for fila in (grupo["productos"] or [grupo])
+                ]
+
             for campo, filas in (
                 ("unidades", proyeccion["distribucion"]),
                 ("ventas_brutas", proyeccion["ventas_brutas"]),
-                ("descuento", descuentos["filas_descuentos"]),
-                ("ventas_netas", descuentos["filas_netas"]),
+                ("descuento", comparar("descuento")),
+                ("ventas_netas", comparar("netas")),
             ):
                 # La web agrega el subtotal de las categorías con productos; la API no.
                 filas = [

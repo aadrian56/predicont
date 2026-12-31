@@ -1095,6 +1095,124 @@ html:has(.con-cambios) {
     color: var(--texto);
 }
 
+/* ---------- Contado y crédito (F-A23) ---------- */
+
+.contado-arriba {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+}
+
+.contado-arriba h2 label {
+    font: inherit;
+    color: inherit;
+}
+
+.campo-porcentaje.campo-contado {
+    grid-template-columns: 120px auto;
+    justify-content: start;
+    margin-top: 14px;
+    font-size: 20px;
+    font-weight: 700;
+}
+
+.campo-contado input {
+    min-height: 56px;
+    padding: 8px 14px;
+    border-color: var(--texto-tenue);
+    border-radius: var(--radio);
+    font-size: 22px;
+    font-weight: 700;
+}
+
+.campo-contado input:focus {
+    border-color: var(--grafito);
+}
+
+.campo-contado .error-campo {
+    font-weight: 400;
+}
+
+.guardar-contado {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    margin-top: 16px;
+    font-size: 14px;
+    color: var(--texto-suave);
+}
+
+.guardar-contado .boton {
+    min-height: 44px;
+}
+
+.contado-arriba .aviso {
+    margin-top: 14px;
+    font-size: 14px;
+}
+
+/* El fondo es el crédito; la parte de encima, el contado. */
+.barra-contado {
+    height: 44px;
+    margin-top: 16px;
+    overflow: hidden;
+    border-radius: var(--radio);
+    background: var(--amarillo);
+}
+
+.barra-contado > span {
+    display: block;
+    box-sizing: border-box;
+    height: 100%;
+    background: var(--grafito);
+}
+
+.barra-contado > .con-credito {
+    border-right: 2px solid var(--blanco);
+}
+
+.montos-contado {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 12px 24px;
+    margin: 12px 0 0;
+}
+
+.montos-contado > div {
+    position: relative;
+    min-width: 0;
+    padding-left: 24px;
+}
+
+.montos-contado > div::before {
+    content: "";
+    position: absolute;
+    top: 4px;
+    left: 0;
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    background: var(--grafito);
+}
+
+.montos-contado > .monto-credito::before {
+    background: var(--amarillo);
+}
+
+.montos-contado dt {
+    font-size: 14px;
+    color: var(--texto-suave);
+}
+
+.montos-contado dd {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
 /* Botones para elegir qué muestra la tabla. Son enlaces; el elegido lleva además el borde más grueso. */
 .botones-vista {
     display: flex;
@@ -1118,6 +1236,11 @@ html:has(.con-cambios) {
     font-weight: 600;
     text-decoration: none;
     overflow-wrap: anywhere;
+}
+
+/* En pantallas angostas, los meses van cortos, como en los títulos de las tablas. */
+.botones-vista .mes-corto {
+    display: none;
 }
 
 .botones-vista a:hover {
@@ -3295,6 +3418,12 @@ p.cuadro-calculo {
     }
 }
 
+@media (min-width: 1100px) {
+    .contado-arriba {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    }
+}
+
 /* De 4 a 6 meses con su nombre completo no entran en una pantalla mediana. */
 @media (max-width: 1099px) {
     .varios-periodos .mes-largo {
@@ -3367,7 +3496,8 @@ p.cuadro-calculo {
         justify-self: end;
     }
 
-    .cuadros-pagina > .cuadro-periodos {
+    .cuadros-pagina > .cuadro-periodos,
+    .contado-arriba > .cuadro-periodos {
         padding-left: 16px;
         padding-right: 16px;
     }
@@ -3379,13 +3509,13 @@ p.cuadro-calculo {
         padding-right: 16px;
     }
 
-    .tabla.tabla-ventas :is(thead, tbody, tfoot) :is(th, td) {
+    .tabla:is(.tabla-ventas, .tabla-contado) :is(thead, tbody, tfoot) :is(th, td) {
         padding-left: 3px;
         padding-right: 3px;
         font-size: 13px;
     }
 
-    .tabla.tabla-ventas thead th {
+    .tabla:is(.tabla-ventas, .tabla-contado) thead th {
         font-size: 12px;
     }
 
@@ -3404,13 +3534,23 @@ p.cuadro-calculo {
         padding-left: 12px;
     }
 
-    .botones-vista a {
-        padding-left: 14px;
-        padding-right: 14px;
+    /* Entran tres "Sep 2026" por fila en 360 px. */
+    .botones-vista {
+        gap: 6px;
     }
 
-    .botones-vista-raya {
+    .botones-vista a {
+        padding-left: 10px;
+        padding-right: 10px;
+    }
+
+    .botones-vista-raya,
+    .botones-vista .mes-largo {
         display: none;
+    }
+
+    .botones-vista .mes-corto {
+        display: inline;
     }
 
     /* Tres pestañas: el nombre pasa a dos líneas, no la pestaña. */

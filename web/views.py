@@ -125,6 +125,7 @@ from .forms import (
     PreciosForm,
     ProductoForm,
     ReferenciaForm,
+    escribir_porcentaje,
 )
 from .reporte import generar_reporte
 
@@ -1408,6 +1409,31 @@ def participacion(request):
 # HU-30 (TI-30.1): ventas al contado y a credito
 
 
+def _vigentes_por_empresa(empresas):
+    """De empresa_id a su Proyeccion vigente, con su presupuesto; sin las que no tienen (F-A23)."""
+    # Si hubiera mas de una, queda la ultima, como en proyeccion_vigente.
+    return {
+        proyeccion.presupuesto.empresa_id: proyeccion
+        for proyeccion in Proyeccion.objects.filter(
+            presupuesto__empresa__in=empresas,
+            presupuesto__nombre=PRESUPUESTO_PRINCIPAL,
+            vigente=True,
+        ).select_related('presupuesto').order_by('fecha_calculo', 'id')
+    }
+
+
+def _elegir_empresa_contado(request):
+    """Las tarjetas para elegir empresa: su porcentaje, o si falta proyectar o registrarlo (F-A23)."""
+    empresas = list(empresas_visibles(request.user).order_by('nombre'))
+    vigentes = _vigentes_por_empresa(empresas)
+    tarjetas = _tarjetas_historial(empresas)
+    for tarjeta in tarjetas:
+        vigente = vigentes.get(tarjeta['empresa'].pk)
+        tarjeta['con_proyeccion'] = vigente is not None
+        tarjeta['porcentaje'] = vigente and escribir_porcentaje(vigente.presupuesto.porcentaje_contado)
+    return render(request, 'web/contado/empresas.html', {'tarjetas': tarjetas})
+
+
 def _monto_o_vacio(valor):
     """Solo presentación: el monto con _monto, o "—" si está vacío (un 0 sí es un monto)."""
     return '—' if valor is None else _monto(valor)
@@ -1431,11 +1457,21 @@ def _tabla_contado(totales):
     return filas, sumas
 
 
+def _reparto_contado(porcentaje):
+    """Los dos porcentajes ya escritos y el ancho de la barra, con punto decimal; vacio si es 0 (F-A23)."""
+    return {
+        'contado': escribir_porcentaje(porcentaje),
+        'credito': escribir_porcentaje(100 - porcentaje),
+        'ancho': f'{porcentaje:.2f}' if porcentaje else '',
+        'con_credito': porcentaje < 100,
+    }
+
+
 @acceso_contador
 def contado_credito(request):
     """Porcentaje de contado de una empresa y su tabla por periodo.
 
-    Sin ?empresa= muestra la lista de empresas. La vista solo lee los montos
+    Sin ?empresa= muestra las tarjetas para elegir una. La vista solo lee los montos
     que guarda recalcular_presupuesto; no recalcula en un GET. Lo que falta se
     muestra como "—", con un aviso que dice que es.
     """
@@ -1443,16 +1479,13 @@ def contado_credito(request):
     if not id_empresa:
         if request.empresa_fijada:
             return _abrir_empresa('contado_credito', request.empresa_fijada)
-        empresas = empresas_visibles(request.user).order_by('nombre')
-        return render(
-            request, 'web/contado/contado_credito.html', {'empresa': None, 'empresas': empresas}
-        )
+        return _elegir_empresa_contado(request)
     if not id_empresa.isdecimal():
         raise Http404('Empresa no encontrada.')
     empresa, presupuesto = _presupuesto_principal(request.user, id_empresa)
 
     if request.method == 'POST':
-        form = ContadoForm(request.POST)
+        form = ContadoForm(presupuesto.porcentaje_contado, request.POST)
         if form.is_valid():
             porcentaje = form.cleaned_data['porcentaje']
             guardar_porcentaje_contado(presupuesto, porcentaje)
@@ -1461,8 +1494,9 @@ def contado_credito(request):
             else:
                 messages.success(request, 'Porcentaje de contado guardado.')
             return redirect(f"{reverse('contado_credito')}?empresa={empresa.pk}")
+        _cursor_en_error(form)
     else:
-        form = ContadoForm(initial={'porcentaje': presupuesto.porcentaje_contado})
+        form = ContadoForm(presupuesto.porcentaje_contado)
 
     vigente = proyeccion_vigente(presupuesto)
     # Un 0 % es un dato: solo falta si esta vacio.
@@ -1471,6 +1505,8 @@ def contado_credito(request):
         'empresa': empresa,
         'form': form,
         'vigente': vigente,
+        'palabras': PALABRAS_PERIODO[empresa.tipo_periodo],
+        'pendiente_recalculo': presupuesto.pendiente_recalculo,
         'falta_porcentaje': falta_porcentaje,
         'falta_algo': vigente is None or falta_porcentaje,
     }
@@ -1484,13 +1520,16 @@ def contado_credito(request):
             for total in totales
         )
         filas, sumas = _tabla_contado(totales)
+        falta_algo = bool(faltan or motivo or sin_actualizar or falta_porcentaje)
         contexto.update(
             filas=filas,
             sumas=sumas,
+            hay_netas=all(total.ventas_netas is not None for total in totales),
+            reparto=None if falta_algo else _reparto_contado(presupuesto.porcentaje_contado),
             faltan_precios=faltan,
             motivo_sin_reparto=motivo,
             sin_actualizar=sin_actualizar,
-            falta_algo=bool(faltan or motivo or sin_actualizar or falta_porcentaje),
+            falta_algo=falta_algo,
         )
     return render(request, 'web/contado/contado_credito.html', contexto)
 
@@ -1531,15 +1570,7 @@ def _empresas_con_descuentos(vigentes):
 def _elegir_empresa_descuentos(request):
     """Las tarjetas para elegir empresa: si tiene descuentos o si falta proyectar (F-A23)."""
     empresas = list(empresas_visibles(request.user).order_by('nombre'))
-    # Si hubiera mas de una, queda la ultima, como en proyeccion_vigente.
-    vigentes = {
-        proyeccion.presupuesto.empresa_id: proyeccion
-        for proyeccion in Proyeccion.objects.filter(
-            presupuesto__empresa__in=empresas,
-            presupuesto__nombre=PRESUPUESTO_PRINCIPAL,
-            vigente=True,
-        ).select_related('presupuesto').order_by('fecha_calculo', 'id')
-    }
+    vigentes = _vigentes_por_empresa(empresas)
     con_descuentos = _empresas_con_descuentos(vigentes)
     tarjetas = _tarjetas_historial(empresas)
     for tarjeta in tarjetas:
@@ -1707,9 +1738,6 @@ def descuentos(request):
                 'descuento': _monto(sum(total.descuento for total in totales)),
                 'netas': _monto(sum(total.ventas_netas for total in totales)),
             },
-            # La pantalla ya no los usa: los lee la prueba de la API que la compara con la web.
-            filas_descuentos=_filas_montos(periodos, 'descuento'),
-            filas_netas=_filas_montos(periodos, 'ventas_netas'),
         )
         # Con errores al guardar se queda en la primera pestaña.
         vista = request.GET.get('vista') if request.method == 'GET' else None
