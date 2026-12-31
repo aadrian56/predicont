@@ -6349,7 +6349,7 @@ class DisponibilidadPantallaTests(DatosPresupuesto, TestCase):
         self.assertContains(
             respuesta, f'boton-pequeno" href="{self.url_de("proyeccion_unidades")}"', count=1
         )
-        self.assertNotContains(respuesta, '<form method="post">')
+        self.assertNotContains(respuesta, 'data-cambios=')
         self.assertNotContains(respuesta, '<table')
         # Un envío sin proyección tampoco guarda nada.
         self.assertContains(self.enviar({6: '5'}), self.SIN_PROYECCION)
@@ -6358,7 +6358,7 @@ class DisponibilidadPantallaTests(DatosPresupuesto, TestCase):
     # Registrar
 
     def filas(self, respuesta):
-        return self.tabla(respuesta, '>Disponibilidad por periodo')
+        return self.tabla(respuesta, '>¿Cuánto puedes ofrecer?')
 
     def resultados(self, respuesta):
         return [fila[-1] for fila in self.filas(respuesta)[1:]]
@@ -6380,12 +6380,13 @@ class DisponibilidadPantallaTests(DatosPresupuesto, TestCase):
             self.presupuesto.periodos_historicos.filter(numero=numero).update(etiqueta=mes)
         self.proyectar()
         respuesta = self.ver()
-        self.assertContains(respuesta, 'Disponibilidad por periodo (pares)', count=1)
+        self.assertContains(respuesta, 'En pares, por mes.', count=1)
         self.assertEqual(self.filas(respuesta), [
-            ['Periodo', 'Proyectadas', 'Disponibles', 'Resultado'],
-            ['Junio', '1 240', '', '—'],
-            ['Julio', '1 320', '', '—'],
-            ['Agosto', '1 400', '', '—'],
+            ['Mes', 'Proyectado', 'Disponible', '¿Alcanza?'],
+            # "Proyectaste" y la unidad se ven solo en pantallas angostas, que no tienen los títulos.
+            ['Junio', 'Proyectaste 1 240 pares', '', 'Sin dato'],
+            ['Julio', 'Proyectaste 1 320 pares', '', 'Sin dato'],
+            ['Agosto', 'Proyectaste 1 400 pares', '', 'Sin dato'],
         ])
         self.assertEqual(self.casillas(respuesta), {6: '', 7: '', 8: ''})
         self.assertContains(respuesta, '<label for="id_disponibilidad_6">Junio</label>', count=1)
@@ -6398,11 +6399,11 @@ class DisponibilidadPantallaTests(DatosPresupuesto, TestCase):
         self.assertContains(respuesta, 'Disponibilidad guardada.')
         self.assertEqual(self.guardada(), {6: 1300, 7: 0})
         self.assertEqual(self.casillas(respuesta), {6: '1300', 7: '0', 8: ''})
-        self.assertEqual(self.resultados(respuesta), ['Alcanza', 'Faltan 1 320', '—'])
+        self.assertEqual(self.resultados(respuesta), ['Alcanza', 'Faltan 1 320', 'Sin dato'])
 
         respuesta = self.enviar({6: '1300', 7: '', 8: ''})
         self.assertEqual(self.guardada(), {6: 1300})
-        self.assertEqual(self.resultados(respuesta), ['Alcanza', '—', '—'])
+        self.assertEqual(self.resultados(respuesta), ['Alcanza', 'Sin dato', 'Sin dato'])
 
     def test_un_dato_invalido_no_guarda_ninguno(self):
         self.caso_1()
@@ -6433,6 +6434,177 @@ class DisponibilidadPantallaTests(DatosPresupuesto, TestCase):
         self.assertEqual(self.resultados(respuesta), ['Faltan 40', 'Faltan 20', 'Faltan 100'])
 
 
+class DisponibilidadDisenoTests(DatosPresupuesto, TestCase):
+    """F-A24, parte 1: elegir empresa, las filas con su barra, los avisos y los errores de "Disponibilidad"."""
+
+    def ver(self):
+        respuesta = self.client.get(self.url_de('disponibilidad'))
+        self.assertEqual(respuesta.status_code, 200)
+        return respuesta
+
+    def enviar(self, valores):
+        datos = {f'disponibilidad_{numero}': texto for numero, texto in valores.items()}
+        return self.client.post(self.url_de('disponibilidad'), datos, follow=True)
+
+    def casilla(self, respuesta, numero):
+        return re.search(rf'<input[^>]*name="disponibilidad_{numero}"[^>]*>', respuesta.content.decode())[0]
+
+    def filas(self, respuesta):
+        """De cada periodo: (resultado, ancho de lo cubierto o None, si hay parte amarilla); sin barra, None."""
+        filas = []
+        for celda in re.findall(r'<div class="resultado-disponible">(.*?)</div>', respuesta.content.decode(), re.S):
+            resultado = re.search(r'<strong[^>]*>(.*?)</strong>', celda)[1]
+            if 'barra-disponible' not in celda:
+                filas.append((resultado, None))
+                continue
+            ancho = re.search(r'style="width: ([^"]*)%"', celda)
+            filas.append((resultado, (ancho and ancho[1], 'class="barra-falta"' in celda)))
+        return filas
+
+    def renombrar(self, nombre):
+        self.empresa.nombre = nombre
+        self.empresa.save()
+
+    # Elegir empresa
+
+    def test_las_tarjetas_dicen_si_alcanza_o_lo_que_falta(self):
+        esperados = {}
+        for nombre, valores, texto in (
+            ('Todas', {6: 1240, 7: 5000, 8: 1400}, 'Alcanza'),
+            ('Una no', {6: 5000, 7: 5000, 8: 1399}, 'No alcanza'),
+            ('Una no y otra sin dato', {8: 0}, 'No alcanza'),
+            ('Faltan algunas', {6: 5000}, 'Falta registrar'),
+            ('Ninguna', {}, 'Falta registrar'),
+            # Un dato de un periodo que la proyección no tiene no cuenta.
+            ('De otro periodo', {9: 5000}, 'Falta registrar'),
+        ):
+            self.caso_1()
+            self.disponibilidad(valores)
+            self.renombrar(nombre)
+            esperados[self.empresa.pk] = texto
+        self.crear({'A': [10] * 5})
+        self.disponibilidad({6: 1})
+        self.renombrar('Sin proyectar')
+        esperados[self.empresa.pk] = 'Falta proyectar'
+        html = self.client.get(reverse('disponibilidad')).content.decode()
+        self.assertEqual({
+            int(pk): re.search(r'class="insignia[^"]*">(.*?)</span>', tarjeta)[1]
+            for pk, tarjeta in re.findall(
+                r'<a class="tarjeta-elegir" href="/disponibilidad/\?empresa=(\d+)">(.*?)</a>', html, re.S
+            )
+        }, esperados)
+
+    def test_las_tarjetas_no_consultan_por_cada_empresa(self):
+        self.caso_1()
+        with CaptureQueriesContext(connection) as con_una:
+            self.client.get(reverse('disponibilidad'))
+        consultas = len(con_una)
+        for i in range(3):
+            self.renombrar(f'Otra {i}')
+            self.caso_1()
+        with self.assertNumQueries(consultas):
+            self.client.get(reverse('disponibilidad'))
+
+    # Filas y barras
+
+    def test_la_barra_sigue_lo_guardado(self):
+        self.caso_1()
+        self.assertEqual(self.filas(self.ver()), [('Sin dato', None)] * 3)
+        self.disponibilidad({6: 1240, 7: 330, 8: 0})
+        self.assertEqual(self.filas(self.ver()), [
+            ('Alcanza', ('100.00', False)),
+            ('Faltan 990', ('25.00', True)),
+            ('Faltan 1 400', (None, True)),
+        ])
+        # Falta muy poco: queda la parte amarilla, y los estilos le dan un ancho mínimo.
+        self.disponibilidad({8: 1399})
+        self.assertEqual(self.filas(self.ver())[2], ('Falta 1', ('99.93', True)))
+
+    def test_un_periodo_proyectado_en_cero_alcanza(self):
+        self.crear({'General': [0] * 5})
+        self.proyectar(2)
+        self.disponibilidad({6: 0})
+        self.assertEqual(self.filas(self.ver()), [('Alcanza', ('100.00', False)), ('Sin dato', None)])
+
+    def test_uno_tres_y_doce_periodos(self):
+        for horizonte in (1, 3, 12):
+            with self.subTest(horizonte=horizonte):
+                self.caso_1(horizonte)
+                self.assertEqual(len(self.filas(self.ver())), horizonte)
+                self.renombrar(f'Con {horizonte}')
+
+    def test_las_palabras_siguen_el_tipo_de_periodo(self):
+        self.caso_1()
+        self.empresa.unidad_medida = 'pares'
+        for tipo, uno, ese in (
+            (TipoPeriodo.SEMANAL, 'semana', 'esa'), (TipoPeriodo.TRIMESTRAL, 'trimestre', 'ese'),
+            (TipoPeriodo.ANUAL, 'año', 'ese'),
+        ):
+            with self.subTest(tipo=tipo):
+                self.empresa.tipo_periodo = tipo
+                self.empresa.save()
+                respuesta = self.ver()
+                self.assertContains(respuesta, f'Cuánto puedes ofrecer en cada {uno} que proyectaste.')
+                self.assertContains(
+                    respuesta, f'En pares, por {uno}. Si dejas una casilla vacía, {ese} {uno} no se compara;'
+                )
+                self.assertContains(respuesta, f'role="columnheader">{uno.capitalize()}</th>')
+                self.assertNotRegex(respuesta.content.decode(), r'\bmes(es)?\b(?!-)')
+
+    def test_los_nombres_se_escapan(self):
+        self.caso_1()
+        self.renombrar('<b>Uno</b>')
+        DetalleProyeccion.objects.filter(numero_periodo=6).update(etiqueta='<i>Feria</i>')
+        respuesta = self.ver()
+        self.assertNotContains(respuesta, '<b>Uno')
+        self.assertContains(respuesta, '&lt;i&gt;Feria&lt;/i&gt;</label>', count=1)
+
+    # Avisos, errores y cambios sin guardar
+
+    def test_aviso_de_recalculo(self):
+        self.caso_1()
+        titulo = 'La proyección está pendiente de recalcular.'
+        self.assertNotContains(self.ver(), titulo)
+        Presupuesto.objects.filter(pk=self.presupuesto.pk).update(pendiente_recalculo=True)
+        respuesta = self.ver()
+        self.assertContains(respuesta, titulo, count=1)
+        self.assertContains(respuesta, f'href="{self.url_de("proyeccion_unidades")}">Ir a proyectar otra vez</a>', count=1)
+
+    def test_los_avisos_de_cambios_salen_ocultos(self):
+        self.caso_1()
+        self.disponibilidad({6: 1300, 7: 0})
+        respuesta = self.ver()
+        # Con "enteros", vacío y 0 son distintos, y "1 200" es igual a "1200".
+        self.assertContains(respuesta, 'data-cambios="enteros"', count=1)
+        self.assertContains(respuesta, 'data-sin-guardar hidden>Tienes cambios sin guardar.', count=2)
+        # Lo guardado va como se escribe: un 0 no es una casilla vacía.
+        for numero, valor in ((6, '1300'), (7, '0'), (8, '')):
+            with self.subTest(numero=numero):
+                self.assertIn(f' data-guardado="{valor}"', self.casilla(respuesta, numero))
+
+    def test_un_error_conserva_lo_escrito_y_el_resultado_guardado(self):
+        self.caso_1()
+        self.disponibilidad({6: 1300, 7: 1300})
+        for texto, mensaje in (
+            ('1.200', 'Escribe un número entero, sin puntos ni comas, por ejemplo 120.'),
+            ('abc', 'Escribe un número entero, sin puntos ni comas, por ejemplo 120.'),
+            ('-5', 'La disponibilidad no puede ser negativa.'),
+        ):
+            with self.subTest(texto=texto):
+                respuesta = self.enviar({6: '1 200', 7: texto, 8: ''})
+                self.assertContains(respuesta, f'id="id_disponibilidad_7_error">{mensaje}</small>', count=1)
+                self.assertContains(respuesta, 'class="error-campo"', count=1)
+                self.assertIn(' value="1 200"', self.casilla(respuesta, 6))
+                casilla = self.casilla(respuesta, 7)
+                for atributo in (f' value="{texto}"', ' data-guardado="1300"', ' autofocus', ' aria-invalid="true"'):
+                    self.assertIn(atributo, casilla)
+                self.assertNotIn(' autofocus', self.casilla(respuesta, 6))
+                self.assertEqual(
+                    [resultado for resultado, _ in self.filas(respuesta)], ['Alcanza', 'Faltan 20', 'Sin dato']
+                )
+                self.assertEqual(servicios.obtener_disponibilidad(self.presupuesto), {6: 1300, 7: 1300})
+
+
 class DisponibilidadAlertasTests(DatosPresupuesto, TestCase):
     """HU-28 (TI-28.2): lo que falta en cada periodo, en "Disponibilidad" y en "Resumen"."""
 
@@ -6452,7 +6624,7 @@ class DisponibilidadAlertasTests(DatosPresupuesto, TestCase):
 
     def comprobar(self, resultados, alerta):
         """El resultado de cada periodo y la alerta, que es la misma en las dos pantallas."""
-        filas = self.tabla(self.ver('disponibilidad'), '>Disponibilidad por periodo')[1:]
+        filas = self.tabla(self.ver('disponibilidad'), '>¿Cuánto puedes ofrecer?')[1:]
         self.assertEqual([fila[-1] for fila in filas], resultados)
         for pantalla in ('disponibilidad', 'resumen'):
             with self.subTest(pantalla=pantalla):
@@ -6478,21 +6650,21 @@ class DisponibilidadAlertasTests(DatosPresupuesto, TestCase):
         """Criterio 2: la diferencia es 200."""
         self.caso_1()
         self.disponibilidad({8: 1200})
-        self.comprobar(['—', '—', 'Faltan 200'], 'M8: faltan 200. Cantidades en unidades.')
+        self.comprobar(['Sin dato', 'Sin dato', 'Faltan 200'], 'M8: faltan 200. Cantidades en unidades.')
 
     def test_falta_una_y_faltan_miles(self):
         self.caso_1()
         self.disponibilidad({6: 1239, 7: 0})
         self.comprobar(
-            ['Falta 1', 'Faltan 1 320', '—'],
+            ['Falta 1', 'Faltan 1 320', 'Sin dato'],
             'M6: falta 1. M7: faltan 1 320. Cantidades en unidades.',
         )
 
     def test_sin_alerta_si_alcanza_o_no_hay_dato(self):
         self.caso_1()
-        self.comprobar(['—'] * 3, '')
+        self.comprobar(['Sin dato'] * 3, '')
         self.disponibilidad({6: 1240, 7: 5000})
-        self.comprobar(['Alcanza', 'Alcanza', '—'], '')
+        self.comprobar(['Alcanza', 'Alcanza', 'Sin dato'], '')
 
     def test_en_el_resumen_lleva_a_la_pantalla(self):
         self.caso_1()
@@ -6505,7 +6677,7 @@ class DisponibilidadAlertasTests(DatosPresupuesto, TestCase):
         self.caso_1()
         self.precios({'Niños': None})
         self.disponibilidad({8: 1200})
-        self.comprobar(['—', '—', 'Faltan 200'], 'M8: faltan 200. Cantidades en unidades.')
+        self.comprobar(['Sin dato', 'Sin dato', 'Faltan 200'], 'M8: faltan 200. Cantidades en unidades.')
         self.assertContains(self.ver('resumen'), 'Falta el precio de Niños.', count=1)
 
     def test_sale_aunque_no_se_pueda_repartir(self):

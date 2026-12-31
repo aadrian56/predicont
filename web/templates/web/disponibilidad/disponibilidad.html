@@ -1,123 +1,89 @@
 {% extends "web/base.html" %}
+{# Disponibilidad de una empresa (HU-28), con el diseño de F-A24. Elegir empresa está en empresas.html. #}
 
-{% block titulo %}Disponibilidad{% if empresa %} de {{ empresa.nombre }}{% endif %} | Predicont{% endblock %}
+{% block titulo %}Disponibilidad de {{ empresa.nombre }} | Predicont{% endblock %}
 
 {% block ruta %}Disponibilidad{% endblock %}
 
 {% block contenido %}
 
-{% if not empresa %}
-
 <div class="encabezado-pagina">
     <div>
-        <span class="antetitulo">Presupuesto de ventas</span>
-        <h1 class="titulo-pagina">Disponibilidad</h1>
-        <p class="descripcion-pagina">Elige la empresa cuya disponibilidad quieres registrar.</p>
-    </div>
-</div>
-
-{% if empresas %}
-    <div class="tabla-contenedor">
-        <table class="tabla">
-            <thead>
-                <tr>
-                    <th scope="col">Empresa</th>
-                    <th scope="col">Acciones</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for item in empresas %}
-                    <tr>
-                        <td>{{ item.nombre }}</td>
-                        <td><a href="{% url 'disponibilidad' %}?empresa={{ item.pk }}" class="boton boton-secundario boton-pequeno">Ver disponibilidad</a></td>
-                    </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
-{% else %}
-    <div class="aviso aviso-info">
-        <span class="aviso-icono" aria-hidden="true">i</span>
-        <div>
-            <strong>Todavía no hay empresas registradas.</strong>
-            <a href="{% url 'empresa_crear' %}">Registra la primera empresa</a> para indicar su disponibilidad.
-        </div>
-    </div>
-{% endif %}
-
-{% else %}
-
-<div class="encabezado-pagina">
-    <div>
-        <span class="antetitulo">Presupuesto de ventas</span>
+        <p class="migas texto-largo">Disponibilidad / {{ empresa.nombre }}</p>
         <h1 class="titulo-pagina">Disponibilidad de {{ empresa.nombre }}</h1>
-        <p class="descripcion-pagina">Cuánto puede ofrecer la empresa en cada periodo. Se compara con el total proyectado y no lo cambia.</p>
+        <p class="descripcion-pagina">Cuánto puedes ofrecer en cada {{ palabras.uno }} que {% if vigente %}proyectaste{% else %}proyectes{% endif %}. No cambia la proyección.</p>
     </div>
 </div>
+
+<div class="cuadros-pagina cuadros-disponibilidad">
 
 {% if not vigente %}
 
 <div class="aviso aviso-info" role="status">
     <span class="aviso-icono" aria-hidden="true">i</span>
     <div>
-        <strong>Primero proyecta las unidades: la disponibilidad se registra por cada periodo proyectado.</strong>
+        <strong>Primero proyecta las unidades: la disponibilidad se registra por cada {{ palabras.uno }} que proyectes.</strong>
         <a class="boton boton-secundario boton-pequeno" href="{% url 'proyeccion_unidades' %}?empresa={{ empresa.pk }}">Ir a proyectar</a>
     </div>
 </div>
 
 {% else %}
 
+{% include "web/proyeccion/_pendiente_recalculo.html" %}
 {% include "web/resumen/_disponibilidad.html" %}
 
-<form method="post">
+{# principal.js avisa de los cambios sin guardar: vacío y 0 no valen lo mismo, y "1 200" es "1200". #}
+<form method="post" class="cuadro-periodos" novalidate data-cambios="enteros">
     {% csrf_token %}
-    <div class="tarjeta">
-        <h2 class="titulo-seccion">Disponibilidad por periodo ({{ empresa.unidad_medida }})</h2>
-        <p class="descripcion-pagina">Una casilla vacía no se compara. Un 0 sí: significa que no hay nada disponible.</p>
-        {% if form.errors %}
-            <div class="aviso aviso-error" role="alert">
-                <span class="aviso-icono" aria-hidden="true">!</span>
-                <div><strong>No se guardó nada.</strong> Corrige lo que se indica en la tabla y guarda otra vez.</div>
-            </div>
-        {% endif %}
-        <div class="tabla-contenedor">
-            <table class="tabla">
-                <thead>
-                    <tr>
-                        <th scope="col">Periodo</th>
-                        <th scope="col" class="celda-numero">Proyectadas</th>
-                        <th scope="col">Disponibles</th>
-                        <th scope="col">Resultado</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for fila in filas %}
-                        <tr>
-                            <td><label for="{{ fila.casilla.id_for_label }}">{{ fila.etiqueta }}</label></td>
-                            <td class="celda-numero">{{ fila.proyectadas }}</td>
-                            <td>
-                                {{ fila.casilla }}
-                                {% if fila.casilla.errors %}<small class="error-campo" id="{{ fila.casilla.id_for_label }}_error">{{ fila.casilla.errors.0 }}</small>{% endif %}
-                            </td>
-                            <td>
-                                {% if fila.falta %}<span class="insignia insignia-amarilla">{{ fila.falta|capfirst }}</span>
-                                {% elif fila.sin_dato %}—
-                                {% else %}<span class="insignia">Alcanza</span>
-                                {% endif %}
-                            </td>
-                        </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+    <h2 id="titulo-disponibilidad">¿Cuánto puedes ofrecer?</h2>
+    <p>En {{ empresa.unidad_medida }}, por {{ palabras.uno }}. Si dejas una casilla vacía, {% if palabras.femenino %}esa{% else %}ese{% endif %} {{ palabras.uno }} no se compara; un 0 sí se compara.</p>
+    {% if form.errors %}
+        <div class="aviso aviso-error" role="alert">
+            <span class="aviso-icono" aria-hidden="true">!</span>
+            <div><strong>No se guardó nada.</strong> Corrige lo que se indica en la tabla y guarda otra vez.</div>
         </div>
-        <div class="acciones-participacion">
-            <button type="submit" class="boton">Guardar disponibilidad</button>
-        </div>
+    {% endif %}
+    <p class="aviso aviso-cambios" data-sin-guardar hidden>Tienes cambios sin guardar. El resultado todavía no los incluye.</p>
+    {# Los "role" conservan la tabla para el lector de pantalla cuando los estilos acomodan cada fila en dos líneas. #}
+    <table class="tabla tabla-disponibilidad" role="table" aria-labelledby="titulo-disponibilidad">
+        <thead role="rowgroup">
+            <tr role="row">
+                <th scope="col" role="columnheader">{{ palabras.uno|capfirst }}</th>
+                <th scope="col" role="columnheader" class="celda-numero">Proyectado</th>
+                <th scope="col" role="columnheader" class="celda-numero">Disponible</th>
+                <th scope="col" role="columnheader" class="celda-alcanza">¿Alcanza?</th>
+            </tr>
+        </thead>
+        <tbody role="rowgroup">
+            {% for fila in filas %}
+            <tr role="row">
+                <th scope="row" role="rowheader"><label for="{{ fila.casilla.id_for_label }}">{{ fila.etiqueta }}</label></th>
+                <td role="cell" class="celda-numero celda-proyectado"><span class="solo-angosto">Proyectaste </span><span class="cifra-entera">{{ fila.proyectadas }}</span><span class="solo-angosto"> {{ empresa.unidad_medida }}</span></td>
+                <td role="cell" class="celda-casilla">
+                    {{ fila.casilla }}
+                    {% if fila.casilla.errors %}<small class="error-campo" id="{{ fila.casilla.id_for_label }}_error">{{ fila.casilla.errors.0 }}</small>{% endif %}
+                </td>
+                <td role="cell" class="celda-alcanza">
+                    <div class="resultado-disponible">
+                        {% if fila.falta %}<strong class="no-alcanza">{{ fila.falta|capfirst }}</strong>
+                        {% elif fila.barra %}<strong class="alcanza">Alcanza</strong>
+                        {% else %}<strong>Sin dato</strong>{% endif %}
+                        {# Es solo un dibujo: el resultado ya está escrito. El ancho llega con punto decimal. #}
+                        {% if fila.barra %}<span class="barra-disponible" aria-hidden="true">{% if fila.barra.cubierto %}<span style="width: {{ fila.barra.cubierto }}%"></span>{% endif %}{% if fila.barra.falta %}<span class="barra-falta"></span>{% endif %}</span>{% endif %}
+                    </div>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    <div class="guardar-cambios">
+        <button type="submit" class="boton">Guardar</button>
+        <span aria-live="polite"><span data-sin-guardar hidden>Tienes cambios sin guardar.</span></span>
     </div>
 </form>
 
 {% endif %}
 
-{% endif %}
+</div>
 
 {% endblock %}

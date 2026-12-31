@@ -1773,11 +1773,45 @@ def _faltantes(periodos):
     ]
 
 
+def _elegir_empresa_disponibilidad(request):
+    """Las tarjetas para elegir empresa: si alcanza, si no, o si falta proyectar o registrar (F-A24).
+
+    Dice "Alcanza" solo si todos los periodos proyectados tienen su dato.
+    """
+    empresas = list(empresas_visibles(request.user).order_by('nombre'))
+    vigentes = _vigentes_por_empresa(empresas)
+    faltantes = {}
+    for proyeccion_id, faltante in DetalleProyeccion.objects.filter(
+        proyeccion__in=vigentes.values(), categoria__isnull=True
+    ).values_list('proyeccion_id', 'faltante_disponibilidad'):
+        faltantes.setdefault(proyeccion_id, []).append(faltante)
+    tarjetas = _tarjetas_historial(empresas)
+    for tarjeta in tarjetas:
+        vigente = vigentes.get(tarjeta['empresa'].pk)
+        valores = faltantes.get(vigente.pk, []) if vigente else []
+        tarjeta['con_proyeccion'] = vigente is not None
+        tarjeta['no_alcanza'] = any(valores)
+        tarjeta['falta_registrar'] = None in valores
+    return render(request, 'web/disponibilidad/empresas.html', {'tarjetas': tarjetas})
+
+
+def _barra_disponibilidad(total):
+    """La parte cubierta de lo proyectado, en porcentaje y con punto decimal; None sin dato (F-A24).
+
+    total es la fila del total de un periodo. Lo que falta ocupa el resto de la barra.
+    """
+    falta = total.faltante_disponibilidad
+    if falta is None:
+        return None
+    cubierto = 100 - Decimal(100) * falta / total.unidades if falta else Decimal(100)
+    return {'cubierto': f'{cubierto:.2f}' if cubierto else '', 'falta': falta > 0}
+
+
 @acceso_contador
 def disponibilidad(request):
     """Unidades que puede ofrecer la empresa en cada periodo proyectado.
 
-    Sin ?empresa= muestra la lista de empresas. Los periodos son los de la
+    Sin ?empresa= muestra las tarjetas para elegir una. Los periodos son los de la
     proyección vigente: sin ella no hay formulario. Lo que falta ya está en
     faltante_disponibilidad, que actualiza guardar_disponibilidad: aquí solo
     se lee.
@@ -1786,28 +1820,32 @@ def disponibilidad(request):
     if not id_empresa:
         if request.empresa_fijada:
             return _abrir_empresa('disponibilidad', request.empresa_fijada)
-        empresas = empresas_visibles(request.user).order_by('nombre')
-        return render(
-            request, 'web/disponibilidad/disponibilidad.html', {'empresa': None, 'empresas': empresas}
-        )
+        return _elegir_empresa_disponibilidad(request)
     if not id_empresa.isdecimal():
         raise Http404('Empresa no encontrada.')
     empresa, presupuesto = _presupuesto_principal(request.user, id_empresa)
 
     vigente = proyeccion_vigente(presupuesto)
-    contexto = {'empresa': empresa, 'vigente': vigente}
+    contexto = {
+        'empresa': empresa,
+        'vigente': vigente,
+        'palabras': PALABRAS_PERIODO[empresa.tipo_periodo],
+        'pendiente_recalculo': presupuesto.pendiente_recalculo,
+    }
     if vigente is None:
         return render(request, 'web/disponibilidad/disponibilidad.html', contexto)
 
     periodos = obtener_distribucion(vigente)
+    guardada = obtener_disponibilidad(presupuesto)
     if request.method == 'POST':
-        form = DisponibilidadForm(periodos, {}, request.POST)
+        form = DisponibilidadForm(periodos, guardada, request.POST)
         if form.is_valid():
             guardar_disponibilidad(presupuesto, form.disponibilidad())
             messages.success(request, 'Disponibilidad guardada.')
             return redirect(f"{reverse('disponibilidad')}?empresa={empresa.pk}")
+        _cursor_en_error(form)
     else:
-        form = DisponibilidadForm(periodos, obtener_disponibilidad(presupuesto))
+        form = DisponibilidadForm(periodos, guardada)
 
     contexto.update(
         form=form,
@@ -1817,7 +1855,7 @@ def disponibilidad(request):
                 'proyectadas': _sin_decimales(periodo['total'].unidades),
                 'casilla': form.casilla(periodo['numero']),
                 'falta': _texto_faltan(periodo['total'].faltante_disponibilidad),
-                'sin_dato': periodo['total'].faltante_disponibilidad is None,
+                'barra': _barra_disponibilidad(periodo['total']),
             }
             for periodo in periodos
         ],

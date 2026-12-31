@@ -188,16 +188,22 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     // Cambios sin guardar (F-A23): lo escrito se compara con lo guardado, que viene en
-    // data-guardado. Con data-cambios="vacio-es-cero", vacío y 0 valen lo mismo.
+    // data-guardado. Con data-cambios="vacio-es-cero", vacío y 0 valen lo mismo. Con "enteros"
+    // ("Disponibilidad", F-A24) no, y "1 200" es igual a "1200", como lo lee el servidor.
     document.querySelectorAll('form[data-cambios]').forEach(function (formulario) {
         var campos = Array.from(formulario.querySelectorAll('[data-guardado]'));
         var avisos = Array.from(document.querySelectorAll('[data-sin-guardar]'));
         var vacio = formulario.dataset.cambios === 'vacio-es-cero' ? 0 : '';
+        var enteros = formulario.dataset.cambios === 'enteros';
         var hayCambios = false;
         var guardando = false;
 
         // El número escrito, o el mismo texto si no es un número.
         function valor(texto) {
+            if (enteros) {
+                var junto = texto.replace(/\s/g, '');
+                return /^\d+$/.test(junto) ? Number(junto) : junto;
+            }
             var limpio = texto.trim().replace(',', '.');
             if (limpio === '') return vacio;
             return /^-?(\d+\.?\d*|\.\d+)$/.test(limpio) ? Number(limpio) : limpio;

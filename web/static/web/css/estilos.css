@@ -46,6 +46,8 @@
     --error: #b4380a;
     --error-fondo: #fdf0e8;
     --error-borde: #f6d3bf;
+    --naranja: #8a4b00;        /* lo que falta o baja, sin ser un error */
+    --naranja-fondo: #fdeedd;
 
     --fuente: "Bricolage Grotesque", "Segoe UI", Arial, sans-serif;
     --radio-pequeno: 6px;
@@ -590,6 +592,13 @@ a:focus-visible {
     background: var(--exito-fondo);
     border-color: var(--exito-fondo);
     color: var(--exito);
+    border-radius: var(--radio-pequeno);
+}
+
+.insignia-naranja {
+    background: var(--naranja-fondo);
+    border-color: var(--naranja-fondo);
+    color: var(--naranja);
     border-radius: var(--radio-pequeno);
 }
 
@@ -1211,6 +1220,122 @@ html:has(.con-cambios) {
     font-size: 20px;
     font-weight: 700;
     overflow-wrap: anywhere;
+}
+
+/* ---------- Disponibilidad (F-A24) ---------- */
+
+/* El espacio entre los avisos y el cuadro lo pone la rejilla. */
+.cuadros-disponibilidad > :is(.aviso, form):not(:first-child) {
+    margin-top: 0;
+}
+
+.tabla.tabla-disponibilidad {
+    margin-top: 10px;
+}
+
+.tabla.tabla-disponibilidad :is(th, td) {
+    padding: 9px 0;
+    border-bottom: 1px solid var(--borde);
+    background: none;
+    font-size: 15px;
+}
+
+.tabla.tabla-disponibilidad thead th {
+    font-size: 13px;
+    color: var(--texto-suave);
+}
+
+.tabla.tabla-disponibilidad tbody tr:last-child > * {
+    border-bottom: 0;
+}
+
+.tabla.tabla-disponibilidad tbody th {
+    font-weight: 700;
+    color: var(--texto);
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+
+.tabla.tabla-disponibilidad .celda-proyectado {
+    color: var(--texto);
+    white-space: nowrap;
+}
+
+.tabla.tabla-disponibilidad .celda-casilla {
+    width: 192px;
+    text-align: right;
+}
+
+.tabla.tabla-disponibilidad .celda-casilla input {
+    width: 120px;
+    min-height: 44px;
+    padding: 8px 10px;
+    border-color: var(--texto-tenue);
+    border-radius: var(--radio);
+    font-size: 15px;
+    text-align: right;
+}
+
+.tabla.tabla-disponibilidad .celda-casilla input:focus {
+    border-color: var(--grafito);
+}
+
+.tabla.tabla-disponibilidad .celda-casilla input[aria-invalid="true"] {
+    border-color: var(--error);
+}
+
+.tabla.tabla-disponibilidad .error-campo {
+    padding-left: 16px;
+    font-size: 12px;
+}
+
+.tabla.tabla-disponibilidad .celda-alcanza {
+    width: 38%;
+    padding-left: 22px;
+}
+
+.resultado-disponible {
+    display: grid;
+    grid-template-columns: minmax(104px, max-content) minmax(0, 1fr);
+    align-items: center;
+    gap: 22px;
+    color: var(--texto-suave);
+}
+
+.resultado-disponible strong {
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.resultado-disponible .alcanza {
+    color: var(--exito);
+}
+
+.resultado-disponible .no-alcanza {
+    color: var(--naranja);
+}
+
+/* Oscuro lo que se cubre y amarillo lo que falta, que se nota aunque sea poco. */
+.barra-disponible {
+    display: flex;
+    gap: 2px;
+    height: 10px;
+    overflow: hidden;
+    border-radius: 5px;
+}
+
+.barra-disponible > span {
+    min-width: 4px;
+    background: var(--grafito);
+}
+
+.barra-disponible > .barra-falta {
+    flex: 1 0 10px;
+    background: var(--amarillo);
+}
+
+.solo-angosto {
+    display: none;
 }
 
 /* Botones para elegir qué muestra la tabla. Son enlaces; el elegido lleva además el borde más grueso. */
@@ -3500,6 +3625,77 @@ p.cuadro-calculo {
     .contado-arriba > .cuadro-periodos {
         padding-left: 16px;
         padding-right: 16px;
+    }
+
+    /* Cada periodo en dos líneas: su nombre con la casilla, y el resultado con la barra (F-A24). */
+    .tabla.tabla-disponibilidad,
+    .tabla.tabla-disponibilidad tbody {
+        display: block;
+    }
+
+    .tabla.tabla-disponibilidad thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+
+    .tabla.tabla-disponibilidad tbody tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas: "nombre casilla" "proyectado casilla" "resultado resultado";
+        gap: 0 12px;
+        width: 100%;
+        padding: 12px 0;
+        border-top: 1px solid var(--borde);
+    }
+
+    /* Un error necesita todo el ancho para leerse. */
+    .tabla.tabla-disponibilidad tbody tr:has(.error-campo) {
+        grid-template-areas: "nombre nombre" "proyectado proyectado" "casilla casilla" "resultado resultado";
+    }
+
+    .tabla.tabla-disponibilidad tbody tr > :is(th, td) {
+        display: block;
+        min-width: 0;
+        width: auto;
+        padding: 0;
+        border: 0;
+    }
+
+    .tabla.tabla-disponibilidad tbody th {
+        grid-area: nombre;
+        align-self: end;
+    }
+
+    .tabla.tabla-disponibilidad tbody .celda-proyectado {
+        grid-area: proyectado;
+        text-align: left;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        font-size: 14px;
+        color: var(--texto-suave);
+    }
+
+    .tabla.tabla-disponibilidad tbody .celda-casilla {
+        grid-area: casilla;
+        width: auto;
+    }
+
+    .tabla.tabla-disponibilidad tbody .celda-alcanza {
+        grid-area: resultado;
+        width: auto;
+        margin-top: 8px;
+        padding-left: 0;
+    }
+
+    .resultado-disponible {
+        gap: 18px;
+    }
+
+    .solo-angosto {
+        display: inline;
     }
 
     .guardar-cambios {
