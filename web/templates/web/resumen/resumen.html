@@ -53,6 +53,9 @@
         <h1 class="titulo-pagina">Resumen de {{ empresa.nombre }}</h1>
         <p class="descripcion-pagina">Resultados de la última proyección guardada.</p>
     </div>
+    {% if vigente %}
+        <a class="boton boton-amarillo boton-entero" href="{% url 'resumen_reporte' %}?empresa={{ empresa.pk }}">Descargar reporte</a>
+    {% endif %}
 </div>
 
 {% include "web/proyeccion/_pendiente_recalculo.html" %}

@@ -18,6 +18,7 @@ from django.test import SimpleTestCase, TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.views.debug import ExceptionReporter
+from reportlab.graphics.shapes import Circle, Drawing, Group, Line, Polygon, Rect, String
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.platypus import Paragraph, Table
 from reportlab.platypus.flowables import Flowable
@@ -5834,7 +5835,7 @@ class ResumenPantallaTests(DatosPresupuesto, SeccionConfiabilidad, TestCase):
 
 
 class ReporteResumenTests(DatosPresupuesto, TestCase):
-    """HU-17 (TI-17.1): el resumen en PDF, con los mismos valores que la pantalla."""
+    """HU-17: el resumen en PDF, con los mismos valores que la pantalla."""
 
     TITULOS = [
         'Tendencia de las ventas', 'Presupuesto por periodo (USD)', 'Por categoría y producto',
@@ -5880,12 +5881,12 @@ class ReporteResumenTests(DatosPresupuesto, TestCase):
         return self.client.get(self.url_de('resumen'))
 
     def hojas(self, datos):
-        """Lo que se dibujó en cada hoja: {hoja: [título o tabla]}, y el PDF."""
+        """Lo que se dibujó en cada hoja: {hoja: [título, tabla o gráfico]}, y el PDF."""
         hojas, dibujar = {}, Flowable.drawOn
 
         def anotar(pieza, lienzo, *args, **kwargs):
             es_titulo = isinstance(pieza, Paragraph) and pieza.style.name == 'titulo'
-            if es_titulo or isinstance(pieza, Table):
+            if es_titulo or isinstance(pieza, (Table, Drawing)):
                 hojas.setdefault(lienzo.getPageNumber(), []).append(pieza)
             return dibujar(pieza, lienzo, *args, **kwargs)
 
@@ -6133,7 +6134,7 @@ class ReporteResumenTests(DatosPresupuesto, TestCase):
                 hojas, _ = self.hojas(self.datos)
                 vistas = []
                 for piezas in hojas.values():
-                    # Después de un título siempre hay una tabla en la misma hoja; la tendencia no lleva.
+                    # Después de un título siempre va su tabla, o el gráfico, en la misma hoja.
                     self.assertNotIsInstance(piezas[-1], Paragraph)
                     for pieza in piezas:
                         if isinstance(pieza, Table):
@@ -6143,6 +6144,163 @@ class ReporteResumenTests(DatosPresupuesto, TestCase):
                                 vistas += [fila[0] for fila in filas[1:]]
                 self.assertEqual(vistas, [*(' '.join(n.split()) for n in nombres), 'Total'])
         self.assertGreater(len(hojas), 3)
+
+    # Gráfico de tendencia (TI-17.2)
+
+    def grafico(self, partes=None):
+        """El gráfico del reporte. Lo suyo está suelto en él, y la leyenda, en un grupo."""
+        (dibujo,) = [parte for parte in partes or self.partes() if isinstance(parte, Drawing)]
+        return dibujo
+
+    def figuras(self, dibujo, tipo):
+        return [figura for figura in dibujo.contents if isinstance(figura, tipo)]
+
+    def textos_grafico(self, dibujo):
+        return [figura.text for figura in self.figuras(dibujo, String)]
+
+    def comprobar_grafico(self):
+        """Los textos de la web, y cada figura en la posición que da _datos_grafico."""
+        dibujo, datos = self.grafico(), self.datos['grafico']
+        html = self.client.get(self.url_de('proyeccion_unidades')).content.decode()
+        inicio = html.index('<svg class="tendencia-dibujo')
+        web = ElementTree.fromstring(html[inicio:html.index('</svg>', inicio) + len('</svg>')])
+        self.assertCountEqual(self.textos_grafico(dibujo), [e.text for e in web.iter('text')])
+
+        def esperados(puntos):
+            return [(float(p['x']), datos['alto'] - float(p['y'])) for p in puntos]
+
+        circulos = [(c.cx, c.cy) for c in self.figuras(dibujo, Circle)]
+        rombos = [
+            ((min(r.points[::2]) + max(r.points[::2])) / 2,
+             (min(r.points[1::2]) + max(r.points[1::2])) / 2)
+            for r in self.figuras(dibujo, Polygon)
+        ]
+        for vistos, puntos in ((circulos, datos['reales']), (rombos, datos['proyectados'])):
+            self.assertEqual(len(vistos), len(puntos))
+            for visto, esperado in zip(vistos, esperados(puntos)):
+                self.assertAlmostEqual(visto[0], esperado[0])
+                self.assertAlmostEqual(visto[1], esperado[1])
+        return dibujo
+
+    def test_grafico_del_caso_1(self):
+        self.caso_1()
+        dibujo = self.comprobar_grafico()
+        textos = self.textos_grafico(dibujo)
+        for texto in ('1 240', '1 320', '1 400', 'M1', 'M8', 'Unidades', 'Mes'):
+            self.assertIn(texto, textos)
+        self.assertEqual(
+            [punto['valor'] for punto in self.datos['grafico']['reales']],
+            ['850', '920', '980', '1 080', '1 170'],
+        )
+        # Las ventas suben en cada periodo: cada punto está más arriba que el anterior.
+        alturas = [circulo.cy for circulo in self.figuras(dibujo, Circle)]
+        self.assertEqual(alturas, sorted(set(alturas)))
+        # La recta va del primer periodo al último proyectado, que está sobre ella.
+        recta = next(f for f in self.figuras(dibujo, Line) if f.strokeColor == reporte.RECTA)
+        self.assertAlmostEqual(recta.x1, self.figuras(dibujo, Circle)[0].cx)
+        self.assertGreater(recta.y2, recta.y1)
+        ultimo = self.datos['grafico']['proyectados'][-1]
+        self.assertAlmostEqual(recta.x2, float(ultimo['x']))
+        self.assertAlmostEqual(recta.y2, dibujo.height - reporte.ALTO_LEYENDA - float(ultimo['y']))
+
+    def test_grafico_del_caso_2(self):
+        self.caso_2()
+        textos = self.textos_grafico(self.comprobar_grafico())
+        for texto in ('296', '310', '325', '339'):
+            self.assertIn(texto, textos)
+
+    def test_leyenda_del_grafico(self):
+        self.caso_1()
+        dibujo = self.grafico()
+        (leyenda,) = self.figuras(dibujo, Group)
+        self.assertEqual(
+            [f.text for f in leyenda.contents if isinstance(f, String)],
+            ['Ventas reales', 'Recta de tendencia', 'Proyección'],
+        )
+        self.assertEqual(
+            [type(f) for f in leyenda.contents if not isinstance(f, String)], [Circle, Line, Polygon]
+        )
+
+    def test_el_eje_dice_el_periodo_de_la_empresa(self):
+        self.caso_1()
+        for tipo, nombre in (
+            (TipoPeriodo.SEMANAL, 'Semana'), (TipoPeriodo.MENSUAL, 'Mes'),
+            (TipoPeriodo.TRIMESTRAL, 'Trimestre'), (TipoPeriodo.ANUAL, 'Año'),
+        ):
+            with self.subTest(tipo=tipo):
+                Empresa.objects.filter(pk=self.empresa.pk).update(tipo_periodo=tipo)
+                (titulo,) = [
+                    f for f in self.figuras(self.comprobar_grafico(), String) if f.text == nombre
+                ]
+                self.assertEqual(titulo.fontName, reporte.NEGRITA)
+
+    def test_unidad_con_signos_y_letras_raras_en_el_grafico(self):
+        self.caso_1()
+        for unidad, letra in (('<b>cajas & más', reporte.NEGRITA), ('şişe', reporte.RESERVA)):
+            with self.subTest(unidad=unidad):
+                Empresa.objects.filter(pk=self.empresa.pk).update(unidad_medida=unidad)
+                texto = unidad[:1].upper() + unidad[1:]
+                (titulo,) = [f for f in self.figuras(self.grafico(), String) if f.text == texto]
+                self.assertEqual(titulo.fontName, letra)
+                self.assertTrue(reporte.generar_reporte(self.datos).startswith(b'%PDF-'))
+
+    def test_el_grafico_va_entre_la_ecuacion_y_la_tabla_por_periodo(self):
+        self.caso_1()
+        partes = self.partes()
+        lugar = partes.index(self.grafico(partes))
+        self.assertTrue(any('Ecuación de la recta' in t for t in self.leer(partes[:lugar])))
+        self.assertNotIn('Presupuesto por periodo (USD)', self.leer(partes[:lugar]))
+        self.assertIn('Presupuesto por periodo (USD)', self.leer(partes[lugar:]))
+
+    def test_el_grafico_entra_en_la_hoja(self):
+        """En vertical y en horizontal, con pocos y con muchos periodos, sin deformarse."""
+        for horizonte in (1, 3, 12):
+            self.caso_1(horizonte=horizonte)
+            dibujo = self.comprobar_grafico()
+            for hoja in (A4, landscape(A4)):
+                with self.subTest(horizonte=horizonte, hoja=hoja):
+                    ancho = hoja[0] - 2 * reporte.MARGEN
+                    (dibujo,) = [
+                        p for p in reporte._tendencia(self.datos, ancho) if isinstance(p, Drawing)
+                    ]
+                    visto = dibujo.wrap(ancho, hoja[1])
+                    self.assertLessEqual(visto[0], ancho + 0.01)
+                    self.assertLessEqual(dibujo.renderScale, 1)
+                    self.assertAlmostEqual(visto[0] / visto[1], dibujo.width / dibujo.height)
+                    x1, y1, x2, y2 = dibujo.getBounds()
+                    self.assertGreaterEqual(min(x1, y1), 0)
+                    self.assertLessEqual(x2, dibujo.width)
+                    self.assertLessEqual(y2, dibujo.height)
+            Empresa.objects.filter(pk=self.empresa.pk).update(nombre=f'Empresa {horizonte}')
+
+    def test_el_titulo_y_el_grafico_van_en_la_misma_hoja(self):
+        """Con cada cantidad de avisos cambia el lugar que queda en la hoja."""
+        self.caso_1()
+        self.descargar()
+        distintas = set()
+        for cantidad in range(0, 16):
+            with self.subTest(cantidad=cantidad):
+                self.datos['avisos'] = [('Un aviso.', 'Con su explicación.')] * cantidad
+                hojas, _ = self.hojas(self.datos)
+                (hoja,) = [n for n, ps in hojas.items() if any(isinstance(p, Drawing) for p in ps)]
+                lugar = next(i for i, p in enumerate(hojas[hoja]) if isinstance(p, Drawing))
+                self.assertEqual(self.leer(hojas[hoja][lugar - 1]), ['Tendencia de las ventas'])
+                distintas.add(hoja)
+        self.assertEqual(distintas, {1, 2})
+
+    # Botón en "Resumen" (TI-17.2)
+
+    def test_boton_que_descarga_el_reporte(self):
+        self.caso_1()
+        html = self.ver_resumen().content.decode()
+        (direccion,) = re.findall(r'<a [^>]*href="([^"]*)"[^>]*>Descargar reporte</a>', html)
+        self.assertEqual(direccion, self.url_de('resumen_reporte'))
+        self.assertEqual(self.client.get(direccion)['Content-Type'], 'application/pdf')
+
+    def test_sin_boton_si_no_hay_que_descargar(self):
+        self.crear({'General': [10] * 5})
+        self.assertNotContains(self.ver_resumen(), 'Descargar reporte')
+        self.assertNotContains(self.client.get(reverse('resumen')), 'Descargar reporte')
 
     def test_la_negrita_es_otra_letra(self):
         """Con el mismo nombre interno, el visor de PDF las mostraría iguales."""
