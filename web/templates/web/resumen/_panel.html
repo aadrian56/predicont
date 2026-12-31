@@ -1,0 +1,47 @@
+{% comment %}
+Panel principal de "Resumen" (F-A24): lo que se espera vender y el gráfico de barras.
+Los datos llegan en "panel", de _panel_resumen, con todos los periodos o solo con el elegido.
+El gráfico es un dibujo: "texto" lo describe entero para un lector de pantalla, con los nombres completos.
+{% endcomment %}
+<section class="cuadro-periodos panel-resumen" aria-labelledby="titulo-panel">
+    <div class="panel-datos">
+        <h2 id="titulo-panel">{{ panel.titulo }}</h2>
+        {# --letras achica un número largo para que entre en una sola línea. #}
+        <p class="panel-valor" style="--letras: {{ panel.valor|length }}">{{ panel.valor }}</p>
+        <p class="panel-detalle">{{ panel.detalle }}</p>
+        {% if panel.cambios %}
+        <p class="panel-cambios">
+            {% for cambio in panel.cambios %}<span{% if cambio.clase %} class="{{ cambio.clase }}"{% endif %}>{% if cambio.flecha %}<span aria-hidden="true">{{ cambio.flecha }}</span> {% endif %}{{ cambio.texto }}</span>
+            {% endfor %}
+        </p>
+        {% endif %}
+        {% if panel.unidades %}
+        <p class="panel-unidades">{{ panel.unidades }} {{ empresa.unidad_medida }}{% if panel.precio_promedio %}, a un precio promedio de <span class="sin-partir">{{ panel.precio_promedio }}</span> {{ empresa.moneda }} antes de descuentos{% endif %}.</p>
+        {% endif %}
+        {% if panel.periodos|length > 1 %}
+        <nav class="botones-vista" aria-label="Elegir {{ palabras.uno }}">
+            <a href="{% url 'resumen' %}?empresa={{ empresa.pk }}"{% if panel.posicion is None %} aria-current="true"{% endif %}>{% if palabras.femenino %}Las{% else %}Los{% endif %} {{ panel.periodos|length }} {{ palabras.varios }}</a>
+            {% for periodo in panel.periodos %}
+            <a href="{% url 'resumen' %}?empresa={{ empresa.pk }}&amp;periodo={{ periodo.numero }}"{% if forloop.counter0 == panel.posicion %} aria-current="true"{% endif %}>{% if periodo.corto == periodo.nombre %}{{ periodo.nombre }}{% else %}<span aria-hidden="true">{{ periodo.corto }}</span><span class="solo-lector">{{ periodo.nombre }}</span>{% endif %}</a>
+            {% endfor %}
+        </nav>
+        {% endif %}
+    </div>
+    {% with grafico=panel.grafico %}
+    <div class="panel-grafico" role="img" aria-label="{{ grafico.texto }}">
+        <div class="leyenda-resumen">
+            <strong>{{ grafico.titulo }}</strong>
+            <span class="leyenda-vendido">Ya vendido</span>
+            <span class="leyenda-proyectado">Por vender</span>
+        </div>
+        <div class="barras-resumen numeros-{{ grafico.numeros_desde }} nombres-{{ grafico.nombres_desde }}{% if panel.posicion is not None %} con-elegida{% endif %}">
+            {% for barra in grafico.barras %}
+            <div class="columna-resumen{% if barra.proyectado %} columna-proyectada{% endif %}{% if barra.elegida %} columna-elegida{% endif %}{% if barra.alterna %} columna-alterna{% endif %}">
+                <div>{% if grafico.con_numeros %}<strong>{{ barra.valor }}</strong>{% endif %}{% if barra.alto %}<span class="barra-resumen" style="height: {{ barra.alto }}%"></span>{% endif %}</div>
+                <span class="nombre-resumen"><span>{{ barra.nombre }}</span></span>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endwith %}
+</section>

@@ -1,0 +1,2 @@
+{# La marca de un título de "Respaldo del cálculo" (F-A24). Solo adorna: el título ya lo dice con palabras. #}
+<span class="marca-respaldo marca-{{ marca }}" aria-hidden="true">{% if marca == 'bien' %}{% include "web/_icono.html" with nombre="bien" %}{% elif marca == 'falta' %}–{% else %}!{% endif %}</span>

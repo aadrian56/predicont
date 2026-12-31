@@ -691,21 +691,20 @@ class DisponibilidadForm(forms.Form):
     """Cuántas unidades puede ofrecer la empresa: una casilla por periodo proyectado.
 
     periodos es lo que devuelve obtener_distribucion (numero y etiqueta);
-    iniciales, lo que devuelve obtener_disponibilidad. Una casilla vacía quita
+    guardada, lo que devuelve obtener_disponibilidad. Una casilla vacía quita
     el dato; un 0 sí cuenta. No guarda: la vista llama a guardar_disponibilidad
     con disponibilidad().
     """
 
-    def __init__(self, periodos, iniciales, *args, **kwargs):
+    def __init__(self, periodos, guardada, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._campos = {}
         for periodo in periodos:
             numero = periodo["numero"]
-            self._campos[numero] = f"disponibilidad_{numero}"
-            self.fields[self._campos[numero]] = CampoEntero(
+            campo = CampoEntero(
                 label=periodo["etiqueta"],
                 required=False,
-                initial=iniciales.get(numero),
+                initial=guardada.get(numero),
                 min_value=0,
                 max_value=UNIDADES_MAXIMAS,
                 error_messages={
@@ -714,6 +713,10 @@ class DisponibilidadForm(forms.Form):
                     "invalid": "Escribe un número entero, sin puntos ni comas, por ejemplo 120.",
                 },
             )
+            # principal.js compara lo escrito con data-guardado para avisar de los cambios sin guardar.
+            campo.widget.attrs["data-guardado"] = "" if campo.initial is None else str(campo.initial)
+            self._campos[numero] = f"disponibilidad_{numero}"
+            self.fields[self._campos[numero]] = campo
 
     def casilla(self, numero):
         """Para la plantilla: la casilla de un periodo."""
