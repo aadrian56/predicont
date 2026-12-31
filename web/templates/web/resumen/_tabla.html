@@ -1,0 +1,36 @@
+{# La tabla por periodo de "Resumen" (F-A24): los mismos valores que el reporte. Marca la fila del periodo elegido. #}
+<section class="cuadro-periodos" aria-labelledby="titulo-tabla">
+    <h2 id="titulo-tabla">{{ palabras.uno|capfirst }} a {{ palabras.uno }}</h2>
+    <p>Unidades en {{ empresa.unidad_medida }} y montos en {{ empresa.moneda }}. <span class="solo-angosto">Desliza la tabla hacia la izquierda para ver todos los montos.</span></p>
+    <div class="deslizable" tabindex="0" role="group" aria-labelledby="titulo-tabla">
+        <table class="tabla tabla-historial tabla-calculo tabla-resumen">
+            <thead>
+                <tr>
+                    <th scope="col">{{ palabras.uno|capfirst }}</th>
+                    <th scope="col" class="celda-numero">Unidades</th>
+                    <th scope="col" class="celda-numero">Ventas brutas</th>
+                    <th scope="col" class="celda-numero">Descuento</th>
+                    <th scope="col" class="celda-numero">Ventas netas</th>
+                    <th scope="col" class="celda-numero">Contado</th>
+                    <th scope="col" class="celda-numero">Crédito</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for fila in filas %}
+                <tr{% if forloop.counter0 == panel.posicion %} class="fila-elegida" aria-current="true"{% endif %}>
+                    <th scope="row">{{ fila.etiqueta }}</th>
+                    <td class="celda-numero">{{ fila.unidades }}</td>
+                    {% for monto in fila.montos %}<td class="celda-numero">{{ monto }}</td>{% endfor %}
+                </tr>
+                {% endfor %}
+            </tbody>
+            <tfoot>
+                <tr>
+                    <th scope="row">Total</th>
+                    <td class="celda-numero">{{ total_unidades }}</td>
+                    {% for monto in total_montos %}<td class="celda-numero">{{ monto }}</td>{% endfor %}
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+</section>

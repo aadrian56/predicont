@@ -1,16 +1,16 @@
 {% comment %}
 Alerta de disponibilidad (HU-28, TI-28.2). La usan "Disponibilidad" y "Resumen", con el mismo texto.
 Los periodos en los que falta llegan en "faltantes"; si no hay ninguno, no se muestra nada.
-Con "enlace" lleva además el botón para ir a "Disponibilidad".
+Con "enlace" lleva además, a la derecha, el botón para ir a "Disponibilidad" (F-A24).
 {% endcomment %}
 {% if faltantes %}
 <div class="aviso aviso-advertencia" role="status">
     <span class="aviso-icono" aria-hidden="true">!</span>
-    <div>
-        <strong>La disponibilidad no alcanza para lo proyectado.</strong>
+    <div{% if enlace %} class="aviso-con-boton"{% endif %}>
+        <span><strong>La disponibilidad no alcanza para lo proyectado.</strong>
         {# nowrap: un número no se parte en su espacio de miles. #}
         {% for periodo in faltantes %}{{ periodo.etiqueta }}: <span style="white-space: nowrap;">{{ periodo.falta }}</span>. {% endfor %}
-        Cantidades en {{ empresa.unidad_medida }}.
+        Cantidades en {{ empresa.unidad_medida }}.</span>
         {% if enlace %}<a class="boton boton-secundario boton-pequeno" href="{% url 'disponibilidad' %}?empresa={{ empresa.pk }}">Ver la disponibilidad</a>{% endif %}
     </div>
 </div>

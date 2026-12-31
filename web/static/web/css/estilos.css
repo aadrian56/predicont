@@ -46,6 +46,9 @@
     --error: #b4380a;
     --error-fondo: #fdf0e8;
     --error-borde: #f6d3bf;
+    --naranja: #8a4b00;        /* lo que falta o baja, sin ser un error */
+    --naranja-fondo: #fdeedd;
+    --vendido: #d6d2c4;        /* barras de lo ya vendido, junto a las amarillas */
 
     --fuente: "Bricolage Grotesque", "Segoe UI", Arial, sans-serif;
     --radio-pequeno: 6px;
@@ -432,16 +435,6 @@ a.menu-opcion:not(.activa):hover {
     margin: 26px 0;
 }
 
-/* ---------- Rejillas ---------- */
-
-.rejilla {
-    display: grid;
-    gap: 16px;
-}
-
-.rejilla-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.rejilla-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-
 /* ---------- Tarjetas y bloques ---------- */
 
 .tarjeta {
@@ -450,12 +443,6 @@ a.menu-opcion:not(.activa):hover {
     border-radius: var(--radio);
     padding: 20px;
     box-shadow: var(--sombra);
-}
-
-.tarjeta h3 {
-    font-size: 14px;
-    font-weight: 700;
-    margin-bottom: 6px;
 }
 
 .tarjeta p {
@@ -471,16 +458,6 @@ a.menu-opcion:not(.activa):hover {
     color: var(--blanco);
     border-radius: var(--radio-grande);
     padding: 34px 36px;
-}
-
-.bloque-oscuro .antetitulo {
-    color: var(--amarillo);
-}
-
-.bloque-oscuro h2 {
-    font-size: 24px;
-    font-weight: 700;
-    margin-bottom: 8px;
 }
 
 .bloque-oscuro p {
@@ -590,6 +567,13 @@ a:focus-visible {
     background: var(--exito-fondo);
     border-color: var(--exito-fondo);
     color: var(--exito);
+    border-radius: var(--radio-pequeno);
+}
+
+.insignia-naranja {
+    background: var(--naranja-fondo);
+    border-color: var(--naranja-fondo);
+    color: var(--naranja);
     border-radius: var(--radio-pequeno);
 }
 
@@ -907,14 +891,6 @@ a:focus-visible {
     margin: 0 22px 10px;
 }
 
-.seccion-participacion {
-    margin-top: 28px;
-}
-
-.seccion-participacion > .tabla-contenedor {
-    margin-top: 10px;
-}
-
 /* Editar los manuales: un cuadro por grupo. Los de una misma fila terminan a la misma altura. */
 .cabecera-manuales > div {
     flex: 1 1 250px;
@@ -1213,6 +1189,598 @@ html:has(.con-cambios) {
     overflow-wrap: anywhere;
 }
 
+/* ---------- Disponibilidad (F-A24) ---------- */
+
+/* El espacio entre los avisos y el cuadro lo pone la rejilla. */
+.cuadros-disponibilidad > :is(.aviso, form):not(:first-child) {
+    margin-top: 0;
+}
+
+.tabla.tabla-disponibilidad {
+    margin-top: 10px;
+}
+
+.tabla.tabla-disponibilidad :is(th, td) {
+    padding: 9px 0;
+    border-bottom: 1px solid var(--borde);
+    background: none;
+    font-size: 15px;
+}
+
+.tabla.tabla-disponibilidad thead th {
+    font-size: 13px;
+    color: var(--texto-suave);
+}
+
+.tabla.tabla-disponibilidad tbody tr:last-child > * {
+    border-bottom: 0;
+}
+
+.tabla.tabla-disponibilidad tbody th {
+    font-weight: 700;
+    color: var(--texto);
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+
+.tabla.tabla-disponibilidad .celda-proyectado {
+    color: var(--texto);
+    white-space: nowrap;
+}
+
+.tabla.tabla-disponibilidad .celda-casilla {
+    width: 192px;
+    text-align: right;
+}
+
+.tabla.tabla-disponibilidad .celda-casilla input {
+    width: 120px;
+    min-height: 44px;
+    padding: 8px 10px;
+    border-color: var(--texto-tenue);
+    border-radius: var(--radio);
+    font-size: 15px;
+    text-align: right;
+}
+
+.tabla.tabla-disponibilidad .celda-casilla input:focus {
+    border-color: var(--grafito);
+}
+
+.tabla.tabla-disponibilidad .celda-casilla input[aria-invalid="true"] {
+    border-color: var(--error);
+}
+
+.tabla.tabla-disponibilidad .error-campo {
+    padding-left: 16px;
+    font-size: 12px;
+}
+
+.tabla.tabla-disponibilidad .celda-alcanza {
+    width: 38%;
+    padding-left: 22px;
+}
+
+.resultado-disponible {
+    display: grid;
+    grid-template-columns: minmax(104px, max-content) minmax(0, 1fr);
+    align-items: center;
+    gap: 22px;
+    color: var(--texto-suave);
+}
+
+.resultado-disponible strong {
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.resultado-disponible .alcanza {
+    color: var(--exito);
+}
+
+.resultado-disponible .no-alcanza {
+    color: var(--naranja);
+}
+
+/* Oscuro lo que se cubre y amarillo lo que falta, que se nota aunque sea poco. */
+.barra-disponible {
+    display: flex;
+    gap: 2px;
+    height: 10px;
+    overflow: hidden;
+    border-radius: 5px;
+}
+
+.barra-disponible > span {
+    min-width: 4px;
+    background: var(--grafito);
+}
+
+.barra-disponible > .barra-falta {
+    flex: 1 0 10px;
+    background: var(--amarillo);
+}
+
+.solo-angosto {
+    display: none;
+}
+
+/* ---------- Resumen (F-A24) ---------- */
+
+/* El espacio entre los avisos, el panel y las tarjetas lo pone la rejilla. */
+.cuadros-resumen > .aviso:not(:first-child) {
+    margin-top: 0;
+}
+
+.aviso-con-boton {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    flex: 1;
+    min-width: 0;
+}
+
+.aviso-con-boton > span {
+    flex: 1 1 260px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.sin-partir {
+    white-space: nowrap;
+}
+
+.cuadro-periodos.panel-resumen {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 26px 40px;
+    padding: 26px 30px;
+}
+
+/* El número grande se mide con el ancho de esta columna. */
+.panel-datos {
+    container-type: inline-size;
+    min-width: 0;
+}
+
+.cuadro-periodos.panel-resumen h2 {
+    font-size: 17px;
+    font-weight: 400;
+    color: var(--texto-suave);
+}
+
+/* Achica un número largo hasta que entre: --letras es cuántas tiene. */
+.panel-valor {
+    font-size: clamp(18px, calc(100cqi / (var(--letras) * 0.6)), 54px);
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.03em;
+    white-space: nowrap;
+}
+
+.panel-detalle,
+.panel-unidades {
+    font-size: 15px;
+    color: var(--texto-suave);
+    overflow-wrap: anywhere;
+}
+
+.panel-unidades {
+    margin-top: 16px;
+}
+
+.panel-cambios {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.panel-cambios > span {
+    padding: 5px 13px;
+    border-radius: 18px;
+    background: var(--gris-claro);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--texto-suave);
+}
+
+.panel-cambios > .cambio-sube {
+    background: var(--exito-fondo);
+    color: var(--exito);
+}
+
+.panel-cambios > .cambio-baja {
+    background: var(--naranja-fondo);
+    color: var(--naranja);
+}
+
+.panel-resumen .botones-vista {
+    margin-top: 18px;
+}
+
+.panel-grafico {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 16px;
+    min-width: 0;
+    container-type: inline-size;
+}
+
+.leyenda-resumen {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 20px;
+    font-size: 14px;
+    color: var(--texto-suave);
+}
+
+.leyenda-resumen strong {
+    color: var(--texto);
+    overflow-wrap: anywhere;
+}
+
+.leyenda-resumen span::before {
+    content: "";
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    margin-right: 8px;
+    border-radius: 4px;
+    background: var(--vendido);
+    vertical-align: -1px;
+}
+
+.leyenda-resumen .leyenda-proyectado::before {
+    background: var(--amarillo);
+}
+
+.barras-resumen {
+    display: flex;
+}
+
+.columna-resumen {
+    flex: 1 1 0;
+    min-width: 0;
+    text-align: center;
+}
+
+/* El espacio de arriba es para el número de la barra más alta. */
+.columna-resumen > div {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    height: 214px;
+    padding-top: 24px;
+    border-bottom: 1px solid var(--texto-tenue);
+}
+
+.columna-resumen strong {
+    display: none;
+    flex-shrink: 0;
+    padding-bottom: 4px;
+    font-size: 13px;
+    line-height: 20px;
+    white-space: nowrap;
+    color: var(--texto-suave);
+}
+
+.columna-proyectada strong {
+    color: var(--texto);
+}
+
+.barra-resumen {
+    flex-shrink: 0;
+    width: 66%;
+    max-width: 56px;
+    min-height: 2px;
+    border-radius: 6px 6px 0 0;
+    background: var(--vendido);
+}
+
+.columna-proyectada .barra-resumen {
+    background: var(--amarillo);
+}
+
+.con-elegida .columna-proyectada:not(.columna-elegida) .barra-resumen {
+    background: #f9f49b;
+}
+
+.columna-elegida .nombre-resumen {
+    font-weight: 700;
+    color: var(--texto);
+}
+
+/* Un nombre pasa a otra línea entre palabras; si aun así es muy largo, se corta con "…". */
+.nombre-resumen {
+    display: block;
+    margin-top: 7px;
+    font-size: 12px;
+    line-height: 1.3;
+    color: var(--texto-suave);
+}
+
+.nombre-resumen > span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    white-space: pre-line;
+}
+
+/* Si no entran todos los nombres, se ve uno sí y uno no, y cada uno usa también el lugar del vecino. */
+.columna-alterna .nombre-resumen {
+    visibility: hidden;
+}
+
+.columna-resumen:not(.columna-alterna) .nombre-resumen {
+    margin-left: -45%;
+    margin-right: -45%;
+}
+
+@container (max-width: 339px) {
+    .columna-resumen strong { font-size: 12px; }
+    .nombre-resumen { font-size: 11px; }
+}
+
+@container (min-width: 240px) {
+    .numeros-240 strong { display: block; }
+    .nombres-240 .columna-resumen .nombre-resumen { visibility: visible; margin-left: 0; margin-right: 0; }
+}
+
+@container (min-width: 280px) {
+    .numeros-280 strong { display: block; }
+    .nombres-280 .columna-resumen .nombre-resumen { visibility: visible; margin-left: 0; margin-right: 0; }
+}
+
+@container (min-width: 340px) {
+    .numeros-340 strong { display: block; }
+    .nombres-340 .columna-resumen .nombre-resumen { visibility: visible; margin-left: 0; margin-right: 0; }
+}
+
+@container (min-width: 400px) {
+    .numeros-400 strong { display: block; }
+    .nombres-400 .columna-resumen .nombre-resumen { visibility: visible; margin-left: 0; margin-right: 0; }
+}
+
+@container (min-width: 500px) {
+    .numeros-500 strong { display: block; }
+    .nombres-500 .columna-resumen .nombre-resumen { visibility: visible; margin-left: 0; margin-right: 0; }
+}
+
+@container (min-width: 600px) {
+    .numeros-600 strong { display: block; }
+    .nombres-600 .columna-resumen .nombre-resumen { visibility: visible; margin-left: 0; margin-right: 0; }
+}
+
+.tarjetas-resumen {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+}
+
+.tarjetas-resumen > section {
+    display: flex;
+    flex-direction: column;
+}
+
+.tarjetas-resumen > section > h2 {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--texto-suave);
+}
+
+.tarjetas-resumen > section > p {
+    margin-top: 0;
+}
+
+.tarjetas-resumen > section > .dato-tarjeta {
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1.35;
+    letter-spacing: -0.02em;
+    color: var(--texto);
+    overflow-wrap: anywhere;
+}
+
+/* Las barras terminan a la misma altura en las tres tarjetas. */
+.pie-tarjeta {
+    margin-top: auto;
+    padding-top: 18px;
+}
+
+.pie-tarjeta .barra-contado {
+    height: 14px;
+    margin-top: 0;
+    border-radius: 7px;
+}
+
+.pie-tarjeta .montos-contado {
+    gap: 8px 16px;
+}
+
+.pie-tarjeta .montos-contado dt {
+    font-size: 13px;
+}
+
+.pie-tarjeta .montos-contado dd {
+    font-size: 16px;
+    overflow-wrap: normal;
+    white-space: nowrap;
+}
+
+.barras-tarjeta {
+    display: grid;
+    gap: 12px;
+}
+
+.barras-tarjeta > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 5px 12px;
+    align-items: end;
+}
+
+.barras-tarjeta dt,
+.unica-categoria dt {
+    min-width: 0;
+    font-size: 14px;
+    color: var(--texto-suave);
+    overflow-wrap: anywhere;
+}
+
+.barras-tarjeta dd:not(.riel-tarjeta),
+.unica-categoria dd {
+    font-size: 14px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.riel-tarjeta {
+    grid-column: 1 / -1;
+    height: 12px;
+}
+
+/* Una barra muy corta se nota igual. */
+.pie-tarjeta .barra-contado > span {
+    min-width: 8px;
+}
+
+.riel-tarjeta > span {
+    display: block;
+    min-width: 6px;
+    height: 100%;
+    border-radius: 6px;
+    background: var(--vendido);
+}
+
+.riel-tarjeta > .barra-destacada {
+    background: var(--amarillo);
+}
+
+.unica-categoria {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 2px 12px;
+}
+
+/* El nombre del periodo no se mueve al deslizar la tabla; uno largo pasa a otra línea. */
+.tabla.tabla-resumen tr > :first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--blanco);
+}
+
+.tabla-resumen tbody th {
+    min-width: clamp(108px, 30vw, 130px);
+    overflow-wrap: anywhere;
+}
+
+.tabla-resumen .celda-numero {
+    white-space: nowrap;
+}
+
+.tabla.tabla-resumen tr.fila-elegida > * {
+    background: var(--amarillo-claro);
+}
+
+.respaldo-resumen {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px 28px;
+    margin-top: 14px;
+}
+
+.respaldo-resumen h3 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 26px;
+    font-size: 16px;
+}
+
+.respaldo-resumen h3 > span:last-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.respaldo-resumen :is(p, li) {
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--texto-suave);
+}
+
+.respaldo-resumen p {
+    margin-top: 8px;
+}
+
+.respaldo-resumen ul {
+    list-style: none;
+}
+
+.respaldo-resumen .regla-falla {
+    font-weight: 700;
+    color: var(--error);
+}
+
+.marca-respaldo {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: var(--naranja-fondo);
+    color: var(--naranja);
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.marca-bien {
+    background: var(--exito-fondo);
+    color: var(--exito);
+}
+
+.marca-error {
+    background: var(--error-fondo);
+    color: var(--error);
+}
+
+.marca-respaldo .icono {
+    width: 15px;
+    height: 15px;
+    stroke-width: 2.6;
+}
+
+/* Las barras crecen una sola vez, al abrir. Quien pide menos movimiento las ve quietas. */
+@media (prefers-reduced-motion: no-preference) {
+    .barra-resumen {
+        transform-origin: bottom;
+        animation: crecer-alto 0.5s ease-out;
+    }
+
+    .riel-tarjeta > span,
+    .pie-tarjeta .barra-contado {
+        transform-origin: left;
+        animation: crecer-ancho 0.5s ease-out;
+    }
+}
+
+@keyframes crecer-alto {
+    from { transform: scaleY(0); }
+}
+
+@keyframes crecer-ancho {
+    from { transform: scaleX(0); }
+}
+
 /* Botones para elegir qué muestra la tabla. Son enlaces; el elegido lleva además el borde más grueso. */
 .botones-vista {
     display: flex;
@@ -1343,15 +1911,15 @@ html:has(.con-cambios) {
 /* ---------- Tablas ---------- */
 
 /* Separación entre bloques seguidos: un título va lejos de lo de arriba y cerca de lo suyo. */
-:is(.tabla-contenedor, .tarjeta, .aviso) + :is(h2, h3) {
+:is(.tarjeta, .aviso) + :is(h2, h3) {
     margin-top: 28px;
 }
 
-:is(h2, h3, .descripcion-pagina) + :is(.tabla-contenedor, .aviso, .rejilla) {
+:is(h2, h3, .descripcion-pagina) + .aviso {
     margin-top: 10px;
 }
 
-:is(.tabla-contenedor, .tarjeta, .aviso) + :is(.tabla-contenedor, .aviso, form, p, button) {
+:is(.tarjeta, .aviso) + :is(.aviso, form, p, button) {
     margin-top: 16px;
 }
 
@@ -1360,14 +1928,6 @@ html:has(.con-cambios) {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-}
-
-.tabla-contenedor {
-    background: var(--blanco);
-    border: 1px solid var(--borde);
-    border-radius: var(--radio);
-    padding: 16px;
-    overflow-x: auto;
 }
 
 .tabla {
@@ -1401,9 +1961,6 @@ html:has(.con-cambios) {
     white-space: nowrap;
 }
 
-.tabla .fila-total td {
-    font-weight: 700;
-}
 
 /* ---------- Gráfico circular de la participación (HU-16) ---------- */
 
@@ -3505,6 +4062,23 @@ p.cuadro-calculo {
     .contado-arriba {
         grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
     }
+
+    .cuadro-periodos.panel-resumen {
+        grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    }
+
+    /* Las que haya, en una sola fila y del mismo ancho. */
+    .tarjetas-resumen {
+        grid-template-columns: none;
+        grid-auto-columns: minmax(0, 1fr);
+        grid-auto-flow: column;
+    }
+}
+
+@media (min-width: 768px) {
+    .respaldo-resumen {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
 }
 
 /* De 4 a 6 meses con su nombre completo no entran en una pantalla mediana. */
@@ -3580,9 +4154,81 @@ p.cuadro-calculo {
     }
 
     .cuadros-pagina > .cuadro-periodos,
-    .contado-arriba > .cuadro-periodos {
+    .contado-arriba > .cuadro-periodos,
+    .tarjetas-resumen > .cuadro-periodos {
         padding-left: 16px;
         padding-right: 16px;
+    }
+
+    /* Cada periodo en dos líneas: su nombre con la casilla, y el resultado con la barra (F-A24). */
+    .tabla.tabla-disponibilidad,
+    .tabla.tabla-disponibilidad tbody {
+        display: block;
+    }
+
+    .tabla.tabla-disponibilidad thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+
+    .tabla.tabla-disponibilidad tbody tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas: "nombre casilla" "proyectado casilla" "resultado resultado";
+        gap: 0 12px;
+        width: 100%;
+        padding: 12px 0;
+        border-top: 1px solid var(--borde);
+    }
+
+    /* Un error necesita todo el ancho para leerse. */
+    .tabla.tabla-disponibilidad tbody tr:has(.error-campo) {
+        grid-template-areas: "nombre nombre" "proyectado proyectado" "casilla casilla" "resultado resultado";
+    }
+
+    .tabla.tabla-disponibilidad tbody tr > :is(th, td) {
+        display: block;
+        min-width: 0;
+        width: auto;
+        padding: 0;
+        border: 0;
+    }
+
+    .tabla.tabla-disponibilidad tbody th {
+        grid-area: nombre;
+        align-self: end;
+    }
+
+    .tabla.tabla-disponibilidad tbody .celda-proyectado {
+        grid-area: proyectado;
+        text-align: left;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        font-size: 14px;
+        color: var(--texto-suave);
+    }
+
+    .tabla.tabla-disponibilidad tbody .celda-casilla {
+        grid-area: casilla;
+        width: auto;
+    }
+
+    .tabla.tabla-disponibilidad tbody .celda-alcanza {
+        grid-area: resultado;
+        width: auto;
+        margin-top: 8px;
+        padding-left: 0;
+    }
+
+    .resultado-disponible {
+        gap: 18px;
+    }
+
+    .solo-angosto {
+        display: inline;
     }
 
     .guardar-cambios {
@@ -3660,10 +4306,6 @@ p.cuadro-calculo {
 
 @media (max-width: 1200px) {
     .atajos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
-@media (max-width: 1000px) {
-    .rejilla-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 900px) {
@@ -3802,8 +4444,6 @@ p.cuadro-calculo {
         padding: 0 8px;
     }
 
-    .rejilla-2,
-    .rejilla-4,
     .atajos {
         grid-template-columns: 1fr;
     }

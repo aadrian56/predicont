@@ -1,0 +1,10 @@
+{# Barras con su nombre y su valor, en las tarjetas de "Resumen" (F-A24). "destacada" es el número de la amarilla. #}
+<dl class="barras-tarjeta">
+    {% for barra in barras %}
+    <div>
+        <dt>{{ barra.nombre }}</dt>
+        <dd>{{ barra.valor }}</dd>
+        <dd class="riel-tarjeta" aria-hidden="true">{% if barra.ancho %}<span{% if forloop.counter == destacada %} class="barra-destacada"{% endif %} style="width: {{ barra.ancho }}%"></span>{% endif %}</dd>
+    </div>
+    {% endfor %}
+</dl>
