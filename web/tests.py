@@ -17,6 +17,9 @@ from django.test import SimpleTestCase, TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.views.debug import ExceptionReporter
+from reportlab.lib.pagesizes import A4, landscape
+from reportlab.platypus import Paragraph, Table
+from reportlab.platypus.flowables import Flowable
 
 from core import servicios
 from core.models import (
@@ -43,7 +46,7 @@ from core.servicios import (
     crear_empresa,
     crear_producto,
 )
-from web import forms, views
+from web import forms, reporte, views
 from web.forms import CategoriaForm, ParticipacionForm, PreciosForm, ProductoForm
 
 CLAVE = 'clave-de-prueba-2026'
@@ -569,9 +572,10 @@ class SinDatosDelExcelTests(SimpleTestCase):
             archivo
             for carpeta in ('templates', 'static')
             for archivo in (carpeta_web / carpeta).rglob('*')
-            if archivo.is_file() and archivo.suffix != '.woff2'  # La letra no es texto.
+            if archivo.is_file() and archivo.suffix not in ('.woff2', '.ttf')  # La letra no es texto.
         ]
         self.assertTrue(archivos)
+        archivos.append(carpeta_web / 'reporte.py')
         for archivo in archivos:
             with self.subTest(archivo=archivo.name):
                 texto = archivo.read_text(encoding='utf-8')
@@ -5006,6 +5010,407 @@ class ResumenPantallaTests(DatosPresupuesto, SeccionConfiabilidad, TestCase):
         # Hacer lo que dice el aviso los calcula.
         self.proyectar()
         self.comprobar_aviso(self.ver())
+
+
+class ReporteResumenTests(DatosPresupuesto, TestCase):
+    """HU-17 (TI-17.1): el resumen en PDF, con los mismos valores que la pantalla."""
+
+    TITULOS = [
+        'Tendencia de las ventas', 'Presupuesto por periodo (USD)', 'Por categoría y producto',
+        'Indicadores', 'Controles de cuadre',
+    ]
+
+    # Lectura del reporte
+
+    def descargar(self):
+        """Descarga el reporte y devuelve la respuesta; los datos que usó quedan en self.datos."""
+        with patch('web.views.generar_reporte', wraps=reporte.generar_reporte) as generar:
+            respuesta = self.client.get(self.url_de('resumen_reporte'))
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertTrue(respuesta.content.startswith(b'%PDF-'))
+        self.datos = generar.call_args.args[0]
+        return respuesta
+
+    def partes(self):
+        self.descargar()
+        return reporte.partes_reporte(self.datos)
+
+    def leer(self, pieza):
+        """Los textos de un párrafo, una celda o una tabla, en orden."""
+        if isinstance(pieza, str):
+            return [pieza]
+        if isinstance(pieza, Paragraph):
+            return [pieza.getPlainText().replace('\xa0', ' ')]
+        if isinstance(pieza, Table):
+            pieza = [celda for fila in pieza._cellvalues for celda in fila]
+        if isinstance(pieza, (list, tuple)):
+            return [texto for parte in pieza for texto in self.leer(parte)]
+        return []  # Un espacio o un salto de hoja.
+
+    def filas(self, tabla):
+        return [[' '.join(self.leer(celda)) for celda in fila] for fila in tabla._cellvalues]
+
+    def tabla_de(self, partes, titulo):
+        """La primera tabla que sigue a un título."""
+        inicio = next(i for i, parte in enumerate(partes) if self.leer(parte) == [titulo])
+        return next(parte for parte in partes[inicio:] if isinstance(parte, Table))
+
+    def ver_resumen(self):
+        return self.client.get(self.url_de('resumen'))
+
+    def hojas(self, datos):
+        """Lo que se dibujó en cada hoja: {hoja: [título o tabla]}, y el PDF."""
+        hojas, dibujar = {}, Flowable.drawOn
+
+        def anotar(pieza, lienzo, *args, **kwargs):
+            es_titulo = isinstance(pieza, Paragraph) and pieza.style.name == 'titulo'
+            if es_titulo or isinstance(pieza, Table):
+                hojas.setdefault(lienzo.getPageNumber(), []).append(pieza)
+            return dibujar(pieza, lienzo, *args, **kwargs)
+
+        with patch.object(Flowable, 'drawOn', anotar):
+            return hojas, reporte.generar_reporte(datos)
+
+    # Valores (CP-01, CP-03, CP-09, CP-11 y CP-12)
+
+    def comprobar_igual_a_la_pantalla(self, partes):
+        """La tabla por periodo, los indicadores y el cuadre, iguales a los de "Resumen"."""
+        respuesta = self.ver_resumen()
+        self.assertEqual(
+            self.filas(self.tabla_de(partes, 'Presupuesto por periodo (USD)')), self.tabla(respuesta)
+        )
+        html = respuesta.content.decode()
+        indicadores = html.split('>Indicadores<')[1].split('>Controles de cuadre<')[0]
+        valores = [t.strip() for t in re.findall(r'<h3>(.*?)</h3>', indicadores, re.S)]
+        self.assertEqual(self.leer(self.tabla_de(partes, 'Indicadores'))[::3], valores)
+        self.assertEqual(
+            [fila[-1] for fila in self.filas(self.tabla_de(partes, 'Controles de cuadre'))[1:]],
+            [fila[-1] for fila in self.tabla(respuesta, '>Controles de cuadre<')[1:]],
+        )
+        ecuacion = re.search(r'<h2>(Y = .*?)</h2>', html).group(1)
+        self.assertIn([f'Ecuación de la recta: {ecuacion}'], [self.leer(p) for p in partes])
+
+    def test_caso_1(self):
+        self.caso_1()
+        partes = self.partes()
+        self.comprobar_igual_a_la_pantalla(partes)
+        textos = self.leer(partes)
+        self.assertIn('Ecuación de la recta: Y = 760,0000 + 80,0000X', textos)
+        for texto in ('3 960 unidades', '150 016,20 USD', 'Alta', 'confiabilidad (R² = 0,9907)'):
+            self.assertIn(texto, textos)
+        por_periodo = self.filas(self.tabla_de(partes, 'Presupuesto por periodo (USD)'))
+        self.assertEqual([fila[1] for fila in por_periodo[1:]], ['1 240', '1 320', '1 400', '3 960'])
+        self.assertEqual(
+            por_periodo[-1],
+            ['Total', '3 960', '152 262,00', '2 245,80', '150 016,20', '90 009,72', '60 006,48'],
+        )
+        self.assertEqual(self.filas(self.tabla_de(partes, 'Por categoría y producto')), [
+            ['Categoría y producto', 'Unidades', 'Ventas brutas (USD)'],
+            ['Damas', '1 782', '67 716,00'],
+            ['Caballeros', '1 386', '62 370,00'],
+            ['Niños', '792', '22 176,00'],
+            ['Total', '3 960', '152 262,00'],
+        ])
+        self.assertIn('Total de los 3 periodos', textos)
+        self.assertEqual(self.datos['avisos'], [])
+
+    def test_caso_2_con_subtotal_por_categoria(self):
+        self.caso_2()
+        partes = self.partes()
+        self.comprobar_igual_a_la_pantalla(partes)
+        self.assertIn('confiabilidad (R² = 0,9581)', self.leer(partes))
+        por_periodo = self.filas(self.tabla_de(partes, 'Presupuesto por periodo (USD)'))
+        self.assertEqual(
+            [fila[1] for fila in por_periodo[1:]], ['296', '310', '325', '339', '1 270']
+        )
+        self.assertEqual(
+            por_periodo[-1],
+            ['Total', '1 270', '1 903,70', '26,04', '1 877,66', '1 314,36', '563,30'],
+        )
+        tabla = self.tabla_de(partes, 'Por categoría y producto')
+        self.assertEqual(self.filas(tabla)[1:], [
+            ['Bebidas', '763', '839,00'],
+            ['Jugo', '508', '635,00'],
+            ['Agua', '255', '204,00'],
+            ['Snacks', '507', '1 064,70'],
+            ['Total', '1 270', '1 903,70'],
+        ])
+        # Los productos van con sangría, debajo de su categoría.
+        sangrias = [fila[0][0].style.leftIndent > 0 for fila in tabla._cellvalues[1:]]
+        self.assertEqual(sangrias, [False, True, True, False, False])
+
+    def test_el_detalle_tiene_los_totales_de_proyeccion_de_unidades(self):
+        self.caso_2()
+        self.descargar()
+        vigente = servicios.proyeccion_vigente(self.presupuesto)
+        periodos = servicios.obtener_distribucion(vigente)
+        for clave, filas in (
+            ('unidades', views._filas_distribucion(periodos)),
+            ('ventas_brutas', views._filas_ventas_brutas(periodos)),
+        ):
+            self.assertEqual([f[clave] for f in self.datos['detalle']], [f['total'] for f in filas])
+
+    def test_encabezado_y_orden_de_las_partes(self):
+        self.caso_1()
+        partes = self.partes()
+        textos = self.leer(partes)
+        fecha = self.datos['fecha'].strftime('%d/%m/%Y')
+        self.assertEqual(textos[:4], [
+            'Presupuesto de ventas', 'Empresa de prueba', 'M6 a M8 · unidades · USD',
+            f'Generado el {fecha} por usuario_prueba',
+        ])
+        self.assertEqual([texto for texto in textos if texto in self.TITULOS], self.TITULOS)
+
+    def test_un_solo_periodo(self):
+        self.caso_1(horizonte=1)
+        textos = self.leer(self.partes())
+        self.assertIn('M6 · unidades · USD', textos)
+        self.assertIn('Total del periodo', textos)
+
+    def test_un_control_que_no_cuadra(self):
+        self.caso_1()
+        DetalleProyeccion.objects.filter(categoria=None, numero_periodo=7).update(
+            descuento=Decimal('1128.61')
+        )
+        self.comprobar_igual_a_la_pantalla(self.partes())
+
+    # Avisos
+
+    def comprobar_avisos(self, *titulos):
+        """Los avisos esperados, con el mismo texto y en el mismo orden que en "Resumen"."""
+        textos = self.leer(self.partes())
+        html = self.ver_resumen().content.decode()
+        pantalla = [
+            ' '.join(re.sub(r'<[^>]+>', '', re.sub(r'<a .*?</a>', '', aviso, flags=re.S)).split())
+            for aviso in re.findall(
+                r'<div class="aviso aviso-(?:info|advertencia)" role="status">\s*<span.*?</span>'
+                r'(.*?)</div>', html, re.S
+            )
+        ]
+        self.assertEqual([' '.join(aviso) for aviso in self.datos['avisos']], pantalla)
+        self.assertEqual([titulo for titulo, _ in self.datos['avisos']], list(titulos))
+        for aviso in self.datos['avisos']:
+            for texto in aviso:
+                self.assertIn(texto, textos)
+
+    def test_pendiente_de_recalcular(self):
+        """CP-27: sigue el último resultado guardado."""
+        self.caso_1()
+        periodo = self.presupuesto.periodos_historicos.get(numero=5)
+        servicios.editar_periodo(periodo, 'M5', dict(zip(self.claves.values(), (540, 420, 240))))
+        self.comprobar_avisos('La proyección está pendiente de recalcular.')
+        self.assertEqual([f['unidades'] for f in self.datos['filas']], ['1 240', '1 320', '1 400'])
+
+    def test_sin_un_precio(self):
+        """CP-20: se ven las unidades y ningún monto."""
+        self.caso_1()
+        self.precios({'Niños': None})
+        self.comprobar_avisos('Falta el precio de Niños.')
+        partes = reporte.partes_reporte(self.datos)
+        self.comprobar_igual_a_la_pantalla(partes)
+        self.assertEqual(self.filas(self.tabla_de(partes, 'Por categoría y producto'))[1:], [
+            ['Damas', '1 782', '—'], ['Caballeros', '1 386', '—'], ['Niños', '792', '—'],
+            ['Total', '3 960', '—'],
+        ])
+
+    def test_sin_reparto(self):
+        self.crear({n: [3 if i == j else 0 for j in range(5)] for i, n in enumerate('ABCDE')})
+        self.proyectar(1)
+        # Las ventas son todas iguales: el R² tampoco aplica.
+        self.comprobar_avisos('No se pudieron repartir las unidades por línea.', 'El R² no aplica.')
+        partes = reporte.partes_reporte(self.datos)
+        # En lugar de la tabla va el motivo: también está en el aviso.
+        self.assertEqual(self.leer(partes).count(self.datos['detalle_aviso']), 2)
+        self.assertNotIn('Categoría y producto', self.leer(partes))
+
+    def test_sin_porcentaje_de_contado(self):
+        self.caso_1()
+        self.contado(None)
+        self.comprobar_avisos('Falta registrar el porcentaje de contado.')
+        self.comprobar_igual_a_la_pantalla(reporte.partes_reporte(self.datos))
+
+    def test_version_anterior(self):
+        self.caso_1()
+        self.presupuesto.proyecciones.update(r2=None, confiabilidad='NO_APLICA')
+        DetalleProyeccion.objects.update(ventas_brutas=None, descuento=None, ventas_netas=None)
+        self.comprobar_avisos(
+            'Esta proyección no tiene todos sus montos calculados.',
+            'Esta proyección no tiene su confiabilidad calculada.',
+        )
+
+    def test_niveles_de_confiabilidad(self):
+        """CP-06 y CP-14."""
+        self.crear({'General': [10] * 5})
+        self.precios({'General': '2'})
+        self.contado('50')
+        titulos = {'baja': ['La confiabilidad es baja.'], 'no_aplica': ['El R² no aplica.'], None: []}
+        ventas = VentaHistorica.objects.filter(periodo__presupuesto=self.presupuesto)
+        for serie, r2, nivel, aviso in SeccionConfiabilidad.NIVELES:
+            with self.subTest(serie=serie):
+                for numero, unidades in enumerate(serie, start=1):
+                    ventas.filter(periodo__numero=numero).update(unidades=unidades)
+                self.proyectar()
+                self.comprobar_avisos(*titulos[aviso])
+                textos = self.leer(reporte.partes_reporte(self.datos))
+                self.assertIn(nivel, textos)
+                esperado = f'confiabilidad ({r2})' if r2.startswith('R²') else 'confiabilidad'
+                self.assertIn(esperado, textos)
+
+    def test_disponibilidad(self):
+        """CP-13 y D-H9: la misma alerta, y nada si alcanza o no está registrada."""
+        self.caso_1()
+        self.comprobar_avisos()
+        self.disponibilidad({6: 1240, 7: 5000})
+        self.comprobar_avisos()
+        self.disponibilidad({6: 1300, 7: 1300, 8: 1300})
+        self.comprobar_avisos('La disponibilidad no alcanza para lo proyectado.')
+        self.assertEqual(
+            self.datos['avisos'][0][1], 'M7: faltan 20. M8: faltan 100. Cantidades en unidades.'
+        )
+
+    # Hoja y tablas largas
+
+    def test_doce_periodos_en_filas_y_en_hoja_vertical(self):
+        self.caso_1(horizonte=12)
+        tabla = self.filas(self.tabla_de(self.partes(), 'Presupuesto por periodo (USD)'))
+        self.assertEqual(
+            [fila[0] for fila in tabla], ['Periodo', *(f'M{n}' for n in range(6, 18)), 'Total']
+        )
+        self.assertEqual(reporte._hoja(self.datos), A4)
+
+    def test_montos_muy_grandes_en_hoja_horizontal(self):
+        self.caso_1(horizonte=12)
+        self.descargar()
+        grande, unidades = '99 999 999 999 999,99', '99 999 999 999'
+        self.datos.update(
+            filas=[{**f, 'unidades': unidades, 'montos': [grande] * 5} for f in self.datos['filas']],
+            total_unidades=unidades,
+            total_montos=[grande] * 5,
+            detalle=[{**d, 'unidades': unidades, 'ventas_brutas': grande} for d in self.datos['detalle']],
+        )
+        self.assertEqual(reporte._hoja(self.datos), landscape(A4))
+        ancho = landscape(A4)[0] - 2 * reporte.MARGEN
+        for parte in reporte.partes_reporte(self.datos):
+            if isinstance(parte, Table):
+                self.assertLessEqual(sum(parte._argW), ancho + 0.01)
+        minimos = reporte._anchos_periodo(self.datos)
+        self.assertLessEqual(sum(minimos), ancho)
+        self.assertTrue(reporte.generar_reporte(self.datos).startswith(b'%PDF-'))
+
+    def test_tablas_largas_y_ningun_titulo_solo(self):
+        """Con cada cantidad de productos cambia dónde termina la hoja."""
+        self.caso_1(horizonte=12)
+        self.descargar()
+        largo = 'Producto con un nombre tan largo que ocupa más de una línea de la tabla ' * 2
+        for cantidad in (*range(1, 45, 2), 120):
+            with self.subTest(cantidad=cantidad):
+                nombres = [f'{largo if n % 7 == 0 else "Producto"} {n}' for n in range(cantidad)]
+                self.datos['detalle'] = [
+                    {'nombre': n, 'es_producto': True, 'unidades': '1', 'ventas_brutas': '1,00'}
+                    for n in nombres
+                ]
+                hojas, _ = self.hojas(self.datos)
+                vistas = []
+                for piezas in hojas.values():
+                    # Después de un título siempre hay una tabla en la misma hoja; la tendencia no lleva.
+                    self.assertNotIsInstance(piezas[-1], Paragraph)
+                    for pieza in piezas:
+                        if isinstance(pieza, Table):
+                            filas = self.filas(pieza)
+                            if filas[0][0] == 'Categoría y producto':
+                                self.assertGreater(len(filas), 2)
+                                vistas += [fila[0] for fila in filas[1:]]
+                self.assertEqual(vistas, [*(' '.join(n.split()) for n in nombres), 'Total'])
+        self.assertGreater(len(hojas), 3)
+
+    def test_la_negrita_es_otra_letra(self):
+        """Con el mismo nombre interno, el visor de PDF las mostraría iguales."""
+        self.caso_1()
+        contenido = self.descargar().content
+        for nombre in (b'BricolageGrotesque-Regular', b'BricolageGrotesque-Bold'):
+            self.assertIn(nombre, contenido)
+
+    # Nombres
+
+    def test_nombres_con_signos_y_letras_de_otro_idioma(self):
+        self.crear({'<b>Té & café</b> / <i>Şeker': [10, 11, 12, 13, 14]})
+        Empresa.objects.filter(pk=self.empresa.pk).update(
+            nombre='Uno & <font size=90>Dos', unidad_medida='<u>cajas & más'
+        )
+        self.proyectar()
+        textos = self.leer(self.partes())
+        for texto in ('Uno & <font size=90>Dos', '<b>Té & café</b>', '<i>Şeker', '<u>cajas & más'):
+            with self.subTest(texto=texto):
+                self.assertIn(texto, textos)
+
+    def test_nombre_del_archivo(self):
+        fecha = datetime(2027, 1, 5).date()
+        for nombre, esperado in (
+            ('Ñandú & Más, S.A.', 'nandu-mas-sa'),
+            ('Uno_Dos  (Quito)', 'uno-dos-quito'),
+            ('x' * 150, 'x' * 60),
+            ('a' * 59 + ' bc', 'a' * 59),
+            ('***', 'empresa'),
+            ('中文', 'empresa'),
+        ):
+            with self.subTest(nombre=nombre):
+                self.assertEqual(
+                    views._nombre_reporte(Empresa(nombre=nombre), fecha),
+                    f'resumen-{esperado}-2027-01-05.pdf',
+                )
+
+    def test_descarga_con_la_fecha_de_ecuador(self):
+        """A las 02:00 en UTC del 6 todavía es el 5 en Ecuador."""
+        self.caso_1()
+        momento = datetime(2027, 1, 6, 2, tzinfo=timezone.utc)
+        with patch('django.utils.timezone.now', return_value=momento):
+            respuesta = self.client.get(self.url_de('resumen_reporte'))
+        self.assertEqual(respuesta['Content-Type'], 'application/pdf')
+        self.assertEqual(
+            respuesta['Content-Disposition'],
+            'attachment; filename="resumen-empresa-de-prueba-2027-01-05.pdf"',
+        )
+        self.assertIn('no-store', respuesta['Cache-Control'])
+
+    # Acceso
+
+    def test_exige_sesion(self):
+        self.crear({'General': [10] * 5})
+        self.client.logout()
+        respuesta = self.client.get(self.url_de('resumen_reporte'))
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertTrue(respuesta.url.startswith(reverse('login')))
+
+    def test_solo_quien_ve_la_empresa(self):
+        self.caso_1()
+        contador, otro = crear_usuario(Rol.CONTADOR, 'contador'), crear_usuario(Rol.CONTADOR, 'otro')
+        gerente = crear_usuario(Rol.GERENTE, 'gerente')
+        for usuario in (contador, gerente):
+            UsuarioEmpresa.objects.create(usuario=usuario, empresa=self.empresa)
+        self.client.force_login(otro)
+        self.assertEqual(self.client.get(self.url_de('resumen_reporte')).status_code, 404)
+        self.client.force_login(gerente)
+        self.assertRedirects(
+            self.client.get(self.url_de('resumen_reporte')), reverse('inicio'),
+            fetch_redirect_response=False,
+        )
+        self.client.force_login(contador)
+        self.descargar()
+        self.assertEqual(self.datos['usuario'], 'contador')
+
+    def test_empresa_que_no_existe_o_falta(self):
+        for consulta in ('', '?empresa=', '?empresa=abc', '?empresa=99999'):
+            with self.subTest(consulta=consulta):
+                respuesta = self.client.get(reverse('resumen_reporte') + consulta)
+                self.assertEqual(respuesta.status_code, 404)
+
+    def test_solo_get(self):
+        self.crear({'General': [10] * 5})
+        self.assertEqual(self.client.post(self.url_de('resumen_reporte')).status_code, 405)
+
+    def test_sin_proyeccion_lleva_al_resumen(self):
+        self.crear({'General': [10] * 5})
+        self.assertRedirects(self.client.get(self.url_de('resumen_reporte')), self.url_de('resumen'))
 
 
 class DisponibilidadFormTests(SimpleTestCase):
