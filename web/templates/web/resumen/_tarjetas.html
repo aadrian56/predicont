@@ -1,0 +1,63 @@
+{% comment %}
+Las tarjetas de "Resumen" (F-A24), con los mismos periodos que el panel. Llegan en "tarjetas", de
+_tarjetas_resumen: sin montos sale solo "Lo que más vendes", en unidades, y sin reparto no sale ninguna.
+{% endcomment %}
+{% if tarjetas %}
+<div class="tarjetas-resumen">
+    {% if tarjetas.cobras %}
+    {% with cobras=tarjetas.cobras %}
+    <section class="cuadro-periodos" aria-labelledby="titulo-cobras">
+        <h2 id="titulo-cobras">Cobras al momento</h2>
+        {% if cobras.reparto %}
+        <p class="dato-tarjeta"><span class="sin-partir">{{ cobras.contado }}</span> {{ empresa.moneda }}</p>
+        <p>El {{ cobras.reparto.contado }} % de tus ventas netas.</p>
+        <div class="pie-tarjeta">
+            <div class="barra-contado" aria-hidden="true">{% if cobras.reparto.ancho %}<span{% if cobras.reparto.con_credito %} class="con-credito"{% endif %} style="width: {{ cobras.reparto.ancho }}%"></span>{% endif %}</div>
+            <dl class="montos-contado">
+                <div>
+                    <dt>Contado · {{ cobras.reparto.contado }} %</dt>
+                    <dd>{{ cobras.contado }}</dd>
+                </div>
+                <div class="monto-credito">
+                    <dt>Crédito · {{ cobras.reparto.credito }} %</dt>
+                    <dd>{{ cobras.credito }}</dd>
+                </div>
+            </dl>
+        </div>
+        {% else %}
+        <p class="dato-tarjeta">—</p>
+        <p>{% if cobras.falta_porcentaje %}Registra el porcentaje de contado para verlo.{% else %}Proyecta otra vez para verlo.{% endif %}</p>
+        {% endif %}
+    </section>
+    {% endwith %}
+    {% endif %}
+    {% if tarjetas.mas_vendes %}
+    {% with mas_vendes=tarjetas.mas_vendes %}
+    <section class="cuadro-periodos" aria-labelledby="titulo-mas-vendes">
+        <h2 id="titulo-mas-vendes">Lo que más vendes</h2>
+        <p class="dato-tarjeta">{{ mas_vendes.barras.0.nombre }}</p>
+        {% if mas_vendes.barras|length == 1 %}
+        <p>Es tu única categoría.</p>
+        <dl class="pie-tarjeta unica-categoria">
+            <dt>{{ mas_vendes.medida }}</dt>
+            <dd>{{ mas_vendes.barras.0.valor }}</dd>
+        </dl>
+        {% else %}
+        <p>{{ mas_vendes.medida }} por categoría.</p>
+        <div class="pie-tarjeta">{% include "web/resumen/_barras.html" with barras=mas_vendes.barras destacada=1 %}</div>
+        {% endif %}
+    </section>
+    {% endwith %}
+    {% endif %}
+    {% if tarjetas.descuentos %}
+    {% with descuentos=tarjetas.descuentos %}
+    <section class="cuadro-periodos" aria-labelledby="titulo-descuentos">
+        <h2 id="titulo-descuentos">Descuentos que das</h2>
+        <p class="dato-tarjeta"><span class="sin-partir">{{ descuentos.monto }}</span> {{ empresa.moneda }}</p>
+        <p>{% if descuentos.porcentaje %}El {{ descuentos.porcentaje }} % de tus ventas brutas.{% else %}No diste descuentos.{% endif %}</p>
+        <div class="pie-tarjeta">{% include "web/resumen/_barras.html" with barras=descuentos.barras destacada=2 %}</div>
+    </section>
+    {% endwith %}
+    {% endif %}
+</div>
+{% endif %}

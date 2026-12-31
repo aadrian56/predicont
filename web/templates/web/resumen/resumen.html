@@ -1,55 +1,15 @@
 {% extends "web/base.html" %}
+{# Resumen de una empresa (HU-15), con el diseño de F-A24. Elegir empresa está en empresas.html. #}
 
-{% block titulo %}Resumen{% if empresa %} de {{ empresa.nombre }}{% endif %} | Predicont{% endblock %}
+{% block titulo %}Resumen de {{ empresa.nombre }} | Predicont{% endblock %}
 
 {% block ruta %}Resumen{% endblock %}
 
 {% block contenido %}
 
-{% if not empresa %}
-
 <div class="encabezado-pagina">
     <div>
-        <span class="antetitulo">Presupuesto de ventas</span>
-        <h1 class="titulo-pagina">Resumen</h1>
-        <p class="descripcion-pagina">Elige la empresa cuyo presupuesto quieres revisar.</p>
-    </div>
-</div>
-
-{% if empresas %}
-    <div class="tabla-contenedor">
-        <table class="tabla">
-            <thead>
-                <tr>
-                    <th scope="col">Empresa</th>
-                    <th scope="col">Acciones</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for item in empresas %}
-                    <tr>
-                        <td>{{ item.nombre }}</td>
-                        <td><a href="{% url 'resumen' %}?empresa={{ item.pk }}" class="boton boton-secundario boton-pequeno">Ver resumen</a></td>
-                    </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
-{% else %}
-    <div class="aviso aviso-info">
-        <span class="aviso-icono" aria-hidden="true">i</span>
-        <div>
-            <strong>Todavía no hay empresas registradas.</strong>
-            <a href="{% url 'empresa_crear' %}">Registra la primera empresa</a> para ver su resumen.
-        </div>
-    </div>
-{% endif %}
-
-{% else %}
-
-<div class="encabezado-pagina">
-    <div>
-        <span class="antetitulo">Presupuesto de ventas</span>
+        <p class="migas texto-largo">Resumen / {{ empresa.nombre }}</p>
         <h1 class="titulo-pagina">Resumen de {{ empresa.nombre }}</h1>
         <p class="descripcion-pagina">Resultados de la última proyección guardada.</p>
     </div>
@@ -58,36 +18,42 @@
     {% endif %}
 </div>
 
+<div class="cuadros-pagina cuadros-resumen">
 {% include "web/proyeccion/_pendiente_recalculo.html" %}
 {# Un solo aviso: el primer dato que hay que resolver. #}
 {% if aviso %}
     <div class="aviso aviso-info" role="status">
         <span class="aviso-icono" aria-hidden="true">i</span>
-        <div>
+        <div class="aviso-con-boton">
             {% if aviso == 'sin_proyeccion' %}
-                <strong>Esta empresa todavía no tiene una proyección.</strong>
+                <span><strong>Esta empresa todavía no tiene una proyección.</strong></span>
                 <a class="boton boton-secundario boton-pequeno" href="{% url 'proyeccion_unidades' %}?empresa={{ empresa.pk }}">Ir a proyectar</a>
             {% elif aviso == 'sin_reparto' %}
-                <strong>No se pudieron repartir las unidades por línea.</strong>
-                {{ detalle_aviso }}
+                <span><strong>No se pudieron repartir las unidades por línea.</strong>
+                {{ detalle_aviso }}</span>
                 <a class="boton boton-secundario boton-pequeno" href="{% url 'participacion' %}?empresa={{ empresa.pk }}">Ver la participación</a>
             {% elif aviso == 'sin_precio' %}
-                <strong>Falta el precio de {{ detalle_aviso }}.</strong>
-                Sin todos los precios no se calcula ningún monto.
+                <span><strong>Falta el precio de {{ detalle_aviso }}.</strong>
+                Sin todos los precios no se calcula ningún monto.</span>
                 <a class="boton boton-secundario boton-pequeno" href="{% url 'precio_lista' empresa.pk %}">Registrar los precios</a>
             {% elif aviso == 'sin_actualizar' %}
-                <strong>Esta proyección no tiene todos sus montos calculados.</strong>
-                Se guardó con una versión anterior del sistema. Proyecta otra vez para verlos.
+                <span><strong>Esta proyección no tiene todos sus montos calculados.</strong>
+                Se guardó con una versión anterior del sistema. Proyecta otra vez para verlos.</span>
                 <a class="boton boton-secundario boton-pequeno" href="{% url 'proyeccion_unidades' %}?empresa={{ empresa.pk }}">Ir a proyectar otra vez</a>
             {% elif aviso == 'sin_porcentaje' %}
-                <strong>Falta registrar el porcentaje de contado.</strong>
-                Sin él no se separan las ventas al contado y a crédito.
+                <span><strong>Falta registrar el porcentaje de contado.</strong>
+                Sin él no se separan las ventas al contado y a crédito.</span>
                 <a class="boton boton-secundario boton-pequeno" href="{% url 'contado_credito' %}?empresa={{ empresa.pk }}">Registrar el porcentaje</a>
             {% endif %}
         </div>
     </div>
 {% endif %}
 {% include "web/resumen/_disponibilidad.html" with enlace=True %}
+{% if vigente %}
+{% include "web/resumen/_panel.html" %}
+{% include "web/resumen/_tarjetas.html" %}
+{% endif %}
+</div>
 
 {% if vigente %}
 
@@ -115,7 +81,7 @@
             </thead>
             <tbody>
                 {% for fila in filas %}
-                    <tr>
+                    <tr{% if forloop.counter0 == panel.posicion %} class="fila-elegida" aria-current="true"{% endif %}>
                         <td>{{ fila.etiqueta }}</td>
                         <td class="celda-numero">{{ fila.unidades }}</td>
                         {% for monto in fila.montos %}<td class="celda-numero">{{ monto }}</td>{% endfor %}
@@ -128,19 +94,6 @@
                 </tr>
             </tbody>
         </table>
-    </div>
-</div>
-
-<div class="seccion-participacion">
-    <h2 class="titulo-seccion">Indicadores</h2>
-    <div class="rejilla rejilla-4">
-        {% for indicador in indicadores %}
-            <article class="tarjeta">
-                <span class="antetitulo">{{ indicador.nombre }}</span>
-                <h3>{{ indicador.valor }}</h3>
-                <p>{{ indicador.detalle }}</p>
-            </article>
-        {% endfor %}
     </div>
 </div>
 
@@ -172,8 +125,6 @@
         </table>
     </div>
 </div>
-
-{% endif %}
 
 {% endif %}
 

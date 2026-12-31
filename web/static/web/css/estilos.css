@@ -48,6 +48,7 @@
     --error-borde: #f6d3bf;
     --naranja: #8a4b00;        /* lo que falta o baja, sin ser un error */
     --naranja-fondo: #fdeedd;
+    --vendido: #d6d2c4;        /* barras de lo ya vendido, junto a las amarillas */
 
     --fuente: "Bricolage Grotesque", "Segoe UI", Arial, sans-serif;
     --radio-pequeno: 6px;
@@ -1336,6 +1337,396 @@ html:has(.con-cambios) {
 
 .solo-angosto {
     display: none;
+}
+
+/* ---------- Resumen (F-A24) ---------- */
+
+/* El espacio entre los avisos, el panel y las tarjetas lo pone la rejilla. */
+.cuadros-resumen > .aviso:not(:first-child) {
+    margin-top: 0;
+}
+
+.aviso-con-boton {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    flex: 1;
+    min-width: 0;
+}
+
+.aviso-con-boton > span {
+    flex: 1 1 260px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.sin-partir {
+    white-space: nowrap;
+}
+
+.cuadro-periodos.panel-resumen {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 26px 40px;
+    padding: 26px 30px;
+}
+
+/* El número grande se mide con el ancho de esta columna. */
+.panel-datos {
+    container-type: inline-size;
+    min-width: 0;
+}
+
+.cuadro-periodos.panel-resumen h2 {
+    font-size: 17px;
+    font-weight: 400;
+    color: var(--texto-suave);
+}
+
+/* Achica un número largo hasta que entre: --letras es cuántas tiene. */
+.panel-valor {
+    font-size: clamp(18px, calc(100cqi / (var(--letras) * 0.6)), 54px);
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.03em;
+    white-space: nowrap;
+}
+
+.panel-detalle,
+.panel-unidades {
+    font-size: 15px;
+    color: var(--texto-suave);
+    overflow-wrap: anywhere;
+}
+
+.panel-unidades {
+    margin-top: 16px;
+}
+
+.panel-cambios {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.panel-cambios > span {
+    padding: 5px 13px;
+    border-radius: 18px;
+    background: var(--gris-claro);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--texto-suave);
+}
+
+.panel-cambios > .cambio-sube {
+    background: var(--exito-fondo);
+    color: var(--exito);
+}
+
+.panel-cambios > .cambio-baja {
+    background: var(--naranja-fondo);
+    color: var(--naranja);
+}
+
+.panel-resumen .botones-vista {
+    margin-top: 18px;
+}
+
+.panel-grafico {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 16px;
+    min-width: 0;
+    container-type: inline-size;
+}
+
+.leyenda-resumen {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 20px;
+    font-size: 14px;
+    color: var(--texto-suave);
+}
+
+.leyenda-resumen strong {
+    color: var(--texto);
+    overflow-wrap: anywhere;
+}
+
+.leyenda-resumen span::before {
+    content: "";
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    margin-right: 8px;
+    border-radius: 4px;
+    background: var(--vendido);
+    vertical-align: -1px;
+}
+
+.leyenda-resumen .leyenda-proyectado::before {
+    background: var(--amarillo);
+}
+
+.barras-resumen {
+    display: flex;
+}
+
+.columna-resumen {
+    flex: 1 1 0;
+    min-width: 0;
+    text-align: center;
+}
+
+/* El espacio de arriba es para el número de la barra más alta. */
+.columna-resumen > div {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    height: 214px;
+    padding-top: 24px;
+    border-bottom: 1px solid var(--texto-tenue);
+}
+
+.columna-resumen strong {
+    display: none;
+    flex-shrink: 0;
+    padding-bottom: 4px;
+    font-size: 13px;
+    line-height: 20px;
+    white-space: nowrap;
+    color: var(--texto-suave);
+}
+
+.columna-proyectada strong {
+    color: var(--texto);
+}
+
+.barra-resumen {
+    flex-shrink: 0;
+    width: 66%;
+    max-width: 56px;
+    min-height: 2px;
+    border-radius: 6px 6px 0 0;
+    background: var(--vendido);
+}
+
+.columna-proyectada .barra-resumen {
+    background: var(--amarillo);
+}
+
+.con-elegida .columna-proyectada:not(.columna-elegida) .barra-resumen {
+    background: #f9f49b;
+}
+
+.columna-elegida .nombre-resumen {
+    font-weight: 700;
+    color: var(--texto);
+}
+
+/* Un nombre pasa a otra línea entre palabras; si aun así es muy largo, se corta con "…". */
+.nombre-resumen {
+    display: block;
+    margin-top: 7px;
+    font-size: 12px;
+    line-height: 1.3;
+    color: var(--texto-suave);
+}
+
+.nombre-resumen > span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    white-space: pre-line;
+}
+
+/* Si no entran todos los nombres, se ve uno sí y uno no, y cada uno usa también el lugar del vecino. */
+.columna-alterna .nombre-resumen {
+    visibility: hidden;
+}
+
+.columna-resumen:not(.columna-alterna) .nombre-resumen {
+    margin-left: -45%;
+    margin-right: -45%;
+}
+
+@container (max-width: 339px) {
+    .columna-resumen strong { font-size: 12px; }
+    .nombre-resumen { font-size: 11px; }
+}
+
+@container (min-width: 240px) {
+    .numeros-240 strong { display: block; }
+    .nombres-240 .columna-resumen .nombre-resumen { visibility: visible; margin-left: 0; margin-right: 0; }
+}
+
+@container (min-width: 280px) {
+    .numeros-280 strong { display: block; }
+    .nombres-280 .columna-resumen .nombre-resumen { visibility: visible; margin-left: 0; margin-right: 0; }
+}
+
+@container (min-width: 340px) {
+    .numeros-340 strong { display: block; }
+    .nombres-340 .columna-resumen .nombre-resumen { visibility: visible; margin-left: 0; margin-right: 0; }
+}
+
+@container (min-width: 400px) {
+    .numeros-400 strong { display: block; }
+    .nombres-400 .columna-resumen .nombre-resumen { visibility: visible; margin-left: 0; margin-right: 0; }
+}
+
+@container (min-width: 500px) {
+    .numeros-500 strong { display: block; }
+    .nombres-500 .columna-resumen .nombre-resumen { visibility: visible; margin-left: 0; margin-right: 0; }
+}
+
+@container (min-width: 600px) {
+    .numeros-600 strong { display: block; }
+    .nombres-600 .columna-resumen .nombre-resumen { visibility: visible; margin-left: 0; margin-right: 0; }
+}
+
+.tarjetas-resumen {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+}
+
+.tarjetas-resumen > section {
+    display: flex;
+    flex-direction: column;
+}
+
+.tarjetas-resumen > section > h2 {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--texto-suave);
+}
+
+.tarjetas-resumen > section > p {
+    margin-top: 0;
+}
+
+.tarjetas-resumen > section > .dato-tarjeta {
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1.35;
+    letter-spacing: -0.02em;
+    color: var(--texto);
+    overflow-wrap: anywhere;
+}
+
+/* Las barras terminan a la misma altura en las tres tarjetas. */
+.pie-tarjeta {
+    margin-top: auto;
+    padding-top: 18px;
+}
+
+.pie-tarjeta .barra-contado {
+    height: 14px;
+    margin-top: 0;
+    border-radius: 7px;
+}
+
+.pie-tarjeta .montos-contado {
+    gap: 8px 16px;
+}
+
+.pie-tarjeta .montos-contado dt {
+    font-size: 13px;
+}
+
+.pie-tarjeta .montos-contado dd {
+    font-size: 16px;
+    overflow-wrap: normal;
+    white-space: nowrap;
+}
+
+.barras-tarjeta {
+    display: grid;
+    gap: 12px;
+}
+
+.barras-tarjeta > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 5px 12px;
+    align-items: end;
+}
+
+.barras-tarjeta dt,
+.unica-categoria dt {
+    min-width: 0;
+    font-size: 14px;
+    color: var(--texto-suave);
+    overflow-wrap: anywhere;
+}
+
+.barras-tarjeta dd:not(.riel-tarjeta),
+.unica-categoria dd {
+    font-size: 14px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.riel-tarjeta {
+    grid-column: 1 / -1;
+    height: 12px;
+}
+
+/* Una barra muy corta se nota igual. */
+.pie-tarjeta .barra-contado > span {
+    min-width: 8px;
+}
+
+.riel-tarjeta > span {
+    display: block;
+    min-width: 6px;
+    height: 100%;
+    border-radius: 6px;
+    background: var(--vendido);
+}
+
+.riel-tarjeta > .barra-destacada {
+    background: var(--amarillo);
+}
+
+.unica-categoria {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 2px 12px;
+}
+
+.tabla .fila-elegida > td {
+    background: var(--amarillo-claro);
+}
+
+/* Las barras crecen una sola vez, al abrir. Quien pide menos movimiento las ve quietas. */
+@media (prefers-reduced-motion: no-preference) {
+    .barra-resumen {
+        transform-origin: bottom;
+        animation: crecer-alto 0.5s ease-out;
+    }
+
+    .riel-tarjeta > span,
+    .pie-tarjeta .barra-contado {
+        transform-origin: left;
+        animation: crecer-ancho 0.5s ease-out;
+    }
+}
+
+@keyframes crecer-alto {
+    from { transform: scaleY(0); }
+}
+
+@keyframes crecer-ancho {
+    from { transform: scaleX(0); }
 }
 
 /* Botones para elegir qué muestra la tabla. Son enlaces; el elegido lleva además el borde más grueso. */
@@ -3547,6 +3938,17 @@ p.cuadro-calculo {
     .contado-arriba {
         grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
     }
+
+    .cuadro-periodos.panel-resumen {
+        grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    }
+
+    /* Las que haya, en una sola fila y del mismo ancho. */
+    .tarjetas-resumen {
+        grid-template-columns: none;
+        grid-auto-columns: minmax(0, 1fr);
+        grid-auto-flow: column;
+    }
 }
 
 /* De 4 a 6 meses con su nombre completo no entran en una pantalla mediana. */
@@ -3622,7 +4024,8 @@ p.cuadro-calculo {
     }
 
     .cuadros-pagina > .cuadro-periodos,
-    .contado-arriba > .cuadro-periodos {
+    .contado-arriba > .cuadro-periodos,
+    .tarjetas-resumen > .cuadro-periodos {
         padding-left: 16px;
         padding-right: 16px;
     }

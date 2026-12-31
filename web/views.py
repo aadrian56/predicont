@@ -9,7 +9,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import PasswordChangeView
 from django.core.exceptions import ValidationError
-from django.db.models import Max, Prefetch
+from django.db.models import Max, Prefetch, Q
 from django.http import Http404, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
@@ -31,6 +31,7 @@ from calculos.servicios import (
     ParticipacionInvalida,
     calcular_r2,
     calcular_recta,
+    indicadores,
     interpretar_recta,
     proyectar,
     proyeccion_valida,
@@ -45,6 +46,7 @@ from core.models import (
     Categoria,
     DescuentoLinea,
     DetalleProyeccion,
+    PrecioLinea,
     Presupuesto,
     Proyeccion,
     Rol,
@@ -1938,21 +1940,282 @@ def _datos_resumen(empresa, presupuesto, vigente):
     )
 
 
+# Lo de arriba de "Resumen" (F-A24): el panel, su gráfico y las tarjetas. No está en el reporte.
+
+VENDIDOS_EN_RESUMEN = 6  # Los últimos periodos vendidos que entran en el gráfico.
+BARRAS_CON_NUMERO = 12  # Con más barras, los números no van encima.
+CATEGORIAS_EN_RESUMEN = 5  # Las demás se suman en "Otras".
+# Anchos del gráfico, en píxeles, desde los que entran sus números o todos sus nombres (estilos.css).
+ANCHOS_GRAFICO_RESUMEN = (240, 280, 340, 400, 500, 600)
+LETRA_GRAFICO_RESUMEN = 8  # Lo que ocupa una letra, aproximado.
+
+
+def _elegir_empresa_resumen(request):
+    """Las tarjetas para elegir empresa: si su resumen está completo, o si falta proyectar o un dato (F-A24).
+
+    "Completo" es lo mismo que aviso_resumen sin ningún aviso, pero con los datos
+    de todas las empresas leídos juntos.
+    """
+    empresas = list(empresas_visibles(request.user).order_by('nombre'))
+    vigentes = _vigentes_por_empresa(empresas)
+    detalles = DetalleProyeccion.objects.filter(proyeccion__in=vigentes.values())
+    sin_montos = set(
+        detalles.filter(categoria__isnull=True)
+        .filter(Q(ventas_netas__isnull=True) | Q(contado__isnull=True))
+        .values_list('proyeccion_id', flat=True)
+    )
+    lineas = {}
+    for proyeccion_id, *linea in detalles.filter(categoria__isnull=False).order_by().values_list(
+        'proyeccion_id', 'categoria_id', 'producto_id'
+    ).distinct():
+        lineas.setdefault(proyeccion_id, set()).add(tuple(linea))
+    precios = {}
+    for presupuesto_id, *linea in PrecioLinea.objects.filter(
+        presupuesto__in=[vigente.presupuesto_id for vigente in vigentes.values()]
+    ).values_list('presupuesto_id', 'categoria_id', 'producto_id'):
+        precios.setdefault(presupuesto_id, set()).add(tuple(linea))
+    tarjetas = _tarjetas_historial(empresas)
+    for tarjeta in tarjetas:
+        vigente = vigentes.get(tarjeta['empresa'].pk)
+        tarjeta['con_proyeccion'] = vigente is not None
+        tarjeta['completo'] = (
+            vigente is not None
+            and vigente.pk in lineas
+            and lineas[vigente.pk] <= precios.get(vigente.presupuesto_id, set())
+            and vigente.pk not in sin_montos
+            and vigente.presupuesto.porcentaje_contado is not None
+        )
+    return render(request, 'web/resumen/empresas.html', {'tarjetas': tarjetas})
+
+
+def _nombre_corto(etiqueta):
+    """El nombre debajo de una barra: "Sep", o "S7" si es una palabra y un número. Los demás quedan igual."""
+    if _partes_mes(etiqueta):
+        return _abreviar_mes(etiqueta).replace(' ', '\n')  # El año va siempre debajo del mes.
+    partes = re.fullmatch(r'([^\W\d_])[^\W\d_]* ([0-9]+)', etiqueta)
+    return f'{partes[1].upper()}{partes[2]}' if partes else etiqueta
+
+
+def _ancho_barra(valor, mayor):
+    """El porcentaje de una barra, con punto decimal para el estilo; vacío si es 0 y no se dibuja."""
+    return f'{Decimal(100) * valor / mayor:.2f}' if valor else ''
+
+
+def _barras_resumen(vigente, elegido):
+    """El gráfico del panel: los últimos periodos vendidos y todos los proyectados, en unidades.
+
+    Los datos son los de obtener_grafico. Un periodo eliminado después de
+    proyectar conserva su lugar, sin barra. texto es lo que oye un lector de pantalla.
+    """
+    empresa = vigente.presupuesto.empresa
+    puntos = obtener_grafico(vigente)[max(vigente.n - VENDIDOS_EN_RESUMEN, 0):]
+    valores = [p['real'] if p['proyectado'] is None else p['proyectado'] for p in puntos]
+    mayor = max(valor or 0 for valor in valores)
+    # Si no entran todos los nombres se ve uno sí y uno no: siempre el del elegido o el último.
+    visible = puntos[-1]['numero'] if elegido is None else elegido['numero']
+    barras, textos = [], {False: [], True: []}
+    for punto, valor in zip(puntos, valores):
+        proyectado = punto['proyectado'] is not None
+        nombre = punto['etiqueta'] or '—'
+        barras.append({
+            'nombre': _nombre_corto(nombre),
+            'valor': _unidades_o_vacio(valor),
+            'alto': _ancho_barra(valor or 0, mayor),
+            'proyectado': proyectado,
+            'elegida': elegido is not None and punto['numero'] == elegido['numero'],
+            'alterna': (visible - punto['numero']) % 2 == 1,
+        })
+        textos[proyectado].append(
+            'un periodo sin datos' if valor is None else f'{nombre} {_sin_decimales(valor)}'
+        )
+
+    def desde(letras):
+        """El menor de los anchos en el que entran; vacío si en ninguno."""
+        necesario = len(puntos) * (letras * LETRA_GRAFICO_RESUMEN + 2)
+        return next((ancho for ancho in ANCHOS_GRAFICO_RESUMEN if ancho >= necesario), '')
+
+    titulo = f"{_en_mayuscula(empresa.unidad_medida)} por {PALABRAS_PERIODO[empresa.tipo_periodo]['uno']}"
+    partes = [
+        f"{nombre}: {', '.join(textos[proyectado])}."
+        for nombre, proyectado in (('Ya vendido', False), ('Por vender', True)) if textos[proyectado]
+    ]
+    return {
+        'titulo': titulo,
+        'texto': ' '.join([f'{titulo}.', *partes]),
+        'barras': barras,
+        'con_numeros': len(puntos) <= BARRAS_CON_NUMERO,
+        'numeros_desde': desde(max(len(barra['valor']) for barra in barras)),
+        # Un nombre puede pasar a otra línea, pero sus palabras no se parten.
+        'nombres_desde': desde(max(len(p) for barra in barras for p in barra['nombre'].split())),
+    }
+
+
+def _en_mayuscula(texto):
+    """Con la primera letra en mayúscula y el resto como lo escribió el usuario."""
+    return texto[:1].upper() + texto[1:]
+
+
+def _cambio_resumen(crecimiento, palabras):
+    """El crecimiento de las ventas netas, con el signo en la palabra: nunca "Crecen -3 %"."""
+    if crecimiento is None:
+        return {'texto': 'No hay con qué comparar'}
+    rango = (
+        f"de la primera a la última {palabras['uno']}" if palabras['femenino']
+        else f"del primer al último {palabras['uno']}"
+    )
+    if crecimiento == 0:
+        return {'texto': f'No cambian {rango}'}
+    if crecimiento > 0:
+        return {'texto': f'Crecen {_monto(crecimiento)} % {rango}', 'clase': 'cambio-sube', 'flecha': '↑'}
+    return {'texto': f'Bajan {_monto(-crecimiento)} % {rango}', 'clase': 'cambio-baja', 'flecha': '↓'}
+
+
+def _categorias_resumen(usados, campo):
+    """Lo que vende cada categoría, de mayor a menor, con su barra (F-A24).
+
+    El orden conserva el de las categorías si hay un empate, igual que la
+    categoría líder. Con muchas, las demás se suman en "Otras".
+    """
+    formato = _sin_decimales if campo == 'unidades' else _monto
+    filas = sorted(
+        (
+            (fila['nombre'], fila['total'])
+            for fila in _filas_por_linea_y_periodo(usados, campo) if not fila['es_producto']
+        ),
+        key=lambda fila: fila[1], reverse=True,
+    )
+    resto = filas[CATEGORIAS_EN_RESUMEN:]
+    if resto:
+        filas = [*filas[:CATEGORIAS_EN_RESUMEN], (f'Otras ({len(resto)})', sum(v for _, v in resto))]
+    # "Otras" puede sumar más que la primera: la escala es la de la mayor de todas.
+    mayor = max(valor for _, valor in filas)
+    return [
+        {'nombre': nombre, 'valor': formato(valor), 'ancho': _ancho_barra(valor, mayor)}
+        for nombre, valor in filas
+    ]
+
+
+def _tarjetas_resumen(presupuesto, usados, totales, con_montos, porcentaje_descuento):
+    """Las tarjetas de "Resumen", con los mismos periodos que el panel (F-A24).
+
+    Sin montos sale solo "Lo que más vendes", en unidades; sin reparto, ninguna.
+    """
+    tarjetas = {}
+    if con_montos:
+        porcentaje = presupuesto.porcentaje_contado
+        tarjetas['cobras'] = {'falta_porcentaje': porcentaje is None}
+        if porcentaje is not None and totales['contado'] is not None:
+            tarjetas['cobras'].update(
+                reparto=_reparto_contado(porcentaje),
+                contado=_monto(totales['contado']),
+                credito=_monto(totales['credito']),
+            )
+        brutas, netas = totales['ventas_brutas'], totales['ventas_netas']
+        tarjetas['descuentos'] = {
+            'monto': _monto(totales['descuento']),
+            'porcentaje': _monto(porcentaje_descuento) if totales['descuento'] else None,
+            'barras': [
+                {'nombre': 'Ventas brutas', 'valor': _monto(brutas), 'ancho': _ancho_barra(brutas, brutas)},
+                {'nombre': 'Ventas netas', 'valor': _monto(netas), 'ancho': _ancho_barra(netas, brutas)},
+            ],
+        }
+    if usados[0]['lineas']:
+        tarjetas['mas_vendes'] = {
+            'medida': 'Ventas brutas' if con_montos else _en_mayuscula(presupuesto.empresa.unidad_medida),
+            'barras': _categorias_resumen(usados, 'ventas_brutas' if con_montos else 'unidades'),
+        }
+    return tarjetas
+
+
+def _panel_resumen(presupuesto, vigente, datos_resumen, numero):
+    """El panel y las tarjetas de "Resumen", con todos los periodos o solo con el elegido (F-A24).
+
+    datos_resumen es lo de _datos_resumen, que aquí solo se lee. numero es lo
+    que llega en &periodo=; si no es de ningún periodo, van todos.
+    Los totales y los indicadores salen de las mismas filas y de la misma
+    función en los dos casos.
+    """
+    empresa, periodos = presupuesto.empresa, datos_resumen['periodos']
+    palabras = PALABRAS_PERIODO[empresa.tipo_periodo]
+    posicion = next(
+        (i for i, periodo in enumerate(periodos) if str(periodo['numero']) == numero), None
+    ) if len(periodos) > 1 else None
+    elegido = None if posicion is None else periodos[posicion]
+    usados = periodos if elegido is None else [elegido]
+
+    datos = [
+        {
+            'unidades': periodo['total'].unidades,
+            'unidades_lineas': [linea.unidades for linea in periodo['lineas']],
+            **{campo: getattr(periodo['total'], campo) for campo in CAMPOS_RESUMEN},
+        }
+        for periodo in usados
+    ]
+    totales = {
+        campo: None if any(dato[campo] is None for dato in datos) else sum(dato[campo] for dato in datos)
+        for campo in ('unidades', *CAMPOS_RESUMEN)
+    }
+    # La categoría líder sale de _categorias_resumen, que además necesita el resto.
+    valores = indicadores(datos, [])
+
+    con_montos = None not in (totales[c] for c in ('ventas_brutas', 'descuento', 'ventas_netas'))
+    unidades = _sin_decimales(totales['unidades'])
+    primero, ultimo = _en_frase(usados[0]['etiqueta']), _en_frase(usados[-1]['etiqueta'])
+    cambios = []
+    if elegido:
+        cambios.append(
+            {'texto': f"{palabras['uno'].capitalize()} {posicion + 1} de {len(periodos)}"}
+        )
+    elif con_montos:
+        cambios.append(_cambio_resumen(valores['crecimiento_ventas_netas'], palabras))
+    if not con_montos and datos_resumen['aviso'] == 'sin_precio':
+        cambios.append({'texto': 'Faltan precios para verlo en dinero', 'clase': 'cambio-baja'})
+    return {
+        'panel': {
+            'titulo': (
+                f'En {primero} esperas vender' if len(usados) == 1
+                else f'De {primero} a {ultimo} esperas vender'
+            ),
+            'valor': _monto(totales['ventas_netas']) if con_montos else unidades,
+            'detalle': f'{empresa.moneda}, ya con descuentos' if con_montos else empresa.unidad_medida,
+            'cambios': cambios,
+            'unidades': unidades if con_montos else None,
+            'precio_promedio': (
+                None if valores['precio_promedio'] is None else _monto(valores['precio_promedio'])
+            ),
+            'posicion': posicion,
+            'periodos': [
+                {
+                    'numero': periodo['numero'],
+                    'nombre': periodo['etiqueta'],
+                    # Con pocos periodos entra el nombre completo.
+                    'corto': periodo['etiqueta'] if len(periodos) <= 3 else _abreviar_mes(periodo['etiqueta']),
+                }
+                for periodo in periodos
+            ],
+            'grafico': _barras_resumen(vigente, elegido),
+        },
+        'tarjetas': _tarjetas_resumen(
+            presupuesto, usados, totales, con_montos, valores['porcentaje_descuento']
+        ),
+    }
+
+
 @acceso_contador
 @require_safe
 def resumen(request):
-    """Resumen de la proyección vigente: ecuación, montos, indicadores y cuadre.
+    """Resumen de la proyección vigente: panel, tarjetas, tabla por periodo, ecuación y cuadre.
 
-    Sin ?empresa= muestra la lista de empresas. Es de solo consulta: los datos
-    salen de _datos_resumen. Lo que falta se muestra como "—", con un aviso
-    que dice que es.
+    Sin ?empresa= muestra las tarjetas para elegir una. Es de solo consulta: los
+    datos salen de _datos_resumen, que también usa el reporte, y de _panel_resumen,
+    que es solo de la pantalla. &periodo= elige un periodo (F-A24). Lo que falta
+    se muestra como "—", con un aviso que dice que es.
     """
     id_empresa = request.GET.get('empresa')
     if not id_empresa:
         if request.empresa_fijada:
             return _abrir_empresa('resumen', request.empresa_fijada)
-        empresas = empresas_visibles(request.user).order_by('nombre')
-        return render(request, 'web/resumen/resumen.html', {'empresa': None, 'empresas': empresas})
+        return _elegir_empresa_resumen(request)
     if not id_empresa.isdecimal():
         raise Http404('Empresa no encontrada.')
     empresa, presupuesto = _presupuesto_principal(request.user, id_empresa)
@@ -1963,6 +2226,10 @@ def resumen(request):
         return render(request, 'web/resumen/resumen.html', contexto)
 
     contexto.update(_datos_resumen(empresa, presupuesto, vigente))
+    contexto.update(
+        _panel_resumen(presupuesto, vigente, contexto, request.GET.get('periodo')),
+        palabras=PALABRAS_PERIODO[empresa.tipo_periodo],
+    )
     return render(request, 'web/resumen/resumen.html', contexto)
 
 
