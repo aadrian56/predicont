@@ -1,8 +1,10 @@
 {% comment %}
-Aviso de recálculo (HU-31, TI-31.2). Lo usan el historial, las dos pestañas de "Proyección" y "Resumen".
+Aviso de recálculo (HU-31, TI-31.2). Lo usan el historial, las dos pestañas de "Proyección", "Resumen",
+"Descuentos" y "Contado y crédito".
 Sale si "pendiente_recalculo" es verdadero: algo cambió después de guardar la proyección.
 Con "en_proyeccion" no lleva el botón para ir a proyectar, porque ya se está en esa pantalla;
 si ahí no se puede proyectar ("error"), lleva al historial. Con "negativos" se ven valores que no se guardaron.
+Con "lineas_nuevas" ("Descuentos", F-A23) dice qué se agregó después de proyectar y qué pasa con su descuento.
 Con "en_calculo" (la pestaña "Cómo se calculó", F-A21) dice que esos números son los del historial de hoy.
 {% endcomment %}
 {% if pendiente_recalculo %}
@@ -16,7 +18,8 @@ Con "en_calculo" (la pestaña "Cómo se calculó", F-A21) dice que esos números
         {% elif en_calculo %}
             Estos números salen del historial de hoy y pueden no coincidir con los de "Proyección", que muestra la última guardada.
         {% elif not en_proyeccion %}
-            El presupuesto muestra el último resultado guardado hasta que proyectes otra vez.
+            El presupuesto muestra el último resultado guardado hasta que proyectes otra vez.{% if lineas_nuevas %}
+            {{ lineas_nuevas|join:", " }}: su descuento se guarda, pero no entra en los montos hasta entonces.{% endif %}
             <a class="boton boton-secundario boton-pequeno" href="{% url 'proyeccion_unidades' %}?empresa={{ empresa.pk }}">Ir a proyectar otra vez</a>
         {% elif error %}
             El presupuesto muestra el último resultado guardado hasta que completes el historial y proyectes otra vez.

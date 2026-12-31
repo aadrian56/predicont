@@ -1,0 +1,32 @@
+{% extends "web/empresas/elegir.html" %}
+{# F-A23: elegir la empresa cuyo porcentaje de contado se va a registrar. #}
+
+{% block titulo %}Contado y crédito | Predicont{% endblock %}
+
+{% block ruta %}Contado y crédito{% endblock %}
+
+{% block encabezado %}Contado y crédito{% endblock %}
+
+{% block descripcion %}Elige una empresa para indicar qué parte cobra al contado.{% endblock %}
+
+{% block direccion %}{% url 'contado_credito' %}?empresa={{ tarjeta.empresa.pk }}{% endblock %}
+
+{% block resumen %}{% if tarjeta.cantidad %}{{ tarjeta.cantidad }} {{ tarjeta.registrados }}{% else %}{{ tarjeta.empresa.get_tipo_periodo_display }}{% endif %}{% endblock %}
+
+{% block detalle %}
+{% if tarjeta.barras %}
+            {# Es solo un dibujo: la cantidad de periodos ya está escrita arriba. #}
+            <span class="barras">
+                <svg width="{{ tarjeta.barras.ancho }}" height="{{ tarjeta.barras.alto }}" viewBox="0 0 {{ tarjeta.barras.ancho }} {{ tarjeta.barras.alto }}" preserveAspectRatio="none" aria-hidden="true">
+                    <path class="barra-vendido" d="{{ tarjeta.barras.vendido }}"/>
+                </svg>
+            </span>
+{% endif %}
+            <span class="etiquetas">
+                {% if not tarjeta.con_proyeccion %}<span class="insignia insignia-amarilla">Falta proyectar</span>
+                {% elif tarjeta.porcentaje %}<span class="insignia insignia-exito">{{ tarjeta.porcentaje }} % al contado</span>
+                {% else %}<span class="insignia insignia-amarilla">Falta el porcentaje</span>{% endif %}
+            </span>
+{% endblock %}
+
+{% block sin_empresas %}para indicar su porcentaje de contado.{% endblock %}

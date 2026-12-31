@@ -763,13 +763,15 @@ a:focus-visible {
 /* ---------- Participación ---------- */
 
 /* Los cuadros de la pantalla, uno debajo del otro (F-A22). */
-.participacion {
+.participacion,
+.cuadros-pagina {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 16px;
 }
 
-.participacion > .aviso {
+.participacion > .aviso,
+.cuadros-pagina > .aviso {
     margin-top: 0;
     font-size: 14px;
 }
@@ -986,9 +988,298 @@ a:focus-visible {
     grid-column: 1 / -1;
 }
 
-/* En una tabla no lleva etiqueta: la línea y el periodo ya están en los títulos. */
-.tabla .campo-porcentaje {
-    grid-template-columns: 90px auto;
+/* ---------- Descuentos (F-A23) ---------- */
+
+.cuadro-periodos > .aviso {
+    margin-top: 10px;
+    font-size: 14px;
+}
+
+.cuadro-periodos > .deslizable {
+    margin-top: 8px;
+}
+
+/* No tiene columna de total: la última se desliza como las demás. */
+.tabla.tabla-casillas tr > :last-child {
+    position: static;
+    border-left: 0;
+}
+
+.tabla.tabla-casillas tbody td {
+    padding-top: 5px;
+    padding-bottom: 5px;
+    vertical-align: top;
+}
+
+/* El nombre queda a la altura de su casilla aunque debajo salga un error. */
+.tabla.tabla-casillas tbody :is(.fila-producto, .fila-categoria) > th[scope="row"] {
+    padding-top: 15px;
+    vertical-align: top;
+}
+
+/* Sin etiqueta: la línea y el periodo ya están en los títulos de la tabla. */
+.tabla-casillas .campo-porcentaje {
+    grid-template-columns: 78px auto;
+    justify-content: end;
+    gap: 0 6px;
+    font-weight: 400;
+    color: var(--texto-suave);
+}
+
+.tabla-casillas .campo-porcentaje input {
+    min-height: 44px;
+    padding: 8px 10px;
+    border-color: var(--texto-tenue);
+    border-radius: var(--radio);
+    font-size: 15px;
+}
+
+.tabla-casillas .campo-porcentaje input::placeholder {
+    color: var(--texto-suave);
+}
+
+.tabla-casillas .con-descuento input {
+    background: var(--amarillo-claro);
+}
+
+.tabla-casillas .campo-porcentaje input:focus {
+    border-color: var(--grafito);
+}
+
+.tabla-casillas .campo-porcentaje input[aria-invalid="true"] {
+    border-color: var(--error);
+}
+
+.tabla-casillas .campo-porcentaje .error-campo {
+    width: 0;
+    min-width: 100%;
+    font-size: 12px;
+    text-align: right;
+}
+
+.guardar-cambios {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    margin: 14px -22px -20px;
+    padding: 14px 22px;
+    border-top: 1px solid var(--borde);
+    border-radius: 0 0 var(--radio-grande) var(--radio-grande);
+    background: var(--blanco);
+    font-size: 14px;
+    color: var(--texto-suave);
+}
+
+.guardar-cambios .boton {
+    min-height: 44px;
+}
+
+/* Con cambios, "Guardar" queda a la vista abajo. Al pasar de casilla, la página deja libre su lugar. */
+.con-cambios > .guardar-cambios {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+}
+
+html:has(.con-cambios) {
+    scroll-padding-bottom: 96px;
+}
+
+.aviso.aviso-cambios[hidden] {
+    display: none;
+}
+
+.tabla-ventas td:last-child {
+    font-weight: 700;
+    color: var(--texto);
+}
+
+/* ---------- Contado y crédito (F-A23) ---------- */
+
+.contado-arriba {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+}
+
+.contado-arriba h2 label {
+    font: inherit;
+    color: inherit;
+}
+
+.campo-porcentaje.campo-contado {
+    grid-template-columns: 120px auto;
+    justify-content: start;
+    margin-top: 14px;
+    font-size: 20px;
+    font-weight: 700;
+}
+
+.campo-contado input {
+    min-height: 56px;
+    padding: 8px 14px;
+    border-color: var(--texto-tenue);
+    border-radius: var(--radio);
+    font-size: 22px;
+    font-weight: 700;
+}
+
+.campo-contado input:focus {
+    border-color: var(--grafito);
+}
+
+.campo-contado .error-campo {
+    font-weight: 400;
+}
+
+.guardar-contado {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    margin-top: 16px;
+    font-size: 14px;
+    color: var(--texto-suave);
+}
+
+.guardar-contado .boton {
+    min-height: 44px;
+}
+
+.contado-arriba .aviso {
+    margin-top: 14px;
+    font-size: 14px;
+}
+
+/* El fondo es el crédito; la parte de encima, el contado. */
+.barra-contado {
+    height: 44px;
+    margin-top: 16px;
+    overflow: hidden;
+    border-radius: var(--radio);
+    background: var(--amarillo);
+}
+
+.barra-contado > span {
+    display: block;
+    box-sizing: border-box;
+    height: 100%;
+    background: var(--grafito);
+}
+
+.barra-contado > .con-credito {
+    border-right: 2px solid var(--blanco);
+}
+
+.montos-contado {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 12px 24px;
+    margin: 12px 0 0;
+}
+
+.montos-contado > div {
+    position: relative;
+    min-width: 0;
+    padding-left: 24px;
+}
+
+.montos-contado > div::before {
+    content: "";
+    position: absolute;
+    top: 4px;
+    left: 0;
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    background: var(--grafito);
+}
+
+.montos-contado > .monto-credito::before {
+    background: var(--amarillo);
+}
+
+.montos-contado dt {
+    font-size: 14px;
+    color: var(--texto-suave);
+}
+
+.montos-contado dd {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+/* Botones para elegir qué muestra la tabla. Son enlaces; el elegido lleva además el borde más grueso. */
+.botones-vista {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 14px;
+}
+
+.botones-vista a {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px 16px;
+    border: 1px solid var(--borde);
+    border-radius: 22px;
+    background: var(--blanco);
+    color: var(--texto-suave);
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+
+/* En pantallas angostas, los meses van cortos, como en los títulos de las tablas. */
+.botones-vista .mes-corto {
+    display: none;
+}
+
+.botones-vista a:hover {
+    border-color: var(--grafito);
+    color: var(--texto);
+}
+
+.botones-vista a[aria-current] {
+    border-color: var(--grafito);
+    box-shadow: inset 0 0 0 1px var(--grafito);
+    background: var(--amarillo-claro);
+    color: var(--texto);
+}
+
+.botones-vista-raya {
+    align-self: center;
+    width: 1px;
+    height: 24px;
+    margin: 0 4px;
+    background: var(--borde);
+}
+
+.tabla.tabla-montos .fila-categoria > * {
+    padding-top: 14px;
+    padding-bottom: 8px;
+}
+
+.tabla.tabla-montos .fila-total-categoria > * {
+    padding-top: 9px;
+    padding-bottom: 10px;
+    border-top: 1px solid var(--borde);
+    font-weight: 700;
+    color: var(--texto);
+}
+
+/* No tiene columna de total: la última es un monto más. */
+.tabla.tabla-detalle tr > :last-child {
+    position: static;
+    border-left: 0;
 }
 
 /* Va siempre al final del cuadro, aunque el de al lado tenga más casillas. */
@@ -3127,6 +3418,12 @@ p.cuadro-calculo {
     }
 }
 
+@media (min-width: 1100px) {
+    .contado-arriba {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    }
+}
+
 /* De 4 a 6 meses con su nombre completo no entran en una pantalla mediana. */
 @media (max-width: 1099px) {
     .varios-periodos .mes-largo {
@@ -3179,6 +3476,94 @@ p.cuadro-calculo {
 @media (max-width: 640px) {
     .opciones-modo {
         grid-template-columns: minmax(0, 1fr);
+    }
+
+    .tabla-casillas .campo-porcentaje {
+        grid-template-columns: 62px;
+    }
+
+    .tabla-casillas .campo-porcentaje > span {
+        display: none;
+    }
+
+    /* Con un error, la columna se ensancha para que se lea; la casilla no cambia. */
+    .tabla-casillas .campo-porcentaje:has(.error-campo) {
+        grid-template-columns: 110px;
+    }
+
+    .tabla-casillas .campo-porcentaje:has(.error-campo) input {
+        width: 62px;
+        justify-self: end;
+    }
+
+    .cuadros-pagina > .cuadro-periodos,
+    .contado-arriba > .cuadro-periodos {
+        padding-left: 16px;
+        padding-right: 16px;
+    }
+
+    .guardar-cambios {
+        margin-left: -16px;
+        margin-right: -16px;
+        padding-left: 16px;
+        padding-right: 16px;
+    }
+
+    .tabla:is(.tabla-ventas, .tabla-contado) :is(thead, tbody, tfoot) :is(th, td) {
+        padding-left: 3px;
+        padding-right: 3px;
+        font-size: 13px;
+    }
+
+    .tabla:is(.tabla-ventas, .tabla-contado) thead th {
+        font-size: 12px;
+    }
+
+    /* Los tres montos entran en la pantalla de un celular, como en la captura. */
+    .tabla.tabla-detalle :is(thead, tbody, tfoot) :is(th, td) {
+        padding-left: 3px;
+        padding-right: 3px;
+        font-size: 13px;
+    }
+
+    .tabla.tabla-detalle thead th {
+        font-size: 12px;
+    }
+
+    .tabla.tabla-detalle .fila-producto > th {
+        padding-left: 12px;
+    }
+
+    /* Entran tres "Sep 2026" por fila en 360 px. */
+    .botones-vista {
+        gap: 6px;
+    }
+
+    .botones-vista a {
+        padding-left: 10px;
+        padding-right: 10px;
+    }
+
+    .botones-vista-raya,
+    .botones-vista .mes-largo {
+        display: none;
+    }
+
+    .botones-vista .mes-corto {
+        display: inline;
+    }
+
+    /* Tres pestañas: el nombre pasa a dos líneas, no la pestaña. */
+    .pestanas-descuentos {
+        flex-wrap: nowrap;
+        align-items: stretch;
+        gap: 0 18px;
+    }
+
+    .pestanas-descuentos a {
+        display: flex;
+        align-items: center;
+        text-align: center;
     }
 
     .celda-barra {

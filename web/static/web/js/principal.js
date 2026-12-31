@@ -187,6 +187,56 @@ document.addEventListener('DOMContentLoaded', function () {
         window.addEventListener('pageshow', actualizar);
     });
 
+    // Cambios sin guardar (F-A23): lo escrito se compara con lo guardado, que viene en
+    // data-guardado. Con data-cambios="vacio-es-cero", vacío y 0 valen lo mismo.
+    document.querySelectorAll('form[data-cambios]').forEach(function (formulario) {
+        var campos = Array.from(formulario.querySelectorAll('[data-guardado]'));
+        var avisos = Array.from(document.querySelectorAll('[data-sin-guardar]'));
+        var vacio = formulario.dataset.cambios === 'vacio-es-cero' ? 0 : '';
+        var hayCambios = false;
+        var guardando = false;
+
+        // El número escrito, o el mismo texto si no es un número.
+        function valor(texto) {
+            var limpio = texto.trim().replace(',', '.');
+            if (limpio === '') return vacio;
+            return /^-?(\d+\.?\d*|\.\d+)$/.test(limpio) ? Number(limpio) : limpio;
+        }
+
+        function revisar() {
+            hayCambios = campos.some(function (campo) {
+                return valor(campo.value) !== valor(campo.dataset.guardado);
+            });
+            formulario.classList.toggle('con-cambios', hayCambios);
+            avisos.forEach(function (aviso) { aviso.hidden = !hayCambios; });
+        }
+
+        campos.forEach(function (campo) {
+            campo.addEventListener('input', function () {
+                var antes = hayCambios;
+                campo.parentElement.classList.toggle('con-descuento', valor(campo.value) > 0);
+                revisar();
+                // "Guardar" acaba de quedar fijo abajo: que no tape esta casilla.
+                if (hayCambios && !antes) campo.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            });
+        });
+
+        // Si hay errores no se envía, y al salir se sigue preguntando.
+        formulario.addEventListener('submit', function () { guardando = true; });
+        window.addEventListener('beforeunload', function (evento) {
+            if (!hayCambios || guardando) return;
+            evento.preventDefault();
+            evento.returnValue = '';
+        });
+
+        revisar();
+        // Al volver con «Atrás», el navegador puede reponer lo escrito después de cargar.
+        window.addEventListener('pageshow', function () {
+            guardando = false;
+            revisar();
+        });
+    });
+
     // Subtotal de cada categoría y total del periodo, al agregar o editar uno (F-A19).
     // Son solo una ayuda: sin JavaScript no se ven, y el servidor valida cada número.
     function unidades(campo) {

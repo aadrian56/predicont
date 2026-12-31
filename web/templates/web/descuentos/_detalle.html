@@ -1,0 +1,15 @@
+{# Pestaña "Detalle por (periodo)" (F-A23): los tres montos de cada producto, en un periodo o en todos juntos. #}
+<section class="cuadro-periodos" aria-labelledby="titulo-detalle">
+    <h2 id="titulo-detalle">{% if elegido %}Productos en {{ elegido.en_frase }}{% else %}Productos, {% if palabras.femenino %}las{% else %}los{% endif %} {{ periodos|length }} {{ palabras.varios }} {% if palabras.femenino %}juntas{% else %}juntos{% endif %}{% endif %}</h2>
+    <p>En {{ empresa.moneda }}. Ventas brutas − descuento = ventas netas.</p>
+    {% if periodos|length > 1 %}
+    <nav class="botones-vista{% if periodos|length > 3 %} varios-periodos{% endif %}" aria-label="Elegir {{ palabras.uno }}">
+        <a href="{{ url }}&amp;vista=detalle"{% if not elegido %} aria-current="true"{% endif %}>{% if palabras.femenino %}Las{% else %}Los{% endif %} {{ periodos|length }} {{ palabras.varios }}</a>
+        <span class="botones-vista-raya" aria-hidden="true"></span>
+        {% for periodo in periodos %}
+        <a href="{{ url }}&amp;vista=detalle&amp;periodo={{ periodo.numero }}"{% if periodo.numero == elegido.numero %} aria-current="true"{% endif %}>{% if periodo.corta == periodo.etiqueta %}{{ periodo.etiqueta }}{% else %}<span class="mes-largo">{{ periodo.etiqueta }}</span><span class="mes-corto">{{ periodo.corta }}</span>{% endif %}</a>
+        {% endfor %}
+    </nav>
+    {% endif %}
+    {% include "web/descuentos/_tabla_montos.html" with nombre="titulo-detalle" clase="tabla-detalle" %}
+</section>
