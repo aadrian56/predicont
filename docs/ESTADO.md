@@ -83,7 +83,7 @@ HU-17 y HU-16 las adelanta Heidy durante el Sprint 3. No pertenecen a ese sprint
 
 | Historia | Nombre | Responsable | Puntos | Estado | Ficha | Pull requests | Fecha de cierre |
 |---|---|---|---|---|---|---|---|
-| HU-17 | Exportar el resumen | Heidy | 3 | En revisión | [HU-17](historias/HU-17.md) | — | — |
+| HU-17 | Exportar el resumen | Heidy | 3 | Hecha | [HU-17](historias/HU-17.md) | #88 (especificación, plan y TI-17.1) y #91 (TI-17.2, corrección de F-H7, pruebas de aceptación, revisión y cierre) | 31/12/2026 |
 | HU-16 | Gráfico de participación en la web | Heidy | 3 | Pendiente | — | — | — |
 | HU-26 | Desbloqueo con PIN o huella | Por asignar | 5 | Pendiente | — | — | — |
 | HU-07 | Importar historial con plantilla | Por asignar | 5 | Pendiente | — | — | — |

@@ -2156,6 +2156,31 @@ Tareas de ingeniería:
 | TI-17.1 | Generar el reporte en PDF, con sus tablas y pruebas | Desarrollo | 4 | Heidy | Al empezar la historia |
 | TI-17.2 | Gráfico de tendencia en el reporte y botón "Descargar reporte" | Desarrollo | 3 | Heidy | Después de TI-17.1 |
 
+#### Implementado
+
+Hecha el 31/12/2026. Pull requests #88 (especificación, plan y TI-17.1) y #91 (TI-17.2, corrección de F-H7, pruebas de aceptación, revisión y cierre). Ficha: [HU-17](historias/HU-17.md).
+
+TI-17.1 (Heidy): el reporte en PDF con sus tablas, sus avisos y la descarga. TI-17.2 (Heidy): el gráfico de tendencia y el botón. Pruebas en `ReporteResumenTests`, con CP-01, CP-03, CP-11 y CP-12; de CP-09, los totales por línea.
+
+| Elemento | Qué hace |
+|---|---|
+| `_datos_resumen` (`web/views.py`) | Los datos y textos de "Resumen". Los usan la pantalla y el reporte, y por eso los valores no pueden ser distintos |
+| `_datos_reporte`, `_avisos_reporte` y `_nombre_reporte` (`web/views.py`) | Lo que solo lleva el reporte: fecha, usuario, avisos, gráfico, detalle y nombre del archivo |
+| `resumen_reporte` (`/resumen/reporte/?empresa=<id>`) | Descarga el PDF, con los mismos permisos que "Resumen" |
+| `generar_reporte` (`web/reporte.py`) | Arma el PDF con textos ya listos: no lee la base de datos ni calcula |
+| `dibujar_tendencia(grafico, unidad_medida, nombre_periodo)` (`web/reporte.py`) | El gráfico de la web, con líneas y figuras, desde lo que da `_datos_grafico` |
+
+Decisiones al construir:
+- La librería es ReportLab 5.2.0, con `pillow` y `charset-normalizer`: se instalan solo con `pip`. Después de unir hay que correr `pip install -r requirements.txt`.
+- ReportLab no lee `.woff2`: la letra de la web está también en `.ttf`. No tiene el signo "≥", así que el reporte no lo usa.
+- La fecha y el autor son los de la descarga, no los de la proyección.
+- El archivo se llama `resumen-<empresa>-<aaaa-mm-dd>.pdf`, con el nombre de la empresa hasta 60 letras.
+- El reporte repite todos los avisos de "Resumen", no solo los que nombra la especificación.
+- Sin proyección vigente, la dirección escrita a mano lleva a "Resumen".
+- El título, la ecuación y el gráfico van siempre juntos. En hoja horizontal y con avisos pasan a la segunda hoja, y la primera queda con espacio libre.
+- Límites conocidos: un emoji o una letra de otro alfabeto puede salir como un cuadro vacío; y falta comprobar la descarga en el servidor de Render.
+- Sin modelos, migraciones ni endpoints nuevos.
+
 ### HU-16 Gráfico de participación en la web
 
 Responsable: Heidy. Puntos: 3. Depende de: HU-12. Épica: E4.
@@ -2188,7 +2213,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 |---|---|---|---|---|
 | Proyecto Django con las apps `config`, `core`, `calculos`, `web` y `api` | Estructura | `config/`, `manage.py` | IT-01 (TI-01.1) | 13/12/2026 |
 | Conexión a PostgreSQL por variables de entorno | Configuración | `config/settings.py`, `.env.example` | IT-01 (TI-01.1) | 13/12/2026 |
-| Dependencias del proyecto, incluidas `djangorestframework-simplejwt` y `drf-spectacular` | Configuración | `requirements.txt` | IT-01 (TI-01.1), HU-18 (TI-18.1) | 24/12/2026 |
+| Dependencias del proyecto, incluidas `djangorestframework-simplejwt` y `drf-spectacular`; desde HU-17, `reportlab`, `pillow` y `charset-normalizer` | Configuración | `requirements.txt` | IT-01 (TI-01.1), HU-18 (TI-18.1), HU-17 (TI-17.1) | 24/12/2026; modificado el 31/12/2026 |
 | Guía de instalación local y, desde HU-20, cómo abrir, ejecutar y probar la app (sección 9) | Documentación | `README.md` | IT-01 (TI-01.1), HU-20 (TI-20.1) | 13/12/2026; modificado el 28/12/2026 |
 | Modelos del Sprint 1: `Empresa`, `Categoria`, `Producto`, `Presupuesto`, `PeriodoHistorico`, `VentaHistorica`, `PrecioLinea`, `ParticipacionManual`, `Proyeccion` y `DetalleProyeccion` (solo unidades y participación), con restricciones y validadores | Modelo | `core/models.py` | IT-01 (TI-01.2) | 20/12/2026 |
 | Migración inicial de `core` | Migración | `core/migrations/0001_initial.py` | IT-01 (TI-01.2) | 20/12/2026 |
@@ -2278,7 +2303,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Permiso por empresa (`AccesoEmpresa`): 404 si no existe, 403 si no está asignada | Permiso | `api/permisos.py` | HU-18 (TI-18.2) | 24/12/2026 |
 | Controles de cuadre e indicadores del presupuesto (`MONTOS_PERIODO`, `controles_cuadre`, `indicadores`) | Cálculo | `calculos/servicios.py` | HU-15 (TI-15.1) | 25/12/2026 |
 | Resumen de una proyección guardada, para la web y la API (`resumen_presupuesto`) | Servicio | `core/servicios.py` | HU-15 (TI-15.2) | 25/12/2026 |
-| Pantalla del resumen del presupuesto (URL `resumen`), con su aviso de lo que falta y sus valores con unidad (`_con_unidad`); desde HU-19, el aviso y la ecuación salen de `aviso_resumen` y `texto_ecuacion` (`core`); desde HU-11, lleva la sección del R²; desde HU-28, la alerta de disponibilidad; desde HU-31, el aviso de recálculo | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/resumen/resumen.html` | HU-15 (TI-15.2), HU-19 (TI-19.1 y TI-19.2), HU-11 (TI-11.2), HU-28 (TI-28.2), HU-31 (TI-31.2) | 25/12/2026; modificado el 28/12/2026 |
+| Pantalla del resumen del presupuesto (URL `resumen`), con su aviso de lo que falta y sus valores con unidad (`_con_unidad`); desde HU-19, el aviso y la ecuación salen de `aviso_resumen` y `texto_ecuacion` (`core`); desde HU-11, lleva la sección del R²; desde HU-28, la alerta de disponibilidad; desde HU-31, el aviso de recálculo; desde HU-17, sus datos salen de `_datos_resumen`, que también usa el reporte, y lleva el botón "Descargar reporte" | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/resumen/resumen.html` | HU-15 (TI-15.2), HU-19 (TI-19.1 y TI-19.2), HU-11 (TI-11.2), HU-28 (TI-28.2), HU-31 (TI-31.2), HU-17 (TI-17.1, TI-17.2) | 25/12/2026; modificado el 31/12/2026 |
 | "Presupuesto principal" de una empresa, para la web y la API (`PRESUPUESTO_PRINCIPAL`, `presupuesto_principal`) | Servicio | `core/servicios.py` | HU-19 (TI-19.1) | 25/12/2026 |
 | Texto de la ecuación y valores con 4 decimales, para la web y la API (`texto_ecuacion`, `cuatro_decimales`) | Servicio | `core/servicios.py` | HU-19 (TI-19.1) | 25/12/2026 |
 | Primer dato que falta en el resumen, para la web y la API (`aviso_resumen`) | Servicio | `core/servicios.py` | HU-15 (TI-15.2), HU-19 (TI-19.2) | 25/12/2026 |
@@ -2329,7 +2354,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Librería de los gráficos, MPAndroidChart 3.1.0, instalada para HU-23 | Configuración (app) | `android/gradle/libs.versions.toml`, `android/app/build.gradle.kts` | HU-20 (TI-20.1) | 28/12/2026 |
 | Datos del gráfico de tendencia, una fila por periodo (`obtener_grafico`) | Servicio | `core/servicios.py` | HU-10 (TI-10.1) | 28/12/2026 |
 | Gráfico de tendencia en SVG, con "Ver los valores del gráfico" en `_valores_grafico.html`, para "Proyección de unidades" (`_datos_grafico`, `_marcas_eje`, `_unidades_o_vacio`); desde F-A21, en dos anchos | Vista y plantilla | `web/views.py`, `web/templates/web/proyeccion/_grafico.html`, `web/templates/web/proyeccion/_valores_grafico.html` | HU-10 (TI-10.2), F-A21 (TI-00.6) | 28/12/2026; modificado el 30/12/2026 |
-| Letra de la web (Bricolage Grotesque), guardada en el proyecto con su licencia | Estático | `web/static/web/fuentes/` | HU-10 (TI-10.2, F-H3) | 28/12/2026 |
+| Letra de la web (Bricolage Grotesque), guardada en el proyecto con su licencia; desde HU-17, también en `.ttf`, para el reporte en PDF | Estático | `web/static/web/fuentes/` | HU-10 (TI-10.2, F-H3), HU-17 (TI-17.1) | 28/12/2026; modificado el 31/12/2026 |
 | Lo que entrega cada consulta de una empresa (`Resumen`, `Presupuesto`, `DatosEmpresa`, `Proyeccion`), con los montos en `BigDecimal` (`Decimales.kt`) | Datos (app) | `android/app/src/main/java/predicont/espoch/datos/remoto/` | HU-21 (TI-21.1) | 28/12/2026 |
 | Una empresa abierta: cabecera, menú inferior, carga y errores (`EmpresaFragment`), y sus cuatro consultas (`EmpresaViewModel`, `empresaViewModel()`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/empresas/`, `android/app/src/main/res/layout/fragment_empresa.xml`, `android/app/src/main/res/navigation/pestanas.xml`, `android/app/src/main/res/menu/pestanas.xml` | HU-21 (TI-21.1, TI-21.2), HU-25 (TI-25.1) | 28/12/2026; modificado el 30/12/2026 |
 | Pestaña "Resumen" (`ResumenFragment`, `TextosResumen`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/resumen/`, `android/app/src/main/res/layout/fragment_resumen.xml` | HU-21 (TI-21.2) | 29/12/2026 |
@@ -2373,6 +2398,9 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Formulario para cambiar la contraseña, con las reglas de la API (`CambiarClaveForm`) | Formulario | `web/forms.py` | HU-35 (TI-35.1) | 28/12/2026 |
 | "Crea tu contraseña" (`CrearClaveFragment`, `CrearClaveViewModel`), con sus láminas de consejos (`consejo_larga`, `consejo_mezcla`, `consejo_datos`, `consejo_tuya`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/sesion/`, `android/app/src/main/res/layout/formulario_crear_clave.xml`, `android/app/src/main/res/layout/item_regla.xml`, `android/app/src/main/res/values/textos_crear_clave.xml`, `android/app/src/main/res/drawable/` | HU-35 (TI-35.2) | 30/12/2026 |
 | Reglas de la contraseña nueva que revisa la app (`reglas`, `ReglaClave`) | Función (app) | `android/app/src/main/java/predicont/espoch/pantallas/sesion/ReglasClave.kt` | HU-35 (TI-35.2) | 30/12/2026 |
+| Reporte del resumen en PDF (`generar_reporte`, `partes_reporte`); recibe textos ya listos | Función | `web/reporte.py` | HU-17 (TI-17.1) | 31/12/2026 |
+| Descarga del reporte (URL `resumen_reporte`), con sus datos, avisos y nombre del archivo (`_datos_reporte`, `_avisos_reporte`, `_nombre_reporte`) | Vista | `web/views.py`, `web/urls.py` | HU-17 (TI-17.1, TI-17.2) | 31/12/2026 |
+| Gráfico de tendencia para el PDF, con su leyenda (`dibujar_tendencia`), desde lo que da `_datos_grafico` | Función | `web/reporte.py` | HU-17 (TI-17.2) | 31/12/2026 |
 
 ## 12. Material de referencia
 
