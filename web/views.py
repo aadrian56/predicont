@@ -1988,7 +1988,7 @@ def _avisos_reporte(datos):
 
 
 def _datos_reporte(datos, usuario):
-    """Lo de _datos_resumen y lo que solo lleva el reporte: fecha, usuario, avisos y detalle.
+    """Lo de _datos_resumen y lo que solo lleva el reporte: fecha, usuario, avisos, gráfico y detalle.
 
     El detalle es el total de todos los periodos de cada categoría y producto
     (D-H8), con las mismas filas de "Proyección de unidades". Sin reparto queda
@@ -2005,6 +2005,8 @@ def _datos_reporte(datos, usuario):
         'fecha': timezone.localdate(),
         'usuario': usuario.get_username(),
         'avisos': _avisos_reporte(datos),
+        'grafico': _datos_grafico(datos['vigente']),
+        'nombre_periodo': PALABRAS_PERIODO[datos['empresa'].tipo_periodo]['uno'],
         'detalle': [
             {'nombre': fila['nombre'], 'es_producto': fila['es_producto'],
              'unidades': fila['total'], 'ventas_brutas': total}
