@@ -185,6 +185,28 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 
+# Donde collectstatic junta los archivos para publicarlos. No se sube a GitHub.
+STATIC_ROOT = BASE_DIR / "staticfiles"
+
+
+# Producción (IT-02): solo con DEBUG apagado, porque en la PC se trabaja por HTTP.
+if not DEBUG:
+    # WhiteNoise entrega los archivos estáticos. Va justo después de SecurityMiddleware.
+    MIDDLEWARE.insert(1, "whitenoise.middleware.WhiteNoiseMiddleware")
+    STORAGES = {
+        "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+        "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+    }
+
+    # Render atiende por HTTPS y pasa la petición a Django por HTTP. Este encabezado del
+    # proxy dice cómo llegó de verdad; sin él, los formularios responden 403.
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+    # Las cookies viajan solo por HTTPS. Render ya redirige de HTTP a HTTPS, por eso no
+    # se activa SECURE_SSL_REDIRECT.
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 

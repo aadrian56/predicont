@@ -1,13 +1,20 @@
+import json
+import os
+import subprocess
+import sys
 from decimal import Decimal
+from io import StringIO
 from unittest.mock import patch
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
+from django.core.management import CommandError, call_command
 from django.db import IntegrityError, connection, transaction
 from django.db.migrations.executor import MigrationExecutor
-from django.test import SimpleTestCase, TestCase, TransactionTestCase
+from django.test import Client, SimpleTestCase, TestCase, TransactionTestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
@@ -54,6 +61,7 @@ from .servicios import (
     crear_empresa,
     crear_gerente,
     crear_producto,
+    crear_superadmin_inicial,
     cuatro_decimales,
     editar_periodo,
     eliminar_ultimo_periodo,
@@ -4105,3 +4113,114 @@ class PruebaTarjetasEmpresas(_BaseDistribucion):
         self.assertEqual(consultas(), (2, 8))
         agregar(2, 10)
         self.assertEqual(consultas(), (10, 8))
+
+
+class PruebaSuperadminInicial(TestCase):
+    """TI-02.4: el superadministrador que crea build.sh en Render."""
+
+    CLAVE = "Lluvia-Verde-48"
+
+    def correr(self, **variables):
+        """Corre el comando solo con esas variables. Devuelve (salida, error)."""
+        salida, error = StringIO(), None
+        limpio = {k: v for k, v in os.environ.items() if not k.startswith("SUPERADMIN_")}
+        with patch.dict(os.environ, {**limpio, **variables}, clear=True):
+            try:
+                call_command("crear_superadmin", stdout=salida, stderr=salida)
+            except CommandError as fallo:
+                error = str(fallo)
+        return salida.getvalue(), error
+
+    def test_lo_crea_con_su_perfil_y_puede_entrar(self):
+        _, error = self.correr(SUPERADMIN_USUARIO=" jefe ", SUPERADMIN_CLAVE=self.CLAVE)
+        self.assertIsNone(error)
+        usuario = get_user_model().objects.get()
+        self.assertEqual(usuario.username, "jefe")
+        self.assertTrue(usuario.is_staff and usuario.is_superuser)
+        self.assertEqual(usuario.perfil.rol, Rol.SUPERADMIN)
+        self.assertFalse(tiene_clave_temporal(usuario))
+        self.assertTrue(self.client.login(username="jefe", password=self.CLAVE))
+
+    def test_repetir_no_crea_otro_ni_cambia_la_clave(self):
+        crear_superadmin_inicial("jefe", self.CLAVE)
+        for variables in (
+            {"SUPERADMIN_USUARIO": "jefe", "SUPERADMIN_CLAVE": "Otra-Distinta-73"},
+            {"SUPERADMIN_USUARIO": "otro", "SUPERADMIN_CLAVE": "Otra-Distinta-73"},
+            {},
+        ):
+            with self.subTest(usuario=variables.get("SUPERADMIN_USUARIO")):
+                _, error = self.correr(**variables)
+                self.assertIsNone(error)
+                self.assertTrue(get_user_model().objects.get().check_password(self.CLAVE))
+
+    def test_si_algo_falta_o_no_sirve_no_crea_nada(self):
+        get_user_model().objects.create_user("ocupado", password=self.CLAVE)
+        for usuario, clave in (
+            ("", self.CLAVE), ("jefe", ""), ("jefe", "12345678"), ("Ocupado", self.CLAVE),
+        ):
+            with self.subTest(usuario=usuario, clave=bool(clave)):
+                _, error = self.correr(SUPERADMIN_USUARIO=usuario, SUPERADMIN_CLAVE=clave)
+                self.assertTrue(error)
+                self.assertEqual(get_user_model().objects.count(), 1)
+                self.assertFalse(get_user_model().objects.get().is_superuser)
+
+    def test_la_clave_nunca_se_muestra(self):
+        for usuario, clave in (("", self.CLAVE), ("jefe", "12345678"), ("jefe", self.CLAVE), ("jefe", self.CLAVE)):
+            with self.subTest(usuario=usuario):
+                salida, error = self.correr(SUPERADMIN_USUARIO=usuario, SUPERADMIN_CLAVE=clave)
+                self.assertTrue(salida or error)
+                self.assertNotIn(clave, salida + (error or ""))
+
+
+class PruebaAjustesProduccion(TestCase):
+    """TI-02.4: Render atiende por HTTPS y le pasa la petición a Django por HTTP."""
+
+    def entrar_detras_del_proxy(self):
+        get_user_model().objects.create_user("ana", password="Lluvia-Verde-48")
+        cliente = Client(enforce_csrf_checks=True)
+        proxy = {"HTTP_HOST": "predicont.example", "HTTP_X_FORWARDED_PROTO": "https"}
+        cliente.get(reverse("login"), **proxy)
+        return cliente.post(
+            reverse("login"),
+            {
+                "username": "ana",
+                "password": "Lluvia-Verde-48",
+                "csrfmiddlewaretoken": cliente.cookies["csrftoken"].value,
+            },
+            HTTP_ORIGIN="https://predicont.example",
+            **proxy,
+        )
+
+    @override_settings(
+        ALLOWED_HOSTS=["predicont.example"],
+        SECURE_PROXY_SSL_HEADER=("HTTP_X_FORWARDED_PROTO", "https"),
+    )
+    def test_reconociendo_el_proxy_el_formulario_entra(self):
+        self.assertEqual(self.entrar_detras_del_proxy().status_code, 302)
+
+    @override_settings(ALLOWED_HOSTS=["predicont.example"], SECURE_PROXY_SSL_HEADER=None)
+    def test_sin_reconocerlo_da_403(self):
+        self.assertEqual(self.entrar_detras_del_proxy().status_code, 403)
+
+    def test_los_ajustes_de_https_dependen_de_debug(self):
+        # Los ajustes se leen al arrancar: hace falta otro proceso para cada valor de DEBUG.
+        codigo = (
+            "import json; from config import settings as s; print(json.dumps(["
+            "getattr(s, 'SESSION_COOKIE_SECURE', False), getattr(s, 'CSRF_COOKIE_SECURE', False), "
+            "getattr(s, 'SECURE_PROXY_SSL_HEADER', None), getattr(s, 'SECURE_SSL_REDIRECT', False), "
+            "any('whitenoise' in m for m in s.MIDDLEWARE)]))"
+        )
+        for debug, esperado in (
+            ("False", [True, True, ["HTTP_X_FORWARDED_PROTO", "https"], False, True]),
+            ("True", [False, False, None, False, False]),
+        ):
+            with self.subTest(debug=debug):
+                proceso = subprocess.run(
+                    [sys.executable, "-c", codigo],
+                    cwd=settings.BASE_DIR,
+                    env={**os.environ, "DEBUG": debug},
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                self.assertEqual(json.loads(proceso.stdout), esperado)

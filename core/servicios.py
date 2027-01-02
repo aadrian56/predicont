@@ -1704,6 +1704,34 @@ def crear_gerente(contador, nombre, clave, empresas, confirmado=False):
     return gerente, creado
 
 
+MENSAJE_FALTA_SUPERADMIN = "Faltan el usuario o la contraseña del superadministrador inicial."
+MENSAJE_SUPERADMIN_OCUPADO = "Ese nombre ya es de otro usuario; elige otro para el superadministrador inicial."
+
+
+def crear_superadmin_inicial(nombre, clave):
+    """Crea el primer superadministrador, con su perfil (IT-02, TI-02.4).
+
+    Si ya hay uno, aunque tenga otro nombre, no hace nada y devuelve None: se
+    llama en cada publicación y no debe cambiar su contraseña. Lanza
+    ValidationError si falta un dato, si el nombre ya es de otro usuario o si la
+    contraseña no cumple las reglas. Ningún mensaje incluye la contraseña.
+    """
+    modelo = get_user_model()
+    if modelo.objects.filter(is_superuser=True).exists():
+        return None
+    nombre = (nombre or "").strip()
+    if not nombre or not clave:
+        raise ValidationError(MENSAJE_FALTA_SUPERADMIN)
+    if buscar_usuario(nombre) is not None:
+        raise ValidationError(MENSAJE_SUPERADMIN_OCUPADO)
+    validate_password(clave, modelo(username=nombre))
+    with transaction.atomic():
+        usuario = modelo.objects.create_superuser(username=nombre, password=clave)
+        # Eligió su contraseña, así que no es temporal.
+        PerfilUsuario.objects.create(usuario=usuario, rol=Rol.SUPERADMIN)
+    return usuario
+
+
 def marcar_clave_temporal(usuario, temporal):
     """Activa o apaga la marca de contraseña temporal del perfil del usuario."""
     PerfilUsuario.objects.filter(usuario=usuario).update(debe_cambiar_clave=temporal)

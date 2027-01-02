@@ -1,0 +1,2 @@
+# Render corre build.sh en Linux: con fin de línea de Windows falla.
+*.sh text eol=lf
