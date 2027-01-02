@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La barra de "¿Cómo se cobrará?". Sus dos partes se recortan con estas esquinas. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="@color/blanco" />
+    <corners android:radius="6dp" />
+</shape>

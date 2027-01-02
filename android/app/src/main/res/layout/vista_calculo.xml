@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- El contenido de "Ver cómo se calculó" en "Confiabilidad": los mismos valores y fórmulas que en la web. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingTop="12dp"
+    android:paddingBottom="14dp">
+
+    <TextView
+        android:id="@+id/que_es_r2"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="@color/texto_ayuda"
+        android:textSize="14sp"
+        tools:text="@string/calculo_que_es_r2" />
+
+    <TextView
+        android:id="@+id/r2"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="@color/texto"
+        android:textSize="17sp"
+        app:fontFamily="@font/bricolage_seminegrita"
+        tools:text="@string/calculo_r2" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:text="@string/calculo_ecuacion"
+        android:textColor="@color/texto_ayuda"
+        android:textSize="14sp" />
+
+    <TextView
+        android:id="@+id/ecuacion"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="@color/texto"
+        android:textSize="17sp"
+        app:fontFamily="@font/bricolage_seminegrita"
+        tools:text="Y = 0,0000 + 0,0000X" />
+
+    <!-- n y las sumatorias. Las filas se agregan en ConfiabilidadFragment. -->
+    <LinearLayout
+        android:id="@+id/sumas"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="vertical" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:text="@string/calculo_formula_b"
+        android:textColor="@color/texto_ayuda"
+        android:textSize="14sp" />
+
+    <TextView
+        android:id="@+id/b"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="@color/texto"
+        android:textSize="17sp"
+        app:fontFamily="@font/bricolage_seminegrita"
+        tools:text="@string/calculo_b" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:text="@string/calculo_formula_a"
+        android:textColor="@color/texto_ayuda"
+        android:textSize="14sp" />
+
+    <TextView
+        android:id="@+id/a"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="@color/texto"
+        android:textSize="17sp"
+        app:fontFamily="@font/bricolage_seminegrita"
+        tools:text="@string/calculo_a" />
+</LinearLayout>

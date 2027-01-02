@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- El aviso de cuando no se pudo consultar, en "Mis empresas" y en la empresa abierta. -->
+<resources>
+    <string name="aviso_sin_internet">No hay conexión a internet</string>
+    <string name="aviso_sin_respuesta">El servidor no responde</string>
+    <string name="aviso_servidor">El servidor tuvo un problema</string>
+
+    <!-- Con el día y la hora: "31/01/2027 a las 09:05". -->
+    <string name="aviso_ultimos_datos">Estos son los últimos datos consultados, del %1$s a las %2$s.</string>
+    <string name="aviso_sin_datos">Todavía no hay datos guardados en este teléfono.</string>
+    <string name="aviso_falta_una_parte">Falta una parte de los datos.</string>
+    <string name="aviso_reintentar">Reintentar</string>
+</resources>

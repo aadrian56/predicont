@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Solo tema claro, como la web. Se definen todos los colores que usan los componentes de
+         Material, porque los que falten saldrían en los tonos lila que trae por defecto. -->
+    <style name="Theme.Predicont" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">@color/grafito</item>
+        <item name="colorOnPrimary">@color/blanco</item>
+        <item name="colorPrimaryContainer">@color/amarillo</item>
+        <item name="colorOnPrimaryContainer">@color/grafito</item>
+        <item name="colorPrimaryInverse">@color/amarillo</item>
+        <item name="colorSecondary">@color/oliva</item>
+        <item name="colorOnSecondary">@color/blanco</item>
+        <item name="colorSecondaryContainer">@color/amarillo</item>
+        <item name="colorOnSecondaryContainer">@color/grafito</item>
+        <item name="colorTertiary">@color/oliva</item>
+        <item name="colorOnTertiary">@color/blanco</item>
+        <item name="colorTertiaryContainer">@color/amarillo_claro</item>
+        <item name="colorOnTertiaryContainer">@color/grafito</item>
+
+        <item name="android:colorBackground">@color/crema</item>
+        <item name="android:windowBackground">@color/crema</item>
+        <item name="colorOnBackground">@color/texto</item>
+        <item name="colorSurface">@color/blanco</item>
+        <item name="colorOnSurface">@color/texto</item>
+        <item name="colorSurfaceVariant">@color/gris_claro</item>
+        <item name="colorOnSurfaceVariant">@color/texto_suave</item>
+        <item name="colorSurfaceContainerLowest">@color/blanco</item>
+        <item name="colorSurfaceContainerLow">@color/blanco</item>
+        <item name="colorSurfaceContainer">@color/blanco</item>
+        <item name="colorSurfaceContainerHigh">@color/blanco</item>
+        <item name="colorSurfaceContainerHighest">@color/gris_claro</item>
+        <item name="colorSurfaceInverse">@color/grafito</item>
+        <item name="colorOnSurfaceInverse">@color/blanco</item>
+        <item name="colorOutline">@color/borde</item>
+        <item name="colorOutlineVariant">@color/borde</item>
+
+        <item name="colorError">@color/error</item>
+        <item name="colorOnError">@color/blanco</item>
+        <item name="colorErrorContainer">@color/error_fondo</item>
+        <item name="colorOnErrorContainer">@color/error</item>
+
+        <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
+
+        <!-- La letra de la web va en los estilos de texto y no en el tema. Con fontFamily en el tema,
+             los títulos y los botones salen en grosor normal, porque tiene prioridad sobre sus
+             estilos. El primero de la lista es el de los textos que no piden ninguno. -->
+        <item name="android:textAppearanceSmall">@style/TextAppearance.Predicont.Small</item>
+        <item name="textAppearanceDisplayLarge">@style/TextAppearance.Predicont.DisplayLarge</item>
+        <item name="textAppearanceDisplayMedium">@style/TextAppearance.Predicont.DisplayMedium</item>
+        <item name="textAppearanceDisplaySmall">@style/TextAppearance.Predicont.DisplaySmall</item>
+        <item name="textAppearanceHeadlineLarge">@style/TextAppearance.Predicont.HeadlineLarge</item>
+        <item name="textAppearanceHeadlineMedium">@style/TextAppearance.Predicont.HeadlineMedium</item>
+        <item name="textAppearanceHeadlineSmall">@style/TextAppearance.Predicont.HeadlineSmall</item>
+        <item name="textAppearanceTitleLarge">@style/TextAppearance.Predicont.TitleLarge</item>
+        <item name="textAppearanceTitleMedium">@style/TextAppearance.Predicont.TitleMedium</item>
+        <item name="textAppearanceTitleSmall">@style/TextAppearance.Predicont.TitleSmall</item>
+        <item name="textAppearanceBodyLarge">@style/TextAppearance.Predicont.BodyLarge</item>
+        <item name="textAppearanceBodyMedium">@style/TextAppearance.Predicont.BodyMedium</item>
+        <item name="textAppearanceBodySmall">@style/TextAppearance.Predicont.BodySmall</item>
+        <item name="textAppearanceLabelLarge">@style/TextAppearance.Predicont.LabelLarge</item>
+        <item name="textAppearanceLabelMedium">@style/TextAppearance.Predicont.LabelMedium</item>
+        <item name="textAppearanceLabelSmall">@style/TextAppearance.Predicont.LabelSmall</item>
+    </style>
+
+    <!-- Los textos de Material traen su propia letra: aquí se cambia por la de la web. Los de grosor
+         normal usan la letra completa, para que android:textStyle="bold" encuentre su negrita. -->
+    <style name="TextAppearance.Predicont.Small" parent="TextAppearance.AppCompat.Small">
+        <item name="fontFamily">@font/bricolage_grotesque</item>
+        <item name="android:fontFamily">@font/bricolage_grotesque</item>
+    </style>
+    <style name="TextAppearance.Predicont.DisplayLarge" parent="TextAppearance.Material3.DisplayLarge">
+        <item name="fontFamily">@font/bricolage_negrita</item>
+        <item name="android:fontFamily">@font/bricolage_negrita</item>
+    </style>
+    <style name="TextAppearance.Predicont.DisplayMedium" parent="TextAppearance.Material3.DisplayMedium">
+        <item name="fontFamily">@font/bricolage_negrita</item>
+        <item name="android:fontFamily">@font/bricolage_negrita</item>
+    </style>
+    <style name="TextAppearance.Predicont.DisplaySmall" parent="TextAppearance.Material3.DisplaySmall">
+        <item name="fontFamily">@font/bricolage_negrita</item>
+        <item name="android:fontFamily">@font/bricolage_negrita</item>
+    </style>
+    <style name="TextAppearance.Predicont.HeadlineLarge" parent="TextAppearance.Material3.HeadlineLarge">
+        <item name="fontFamily">@font/bricolage_negrita</item>
+        <item name="android:fontFamily">@font/bricolage_negrita</item>
+    </style>
+    <style name="TextAppearance.Predicont.HeadlineMedium" parent="TextAppearance.Material3.HeadlineMedium">
+        <item name="fontFamily">@font/bricolage_negrita</item>
+        <item name="android:fontFamily">@font/bricolage_negrita</item>
+    </style>
+    <style name="TextAppearance.Predicont.HeadlineSmall" parent="TextAppearance.Material3.HeadlineSmall">
+        <item name="fontFamily">@font/bricolage_negrita</item>
+        <item name="android:fontFamily">@font/bricolage_negrita</item>
+    </style>
+    <style name="TextAppearance.Predicont.TitleLarge" parent="TextAppearance.Material3.TitleLarge">
+        <item name="fontFamily">@font/bricolage_negrita</item>
+        <item name="android:fontFamily">@font/bricolage_negrita</item>
+    </style>
+    <style name="TextAppearance.Predicont.TitleMedium" parent="TextAppearance.Material3.TitleMedium">
+        <item name="fontFamily">@font/bricolage_seminegrita</item>
+        <item name="android:fontFamily">@font/bricolage_seminegrita</item>
+    </style>
+    <style name="TextAppearance.Predicont.TitleSmall" parent="TextAppearance.Material3.TitleSmall">
+        <item name="fontFamily">@font/bricolage_seminegrita</item>
+        <item name="android:fontFamily">@font/bricolage_seminegrita</item>
+    </style>
+    <style name="TextAppearance.Predicont.BodyLarge" parent="TextAppearance.Material3.BodyLarge">
+        <item name="fontFamily">@font/bricolage_grotesque</item>
+        <item name="android:fontFamily">@font/bricolage_grotesque</item>
+    </style>
+    <style name="TextAppearance.Predicont.BodyMedium" parent="TextAppearance.Material3.BodyMedium">
+        <item name="fontFamily">@font/bricolage_grotesque</item>
+        <item name="android:fontFamily">@font/bricolage_grotesque</item>
+    </style>
+    <style name="TextAppearance.Predicont.BodySmall" parent="TextAppearance.Material3.BodySmall">
+        <item name="fontFamily">@font/bricolage_grotesque</item>
+        <item name="android:fontFamily">@font/bricolage_grotesque</item>
+    </style>
+    <style name="TextAppearance.Predicont.LabelLarge" parent="TextAppearance.Material3.LabelLarge">
+        <item name="fontFamily">@font/bricolage_seminegrita</item>
+        <item name="android:fontFamily">@font/bricolage_seminegrita</item>
+    </style>
+    <style name="TextAppearance.Predicont.LabelMedium" parent="TextAppearance.Material3.LabelMedium">
+        <item name="fontFamily">@font/bricolage_media</item>
+        <item name="android:fontFamily">@font/bricolage_media</item>
+    </style>
+    <style name="TextAppearance.Predicont.LabelSmall" parent="TextAppearance.Material3.LabelSmall">
+        <item name="fontFamily">@font/bricolage_media</item>
+        <item name="android:fontFamily">@font/bricolage_media</item>
+    </style>
+</resources>

@@ -1,0 +1,56 @@
+{% comment %}
+"¿Qué porcentaje descuentas?" (HU-29 y F-A23): una casilla por producto, o categoría sin productos, y periodo.
+principal.js avisa de los errores y de los cambios sin guardar (data-cambios); el servidor valida siempre.
+El formulario va a la dirección sin parámetros de vista: al guardar se vuelve a esta pantalla.
+{% endcomment %}
+<form method="post" action="{{ url }}" class="cuadro-periodos cuadro-descuentos" novalidate data-porcentajes data-cambios="vacio-es-cero">
+    {% csrf_token %}
+    <h2 id="titulo-casillas">¿Qué porcentaje descuentas?</h2>
+    <p>Escribe solo donde das descuento. Lo que dejes vacío queda en 0 %.</p>
+    {% if form.non_field_errors %}
+        <div class="aviso aviso-error" role="alert">
+            <span class="aviso-icono" aria-hidden="true">!</span>
+            <div>{{ form.non_field_errors.0 }}</div>
+        </div>
+    {% endif %}
+    <div class="deslizable" role="group" aria-labelledby="titulo-casillas">
+        <table class="tabla tabla-lineas tabla-casillas{% if periodos|length > 3 %} varios-periodos{% endif %}">
+            <thead>
+                <tr>
+                    <th scope="col">Producto</th>
+                    {% for periodo in periodos %}
+                    <th scope="col" class="celda-numero">{% if periodo.corta == periodo.etiqueta %}{{ periodo.etiqueta }}{% else %}<span class="mes-largo">{{ periodo.etiqueta }}</span><span class="mes-corto">{{ periodo.corta }}</span>{% endif %}</th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            {% for categoria in form.categorias %}
+            <tbody>
+                {% for fila in categoria.filas %}
+                {% if fila.es_producto and forloop.first %}
+                <tr class="fila-categoria">
+                    <th scope="rowgroup"><span>{{ categoria.nombre }}</span></th>
+                    <td colspan="{{ periodos|length }}"></td>
+                </tr>
+                {% endif %}
+                <tr class="{% if fila.es_producto %}fila-producto{% else %}fila-categoria{% endif %}">
+                    <th scope="row"><span>{{ fila.nombre }}</span></th>
+                    {% for casilla in fila.casillas %}
+                    <td>
+                        <div class="grupo-formulario campo-porcentaje{% if casilla.con_descuento %} con-descuento{% endif %}">
+                            {{ casilla.campo }}
+                            <span>%</span>
+                            {% if casilla.campo.errors %}<small class="error-campo" id="{{ casilla.campo.id_for_label }}_error">{{ casilla.campo.errors.0 }}</small>{% endif %}
+                        </div>
+                    </td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+            </tbody>
+            {% endfor %}
+        </table>
+    </div>
+    <div class="guardar-cambios">
+        <button type="submit" class="boton" data-guardar-porcentajes>Guardar</button>
+        <span aria-live="polite"><span data-sin-guardar hidden>Tienes cambios sin guardar.</span></span>
+    </div>
+</form>

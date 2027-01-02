@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Debajo del nombre: "Mensual · cajas". -->
+    <string name="tipo_y_unidad">%1$s · %2$s</string>
+
+    <!-- El menú. La pestaña que falta aquí depende del tipo de periodo y está en textos_comunes.xml. -->
+    <string name="pestana_resumen">Resumen</string>
+    <string name="pestana_graficos">Gráficos</string>
+    <string name="pestana_confiabilidad">Confiabilidad</string>
+</resources>

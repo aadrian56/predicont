@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="empresas_titulo">Mis empresas</string>
+    <string name="empresas_ayuda">Así viene cada una. Toca una para ver más.</string>
+    <string name="empresas_salir">Salir</string>
+    <string name="empresas_salir_descripcion">Cerrar sesión</string>
+    <string name="empresas_vacia">Todavía no tienes empresas asignadas.</string>
+    <string name="empresas_sin_proyeccion">Todavía no tiene una proyección. La calcula el contador en la web.</string>
+
+    <!-- Cuánto cambian las ventas del primer al último periodo, con el porcentaje. -->
+    <string name="empresas_crece">Crece %1$s</string>
+    <string name="empresas_baja">Baja %1$s</string>
+    <string name="empresas_igual">Igual</string>
+    <string name="empresas_crecimiento">Crecimiento: %1$s</string>
+</resources>

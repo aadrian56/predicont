@@ -7,6 +7,24 @@
    y no crean otra hoja de estilos general.
 ========================================================== */
 
+/* La letra va en el proyecto, para que la web se vea igual sin internet (F-H3).
+   Dos archivos: el latín básico y el extendido, que trae Ŷ y Ȳ. Licencia: fuentes/OFL.txt. */
+@font-face {
+    font-family: "Bricolage Grotesque";
+    src: url("../fuentes/bricolage-grotesque-latin-ext.woff2") format("woff2");
+    font-weight: 400 700;
+    font-display: swap;
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+    font-family: "Bricolage Grotesque";
+    src: url("../fuentes/bricolage-grotesque-latin.woff2") format("woff2");
+    font-weight: 400 700;
+    font-display: swap;
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 :root {
     --grafito: #1f201e;
     --grafito-suave: #2a2b28;
@@ -28,6 +46,9 @@
     --error: #b4380a;
     --error-fondo: #fdf0e8;
     --error-borde: #f6d3bf;
+    --naranja: #8a4b00;        /* lo que falta o baja, sin ser un error */
+    --naranja-fondo: #fdeedd;
+    --vendido: #d6d2c4;        /* barras de lo ya vendido, junto a las amarillas */
 
     --fuente: "Bricolage Grotesque", "Segoe UI", Arial, sans-serif;
     --radio-pequeno: 6px;
@@ -95,10 +116,11 @@ h1, h2, h3, h4 {
     display: flex;
     justify-content: space-between;
     gap: 12px;
-    padding: 18px 32px;
+    /* En pantallas anchas, los mismos márgenes que .contenido (1220px, centrado). */
+    padding: 18px max(32px, calc((100% - 1220px) / 2 + 32px));
     border-top: 1px solid var(--borde);
     font-size: 11px;
-    color: var(--texto-tenue);
+    color: var(--texto-suave);
 }
 
 /* ---------- Marca ---------- */
@@ -159,35 +181,41 @@ h1, h2, h3, h4 {
     padding: 0 6px 18px;
 }
 
+.menu-lateral .marca-punto {
+    color: var(--grafito);
+}
+
 .menu-titulo {
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 600;
-    color: var(--texto-tenue);
-    margin: 20px 10px 8px;
-    letter-spacing: 1.6px;
-    text-transform: uppercase;
+    color: var(--texto-suave);
+    margin: 16px 10px 6px;
 }
 
 .menu-opcion {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 9px 10px;
-    margin-bottom: 3px;
-    border-radius: var(--radio-pequeno);
-    font-size: 13.5px;
+    gap: 12px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    font-size: 14px;
     font-weight: 500;
     color: var(--texto);
     transition: background 0.15s;
 }
 
-a.menu-opcion:hover {
+a.menu-opcion:not(.activa):hover {
     background: var(--gris-claro);
 }
 
 .menu-opcion.activa {
-    background: var(--amarillo-claro);
+    background: var(--grafito);
+    color: var(--blanco);
     font-weight: 600;
+}
+
+.menu-opcion.activa .icono {
+    color: var(--amarillo);
 }
 
 .menu-opcion.deshabilitada {
@@ -198,30 +226,6 @@ a.menu-opcion:hover {
 .menu-opcion small {
     margin-left: auto;
     font-size: 10px;
-    color: var(--texto-tenue);
-}
-
-.menu-icono {
-    width: 22px;
-    height: 22px;
-    flex-shrink: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50%;
-    background: var(--grafito);
-    color: var(--blanco);
-    font-size: 11px;
-    font-weight: 700;
-}
-
-.menu-opcion.activa .menu-icono {
-    background: var(--amarillo);
-    color: var(--grafito);
-}
-
-.menu-opcion.deshabilitada .menu-icono {
-    background: var(--gris-claro);
     color: var(--texto-tenue);
 }
 
@@ -260,9 +264,72 @@ a.menu-opcion:hover {
     width: 100%;
 }
 
+/* Empresa fijada (F-A18) */
+
+.empresa-fijada {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 5px 8px;
+    margin-top: 12px;
+    padding: 12px;
+    border: 1px solid var(--amarillo-borde);
+    border-radius: 12px;
+    background: var(--amarillo-claro);
+    font-size: 13px;
+}
+
+.empresa-fijada-vacia {
+    flex-direction: column;
+    align-items: flex-start;
+    border: 1px dashed #cfcec8;
+    background: none;
+}
+
+.empresa-fijada-titulo {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--texto-suave);
+}
+
+.empresa-fijada .icono,
+.boton-fijar .icono {
+    width: 16px;
+    height: 16px;
+}
+
+/* Un nombre muy largo se corta en la tercera línea, para no empujar el menú. */
+.empresa-fijada strong {
+    flex-basis: 100%;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+    font-size: 15px;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+
+/* ---------- Íconos (F-A15) ---------- */
+
+.icono {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
 /* ---------- Barra superior ---------- */
 
+/* Solo se ve en pantallas pequeñas, donde lleva el botón «Menú» (F-A15). */
 .barra-superior {
+    display: none;
     position: sticky;
     top: 0;
     z-index: 5;
@@ -270,7 +337,6 @@ a.menu-opcion:hover {
     padding: 10px 32px;
     background: var(--blanco);
     border-bottom: 1px solid var(--borde);
-    display: flex;
     align-items: center;
     gap: 16px;
 }
@@ -348,9 +414,11 @@ a.menu-opcion:hover {
     font-weight: 700;
     letter-spacing: -0.6px;
     margin-bottom: 6px;
+    overflow-wrap: anywhere;  /* Un nombre largo sin espacios no ensancha la página. */
 }
 
 .descripcion-pagina {
+    overflow-wrap: anywhere;
     color: var(--texto-suave);
     font-size: 13px;
 }
@@ -367,17 +435,6 @@ a.menu-opcion:hover {
     margin: 26px 0;
 }
 
-/* ---------- Rejillas ---------- */
-
-.rejilla {
-    display: grid;
-    gap: 16px;
-}
-
-.rejilla-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.rejilla-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.rejilla-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-
 /* ---------- Tarjetas y bloques ---------- */
 
 .tarjeta {
@@ -388,24 +445,10 @@ a.menu-opcion:hover {
     box-shadow: var(--sombra);
 }
 
-.tarjeta h3 {
-    font-size: 14px;
-    font-weight: 700;
-    margin-bottom: 6px;
-}
-
 .tarjeta p {
     color: var(--texto-suave);
     font-size: 12.5px;
     line-height: 1.6;
-}
-
-.tarjeta-cabecera {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 10px;
-    margin-bottom: 12px;
 }
 
 .bloque-oscuro {
@@ -417,61 +460,10 @@ a.menu-opcion:hover {
     padding: 34px 36px;
 }
 
-.bloque-oscuro .antetitulo {
-    color: var(--amarillo);
-}
-
-.bloque-oscuro h2 {
-    font-size: 24px;
-    font-weight: 700;
-    margin-bottom: 8px;
-}
-
 .bloque-oscuro p {
     color: #d6d5cf;
     font-size: 13px;
     max-width: 620px;
-}
-
-.bloque-amarillo {
-    background: var(--amarillo);
-    color: var(--grafito);
-    border-radius: var(--radio);
-    padding: 22px;
-}
-
-.bloque-amarillo .antetitulo {
-    color: var(--grafito);
-}
-
-.logo-grande {
-    position: absolute;
-    right: 40px;
-    top: 50%;
-    transform: translateY(-50%) rotate(-6deg);
-    width: 92px;
-    height: 92px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: var(--amarillo);
-    color: var(--grafito);
-    border-radius: 20px;
-    font-size: 54px;
-    font-weight: 700;
-}
-
-.numero-paso {
-    width: 26px;
-    height: 26px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50%;
-    background: var(--grafito);
-    color: var(--blanco);
-    font-size: 12px;
-    font-weight: 700;
 }
 
 /* ---------- Botones ---------- */
@@ -529,8 +521,25 @@ a:focus-visible {
     font-size: 12px;
 }
 
+.boton-grande {
+    padding: 12px 18px;
+    border-radius: var(--radio);
+    font-size: 15px;
+}
+
+.boton-grande .icono {
+    color: var(--amarillo);
+}
+
 .boton-ancho {
     width: 100%;
+}
+
+.enlace {
+    font-weight: 600;
+    color: var(--texto);
+    text-decoration: underline;
+    text-underline-offset: 3px;
 }
 
 /* ---------- Insignias ---------- */
@@ -551,6 +560,20 @@ a:focus-visible {
     background: var(--amarillo);
     border-color: var(--amarillo);
     color: var(--grafito);
+    border-radius: var(--radio-pequeno);
+}
+
+.insignia-exito {
+    background: var(--exito-fondo);
+    border-color: var(--exito-fondo);
+    color: var(--exito);
+    border-radius: var(--radio-pequeno);
+}
+
+.insignia-naranja {
+    background: var(--naranja-fondo);
+    border-color: var(--naranja-fondo);
+    color: var(--naranja);
     border-radius: var(--radio-pequeno);
 }
 
@@ -599,6 +622,24 @@ a:focus-visible {
     font-weight: 700;
 }
 
+/* "Estás viendo…" (F-A18): una línea, con el botón a la derecha. */
+.aviso-otra-empresa {
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 20px;
+    font-size: 14px;
+}
+
+.aviso-otra-empresa span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.aviso-otra-empresa strong {
+    display: inline;
+}
+
 .aviso-exito {
     background: var(--exito-fondo);
     border-color: var(--exito-borde);
@@ -631,7 +672,8 @@ a:focus-visible {
 
 .grupo-formulario input,
 .grupo-formulario select,
-.grupo-formulario textarea {
+.grupo-formulario textarea,
+.tabla td > input {
     width: 100%;
     padding: 11px 13px;
     border: 1px solid var(--borde);
@@ -645,9 +687,16 @@ a:focus-visible {
 
 .grupo-formulario input:focus,
 .grupo-formulario select:focus,
-.grupo-formulario textarea:focus {
+.grupo-formulario textarea:focus,
+.tabla td > input:focus {
     border-color: var(--grafito);
     box-shadow: 0 0 0 3px rgba(242, 230, 0, 0.35);
+}
+
+/* En una tabla la casilla no ocupa toda la celda. */
+.tabla td > input {
+    min-width: 120px;
+    max-width: 220px;
 }
 
 .ayuda-campo {
@@ -697,66 +746,197 @@ a:focus-visible {
 
 /* ---------- Participación ---------- */
 
-/* Barra del modo en uso; en modo calculado es el <summary> del formulario. */
-.barra-modo {
+/* Los cuadros de la pantalla, uno debajo del otro (F-A22). */
+.participacion,
+.cuadros-pagina {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+}
+
+.participacion > .aviso,
+.cuadros-pagina > .aviso {
+    margin-top: 0;
+    font-size: 14px;
+}
+
+.participacion .aviso .boton {
     display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
+    width: max-content;
+    margin-top: 10px;
+}
+
+/* Calculados y Manuales: siempre las dos, y la que está en uso lleva la marca llena. */
+.opciones-modo {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 14px;
+}
+
+.opcion-modo {
+    display: flex;
     align-items: center;
-    gap: 14px;
-    border-left: 4px solid var(--amarillo);
-}
-
-.barra-modo .titulo-seccion {
-    display: block;
-}
-
-summary.barra-modo {
-    list-style: none;
+    gap: 12px;
+    min-width: 0;
+    padding: 14px 16px;
+    border: 1px solid var(--texto-tenue);
+    border-radius: 12px;
+    background: var(--blanco);
+    font-size: 14px;
+    line-height: 1.35;
+    text-align: left;
+    color: var(--texto-suave);
     cursor: pointer;
 }
 
-summary.barra-modo::-webkit-details-marker {
-    display: none;
+.opcion-modo:hover {
+    border-color: var(--grafito);
 }
 
-summary.barra-modo:focus-visible {
+.opcion-modo:focus-visible {
     outline: 2px solid var(--grafito);
     outline-offset: 2px;
 }
 
-details[open] .barra-modo-abrir,
-details:not([open]) .barra-modo-cerrar {
-    display: none;
+.opcion-modo strong {
+    display: block;
+    font-size: 16px;
+    color: var(--texto);
 }
 
-.seccion-participacion {
-    margin-top: 28px;
+.opcion-modo-marca {
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    border: 2px solid var(--texto-suave);
+    border-radius: 50%;
 }
 
-.seccion-participacion > .descripcion-pagina {
-    margin-bottom: 12px;
+.opcion-modo[aria-pressed="true"] {
+    border-color: var(--grafito);
+    background: var(--amarillo-claro);
+    cursor: default;
 }
 
-.seccion-participacion > .tabla-contenedor {
-    margin-top: 10px;
+.opcion-modo[aria-pressed="true"] .opcion-modo-marca {
+    border: 6px solid var(--grafito);
 }
 
-/* La usan las tarjetas de productos y, con otra separación, los campos de cada tarjeta. */
-.rejilla-porcentajes {
+/* El gráfico (HU-16) a la izquierda de la tabla. */
+.grafico-y-tabla {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+    grid-template-columns: minmax(0, 1fr);
     align-items: start;
     gap: 16px;
 }
 
-.tarjeta > .rejilla-porcentajes {
-    gap: 12px 40px;
+.grafico-y-tabla .cabecera-lineas {
+    flex-wrap: nowrap;
 }
 
-.rejilla-porcentajes h3 {
-    font-size: 15px;
-    margin-bottom: 12px;
+.boton-editar {
+    min-height: 44px;
+    border-color: var(--texto-tenue);
+    border-radius: var(--radio);
+    font-size: 14px;
+}
+
+.grafico-y-tabla .deslizable {
+    margin-top: 8px;
+}
+
+/* La participación no se queda fija al deslizar: la tabla tiene pocas columnas y entra completa. */
+.tabla.tabla-participacion tr > :last-child {
+    position: static;
+    border-left: 0;
+}
+
+.tabla.tabla-participacion tbody th > span {
+    width: auto;
+    max-width: none;
+}
+
+.tabla-participacion small {
+    display: block;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--texto-suave);
+}
+
+.tabla-participacion .celda-barra {
+    width: 34%;
+}
+
+.celda-barra > span {
+    display: block;
+    height: 8px;
+    overflow: hidden;
+    border-radius: 4px;
+    background: var(--gris-claro);
+}
+
+.celda-barra > span > span {
+    display: block;
+    height: 100%;
+    border-radius: 4px;
+    background: var(--texto-tenue);
+}
+
+.fila-categoria .celda-barra > span > span {
+    background: var(--grafito);
+}
+
+.calculo-participacion > p {
+    margin: 0 22px 10px;
+}
+
+/* Editar los manuales: un cuadro por grupo. Los de una misma fila terminan a la misma altura. */
+.cabecera-manuales > div {
+    flex: 1 1 250px;
+    min-width: 0;
+}
+
+.cabecera-manuales p,
+.cuadro-periodos.cuadro-porcentajes > p {
+    margin-top: 2px;
+    font-size: 14px;
+    color: var(--texto-suave);
+}
+
+.rejilla-porcentajes {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+    gap: 16px;
+}
+
+.cuadro-porcentajes {
+    display: flex;
+    flex-direction: column;
+}
+
+.cuadro-porcentajes .campo-porcentaje {
+    grid-template-columns: minmax(0, 1fr) 96px auto;
+    margin-top: 12px;
+}
+
+.cuadro-porcentajes .campo-porcentaje label {
+    font-size: 14px;
+    font-weight: 400;
+}
+
+.cuadro-porcentajes .campo-porcentaje input {
+    min-height: 44px;
+    border-color: var(--texto-tenue);
+    border-radius: var(--radio);
+}
+
+.cuadro-porcentajes .campo-porcentaje input:focus {
+    border-color: var(--grafito);
+}
+
+.cuadro-porcentajes .campo-porcentaje input[aria-invalid="true"] {
+    border-color: var(--error);
 }
 
 .campo-porcentaje {
@@ -784,16 +964,921 @@ details:not([open]) .barra-modo-cerrar {
     grid-column: 1 / -1;
 }
 
-.suma-porcentajes {
-    margin-top: 16px;
-    padding-top: 12px;
+/* ---------- Descuentos (F-A23) ---------- */
+
+.cuadro-periodos > .aviso {
+    margin-top: 10px;
+    font-size: 14px;
+}
+
+.cuadro-periodos > .deslizable {
+    margin-top: 8px;
+}
+
+/* No tiene columna de total: la última se desliza como las demás. */
+.tabla.tabla-casillas tr > :last-child {
+    position: static;
+    border-left: 0;
+}
+
+.tabla.tabla-casillas tbody td {
+    padding-top: 5px;
+    padding-bottom: 5px;
+    vertical-align: top;
+}
+
+/* El nombre queda a la altura de su casilla aunque debajo salga un error. */
+.tabla.tabla-casillas tbody :is(.fila-producto, .fila-categoria) > th[scope="row"] {
+    padding-top: 15px;
+    vertical-align: top;
+}
+
+/* Sin etiqueta: la línea y el periodo ya están en los títulos de la tabla. */
+.tabla-casillas .campo-porcentaje {
+    grid-template-columns: 78px auto;
+    justify-content: end;
+    gap: 0 6px;
+    font-weight: 400;
+    color: var(--texto-suave);
+}
+
+.tabla-casillas .campo-porcentaje input {
+    min-height: 44px;
+    padding: 8px 10px;
+    border-color: var(--texto-tenue);
+    border-radius: var(--radio);
+    font-size: 15px;
+}
+
+.tabla-casillas .campo-porcentaje input::placeholder {
+    color: var(--texto-suave);
+}
+
+.tabla-casillas .con-descuento input {
+    background: var(--amarillo-claro);
+}
+
+.tabla-casillas .campo-porcentaje input:focus {
+    border-color: var(--grafito);
+}
+
+.tabla-casillas .campo-porcentaje input[aria-invalid="true"] {
+    border-color: var(--error);
+}
+
+.tabla-casillas .campo-porcentaje .error-campo {
+    width: 0;
+    min-width: 100%;
+    font-size: 12px;
+    text-align: right;
+}
+
+.guardar-cambios {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    margin: 14px -22px -20px;
+    padding: 14px 22px;
     border-top: 1px solid var(--borde);
+    border-radius: 0 0 var(--radio-grande) var(--radio-grande);
+    background: var(--blanco);
+    font-size: 14px;
+    color: var(--texto-suave);
+}
+
+.guardar-cambios .boton {
+    min-height: 44px;
+}
+
+/* Con cambios, "Guardar" queda a la vista abajo. Al pasar de casilla, la página deja libre su lugar. */
+.con-cambios > .guardar-cambios {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+}
+
+html:has(.con-cambios) {
+    scroll-padding-bottom: 96px;
+}
+
+.aviso.aviso-cambios[hidden] {
+    display: none;
+}
+
+.tabla-ventas td:last-child {
+    font-weight: 700;
+    color: var(--texto);
+}
+
+/* ---------- Contado y crédito (F-A23) ---------- */
+
+.contado-arriba {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+}
+
+.contado-arriba h2 label {
+    font: inherit;
+    color: inherit;
+}
+
+.campo-porcentaje.campo-contado {
+    grid-template-columns: 120px auto;
+    justify-content: start;
+    margin-top: 14px;
+    font-size: 20px;
+    font-weight: 700;
+}
+
+.campo-contado input {
+    min-height: 56px;
+    padding: 8px 14px;
+    border-color: var(--texto-tenue);
+    border-radius: var(--radio);
+    font-size: 22px;
+    font-weight: 700;
+}
+
+.campo-contado input:focus {
+    border-color: var(--grafito);
+}
+
+.campo-contado .error-campo {
+    font-weight: 400;
+}
+
+.guardar-contado {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    margin-top: 16px;
+    font-size: 14px;
+    color: var(--texto-suave);
+}
+
+.guardar-contado .boton {
+    min-height: 44px;
+}
+
+.contado-arriba .aviso {
+    margin-top: 14px;
+    font-size: 14px;
+}
+
+/* El fondo es el crédito; la parte de encima, el contado. */
+.barra-contado {
+    height: 44px;
+    margin-top: 16px;
+    overflow: hidden;
+    border-radius: var(--radio);
+    background: var(--amarillo);
+}
+
+.barra-contado > span {
+    display: block;
+    box-sizing: border-box;
+    height: 100%;
+    background: var(--grafito);
+}
+
+.barra-contado > .con-credito {
+    border-right: 2px solid var(--blanco);
+}
+
+.montos-contado {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 12px 24px;
+    margin: 12px 0 0;
+}
+
+.montos-contado > div {
+    position: relative;
+    min-width: 0;
+    padding-left: 24px;
+}
+
+.montos-contado > div::before {
+    content: "";
+    position: absolute;
+    top: 4px;
+    left: 0;
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    background: var(--grafito);
+}
+
+.montos-contado > .monto-credito::before {
+    background: var(--amarillo);
+}
+
+.montos-contado dt {
+    font-size: 14px;
+    color: var(--texto-suave);
+}
+
+.montos-contado dd {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+/* ---------- Disponibilidad (F-A24) ---------- */
+
+/* El espacio entre los avisos y el cuadro lo pone la rejilla. */
+.cuadros-disponibilidad > :is(.aviso, form):not(:first-child) {
+    margin-top: 0;
+}
+
+.tabla.tabla-disponibilidad {
+    margin-top: 10px;
+}
+
+.tabla.tabla-disponibilidad :is(th, td) {
+    padding: 9px 0;
+    border-bottom: 1px solid var(--borde);
+    background: none;
+    font-size: 15px;
+}
+
+.tabla.tabla-disponibilidad thead th {
     font-size: 13px;
+    color: var(--texto-suave);
+}
+
+.tabla.tabla-disponibilidad tbody tr:last-child > * {
+    border-bottom: 0;
+}
+
+.tabla.tabla-disponibilidad tbody th {
+    font-weight: 700;
+    color: var(--texto);
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+
+.tabla.tabla-disponibilidad .celda-proyectado {
+    color: var(--texto);
+    white-space: nowrap;
+}
+
+.tabla.tabla-disponibilidad .celda-casilla {
+    width: 192px;
+    text-align: right;
+}
+
+.tabla.tabla-disponibilidad .celda-casilla input {
+    width: 120px;
+    min-height: 44px;
+    padding: 8px 10px;
+    border-color: var(--texto-tenue);
+    border-radius: var(--radio);
+    font-size: 15px;
+    text-align: right;
+}
+
+.tabla.tabla-disponibilidad .celda-casilla input:focus {
+    border-color: var(--grafito);
+}
+
+.tabla.tabla-disponibilidad .celda-casilla input[aria-invalid="true"] {
+    border-color: var(--error);
+}
+
+.tabla.tabla-disponibilidad .error-campo {
+    padding-left: 16px;
+    font-size: 12px;
+}
+
+.tabla.tabla-disponibilidad .celda-alcanza {
+    width: 38%;
+    padding-left: 22px;
+}
+
+.resultado-disponible {
+    display: grid;
+    grid-template-columns: minmax(104px, max-content) minmax(0, 1fr);
+    align-items: center;
+    gap: 22px;
+    color: var(--texto-suave);
+}
+
+.resultado-disponible strong {
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.resultado-disponible .alcanza {
+    color: var(--exito);
+}
+
+.resultado-disponible .no-alcanza {
+    color: var(--naranja);
+}
+
+/* Oscuro lo que se cubre y amarillo lo que falta, que se nota aunque sea poco. */
+.barra-disponible {
+    display: flex;
+    gap: 2px;
+    height: 10px;
+    overflow: hidden;
+    border-radius: 5px;
+}
+
+.barra-disponible > span {
+    min-width: 4px;
+    background: var(--grafito);
+}
+
+.barra-disponible > .barra-falta {
+    flex: 1 0 10px;
+    background: var(--amarillo);
+}
+
+.solo-angosto {
+    display: none;
+}
+
+/* ---------- Resumen (F-A24) ---------- */
+
+/* El espacio entre los avisos, el panel y las tarjetas lo pone la rejilla. */
+.cuadros-resumen > .aviso:not(:first-child) {
+    margin-top: 0;
+}
+
+.aviso-con-boton {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    flex: 1;
+    min-width: 0;
+}
+
+.aviso-con-boton > span {
+    flex: 1 1 260px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.sin-partir {
+    white-space: nowrap;
+}
+
+.cuadro-periodos.panel-resumen {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 26px 40px;
+    padding: 26px 30px;
+}
+
+/* El número grande se mide con el ancho de esta columna. */
+.panel-datos {
+    container-type: inline-size;
+    min-width: 0;
+}
+
+.cuadro-periodos.panel-resumen h2 {
+    font-size: 17px;
+    font-weight: 400;
+    color: var(--texto-suave);
+}
+
+/* Achica un número largo hasta que entre: --letras es cuántas tiene. */
+.panel-valor {
+    font-size: clamp(18px, calc(100cqi / (var(--letras) * 0.6)), 54px);
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.03em;
+    white-space: nowrap;
+}
+
+.panel-detalle,
+.panel-unidades {
+    font-size: 15px;
+    color: var(--texto-suave);
+    overflow-wrap: anywhere;
+}
+
+.panel-unidades {
+    margin-top: 16px;
+}
+
+.panel-cambios {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.panel-cambios > span {
+    padding: 5px 13px;
+    border-radius: 18px;
+    background: var(--gris-claro);
+    font-size: 14px;
     font-weight: 600;
+    color: var(--texto-suave);
+}
+
+.panel-cambios > .cambio-sube {
+    background: var(--exito-fondo);
+    color: var(--exito);
+}
+
+.panel-cambios > .cambio-baja {
+    background: var(--naranja-fondo);
+    color: var(--naranja);
+}
+
+.panel-resumen .botones-vista {
+    margin-top: 18px;
+}
+
+.panel-grafico {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 16px;
+    min-width: 0;
+    container-type: inline-size;
+}
+
+.leyenda-resumen {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 20px;
+    font-size: 14px;
+    color: var(--texto-suave);
+}
+
+.leyenda-resumen strong {
+    color: var(--texto);
+    overflow-wrap: anywhere;
+}
+
+.leyenda-resumen span::before {
+    content: "";
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    margin-right: 8px;
+    border-radius: 4px;
+    background: var(--vendido);
+    vertical-align: -1px;
+}
+
+.leyenda-resumen .leyenda-proyectado::before {
+    background: var(--amarillo);
+}
+
+.barras-resumen {
+    display: flex;
+}
+
+.columna-resumen {
+    flex: 1 1 0;
+    min-width: 0;
+    text-align: center;
+}
+
+/* El espacio de arriba es para el número de la barra más alta. */
+.columna-resumen > div {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    height: 214px;
+    padding-top: 24px;
+    border-bottom: 1px solid var(--texto-tenue);
+}
+
+.columna-resumen strong {
+    display: none;
+    flex-shrink: 0;
+    padding-bottom: 4px;
+    font-size: 13px;
+    line-height: 20px;
+    white-space: nowrap;
+    color: var(--texto-suave);
+}
+
+.columna-proyectada strong {
+    color: var(--texto);
+}
+
+.barra-resumen {
+    flex-shrink: 0;
+    width: 66%;
+    max-width: 56px;
+    min-height: 2px;
+    border-radius: 6px 6px 0 0;
+    background: var(--vendido);
+}
+
+.columna-proyectada .barra-resumen {
+    background: var(--amarillo);
+}
+
+.con-elegida .columna-proyectada:not(.columna-elegida) .barra-resumen {
+    background: #f9f49b;
+}
+
+.columna-elegida .nombre-resumen {
+    font-weight: 700;
+    color: var(--texto);
+}
+
+/* Un nombre pasa a otra línea entre palabras; si aun así es muy largo, se corta con "…". */
+.nombre-resumen {
+    display: block;
+    margin-top: 7px;
+    font-size: 12px;
+    line-height: 1.3;
+    color: var(--texto-suave);
+}
+
+.nombre-resumen > span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    white-space: pre-line;
+}
+
+/* Si no entran todos los nombres, se ve uno sí y uno no, y cada uno usa también el lugar del vecino. */
+.columna-alterna .nombre-resumen {
+    visibility: hidden;
+}
+
+.columna-resumen:not(.columna-alterna) .nombre-resumen {
+    margin-left: -45%;
+    margin-right: -45%;
+}
+
+@container (max-width: 339px) {
+    .columna-resumen strong { font-size: 12px; }
+    .nombre-resumen { font-size: 11px; }
+}
+
+@container (min-width: 240px) {
+    .numeros-240 strong { display: block; }
+    .nombres-240 .columna-resumen .nombre-resumen { visibility: visible; margin-left: 0; margin-right: 0; }
+}
+
+@container (min-width: 280px) {
+    .numeros-280 strong { display: block; }
+    .nombres-280 .columna-resumen .nombre-resumen { visibility: visible; margin-left: 0; margin-right: 0; }
+}
+
+@container (min-width: 340px) {
+    .numeros-340 strong { display: block; }
+    .nombres-340 .columna-resumen .nombre-resumen { visibility: visible; margin-left: 0; margin-right: 0; }
+}
+
+@container (min-width: 400px) {
+    .numeros-400 strong { display: block; }
+    .nombres-400 .columna-resumen .nombre-resumen { visibility: visible; margin-left: 0; margin-right: 0; }
+}
+
+@container (min-width: 500px) {
+    .numeros-500 strong { display: block; }
+    .nombres-500 .columna-resumen .nombre-resumen { visibility: visible; margin-left: 0; margin-right: 0; }
+}
+
+@container (min-width: 600px) {
+    .numeros-600 strong { display: block; }
+    .nombres-600 .columna-resumen .nombre-resumen { visibility: visible; margin-left: 0; margin-right: 0; }
+}
+
+.tarjetas-resumen {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+}
+
+.tarjetas-resumen > section {
+    display: flex;
+    flex-direction: column;
+}
+
+.tarjetas-resumen > section > h2 {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--texto-suave);
+}
+
+.tarjetas-resumen > section > p {
+    margin-top: 0;
+}
+
+.tarjetas-resumen > section > .dato-tarjeta {
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1.35;
+    letter-spacing: -0.02em;
+    color: var(--texto);
+    overflow-wrap: anywhere;
+}
+
+/* Las barras terminan a la misma altura en las tres tarjetas. */
+.pie-tarjeta {
+    margin-top: auto;
+    padding-top: 18px;
+}
+
+.pie-tarjeta .barra-contado {
+    height: 14px;
+    margin-top: 0;
+    border-radius: 7px;
+}
+
+.pie-tarjeta .montos-contado {
+    gap: 8px 16px;
+}
+
+.pie-tarjeta .montos-contado dt {
+    font-size: 13px;
+}
+
+.pie-tarjeta .montos-contado dd {
+    font-size: 16px;
+    overflow-wrap: normal;
+    white-space: nowrap;
+}
+
+.barras-tarjeta {
+    display: grid;
+    gap: 12px;
+}
+
+.barras-tarjeta > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 5px 12px;
+    align-items: end;
+}
+
+.barras-tarjeta dt,
+.unica-categoria dt {
+    min-width: 0;
+    font-size: 14px;
+    color: var(--texto-suave);
+    overflow-wrap: anywhere;
+}
+
+.barras-tarjeta dd:not(.riel-tarjeta),
+.unica-categoria dd {
+    font-size: 14px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.riel-tarjeta {
+    grid-column: 1 / -1;
+    height: 12px;
+}
+
+/* Una barra muy corta se nota igual. */
+.pie-tarjeta .barra-contado > span {
+    min-width: 8px;
+}
+
+.riel-tarjeta > span {
+    display: block;
+    min-width: 6px;
+    height: 100%;
+    border-radius: 6px;
+    background: var(--vendido);
+}
+
+.riel-tarjeta > .barra-destacada {
+    background: var(--amarillo);
+}
+
+.unica-categoria {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 2px 12px;
+}
+
+/* El nombre del periodo no se mueve al deslizar la tabla; uno largo pasa a otra línea. */
+.tabla.tabla-resumen tr > :first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--blanco);
+}
+
+.tabla-resumen tbody th {
+    min-width: clamp(108px, 30vw, 130px);
+    overflow-wrap: anywhere;
+}
+
+.tabla-resumen .celda-numero {
+    white-space: nowrap;
+}
+
+.tabla.tabla-resumen tr.fila-elegida > * {
+    background: var(--amarillo-claro);
+}
+
+.respaldo-resumen {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px 28px;
+    margin-top: 14px;
+}
+
+.respaldo-resumen h3 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 26px;
+    font-size: 16px;
+}
+
+.respaldo-resumen h3 > span:last-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.respaldo-resumen :is(p, li) {
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--texto-suave);
+}
+
+.respaldo-resumen p {
+    margin-top: 8px;
+}
+
+.respaldo-resumen ul {
+    list-style: none;
+}
+
+.respaldo-resumen .regla-falla {
+    font-weight: 700;
     color: var(--error);
 }
 
-.suma-porcentajes.suma-correcta {
+.marca-respaldo {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: var(--naranja-fondo);
+    color: var(--naranja);
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.marca-bien {
+    background: var(--exito-fondo);
+    color: var(--exito);
+}
+
+.marca-error {
+    background: var(--error-fondo);
+    color: var(--error);
+}
+
+.marca-respaldo .icono {
+    width: 15px;
+    height: 15px;
+    stroke-width: 2.6;
+}
+
+/* Las barras crecen una sola vez, al abrir. Quien pide menos movimiento las ve quietas. */
+@media (prefers-reduced-motion: no-preference) {
+    .barra-resumen {
+        transform-origin: bottom;
+        animation: crecer-alto 0.5s ease-out;
+    }
+
+    .riel-tarjeta > span,
+    .pie-tarjeta .barra-contado {
+        transform-origin: left;
+        animation: crecer-ancho 0.5s ease-out;
+    }
+}
+
+@keyframes crecer-alto {
+    from { transform: scaleY(0); }
+}
+
+@keyframes crecer-ancho {
+    from { transform: scaleX(0); }
+}
+
+/* Botones para elegir qué muestra la tabla. Son enlaces; el elegido lleva además el borde más grueso. */
+.botones-vista {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 14px;
+}
+
+.botones-vista a {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px 16px;
+    border: 1px solid var(--borde);
+    border-radius: 22px;
+    background: var(--blanco);
+    color: var(--texto-suave);
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+
+/* En pantallas angostas, los meses van cortos, como en los títulos de las tablas. */
+.botones-vista .mes-corto {
+    display: none;
+}
+
+.botones-vista a:hover {
+    border-color: var(--grafito);
+    color: var(--texto);
+}
+
+.botones-vista a[aria-current] {
+    border-color: var(--grafito);
+    box-shadow: inset 0 0 0 1px var(--grafito);
+    background: var(--amarillo-claro);
+    color: var(--texto);
+}
+
+.botones-vista-raya {
+    align-self: center;
+    width: 1px;
+    height: 24px;
+    margin: 0 4px;
+    background: var(--borde);
+}
+
+.tabla.tabla-montos .fila-categoria > * {
+    padding-top: 14px;
+    padding-bottom: 8px;
+}
+
+.tabla.tabla-montos .fila-total-categoria > * {
+    padding-top: 9px;
+    padding-bottom: 10px;
+    border-top: 1px solid var(--borde);
+    font-weight: 700;
+    color: var(--texto);
+}
+
+/* No tiene columna de total: la última es un monto más. */
+.tabla.tabla-detalle tr > :last-child {
+    position: static;
+    border-left: 0;
+}
+
+/* Va siempre al final del cuadro, aunque el de al lado tenga más casillas. */
+.suma-porcentajes {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 12px;
+    margin-top: auto;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.suma-porcentajes[hidden] {
+    display: none;
+}
+
+.suma-porcentajes::before {
+    content: "";
+    flex: 0 0 100%;
+    margin: 16px 0 12px;
+    border-top: 2px solid var(--grafito);
+}
+
+.suma-porcentajes strong {
+    margin-left: auto;
+    text-align: right;
+    color: var(--error);
+}
+
+.suma-porcentajes.suma-correcta strong {
     color: var(--exito);
 }
 
@@ -809,14 +1894,40 @@ details:not([open]) .barra-modo-cerrar {
     margin-top: 0;
 }
 
+.participacion > .acciones-participacion {
+    margin-top: 4px;
+}
+
+.participacion > .acciones-participacion .boton {
+    min-height: 44px;
+}
+
+.participacion > .acciones-participacion .error-campo {
+    min-width: 0;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+
 /* ---------- Tablas ---------- */
 
-.tabla-contenedor {
-    background: var(--blanco);
-    border: 1px solid var(--borde);
-    border-radius: var(--radio);
-    padding: 16px;
-    overflow-x: auto;
+/* Separación entre bloques seguidos: un título va lejos de lo de arriba y cerca de lo suyo. */
+:is(.tarjeta, .aviso) + :is(h2, h3) {
+    margin-top: 28px;
+}
+
+:is(h2, h3, .descripcion-pagina) + .aviso {
+    margin-top: 10px;
+}
+
+:is(.tarjeta, .aviso) + :is(.aviso, form, p, button) {
+    margin-top: 16px;
+}
+
+/* Los botones seguidos pasan a otra línea sin quedar pegados. */
+:is(p, .encabezado-pagina > div):has(> .boton) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
 }
 
 .tabla {
@@ -844,13 +1955,1875 @@ details:not([open]) .barra-modo-cerrar {
     font-variant-numeric: tabular-nums;
 }
 
-.tabla .fila-resaltada td {
-    background: var(--amarillo-claro);
+/* Un número no se parte en su espacio de miles; los títulos de las columnas sí pueden. */
+.tabla tbody .celda-numero,
+.tabla tfoot .celda-numero {
+    white-space: nowrap;
+}
+
+
+/* ---------- Gráfico circular de la participación (HU-16) ---------- */
+
+/* Los cinco primeros son los de las categorías en la app. --encima es el del texto sobre cada uno. */
+.circulo-color-1 { --color: var(--grafito); --encima: var(--blanco); }
+.circulo-color-2 { --color: var(--oliva); --encima: var(--blanco); }
+.circulo-color-3 { --color: var(--amarillo); --encima: var(--texto); }
+.circulo-color-4 { --color: #4a90d9; --encima: var(--texto); }
+.circulo-color-5 { --color: #5b3fa0; --encima: var(--blanco); }
+.circulo-color-6 { --color: #24724a; --encima: var(--blanco); }
+.circulo-color-7 { --color: #b4380a; --encima: var(--blanco); }
+.circulo-color-8 { --color: #8fd0c8; --encima: var(--texto); }
+.circulo-color-9 { --color: #e08fb0; --encima: var(--texto); }
+.circulo-color-10 { --color: #a8a69c; --encima: var(--texto); }
+
+.circulo-cuadro {
+    scroll-margin-top: 74px; /* Al abrir una categoría se llega aquí: que no lo tape la barra del celular. */
+}
+
+.circulo-dibujo {
+    display: block;
+    width: 100%;
+    max-width: 290px;
+    height: auto;
+    margin: 18px auto 0;
+}
+
+/* El borde blanco separa las partes, también si se repite un color. */
+.circulo-parte {
+    fill: var(--color);
+    stroke: var(--blanco);
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+}
+
+.circulo-texto {
+    fill: var(--encima);
+    font-size: 11px;
     font-weight: 600;
 }
 
-.tabla .fila-total td {
+.circulo-lista {
+    margin-top: 16px;
+    list-style: none;
+    font-size: 15px;
+}
+
+.circulo-lista li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    border-top: 1px solid var(--borde);
+}
+
+.circulo-muestra {
+    flex-shrink: 0;
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    background: var(--color);
+}
+
+.circulo-nombre {
+    flex: 1;
+    min-width: 0;
+    padding: 11px 0;
+    overflow-wrap: anywhere;
+}
+
+a.circulo-nombre {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+a.circulo-nombre:hover {
+    color: var(--oliva);
+}
+
+.circulo-porcentaje {
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+/* ---------- Gráfico de tendencia (HU-10) ---------- */
+
+/* El gráfico y la lista por periodo: uno al lado del otro solo si caben (F-A21). */
+.grafico-y-lista {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    margin-top: 16px;
+}
+
+.cuadro-periodos {
+    min-width: 0;
+    padding: 20px 22px;
+    background: var(--blanco);
+    border: 1px solid var(--borde);
+    border-radius: var(--radio-grande);
+}
+
+.cuadro-periodos h2 {
+    font-size: 18px;
+    overflow-wrap: anywhere;
+}
+
+.cuadro-periodos > p {
+    margin-top: 10px;
+    font-size: 14px;
+    color: var(--texto-suave);
+}
+
+.cuadro-periodos > .tabla-calculo {
+    margin-top: 6px;
+}
+
+.cuadro-periodos > .tabla-calculo th {
+    overflow-wrap: anywhere;
+}
+
+.cuadro-periodos > .tabla-calculo tbody td {
     font-weight: 700;
+    color: var(--texto);
+}
+
+/* De 1 a 6 columnas, según el espacio. */
+.filas-cortas {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(max(120px, (100% - 90px) / 6), 1fr));
+    column-gap: 18px;
+    margin-top: 12px;
+}
+
+.filas-cortas > div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 10px;
+    padding: 9px 0;
+    border-top: 1px solid var(--borde);
+    font-size: 15px;
+}
+
+.filas-cortas dt {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.filas-cortas dd {
+    margin: 0 0 0 auto;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.filas-cortas > .fila-total {
+    grid-column: 1 / -1;
+    border-top: 2px solid var(--grafito);
+    font-weight: 700;
+}
+
+.cuadro-periodos .filas-cortas .valor-negativo,
+.cuadro-periodos > .tabla-calculo .valor-negativo {
+    color: var(--error);
+}
+
+/* Por categoría y producto: las unidades y las ventas brutas (F-A21). */
+.cuadro-lineas {
+    margin-top: 16px;
+}
+
+.cabecera-lineas {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 20px;
+}
+
+.elegir-tabla {
+    display: flex;
+    gap: 4px;
+    padding: 3px;
+    border: 1px solid var(--texto-tenue);
+    border-radius: var(--radio);
+}
+
+.elegir-tabla[hidden] {
+    display: none;
+}
+
+.elegir-tabla button {
+    min-height: 40px;
+    padding: 0 15px;
+    border: 1px solid transparent;
+    border-radius: var(--radio-pequeno);
+    background: none;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--texto);
+    cursor: pointer;
+}
+
+.elegir-tabla button[aria-pressed="true"] {
+    border-color: var(--oliva);
+    background: var(--amarillo-claro);
+}
+
+.elegir-tabla button:focus-visible {
+    outline: 2px solid var(--grafito);
+    outline-offset: 2px;
+}
+
+.cuadro-lineas h3 {
+    margin-top: 14px;
+    font-size: 16px;
+}
+
+.cuadro-lineas > div > p {
+    margin-top: 4px;
+    font-size: 14px;
+    color: var(--texto-suave);
+}
+
+.cuadro-lineas .aviso {
+    margin-top: 14px;
+    font-size: 14px;
+}
+
+.cuadro-lineas .deslizable {
+    margin-top: 8px;
+}
+
+/* Bordes separados: con ellos juntos, las celdas fijas perderían el suyo al deslizar. */
+.tabla-lineas {
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+.tabla.tabla-lineas :is(th, td) {
+    padding: 6px 9px;
+    border-bottom: 0;
+    background: var(--blanco);
+    font-size: 15px;
+    font-weight: 400;
+    color: var(--texto-suave);
+}
+
+.tabla.tabla-lineas thead th {
+    padding-bottom: 9px;
+    vertical-align: bottom;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.tabla.tabla-lineas .fila-categoria > * {
+    padding-top: 9px;
+    border-top: 1px solid var(--borde);
+    font-weight: 700;
+    color: var(--texto);
+}
+
+.tabla.tabla-lineas .fila-producto > th {
+    padding-left: 27px;
+}
+
+.tabla.tabla-lineas tfoot tr > * {
+    padding-top: 11px;
+    border-top: 2px solid var(--grafito);
+    font-weight: 700;
+    color: var(--texto);
+}
+
+/* El nombre no se mueve al deslizar; uno largo pasa a otra línea. */
+.tabla-lineas tr > :first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+}
+
+.tabla-lineas tbody th > span {
+    display: block;
+    width: max-content;
+    max-width: min(240px, 24vw);
+    overflow-wrap: anywhere;
+}
+
+.tabla-lineas .mes-corto {
+    display: none;
+}
+
+.tendencia-encabezado {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 20px;
+    margin-bottom: 14px;
+}
+
+.tendencia-leyenda {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 20px;
+    list-style: none;
+    color: var(--texto-suave);
+    font-size: 14px;
+}
+
+.tendencia-leyenda li {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+/* En una pantalla angosta se desliza de lado, como las tablas. */
+.tendencia-marco {
+    overflow-x: auto;
+}
+
+/* Nunca más pequeño que su propio ancho: así la letra no baja de 13 px. */
+.tendencia-dibujo {
+    display: block;
+    width: 100%;
+    min-width: 600px;
+    max-width: 780px;
+    height: auto;
+    margin: 0 auto;
+}
+
+.tendencia-dibujo.tendencia-ancho {
+    min-width: 900px;
+    max-width: none;
+}
+
+.tendencia-dibujo text {
+    fill: var(--texto-suave);
+    font-size: 13px;
+}
+
+.tendencia-dibujo .tendencia-titulo,
+.tendencia-dibujo .tendencia-valor {
+    fill: var(--texto);
+    font-weight: 600;
+}
+
+/* El borde claro separa el número de la recta y de las líneas que pasan por detrás. */
+.tendencia-dibujo .tendencia-valor {
+    stroke: var(--amarillo-claro);
+    stroke-width: 4px;
+    stroke-linejoin: round;
+    paint-order: stroke;
+}
+
+.tendencia-futuro {
+    fill: var(--amarillo-claro);
+}
+
+.tendencia-guia {
+    stroke: var(--borde);
+}
+
+.tendencia-eje {
+    stroke: var(--texto-tenue);
+}
+
+.tendencia-recta {
+    stroke: var(--oliva);
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+
+/* Círculo oscuro y rombo amarillo con borde: se distinguen también en blanco y negro. */
+.tendencia-real {
+    fill: var(--grafito);
+    stroke: var(--blanco);
+    stroke-width: 2;
+    paint-order: stroke;
+}
+
+.tendencia-proyectado {
+    fill: var(--amarillo);
+    stroke: var(--grafito);
+    stroke-width: 1.5;
+}
+
+/* Rodea cada punto sin verse: basta acercar el cursor para leer su valor. */
+.tendencia-alcance {
+    fill: transparent;
+}
+
+/* A todo el ancho y con el relleno en la franja, para que toda ella abra y cierre. */
+.tendencia-valores {
+    grid-column: 1 / -1;
+    padding: 0;
+}
+
+.tendencia-valores summary {
+    padding: 14px 22px;
+    border-radius: var(--radio-grande);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.tendencia-valores summary:focus-visible {
+    outline: 2px solid var(--grafito);
+    outline-offset: 2px;
+}
+
+.tendencia-valores .tendencia-marco {
+    margin: 0 22px 14px;
+}
+
+/* ---------- Inicio: panel de control (F-A15) ---------- */
+
+.panel {
+    padding: 28px;
+}
+
+.panel > p {
+    margin-bottom: 22px;
+    font-size: 15px;
+}
+
+.panel-numeros {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 14px;
+}
+
+.panel-numero {
+    padding: 18px;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    background: var(--grafito-suave);
+    color: var(--borde);
+    font-size: 14px;
+    transition: border-color 0.15s;
+}
+
+.panel-numero .icono {
+    display: block;
+    width: 22px;
+    height: 22px;
+    color: var(--amarillo);
+}
+
+.panel-numero strong {
+    display: block;
+    margin: 14px 0 6px;
+    font-size: 34px;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -1px;
+    color: var(--blanco);
+}
+
+.panel-numero:hover {
+    border-color: var(--texto-tenue);
+}
+
+.panel-numero:focus-visible {
+    outline-color: var(--amarillo);
+}
+
+.panel-numero-amarillo {
+    background: var(--amarillo);
+}
+
+.panel-numero-amarillo,
+.panel-numero-amarillo .icono,
+.panel-numero-amarillo strong {
+    color: var(--grafito);
+}
+
+.seccion-inicio {
+    margin-top: 28px;
+}
+
+.seccion-inicio .titulo-seccion {
+    margin-bottom: 12px;
+    font-size: 18px;
+}
+
+.seccion-cabecera {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 20px;
+    margin-bottom: 12px;
+}
+
+.seccion-cabecera .titulo-seccion {
+    margin: 0 auto 0 0;
+}
+
+.atajos {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.atajo {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px;
+    background: var(--blanco);
+    border: 1px solid var(--borde);
+    border-radius: 12px;
+    color: var(--texto-suave);
+    font-size: 13px;
+    line-height: 1.4;
+    transition: border-color 0.15s;
+}
+
+.atajo:hover {
+    border-color: var(--grafito);
+}
+
+.atajo strong {
+    display: block;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--texto);
+}
+
+.atajo-icono {
+    width: 42px;
+    height: 42px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radio);
+    background: var(--amarillo-claro);
+    color: var(--grafito);
+}
+
+/* ---------- Tarjetas de empresas (F-A15) ---------- */
+
+.rejilla-empresas {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+    gap: 16px;
+}
+
+.tarjeta-empresa {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
+    background: var(--blanco);
+    border: 1px solid var(--borde);
+    border-radius: var(--radio-grande);
+}
+
+.tarjeta-empresa-cuerpo {
+    flex: 1;
+    padding: 18px 18px 14px;
+}
+
+.tarjeta-empresa-cabecera {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 32px;
+}
+
+.tarjeta-empresa .insignia,
+.tarjeta-empresa .enlace {
+    font-size: 13px;
+}
+
+/* Un nombre muy largo baja de línea, aunque no tenga espacios. */
+.tarjeta-empresa h3 {
+    margin: 12px 0 2px;
+    font-size: 17px;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+
+.tarjeta-empresa p {
+    font-size: 13px;
+    color: var(--texto-suave);
+    overflow-wrap: anywhere;
+}
+
+.tarjeta-empresa strong {
+    color: var(--texto);
+}
+
+.cifra {
+    white-space: nowrap;
+}
+
+.barras {
+    margin-top: 16px;
+    border-bottom: 1px solid var(--borde);
+}
+
+/* Si las barras no entran, el dibujo se estrecha y conserva su alto. */
+.barras svg {
+    display: block;
+    max-width: 100%;
+    height: 56px;
+}
+
+.barra-vendido {
+    fill: var(--texto-suave);
+    stroke: var(--texto-suave);
+}
+
+.barra-proyectado {
+    fill: var(--amarillo);
+    stroke: var(--oliva);
+}
+
+.tarjeta-empresa .ultimo-periodo {
+    margin-top: 8px;
+}
+
+.tarjeta-empresa .sin-historial {
+    display: flex;
+    align-items: center;
+    min-height: 85px;
+    margin-top: 16px;
+    padding: 0 14px;
+    border-radius: 8px;
+    background: var(--crema);
+    font-size: 14px;
+}
+
+/* Fijar empresa (F-A18) */
+.tarjeta-empresa-fijada {
+    border-color: var(--grafito);
+    box-shadow: 0 0 0 1px var(--grafito);
+}
+
+.boton-fijar {
+    width: 100%;
+    min-height: 46px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border: 0;
+    border-top: 1px solid var(--borde);
+    background: none;
+    color: var(--texto);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.boton-fijar:hover,
+.tarjeta-empresa-fijada .boton-fijar {
+    background: var(--amarillo-claro);
+}
+
+.boton-fijar:focus-visible {
+    outline-offset: -3px;
+}
+
+.tarjeta-empresa-enlaces {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-top: 1px solid var(--borde);
+    font-size: 14px;
+    font-weight: 600;
+    text-align: center;
+}
+
+.tarjeta-empresa-enlaces a {
+    padding: 11px 4px;
+}
+
+.tarjeta-empresa-enlaces a + a {
+    border-left: 1px solid var(--borde);
+}
+
+.tarjeta-empresa-enlaces a:hover {
+    background: var(--amarillo-claro);
+}
+
+/* La tarjeta recorta lo que sobresale: el borde del foco va por dentro. */
+.tarjeta-empresa-enlaces a:focus-visible {
+    outline-offset: -3px;
+}
+
+.leyenda-barras {
+    display: flex;
+    gap: 16px;
+    list-style: none;
+    font-size: 13px;
+    color: var(--texto-suave);
+}
+
+.leyenda-barras li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.encabezado-pagina + .leyenda-barras {
+    justify-content: flex-end;
+    margin-bottom: 12px;
+}
+
+.muestra {
+    width: 12px;
+    height: 12px;
+    border: 1px solid var(--texto-suave);
+    border-radius: 3px;
+    background: var(--texto-suave);
+}
+
+.muestra-proyectado {
+    border-color: var(--oliva);
+    background: var(--amarillo);
+}
+
+/* ---------- Pestañas de "Proyección" (F-A21) ---------- */
+
+.pestanas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 28px;
+    margin-bottom: 22px;
+    border-bottom: 1px solid var(--borde);
+}
+
+.pestanas a {
+    margin-bottom: -1px;  /* La línea de la activa tapa la del borde. */
+    padding: 10px 2px;
+    border-bottom: 3px solid transparent;
+    color: var(--texto-suave);
+    font-size: 15px;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.pestanas a:hover {
+    color: var(--texto);
+}
+
+.pestanas a[aria-current="page"] {
+    border-bottom-color: var(--grafito);
+    color: var(--texto);
+}
+
+/* ---------- Parte de arriba de "Proyección" (F-A21) ---------- */
+
+.proyeccion-arriba {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+}
+
+/* El espacio lo pone la rejilla: sin esto, dos avisos seguidos quedarían más separados. */
+.proyeccion-arriba > .aviso {
+    margin-top: 0;
+    font-size: 14px;
+}
+
+.tarjetas-dato {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.tarjeta-dato,
+.cuadro-proyectar {
+    padding: 18px 20px;
+    background: var(--blanco);
+    border: 1px solid var(--borde);
+    border-radius: var(--radio-grande);
+}
+
+.tarjeta-dato {
+    overflow-wrap: anywhere;
+    font-size: 14px;
+    color: var(--texto-suave);
+}
+
+.tarjeta-dato strong {
+    display: block;
+    font-size: 26px;
+    line-height: 1.3;
+    color: var(--texto);
+}
+
+.fila-proyectar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 16px;
+    font-size: 14px;
+    color: var(--texto-suave);
+}
+
+.fila-proyectar label {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--texto);
+}
+
+.fila-proyectar input[type="text"] {
+    width: 84px;
+    min-height: 48px;
+    padding: 0 14px;
+    border: 1px solid var(--texto-tenue);
+    border-radius: var(--radio-pequeno);
+    background: var(--blanco);
+    font-size: 16px;
+    color: var(--texto);
+}
+
+.fila-proyectar input[type="text"]:focus {
+    border-color: var(--grafito);
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(242, 230, 0, 0.35);
+}
+
+.fila-proyectar input[aria-invalid="true"],
+.fila-proyectar input[aria-invalid="true"]:focus {
+    border-color: var(--error);
+}
+
+.fila-proyectar small {
+    font-size: 14px;
+}
+
+.fila-proyectar .boton {
+    min-height: 48px;
+}
+
+.fila-proyectar-fecha {
+    margin-left: auto;
+}
+
+/* El error ocupa su propia línea, debajo de la fila; en celular, justo debajo de la casilla. */
+.fila-proyectar .error-campo {
+    order: 1;
+    flex-basis: 100%;
+    margin-top: 0;
+}
+
+.cuadro-primera {
+    max-width: 720px;
+    padding: 24px;
+}
+
+.cuadro-primera h2 {
+    margin-bottom: 4px;
+    font-size: 19px;
+}
+
+.cuadro-primera p {
+    font-size: 14px;
+    color: var(--texto-suave);
+}
+
+.cuadro-primera .fila-proyectar {
+    margin: 18px 0;
+}
+
+/* ---------- "Cómo se calculó" (F-A21) ---------- */
+
+.calculo,
+.calculo-par {
+    display: grid;
+    gap: 22px 16px;
+}
+
+.calculo-par {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.aviso + .calculo {
+    margin-top: 22px;
+}
+
+.cuadro-calculo {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 0;
+    padding: 22px;
+    background: var(--blanco);
+    border: 1px solid var(--borde);
+    border-radius: var(--radio-grande);
+}
+
+p.cuadro-calculo {
+    display: block;
+    padding: 16px 22px;
+    font-size: 15px;
+    color: var(--texto-suave);
+}
+
+.cuadro-calculo b {
+    color: var(--texto);
+}
+
+.dato-calculo {
+    overflow-wrap: anywhere;
+    font-size: 15px;
+    line-height: 1.5;
+    color: var(--texto-suave);
+}
+
+.dato-calculo span {
+    font-size: 14px;
+}
+
+.dato-calculo strong {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 23px;
+    line-height: 1.3;
+    color: var(--texto);
+}
+
+/* Con las dos clases, porque .tabla-historial está más abajo y si no ganaría. */
+.tabla-historial.tabla-calculo thead tr:first-child th,
+.tabla-historial.tabla-calculo tbody tr:last-child > * {
+    border-bottom: 1px solid var(--borde);
+}
+
+.tabla-historial.tabla-calculo tbody th {
+    font-weight: 400;
+}
+
+.tabla-historial.tabla-calculo tfoot tr > * {
+    white-space: nowrap;
+    border-top: 2px solid var(--grafito);
+    border-bottom: 0;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--texto);
+}
+
+/* ---------- Registrar y editar empresa (F-A15) ---------- */
+
+.migas {
+    margin-bottom: 8px;
+    color: var(--texto-suave);
+}
+
+.formulario-empresa {
+    max-width: 760px;
+    padding: 26px;
+    border-radius: var(--radio-grande);
+}
+
+.formulario-empresa .grupo-formulario {
+    margin-bottom: 22px;
+    border: none;
+    min-width: 0;
+}
+
+.formulario-empresa .grupo-formulario > label,
+.formulario-empresa legend {
+    margin-bottom: 6px;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.formulario-empresa .grupo-formulario input[type="text"] {
+    min-height: 48px;
+    border-color: var(--texto-tenue);
+    border-radius: var(--radio);
+    font-family: inherit;
+    font-size: 15px;
+}
+
+.formulario-empresa .grupo-formulario input[type="text"]:focus {
+    border-color: var(--grafito);
+}
+
+.formulario-empresa .ayuda-campo,
+.formulario-empresa .error-campo {
+    font-size: 13px;
+}
+
+/* Lista de sugerencias de una casilla: la arma principal.js y flota sobre lo que sigue. */
+.sugerencias {
+    position: relative;
+}
+
+.sugerencias-lista {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    z-index: 3;
+    max-height: 250px;
+    overflow-y: auto;
+    padding: 6px;
+    background: var(--blanco);
+    border: 1px solid var(--borde);
+    border-radius: var(--radio);
+    box-shadow: var(--sombra);
+    font-size: 15px;
+}
+
+.sugerencias-lista ul {
+    list-style: none;
+}
+
+.sugerencias-lista li,
+.formulario-empresa .sugerencias-lista p {
+    padding: 9px 10px;
+    font-size: 15px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+.sugerencias-lista li {
+    border-radius: var(--radio-pequeno);
+    cursor: pointer;
+}
+
+.sugerencias-lista li:hover {
+    background: var(--gris-claro);
+}
+
+.sugerencias-lista li[aria-selected="true"] {
+    background: var(--amarillo-claro);
+}
+
+.sugerencias-lista p:empty {
+    display: none;
+}
+
+.opciones {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 10px;
+}
+
+.opciones .opcion {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 48px;
+    margin: 0;
+    padding: 0 14px;
+    border: 1px solid var(--texto-tenue);
+    border-radius: var(--radio);
+    font-size: 15px;
+    cursor: pointer;
+}
+
+.opciones .opcion input {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    accent-color: var(--grafito);
+}
+
+.opciones .opcion:hover,
+.opciones .opcion:has(:checked) {
+    border-color: var(--grafito);
+}
+
+.opciones .opcion:has(:focus-visible) {
+    outline: 2px solid var(--grafito);
+    outline-offset: 2px;
+}
+
+/* Con historial o proyecciones, el tipo de periodo sale bloqueado. */
+.opciones .opcion:has(:disabled) {
+    border-color: var(--borde);
+    background: var(--gris-claro);
+    color: var(--texto-suave);
+    cursor: not-allowed;
+}
+
+.opciones .opcion:has(:checked:disabled) {
+    border-color: var(--grafito);
+    color: var(--texto);
+}
+
+.formulario-empresa .nota-moneda {
+    margin-bottom: 22px;
+    padding: 12px 14px;
+    border-radius: var(--radio);
+    background: var(--crema);
+    font-size: 14px;
+}
+
+.nota-moneda strong {
+    color: var(--texto);
+}
+
+.acciones-formulario {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+/* ---------- Datos de la empresa: elegir empresa y cuadros por categoría (F-A19) ---------- */
+
+/* Texto que solo oye un lector de pantalla. */
+.solo-lector {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.tarjeta-elegir,
+.tarjeta-categoria {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+    padding: 18px;
+    background: var(--blanco);
+    border: 1px solid var(--borde);
+    border-radius: var(--radio-grande);
+}
+
+.tarjeta-categoria {
+    gap: 16px;
+    padding: 20px;
+}
+
+.tarjeta-elegir:hover {
+    border-color: var(--grafito);
+}
+
+/* El número de una categoría, o la inicial de una empresa, junto a su nombre. */
+.cabecera-numerada {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+}
+
+.cuadro-numero {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    min-width: 44px;
+    height: 44px;
+    border: 1px solid var(--amarillo-borde);
+    border-radius: 12px;
+    background: var(--amarillo-claro);
+    font-size: 17px;
+    font-weight: 700;
+}
+
+.cabecera-numerada-texto {
+    flex: 1;
+    min-width: 0;
+    font-size: 14px;
+    color: var(--texto-suave);
+    overflow-wrap: anywhere;
+}
+
+.cabecera-numerada-texto strong {
+    display: block;
+    font-size: 17px;
+    line-height: 1.3;
+    color: var(--texto);
+}
+
+.cabecera-numerada-texto h2 {
+    font-size: 19px;
+    color: var(--texto);
+}
+
+.etiquetas {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    list-style: none;
+}
+
+.etiqueta {
+    max-width: 100%;
+    padding: 6px 12px;
+    border-radius: var(--radio-pequeno);
+    background: var(--gris-claro);
+    font-size: 15px;
+    overflow-wrap: anywhere;
+}
+
+/* Al elegir empresa, un nombre muy largo se corta: completo está al abrirla. */
+.etiqueta-corta {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 14px;
+}
+
+.etiquetas-resto {
+    font-size: 14px;
+    color: var(--texto-suave);
+}
+
+.etiquetas .insignia {
+    font-size: 13px;
+}
+
+.agregar-producto,
+.nota-categoria {
+    margin-top: auto;
+}
+
+.agregar-producto > div {
+    display: flex;
+    gap: 8px;
+}
+
+.agregar-producto input[type="text"],
+.nueva-categoria input[type="text"] {
+    flex: 1;
+    width: 100%;
+    min-width: 0;
+    min-height: 48px;
+    padding: 0 14px;
+    border: 1px solid var(--texto-tenue);
+    border-radius: var(--radio);
+    background: var(--blanco);
+    font-size: 15px;
+    color: var(--texto);
+    outline: none;
+}
+
+.agregar-producto input[type="text"]:focus,
+.nueva-categoria input[type="text"]:focus {
+    border-color: var(--grafito);
+    box-shadow: 0 0 0 3px rgba(242, 230, 0, 0.35);
+}
+
+.agregar-producto input[aria-invalid="true"],
+.nueva-categoria input[aria-invalid="true"] {
+    border-color: var(--error);
+}
+
+.agregar-producto .boton {
+    padding: 0 16px;
+    border-color: var(--texto-tenue);
+    border-radius: var(--radio);
+    font-size: 15px;
+}
+
+.agregar-producto .error-campo,
+.nueva-categoria .error-campo {
+    font-size: 13px;
+}
+
+.nota-categoria {
+    padding: 13px 14px;
+    border-radius: var(--radio);
+    background: var(--crema);
+    font-size: 14px;
+    color: var(--texto-suave);
+}
+
+.nueva-categoria {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 12px;
+    min-width: 0;
+    padding: 20px;
+    border: 2px dashed #cfcec8;
+    border-radius: var(--radio-grande);
+}
+
+.nueva-categoria label {
+    font-size: 17px;
+    font-weight: 700;
+}
+
+.nueva-categoria input[type="text"] {
+    flex: none;
+}
+
+.nota-orden {
+    margin-top: 28px;
+}
+
+.aviso-sin-categorias {
+    margin-bottom: 16px;
+}
+
+/* Historial de una empresa: tres datos, gráfica y tabla (F-A19). */
+.datos-resumen {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-top: 16px;
+}
+
+.dato-resumen {
+    flex: 1 1 200px;
+    min-width: min-content;
+    padding: 16px 20px;
+    background: var(--blanco);
+    border: 1px solid var(--borde);
+    border-radius: var(--radio-grande);
+    font-size: 14px;
+    color: var(--texto-suave);
+    overflow-wrap: anywhere; /* Así lo mínimo que mide es su número, no un nombre largo. */
+}
+
+.dato-resumen strong {
+    display: block;
+    font-size: 26px;
+    letter-spacing: -0.6px;
+    line-height: 1.3;
+    color: var(--texto);
+}
+
+/* Un número nunca se parte en dos líneas, ni el botón de al lado del título. */
+.cifra-entera,
+.boton-entero {
+    white-space: nowrap;
+}
+
+.boton-entero {
+    flex-shrink: 0;
+}
+
+.cuadro-historial {
+    margin-top: 28px;
+    padding: 20px 22px;
+    background: var(--blanco);
+    border: 1px solid var(--borde);
+    border-radius: var(--radio-grande);
+}
+
+.cuadro-historial h2 {
+    margin-bottom: 18px;
+    font-size: 17px;
+    overflow-wrap: anywhere;
+}
+
+/* Con muchos periodos se desliza de lado dentro de su cuadro. */
+.deslizable {
+    position: relative; /* Retiene el texto oculto de la tabla: sin esto ensancha la página. */
+    overflow-x: auto;
+}
+
+.grafica {
+    display: flex;
+    align-items: flex-end;
+}
+
+/* Cada columna mide al menos lo que ocupa su número: así nunca se parte. */
+.grafica-columna {
+    flex: 1 0 auto;
+    min-width: 88px;
+    text-align: center;
+}
+
+.grafica-columna strong {
+    display: block;
+    padding: 0 7px 6px;
+    font-size: 15px;
+    white-space: nowrap;
+}
+
+.grafica-barra {
+    display: block;
+    width: 72px;
+    max-width: calc(100% - 14px);
+    margin: 0 auto;
+    border-radius: 4px 4px 0 0;
+    background: var(--texto-suave);
+}
+
+/* El nombre no ensancha la columna: si no entra, se corta con "…". */
+.grafica-nombre {
+    display: block;
+    width: 0;
+    min-width: 100%;
+    padding: 8px 5px 4px;
+    border-top: 1px solid #cfcec8;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 14px;
+    color: var(--texto-suave);
+}
+
+.tabla-historial th,
+.tabla-historial td {
+    padding: 10px 8px;
+    font-size: 15px;
+}
+
+.tabla-historial th {
+    background: none;
+    font-size: 13px;
+    color: var(--texto-suave);
+}
+
+/* Un nombre va completo hasta 125px si es de producto, o 140px si es de categoría o de periodo,
+   y después baja de línea. Solo se parte una palabra que no entra. */
+.nombre-celda {
+    display: inline-block;
+    width: max-content;
+    max-width: 125px;
+    overflow-wrap: anywhere;
+}
+
+.tabla-historial th[scope="colgroup"] .nombre-celda,
+.tabla-historial th[scope="row"] .nombre-celda {
+    max-width: 140px;
+}
+
+/* La línea fina que separa cada categoría. */
+.tabla-historial .grupo {
+    border-left: 1px solid var(--borde);
+}
+
+.tabla-historial thead tr:first-child th,
+.tabla-historial thead tr:first-child td {
+    border-bottom: 0;
+}
+
+.tabla-historial th[scope="colgroup"] {
+    text-align: center;
+    font-size: 15px;
+    color: var(--texto);
+}
+
+.tabla-historial tbody th {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--texto);
+}
+
+.tabla-historial tbody td:first-child {
+    color: var(--texto-suave);
+}
+
+.tabla-historial tbody tr:last-child > * {
+    border-bottom: 0;
+}
+
+.celda-total {
+    font-weight: 700;
+}
+
+/* Comparar con otros valores, en "Proyección de unidades" (HU-34). */
+.cuadro-comparar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 20px 32px;
+    margin-top: 16px;
+    scroll-margin-top: 74px; /* Al guardar se llega aquí: que no lo tape la barra del celular. */
+}
+
+.cuadro-comparar h2 {
+    margin-bottom: 6px;
+}
+
+.cuadro-comparar > div > p {
+    font-size: 14px;
+    color: var(--texto-suave);
+}
+
+.cuadro-comparar > div:first-child > :is(form, .aviso),
+.cuadro-comparar form > .boton {
+    margin-top: 18px;
+}
+
+.cuadro-comparar .aviso + .deslizable {
+    margin-top: 12px;
+}
+
+/* Con muchos periodos, filas más bajas: la tabla queda casi del alto de las casillas. */
+.cuadro-comparar .tabla-historial.tabla-baja :is(th, td) {
+    padding-top: 4px;
+    padding-bottom: 4px;
+    font-size: 14px;
+    line-height: 1.35;
+}
+
+.cuadro-comparar form small {
+    margin-top: 8px;
+    font-size: 13px;
+}
+
+/* Los valores oficiales encima de las casillas. Las dos casillas se reparten el ancho
+   que sobra: así entran también en un celular angosto. */
+.tabla-valores {
+    table-layout: fixed;
+}
+
+.tabla-valores :is(th, td) {
+    padding: 6px 0 6px 10px;
+    border-bottom: 0;
+    background: none;
+    font-size: 15px;
+    color: var(--texto);
+    overflow-wrap: anywhere;
+}
+
+.tabla-valores :is(th, td):first-child {
+    width: 88px;
+    padding-left: 0;
+}
+
+.tabla-valores thead th {
+    font-size: 13px;
+    color: var(--texto-suave);
+}
+
+/* Los valores oficiales. */
+.tabla-valores td {
+    font-weight: 700;
+}
+
+.tabla-valores td > input {
+    min-width: 0;
+    max-width: none;
+    min-height: 48px;
+    padding: 0 12px;
+    border-color: var(--texto-tenue);
+    font-size: 15px;
+}
+
+.tabla-valores td > input[aria-invalid="true"] {
+    border-color: var(--error);
+}
+
+.cuadro-comparar tfoot > tr > * {
+    border-top: 2px solid var(--grafito);
+    border-bottom: 0;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--texto);
+}
+
+.acciones-fila {
+    display: flex;
+    justify-content: flex-end;
+    gap: 16px;
+}
+
+.enlace-peligro {
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: inherit;
+    color: var(--error);
+    cursor: pointer;
+}
+
+/* Un cuadro por categoría con sus casillas: agregar o editar un periodo. */
+.formulario-cuadros {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    max-width: 860px;
+}
+
+.cuadro-categoria {
+    padding: 20px 22px;
+    background: var(--blanco);
+    border: 1px solid var(--borde);
+    border-radius: var(--radio-grande);
+}
+
+.cuadro-categoria-cabecera {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    margin-bottom: 18px;
+}
+
+.cuadro-categoria-cabecera .cabecera-numerada {
+    flex: 1 1 220px;
+    min-width: 0;
+}
+
+.cuadro-categoria-dato {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--texto-suave);
+    overflow-wrap: anywhere;
+}
+
+.casillas-cuadro {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+}
+
+.casilla {
+    flex: 1 1 200px;
+    min-width: 0;
+    max-width: 340px;
+}
+
+/* Fuera de un cuadro, en la columna del formulario, no reparte el alto. */
+.formulario-cuadros > .casilla {
+    flex: none;
+    width: 100%;
+}
+
+.casilla label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 15px;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+
+.formulario-cuadros > .casilla label {
+    font-weight: 600;
+}
+
+.casilla input {
+    width: 100%;
+    min-height: 48px;
+    padding: 0 14px;
+    border: 1px solid var(--texto-tenue);
+    border-radius: var(--radio);
+    background: var(--blanco);
+    font-size: 15px;
+    color: var(--texto);
+    outline: none;
+}
+
+.cuadro-categoria .casilla input {
+    font-size: 17px;
+    font-weight: 600;
+}
+
+.casilla input:focus {
+    border-color: var(--grafito);
+    box-shadow: 0 0 0 3px rgba(242, 230, 0, 0.35);
+}
+
+.casilla input[aria-invalid="true"] {
+    border-color: var(--error);
+}
+
+/* La moneda va dentro de la casilla, a la derecha; --letras es lo que mide su nombre. */
+.casilla-moneda {
+    position: relative;
+}
+
+.casilla-moneda input {
+    padding-right: calc(var(--letras) * 12px + 24px);
+}
+
+.casilla-moneda span {
+    position: absolute;
+    top: 0;
+    right: 14px;
+    line-height: 48px;
+    font-size: 14px;
+    color: var(--texto-suave);
+    pointer-events: none;
+}
+
+.casilla-vacia input {
+    border-color: var(--error);
+}
+
+.casilla-vacia .ayuda-campo {
+    font-weight: 600;
+    color: var(--error);
+}
+
+.casilla small {
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+.total-formulario {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 16px;
+    padding: 14px 4px 0;
+    border-top: 2px solid var(--grafito);
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.total-formulario strong {
+    font-size: 24px;
+    letter-spacing: -0.5px;
+    overflow-wrap: anywhere;
+}
+
+.pie-precios {
+    align-items: center;
+    padding: 18px 0 0;
+    font-size: 17px;
+}
+
+.cuadro-categoria-dato[hidden],
+.total-formulario[hidden] {
+    display: none;
+}
+
+/* ---------- Gerentes: lista, crear y editar empresas (F-A16) ---------- */
+
+/* Un nombre muy largo baja de línea, aunque no tenga espacios. */
+.texto-largo {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.lista-gerentes {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+}
+
+.tarjeta-gerente {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px 18px;
+    padding: 20px 22px;
+    background: var(--blanco);
+    border: 1px solid var(--borde);
+    border-radius: var(--radio-grande);
+}
+
+.gerente-inicial {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--amarillo-borde);
+    border-radius: 50%;
+    background: var(--amarillo-claro);
+    font-size: 17px;
+    font-weight: 700;
+}
+
+.gerente-datos {
+    flex: 1 1 200px;
+    min-width: 0;
+}
+
+.gerente-datos h2 {
+    font-size: 17px;
+    line-height: 1.3;
+}
+
+.gerente-datos p {
+    margin-top: 2px;
+    font-size: 14px;
+    color: var(--texto-suave);
+}
+
+.gerente-empresas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+    list-style: none;
+}
+
+.gerente-empresas li {
+    padding: 4px 11px;
+    border-radius: var(--radio-pequeno);
+    background: var(--gris-claro);
+}
+
+.formulario-gerente {
+    max-width: 860px;
+}
+
+.formulario-gerente .aviso {
+    margin-bottom: 22px;
+    font-size: 15px;
+}
+
+.formulario-gerente .aviso-sin-empresas {
+    color: var(--texto);
+}
+
+.formulario-gerente .aviso[hidden],
+.casillas-ayuda[hidden] {
+    display: none;
+}
+
+.formulario-gerente .campo-con-boton button {
+    min-height: 44px;
+    right: 2px;
+    padding: 6px 12px;
+    font-family: inherit;
+    font-size: 14px;
+}
+
+.casillas-cabecera,
+.casillas-ayuda {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+}
+
+.casillas-cabecera {
+    justify-content: space-between;
+    min-height: 44px;
+    margin-bottom: 10px;
+}
+
+.casillas-titulo {
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.casillas-ayuda {
+    color: var(--texto-suave);
+}
+
+.boton-enlace {
+    min-height: 44px;
+    border: none;
+    background: none;
+    font-family: inherit;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.boton-enlace:focus-visible {
+    outline: 2px solid var(--grafito);
+    outline-offset: 2px;
+}
+
+.opciones-empresas {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+}
+
+.opciones-empresas .opcion {
+    min-height: 50px;
+    padding: 8px 14px;
+    font-weight: 500;
+    line-height: 1.3;
+}
+
+.opciones-empresas .opcion:has(:checked) {
+    border-color: var(--oliva);
+    background: var(--amarillo-claro);
 }
 
 /* ==========================================================
@@ -1061,9 +4034,278 @@ details:not([open]) .barra-modo-cerrar {
    PANTALLAS PEQUEÑAS
 ========================================================== */
 
-@media (max-width: 1000px) {
-    .rejilla-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .rejilla-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* Desde aquí el dibujo de 600 entra completo con la lista al lado. */
+@media (min-width: 1240px) {
+    .con-lista-al-lado {
+        grid-template-columns: minmax(0, 1fr) minmax(250px, 27%);
+    }
+
+    /* Con 5 o 6 periodos, filas más bajas: la lista no queda más alta que el gráfico. */
+    .con-lista-al-lado .tabla-historial.lista-larga :is(th, td) {
+        padding-top: 4px;
+        padding-bottom: 4px;
+        line-height: 1.4;
+    }
+}
+
+@media (min-width: 1100px) {
+    .grafico-y-tabla:has(> :nth-child(2)) {
+        grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    }
+
+    .cuadro-comparar {
+        grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    }
+}
+
+@media (min-width: 1100px) {
+    .contado-arriba {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    }
+
+    .cuadro-periodos.panel-resumen {
+        grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    }
+
+    /* Las que haya, en una sola fila y del mismo ancho. */
+    .tarjetas-resumen {
+        grid-template-columns: none;
+        grid-auto-columns: minmax(0, 1fr);
+        grid-auto-flow: column;
+    }
+}
+
+@media (min-width: 768px) {
+    .respaldo-resumen {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+/* De 4 a 6 meses con su nombre completo no entran en una pantalla mediana. */
+@media (max-width: 1099px) {
+    .varios-periodos .mes-largo {
+        display: none;
+    }
+
+    .varios-periodos .mes-corto {
+        display: inline;
+    }
+}
+
+/* En un celular el total fijo no dejaría ver los periodos. */
+@media (min-width: 641px) {
+    .tabla-lineas tr > :last-child {
+        position: sticky;
+        right: 0;
+        z-index: 1;
+        border-left: 1px solid var(--borde);
+    }
+}
+
+@media (max-width: 640px) {
+    .cuadro-lineas {
+        padding: 18px 16px;
+    }
+
+    .tabla.tabla-lineas :is(th, td) {
+        padding-left: 6px;
+        padding-right: 6px;
+        font-size: 14px;
+    }
+
+    .tabla.tabla-lineas .fila-producto > th {
+        padding-left: 18px;
+    }
+
+    .tabla-lineas tbody th > span {
+        max-width: 100px;
+    }
+
+    .tabla-lineas .mes-largo {
+        display: none;
+    }
+
+    .tabla-lineas .mes-corto {
+        display: inline;
+    }
+}
+
+@media (max-width: 640px) {
+    .opciones-modo {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .tabla-casillas .campo-porcentaje {
+        grid-template-columns: 62px;
+    }
+
+    .tabla-casillas .campo-porcentaje > span {
+        display: none;
+    }
+
+    /* Con un error, la columna se ensancha para que se lea; la casilla no cambia. */
+    .tabla-casillas .campo-porcentaje:has(.error-campo) {
+        grid-template-columns: 110px;
+    }
+
+    .tabla-casillas .campo-porcentaje:has(.error-campo) input {
+        width: 62px;
+        justify-self: end;
+    }
+
+    .cuadros-pagina > .cuadro-periodos,
+    .contado-arriba > .cuadro-periodos,
+    .tarjetas-resumen > .cuadro-periodos {
+        padding-left: 16px;
+        padding-right: 16px;
+    }
+
+    /* Cada periodo en dos líneas: su nombre con la casilla, y el resultado con la barra (F-A24). */
+    .tabla.tabla-disponibilidad,
+    .tabla.tabla-disponibilidad tbody {
+        display: block;
+    }
+
+    .tabla.tabla-disponibilidad thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+
+    .tabla.tabla-disponibilidad tbody tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas: "nombre casilla" "proyectado casilla" "resultado resultado";
+        gap: 0 12px;
+        width: 100%;
+        padding: 12px 0;
+        border-top: 1px solid var(--borde);
+    }
+
+    /* Un error necesita todo el ancho para leerse. */
+    .tabla.tabla-disponibilidad tbody tr:has(.error-campo) {
+        grid-template-areas: "nombre nombre" "proyectado proyectado" "casilla casilla" "resultado resultado";
+    }
+
+    .tabla.tabla-disponibilidad tbody tr > :is(th, td) {
+        display: block;
+        min-width: 0;
+        width: auto;
+        padding: 0;
+        border: 0;
+    }
+
+    .tabla.tabla-disponibilidad tbody th {
+        grid-area: nombre;
+        align-self: end;
+    }
+
+    .tabla.tabla-disponibilidad tbody .celda-proyectado {
+        grid-area: proyectado;
+        text-align: left;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        font-size: 14px;
+        color: var(--texto-suave);
+    }
+
+    .tabla.tabla-disponibilidad tbody .celda-casilla {
+        grid-area: casilla;
+        width: auto;
+    }
+
+    .tabla.tabla-disponibilidad tbody .celda-alcanza {
+        grid-area: resultado;
+        width: auto;
+        margin-top: 8px;
+        padding-left: 0;
+    }
+
+    .resultado-disponible {
+        gap: 18px;
+    }
+
+    .solo-angosto {
+        display: inline;
+    }
+
+    .guardar-cambios {
+        margin-left: -16px;
+        margin-right: -16px;
+        padding-left: 16px;
+        padding-right: 16px;
+    }
+
+    .tabla:is(.tabla-ventas, .tabla-contado) :is(thead, tbody, tfoot) :is(th, td) {
+        padding-left: 3px;
+        padding-right: 3px;
+        font-size: 13px;
+    }
+
+    .tabla:is(.tabla-ventas, .tabla-contado) thead th {
+        font-size: 12px;
+    }
+
+    /* Los tres montos entran en la pantalla de un celular, como en la captura. */
+    .tabla.tabla-detalle :is(thead, tbody, tfoot) :is(th, td) {
+        padding-left: 3px;
+        padding-right: 3px;
+        font-size: 13px;
+    }
+
+    .tabla.tabla-detalle thead th {
+        font-size: 12px;
+    }
+
+    .tabla.tabla-detalle .fila-producto > th {
+        padding-left: 12px;
+    }
+
+    /* Entran tres "Sep 2026" por fila en 360 px. */
+    .botones-vista {
+        gap: 6px;
+    }
+
+    .botones-vista a {
+        padding-left: 10px;
+        padding-right: 10px;
+    }
+
+    .botones-vista-raya,
+    .botones-vista .mes-largo {
+        display: none;
+    }
+
+    .botones-vista .mes-corto {
+        display: inline;
+    }
+
+    /* Tres pestañas: el nombre pasa a dos líneas, no la pestaña. */
+    .pestanas-descuentos {
+        flex-wrap: nowrap;
+        align-items: stretch;
+        gap: 0 18px;
+    }
+
+    .pestanas-descuentos a {
+        display: flex;
+        align-items: center;
+        text-align: center;
+    }
+
+    .celda-barra {
+        display: none;
+    }
+
+    .calculo-participacion > p {
+        margin: 0 14px 10px;
+    }
+}
+
+@media (max-width: 1200px) {
+    .atajos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 900px) {
@@ -1075,11 +4317,11 @@ details:not([open]) .barra-modo-cerrar {
         z-index: 20;
         transform: translateX(-100%);
         transition: transform 0.2s ease;
-        box-shadow: 0 0 40px rgba(0, 0, 0, 0.15);
     }
 
     .menu-abierto .menu-lateral {
         transform: translateX(0);
+        box-shadow: 0 0 40px rgba(0, 0, 0, 0.15);
     }
 
     .menu-abierto .fondo-menu {
@@ -1088,6 +4330,10 @@ details:not([open]) .barra-modo-cerrar {
         inset: 0;
         z-index: 15;
         background: rgba(31, 32, 30, 0.4);
+    }
+
+    .barra-superior {
+        display: flex;
     }
 
     .boton-menu {
@@ -1102,10 +4348,6 @@ details:not([open]) .barra-modo-cerrar {
 
     .contenido {
         padding: 22px 18px;
-    }
-
-    .logo-grande {
-        display: none;
     }
 
     /* Inicio de sesión en una columna */
@@ -1147,11 +4389,67 @@ details:not([open]) .barra-modo-cerrar {
     }
 }
 
+@media (max-width: 767px) {
+    .calculo-par {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
 @media (max-width: 600px) {
-    .rejilla-2,
-    .rejilla-3,
-    .rejilla-4 {
+    .tarjetas-dato {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    /* La casilla, su nombre y "De 1 a 12" entran en una sola línea. */
+    .fila-proyectar {
+        gap: 12px 10px;
+    }
+
+    .fila-proyectar input[type="text"] {
+        width: 60px;
+    }
+
+    .fila-proyectar .error-campo {
+        order: 0;
+    }
+
+    .cuadro-primera {
+        padding: 20px;
+    }
+
+    .cuadro-calculo {
+        padding: 18px;
+    }
+
+    /* Las cinco columnas entran en un celular de 390. */
+    .tendencia-valores .tendencia-marco {
+        margin: 0 14px 12px;
+    }
+
+    .tendencia-valores .tabla-historial :is(th, td) {
+        padding-left: 5px;
+        padding-right: 5px;
+    }
+
+    /* "Tus valores" pasa a dos líneas y deja más sitio a las casillas (HU-34). */
+    .tabla-valores :is(th, td):first-child {
+        width: 62px;
+    }
+
+    .tabla-valores :is(th, td):not(:first-child) {
+        padding-left: 8px;
+    }
+
+    .tabla-valores td > input {
+        padding: 0 8px;
+    }
+
+    .atajos {
         grid-template-columns: 1fr;
+    }
+
+    .panel-numero {
+        padding: 14px;
     }
 
     .encabezado-pagina {
@@ -1161,6 +4459,11 @@ details:not([open]) .barra-modo-cerrar {
 
     .titulo-pagina {
         font-size: 24px;
+    }
+
+    /* Con muchas empresas, la inicial se queda junto al nombre. */
+    .gerente-inicial {
+        align-self: flex-start;
     }
 
     .bloque-oscuro {

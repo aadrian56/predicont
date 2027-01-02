@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dibujo de un consejo de "Crea tu contraseña": el original de la maqueta, lamina_clave_mezcla.svg. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="340dp"
+    android:height="210dp"
+    android:viewportWidth="340"
+    android:viewportHeight="210">
+    <group
+        android:pivotX="56"
+        android:pivotY="102"
+        android:rotation="-7">
+        <path
+            android:fillColor="#000000"
+            android:fillAlpha="0.45"
+            android:pathData="M38,69 h36 a16,16 0 0 1 16,16 v48 a16,16 0 0 1 -16,16 h-36 a16,16 0 0 1 -16,-16 v-48 a16,16 0 0 1 16,-16 Z" />
+        <path
+            android:fillColor="@color/blanco"
+            android:pathData="M38,62 h36 a16,16 0 0 1 16,16 v48 a16,16 0 0 1 -16,16 h-36 a16,16 0 0 1 -16,-16 v-48 a16,16 0 0 1 16,-16 Z" />
+        <path
+            android:fillColor="@color/grafito"
+            android:pathData="M41.64 117 51.55 87.96H60.47L70.36 117H63.48L56.26 93.03H55.75L48.5 117ZM47.13 111.38V106.96H65.74V111.38Z" />
+    </group>
+    <group
+        android:pivotX="132"
+        android:pivotY="84"
+        android:rotation="5">
+        <path
+            android:fillColor="#000000"
+            android:fillAlpha="0.45"
+            android:pathData="M114,51 h36 a16,16 0 0 1 16,16 v48 a16,16 0 0 1 -16,16 h-36 a16,16 0 0 1 -16,-16 v-48 a16,16 0 0 1 16,-16 Z" />
+        <path
+            android:fillColor="@color/amarillo"
+            android:pathData="M114,44 h36 a16,16 0 0 1 16,16 v48 a16,16 0 0 1 -16,16 h-36 a16,16 0 0 1 -16,-16 v-48 a16,16 0 0 1 16,-16 Z" />
+        <path
+            android:fillColor="@color/grafito"
+            android:pathData="M125.98 99Q125.98 96 126.64 92.87Q127.29 89.75 128.6 86.66Q129.9 83.57 131.89 80.7Q133.88 77.83 136.55 75.34V75.03L121.78 75.16V69.92H142.3V75.22Q140.44 77.06 138.76 79.66Q137.07 82.27 135.77 85.38Q134.47 88.49 133.72 91.94Q132.97 95.4 132.97 99Z" />
+    </group>
+    <group
+        android:pivotX="208"
+        android:pivotY="106"
+        android:rotation="-4">
+        <path
+            android:fillColor="#000000"
+            android:fillAlpha="0.45"
+            android:pathData="M190,73 h36 a16,16 0 0 1 16,16 v48 a16,16 0 0 1 -16,16 h-36 a16,16 0 0 1 -16,-16 v-48 a16,16 0 0 1 16,-16 Z" />
+        <path
+            android:fillColor="#2C8A57"
+            android:pathData="M190,66 h36 a16,16 0 0 1 16,16 v48 a16,16 0 0 1 -16,16 h-36 a16,16 0 0 1 -16,-16 v-48 a16,16 0 0 1 16,-16 Z" />
+        <path
+            android:fillColor="@color/blanco"
+            android:pathData="M190.44 121V107.17L190.43 97.89H195.63L195.56 105.87H196.24Q196.73 102.87 197.7 100.99Q198.66 99.1 200.14 98.19Q201.62 97.28 203.62 97.28Q205.75 97.28 207.11 98.27Q208.47 99.26 209.19 101.16Q209.91 103.05 210 105.85H210.59Q211.11 102.85 212.17 100.96Q213.23 99.08 214.81 98.18Q216.39 97.28 218.38 97.28Q220.26 97.28 221.65 98Q223.04 98.72 223.98 100.14Q224.93 101.56 225.39 103.71Q225.85 105.85 225.85 108.67V121H219.5V109.39Q219.5 107.18 219.13 105.7Q218.76 104.23 218 103.51Q217.24 102.78 216.04 102.78Q214.61 102.78 213.55 103.82Q212.48 104.86 211.88 106.78Q211.27 108.69 211.23 111.31V121H205.03V109.44Q205.03 107.18 204.64 105.72Q204.25 104.25 203.47 103.52Q202.69 102.78 201.5 102.78Q200.09 102.78 199.04 103.79Q197.99 104.8 197.4 106.72Q196.8 108.64 196.77 111.34V121Z" />
+    </group>
+    <group
+        android:pivotX="284"
+        android:pivotY="86"
+        android:rotation="7">
+        <path
+            android:fillColor="#000000"
+            android:fillAlpha="0.45"
+            android:pathData="M266,53 h36 a16,16 0 0 1 16,16 v48 a16,16 0 0 1 -16,16 h-36 a16,16 0 0 1 -16,-16 v-48 a16,16 0 0 1 16,-16 Z" />
+        <path
+            android:fillColor="@color/blanco"
+            android:pathData="M266,46 h36 a16,16 0 0 1 16,16 v48 a16,16 0 0 1 -16,16 h-36 a16,16 0 0 1 -16,-16 v-48 a16,16 0 0 1 16,-16 Z" />
+        <path
+            android:fillColor="@color/grafito"
+            android:pathData="M282.76 101 289.94 71.96H295.45L288.28 101ZM271.16 93.49V88.78H295.85V93.49ZM272.22 101 279.4 71.96H284.91L277.74 101ZM272.17 83.02V78.37H296.86V83.02Z" />
+    </group>
+</vector>

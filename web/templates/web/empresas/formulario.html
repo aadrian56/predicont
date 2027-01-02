@@ -4,19 +4,22 @@
 
 {% block ruta %}Empresas{% endblock %}
 
+{# Aquí no sale el aviso "Estás viendo…" (F-A18). #}
+{% block aviso_fijada %}{% endblock %}
+
 {% block contenido %}
 
 <div class="encabezado-pagina">
     <div>
-        <span class="antetitulo">Datos de la empresa</span>
+        <p class="migas"><a class="enlace" href="{% url 'empresa_lista' %}">Empresas</a> / {% if empresa %}Editar empresa{% else %}Registrar empresa{% endif %}</p>
         <h1 class="titulo-pagina">{% if empresa %}Editar empresa{% else %}Registrar empresa{% endif %}</h1>
         <p class="descripcion-pagina">
-            {% if empresa %}Cambia los datos de {{ empresa.nombre }}.{% else %}Al registrarla se crea su «Presupuesto principal».{% endif %}
+            {% if empresa %}Cambia los datos de {{ empresa.nombre }}.{% else %}Son tres datos. Lo demás se llena después.{% endif %}
         </p>
     </div>
 </div>
 
-<div class="tarjeta">
+<div class="tarjeta formulario-empresa">
     <form method="post" novalidate>
         {% csrf_token %}
 
@@ -27,28 +30,39 @@
         {% endif %}
 
         {% for campo in form %}
+            {% if campo.use_fieldset %}
+            {# F-A15: el tipo de periodo se elige con botones de opción. #}
+            <fieldset class="grupo-formulario" aria-describedby="{{ campo.auto_id }}_helptext">
+                <legend>{{ campo.label }}</legend>
+                <div class="opciones">
+                    {% for opcion in campo %}<label class="opcion">{{ opcion.tag }}{{ opcion.choice_label }}</label>
+                    {% endfor %}
+                </div>
+                <small class="ayuda-campo" id="{{ campo.auto_id }}_helptext">{{ campo.help_text }}</small>
+                {% for error in campo.errors %}<small class="error-campo">{{ error }}</small>{% endfor %}
+            </fieldset>
+            {% else %}
             <div class="grupo-formulario">
                 <label for="{{ campo.id_for_label }}">{{ campo.label }}</label>
                 {{ campo }}
-                {% if campo.help_text %}<small class="ayuda-campo">{{ campo.help_text }}</small>{% endif %}
+                {% if campo.help_text %}<small class="ayuda-campo" id="{{ campo.auto_id }}_helptext">{{ campo.help_text }}</small>{% endif %}
                 {% for error in campo.errors %}<small class="error-campo">{{ error }}</small>{% endfor %}
             </div>
+            {% endif %}
         {% endfor %}
 
-        {# HU-33 (TI-33.1): el navegador las sugiere al escribir la unidad de medida; no limitan lo que se guarda. #}
+        {# HU-33 (TI-33.1): sugerencias de la unidad de medida; no limitan lo que se guarda. Desde F-A15 las muestra principal.js, y el navegador solo si no hay JavaScript. #}
         <datalist id="unidades-sugeridas">
             {% for unidad in form.unidades_sugeridas %}<option value="{{ unidad }}"></option>
             {% endfor %}
         </datalist>
 
-        <div class="grupo-formulario">
-            <label for="moneda">Moneda</label>
-            <input type="text" id="moneda" value="USD" disabled>
-            <small class="ayuda-campo">En esta versión la moneda es siempre USD.</small>
-        </div>
+        <p class="nota-moneda">Moneda: <strong>USD</strong>. En esta versión siempre es dólares.</p>
 
-        <button type="submit" class="boton">Guardar</button>
-        <a href="{% url 'empresa_lista' %}" class="boton boton-secundario">Cancelar</a>
+        <div class="acciones-formulario">
+            <button type="submit" class="boton boton-amarillo boton-grande">{% if empresa %}Guardar cambios{% else %}Guardar empresa{% endif %}</button>
+            <a href="{% url 'empresa_lista' %}" class="boton boton-secundario boton-grande">Cancelar</a>
+        </div>
     </form>
 </div>
 

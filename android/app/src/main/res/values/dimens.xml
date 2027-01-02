@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Medidas que cambian con el alto del celular: hay otras en values-h720dp y values-h880dp.
+     Las de los textos van en sp, para que crezcan si se agranda la letra del teléfono. -->
+<resources>
+    <dimen name="acceso_margen">10dp</dimen>
+    <dimen name="cuadro_arriba">16dp</dimen>
+    <dimen name="cuadro_abajo">12dp</dimen>
+    <dimen name="lamina_titulo">24sp</dimen>
+    <dimen name="lamina_textos">96sp</dimen>
+    <dimen name="lamina_puntos">36dp</dimen>
+    <!-- Lo que ocupan juntos los textos y los puntos. -->
+    <dimen name="laminas_alto_minimo">132sp</dimen>
+
+    <!-- "Crea tu contraseña" tiene más cosas que el inicio de sesión: aquí van más juntas. -->
+    <dimen name="clave_titulo">22sp</dimen>
+    <dimen name="clave_separacion">7dp</dimen>
+    <dimen name="clave_nombre_campo">4dp</dimen>
+    <dimen name="clave_alto_campo">48dp</dimen>
+    <dimen name="clave_entre_reglas">2dp</dimen>
+    <dimen name="clave_signo">20dp</dimen>
+
+    <!-- Igual en todos los celulares: más chico, el dibujo no se distingue. -->
+    <dimen name="lamina_dibujo_minimo">40dp</dimen>
+
+    <!-- Los textos de las barras de la pestaña del detalle. Se usan en el diseño y para medir las columnas. -->
+    <dimen name="detalle_titulo_grupo">14sp</dimen>
+    <dimen name="detalle_total_barra">13sp</dimen>
+
+    <!-- El nombre de cada barra de "Confiabilidad". Se usa en el diseño y para medir las barras. -->
+    <dimen name="confiabilidad_nombre_barra">14sp</dimen>
+</resources>

@@ -1,0 +1,66 @@
+{
+  "empresa_id": 6,
+  "fecha_calculo": "2026-12-29T21:20:53.197616-05:00",
+  "n": 5,
+  "suma_x": "15.000000",
+  "suma_y": "590.000000",
+  "suma_x2": "55.000000",
+  "suma_xy": "1855.000000",
+  "a": "92.50000000",
+  "b": "8.50000000",
+  "ecuacion": "Y = 92,5000 + 8,5000X",
+  "r2": "0.870482",
+  "confiabilidad": "MEDIA",
+  "pendiente_recalculo": false,
+  "horizonte": 3,
+  "periodos": [
+    {
+      "numero": 6,
+      "etiqueta": "M6",
+      "unidades": 144
+    },
+    {
+      "numero": 7,
+      "etiqueta": "M7",
+      "unidades": 152
+    },
+    {
+      "numero": 8,
+      "etiqueta": "M8",
+      "unidades": 161
+    }
+  ],
+  "total_unidades": 457,
+  "tendencia": [
+    {
+      "numero": 1,
+      "etiqueta": "M1",
+      "unidades": 100,
+      "tendencia": 101
+    },
+    {
+      "numero": 2,
+      "etiqueta": "M2",
+      "unidades": 115,
+      "tendencia": 110
+    },
+    {
+      "numero": 3,
+      "etiqueta": "M3",
+      "unidades": 110,
+      "tendencia": 118
+    },
+    {
+      "numero": 4,
+      "etiqueta": "M4",
+      "unidades": 130,
+      "tendencia": 127
+    },
+    {
+      "numero": 5,
+      "etiqueta": "M5",
+      "unidades": 135,
+      "tendencia": 135
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- El cuadro de las iniciales de una empresa. Su color lo pone EmpresasAdapter. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="@color/blanco" />
+    <corners android:radius="13dp" />
+</shape>

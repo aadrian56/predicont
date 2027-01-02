@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- El espacio entre los textos y las barras de una tarjeta, tanto de lado como hacia abajo. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <size
+        android:width="10dp"
+        android:height="10dp" />
+</shape>

@@ -1,0 +1,153 @@
+{
+  "empresa_id": 13,
+  "fecha_calculo": "2026-12-28T21:45:36.028438-05:00",
+  "pendiente_recalculo": false,
+  "porcentaje_contado": null,
+  "lineas_sin_precio": [
+    "Niños"
+  ],
+  "mensaje": "Falta el precio de Niños.",
+  "periodos": [
+    {
+      "numero": 6,
+      "etiqueta": "Junio",
+      "lineas": [
+        {
+          "categoria_id": 26,
+          "categoria": "Damas",
+          "producto_id": null,
+          "producto": null,
+          "participacion": "0.4500",
+          "unidades": 558,
+          "ventas_brutas": null,
+          "descuento": null,
+          "ventas_netas": null
+        },
+        {
+          "categoria_id": 27,
+          "categoria": "Caballeros",
+          "producto_id": null,
+          "producto": null,
+          "participacion": "0.3500",
+          "unidades": 434,
+          "ventas_brutas": null,
+          "descuento": null,
+          "ventas_netas": null
+        },
+        {
+          "categoria_id": 28,
+          "categoria": "Niños",
+          "producto_id": null,
+          "producto": null,
+          "participacion": "0.2000",
+          "unidades": 248,
+          "ventas_brutas": null,
+          "descuento": null,
+          "ventas_netas": null
+        }
+      ],
+      "total": {
+        "unidades": 1240,
+        "ventas_brutas": null,
+        "descuento": null,
+        "ventas_netas": null,
+        "contado": null,
+        "credito": null
+      }
+    },
+    {
+      "numero": 7,
+      "etiqueta": "Julio",
+      "lineas": [
+        {
+          "categoria_id": 26,
+          "categoria": "Damas",
+          "producto_id": null,
+          "producto": null,
+          "participacion": "0.4500",
+          "unidades": 594,
+          "ventas_brutas": null,
+          "descuento": null,
+          "ventas_netas": null
+        },
+        {
+          "categoria_id": 27,
+          "categoria": "Caballeros",
+          "producto_id": null,
+          "producto": null,
+          "participacion": "0.3500",
+          "unidades": 462,
+          "ventas_brutas": null,
+          "descuento": null,
+          "ventas_netas": null
+        },
+        {
+          "categoria_id": 28,
+          "categoria": "Niños",
+          "producto_id": null,
+          "producto": null,
+          "participacion": "0.2000",
+          "unidades": 264,
+          "ventas_brutas": null,
+          "descuento": null,
+          "ventas_netas": null
+        }
+      ],
+      "total": {
+        "unidades": 1320,
+        "ventas_brutas": null,
+        "descuento": null,
+        "ventas_netas": null,
+        "contado": null,
+        "credito": null
+      }
+    },
+    {
+      "numero": 8,
+      "etiqueta": "Agosto",
+      "lineas": [
+        {
+          "categoria_id": 26,
+          "categoria": "Damas",
+          "producto_id": null,
+          "producto": null,
+          "participacion": "0.4500",
+          "unidades": 630,
+          "ventas_brutas": null,
+          "descuento": null,
+          "ventas_netas": null
+        },
+        {
+          "categoria_id": 27,
+          "categoria": "Caballeros",
+          "producto_id": null,
+          "producto": null,
+          "participacion": "0.3500",
+          "unidades": 490,
+          "ventas_brutas": null,
+          "descuento": null,
+          "ventas_netas": null
+        },
+        {
+          "categoria_id": 28,
+          "categoria": "Niños",
+          "producto_id": null,
+          "producto": null,
+          "participacion": "0.2000",
+          "unidades": 280,
+          "ventas_brutas": null,
+          "descuento": null,
+          "ventas_netas": null
+        }
+      ],
+      "total": {
+        "unidades": 1400,
+        "ventas_brutas": null,
+        "descuento": null,
+        "ventas_netas": null,
+        "contado": null,
+        "credito": null
+      }
+    }
+  ]
+}

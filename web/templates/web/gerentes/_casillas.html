@@ -1,0 +1,17 @@
+{% comment %}
+Casillas de las empresas de un gerente (F-A16): {% include "web/gerentes/_casillas.html" with campo=form.empresas %}.
+Funcionan sin JavaScript. principal.js muestra el contador y «Marcar todas».
+{% endcomment %}<div class="grupo-formulario" role="group" aria-labelledby="titulo-casillas" data-casillas>
+    <div class="casillas-cabecera">
+        <span class="casillas-titulo" id="titulo-casillas">{{ campo.label }}</span>
+        <span class="casillas-ayuda" data-casillas-ayuda hidden>
+            <span role="status" data-casillas-conteo></span>
+            <button type="button" class="enlace boton-enlace" data-casillas-todas>Marcar todas</button>
+        </span>
+    </div>
+    <div class="opciones opciones-empresas">
+        {% for opcion in campo %}<label class="opcion">{{ opcion.tag }}<span class="texto-largo">{{ opcion.choice_label }}</span></label>
+        {% endfor %}
+    </div>
+    {% for error in campo.errors %}<small class="error-campo" role="alert">{{ error }}</small>{% endfor %}
+</div>

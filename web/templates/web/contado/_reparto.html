@@ -1,0 +1,49 @@
+{% comment %}
+"Cómo se reparten las ventas netas" (F-A23): la barra y los dos montos, o un solo aviso con lo que falta.
+La barra es un dibujo de los porcentajes, que están escritos debajo. Su ancho llega con punto decimal.
+{% endcomment %}
+<section class="cuadro-periodos" aria-labelledby="titulo-reparto">
+    <h2 id="titulo-reparto">Cómo se reparten las ventas netas</h2>
+    {% if hay_netas %}
+        <p>{{ sumas.0 }} {{ empresa.moneda }} en total, ya restados los descuentos</p>
+        <p class="aviso aviso-cambios" data-sin-guardar hidden>Tienes cambios sin guardar. Estos montos todavía no los incluyen.</p>
+    {% endif %}
+    {% if falta_algo %}
+        <div class="aviso aviso-info" role="status">
+            <span class="aviso-icono" aria-hidden="true">i</span>
+            <div>
+                {% if not vigente %}
+                    <strong>Esta empresa todavía no tiene una proyección.</strong>
+                {% elif motivo_sin_reparto %}
+                    <strong>No se pudieron repartir las unidades por línea.</strong>
+                    {{ motivo_sin_reparto }}
+                {% elif faltan_precios %}
+                    <strong>Falta el precio de {{ faltan_precios|join:", " }}.</strong>
+                    Sin todos los precios no se calcula ningún monto.
+                {% elif sin_actualizar %}
+                    Esta proyección se guardó antes de calcular el contado y el crédito. Guarda el porcentaje o proyecta otra vez para verlos.
+                {% endif %}
+                {% if falta_porcentaje %}<strong>Falta registrar el porcentaje de contado.</strong> Sin él no se separan las ventas al contado y a crédito.{% endif %}
+                {% if not vigente %}
+                    <a class="boton boton-secundario boton-pequeno" href="{% url 'proyeccion_unidades' %}?empresa={{ empresa.pk }}">Ir a proyectar</a>
+                {% elif motivo_sin_reparto %}
+                    <a class="boton boton-secundario boton-pequeno" href="{% url 'participacion' %}?empresa={{ empresa.pk }}">Ver la participación</a>
+                {% elif faltan_precios %}
+                    <a class="boton boton-secundario boton-pequeno" href="{% url 'precio_lista' empresa.pk %}">Registrar los precios</a>
+                {% endif %}
+            </div>
+        </div>
+    {% elif reparto %}
+        <div class="barra-contado" aria-hidden="true">{% if reparto.ancho %}<span{% if reparto.con_credito %} class="con-credito"{% endif %} style="width: {{ reparto.ancho }}%"></span>{% endif %}</div>
+        <dl class="montos-contado">
+            <div>
+                <dt>Contado · {{ reparto.contado }} %</dt>
+                <dd>{{ sumas.1 }} {{ empresa.moneda }}</dd>
+            </div>
+            <div class="monto-credito">
+                <dt>Crédito · {{ reparto.credito }} %</dt>
+                <dd>{{ sumas.2 }} {{ empresa.moneda }}</dd>
+            </div>
+        </dl>
+    {% endif %}
+</section>

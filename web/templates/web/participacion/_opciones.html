@@ -1,0 +1,26 @@
+{% comment %}
+Las dos opciones fijas (F-A22). La que está en uso no envía nada. "Manuales" es un enlace a la edición
+mientras no haya porcentajes guardados; si los guardados ya no sirven, la vista también la abre.
+Recibe manual, hay_guardados y url_editar.
+{% endcomment %}
+<form method="post" class="cuadro-periodos">
+    {% csrf_token %}
+    <h2 id="titulo-opciones">¿Qué porcentajes usa el presupuesto?</h2>
+    <div class="opciones-modo" role="group" aria-labelledby="titulo-opciones">
+        <button class="opcion-modo" {% if manual %}type="submit" name="accion" value="usar_calculada" aria-pressed="false"{% else %}type="button" aria-pressed="true"{% endif %}>
+            <span class="opcion-modo-marca" aria-hidden="true"></span>
+            <span><strong>Calculados</strong> <span>Salen de tu historial de ventas</span></span>
+        </button>
+        {% if manual or hay_guardados %}
+        <button class="opcion-modo" {% if manual %}type="button" aria-pressed="true"{% else %}type="submit" name="accion" value="usar_manual" aria-pressed="false"{% endif %}>
+            <span class="opcion-modo-marca" aria-hidden="true"></span>
+            <span><strong>Manuales</strong> <span>Los escribes tú</span></span>
+        </button>
+        {% else %}
+        <a class="opcion-modo" href="{{ url_editar }}">
+            <span class="opcion-modo-marca" aria-hidden="true"></span>
+            <span><strong>Manuales</strong> <span>Los escribes tú</span></span>
+        </a>
+        {% endif %}
+    </div>
+</form>

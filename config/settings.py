@@ -132,6 +132,8 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    # Intentos por usuario y dirección al iniciar sesión y al crear la contraseña (IT-02).
+    "DEFAULT_THROTTLE_RATES": {"sesion": "5/min"},
 }
 
 SIMPLE_JWT = {
@@ -148,19 +150,22 @@ SIMPLE_JWT = {
 SPECTACULAR_SETTINGS = {
     "TITLE": "API de Predicont",
     "DESCRIPTION": (
-        "Consulta del presupuesto de ventas de cada empresa. Es solo de lectura: "
-        "entrega lo que se guardó en la web.\n\n"
+        "Consulta del presupuesto de ventas de cada empresa: entrega lo que se guardó "
+        "en la web. Lo único que se puede cambiar aquí es la contraseña temporal, que el "
+        "propio usuario reemplaza por la suya.\n\n"
         "**Cómo entrar:** envía tu usuario y contraseña a `/api/sesion/` y usa el `access` "
         "que devuelve en el encabezado `Authorization: Bearer <access>`. Dura 30 minutos; "
-        "se renueva en `/api/sesion/renovar/`.\n\n"
+        "se renueva en `/api/sesion/renovar/`. Si tu contraseña es temporal, crea la tuya "
+        "en `/api/sesion/clave/`, que también devuelve el `access`.\n\n"
         "**Formato:** los montos y coeficientes van como texto, para no perder decimales. "
         "Un dato que todavía no se puede calcular va en `null`, nunca en 0.\n\n"
-        "**Errores** (el motivo va en `detail`; en el 400, en el campo que falta): "
-        "400 si falta el usuario o la contraseña al iniciar sesión; "
+        "**Errores** (el motivo va en `detail`; en el 400, en el campo que tiene el error): "
+        "400 si falta un dato al iniciar sesión o al crear la contraseña, o si la nueva no "
+        "cumple las reglas; "
         "401 con credenciales incorrectas, sin token o con token vencido; "
-        "403 si la empresa no está asignada al usuario o si, al iniciar sesión, la "
-        "contraseña todavía es temporal; 404 si la empresa no existe o "
-        "todavía no tiene una proyección."
+        "403 si la empresa no está asignada al usuario, si al iniciar sesión la contraseña "
+        "todavía es temporal o si al crear la propia ya no lo es; 404 si la empresa no existe "
+        "o todavía no tiene una proyección."
     ),
     "VERSION": "1.0.0",
     # La ruta del esquema no se lista: solo los endpoints de la sección 7.1.
@@ -182,10 +187,36 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 
+# Donde collectstatic junta los archivos para publicarlos. No se sube a GitHub.
+STATIC_ROOT = BASE_DIR / "staticfiles"
+
+
+# Producción (IT-02): solo con DEBUG apagado, porque en la PC se trabaja por HTTP.
+if not DEBUG:
+    # WhiteNoise entrega los archivos estáticos. Va justo después de SecurityMiddleware.
+    MIDDLEWARE.insert(1, "whitenoise.middleware.WhiteNoiseMiddleware")
+    STORAGES = {
+        "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+        "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+    }
+
+    # Render atiende por HTTPS y pasa la petición a Django por HTTP. Este encabezado del
+    # proxy dice cómo llegó de verdad; sin él, los formularios responden 403.
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+    # Las cookies viajan solo por HTTPS. Render ya redirige de HTTP a HTTPS, por eso no
+    # se activa SECURE_SSL_REDIRECT.
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# "Descuentos" envía una casilla por producto y periodo: con 84 productos y 12 periodos
+# pasa de las 1000 que Django acepta por defecto, y daba error 400 (F-A23).
+DATA_UPLOAD_MAX_NUMBER_FIELDS = 10000
 
 # Inicio y cierre de sesión de la web (nombres de URL de web/urls.py)
 

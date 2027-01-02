@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dibujo de un consejo de "Crea tu contraseña": el original de la maqueta, lamina_clave_sin_datos.svg. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="340dp"
+    android:height="210dp"
+    android:viewportWidth="340"
+    android:viewportHeight="210">
+    <path
+        android:fillColor="@color/blanco"
+        android:pathData="M56,36 h194 a18,18 0 0 1 18,18 v104 a18,18 0 0 1 -18,18 h-194 a18,18 0 0 1 -18,-18 v-104 a18,18 0 0 1 18,-18 Z" />
+    <path
+        android:fillColor="@color/amarillo"
+        android:pathData="M38 54a18 18 0 0 1 18-18h194a18 18 0 0 1 18 18v14H38Z" />
+    <path
+        android:fillColor="#8A887D"
+        android:pathData="M73,108 a19,19 0 1,0 38,0 a19,19 0 1,0 -38,0 Z" />
+    <path
+        android:fillColor="#8A887D"
+        android:pathData="M58 164a34 30 0 0 1 68 0Z" />
+    <path
+        android:fillColor="@color/grafito"
+        android:pathData="M149,92 h94 a5,5 0 0 1 5,5 v0 a5,5 0 0 1 -5,5 h-94 a5,5 0 0 1 -5,-5 v0 a5,5 0 0 1 5,-5 Z" />
+    <path
+        android:fillColor="#C4C2B8"
+        android:pathData="M149,114 h68 a5,5 0 0 1 5,5 v0 a5,5 0 0 1 -5,5 h-68 a5,5 0 0 1 -5,-5 v0 a5,5 0 0 1 5,-5 Z" />
+    <path
+        android:fillColor="#C4C2B8"
+        android:pathData="M149,136 h82 a5,5 0 0 1 5,5 v0 a5,5 0 0 1 -5,5 h-82 a5,5 0 0 1 -5,-5 v0 a5,5 0 0 1 5,-5 Z" />
+    <path
+        android:fillColor="#C4451B"
+        android:pathData="M232,160 a38,38 0 1,0 76,0 a38,38 0 1,0 -76,0 Z"
+        android:strokeColor="@color/grafito"
+        android:strokeWidth="7" />
+    <path
+        android:pathData="M256 146l28 28M284 146l-28 28"
+        android:strokeColor="@color/blanco"
+        android:strokeWidth="9"
+        android:strokeLineCap="round" />
+</vector>

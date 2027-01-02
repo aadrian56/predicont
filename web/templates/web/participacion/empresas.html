@@ -1,0 +1,32 @@
+{% extends "web/empresas/elegir.html" %}
+{# F-A22: elegir la empresa cuya participación se va a revisar. #}
+
+{% block titulo %}Participación | Predicont{% endblock %}
+
+{% block ruta %}Participación{% endblock %}
+
+{% block encabezado %}Participación{% endblock %}
+
+{% block descripcion %}Elige una empresa para ver cómo se reparten sus ventas.{% endblock %}
+
+{% block direccion %}{% url 'participacion' %}?empresa={{ tarjeta.empresa.pk }}{% endblock %}
+
+{% block resumen %}{% if tarjeta.cantidad %}{{ tarjeta.cantidad }} {{ tarjeta.registrados }}{% else %}{{ tarjeta.empresa.get_tipo_periodo_display }}{% endif %}{% endblock %}
+
+{% block detalle %}
+{% if tarjeta.barras %}
+            {# Es solo un dibujo: la cantidad de periodos ya está escrita arriba. #}
+            <span class="barras">
+                <svg width="{{ tarjeta.barras.ancho }}" height="{{ tarjeta.barras.alto }}" viewBox="0 0 {{ tarjeta.barras.ancho }} {{ tarjeta.barras.alto }}" preserveAspectRatio="none" aria-hidden="true">
+                    <path class="barra-vendido" d="{{ tarjeta.barras.vendido }}"/>
+                </svg>
+            </span>
+{% endif %}
+            <span class="etiquetas">
+                {% if tarjeta.manual %}<span class="insignia insignia-gris">Porcentajes manuales</span>
+                {% elif tarjeta.cantidad %}<span class="insignia insignia-exito">Porcentajes calculados</span>
+                {% else %}<span class="insignia insignia-amarilla">Falta registrar el historial</span>{% endif %}
+            </span>
+{% endblock %}
+
+{% block sin_empresas %}para ver su participación.{% endblock %}

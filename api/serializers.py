@@ -1,18 +1,28 @@
 """Serializadores de la API."""
 
+from django.core.exceptions import ValidationError
 from drf_spectacular.contrib.rest_framework_simplejwt import TokenObtainPairSerializerExtension
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
-from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+from rest_framework_simplejwt.serializers import PasswordField, TokenObtainPairSerializer
 
 from core.models import Empresa
-from core.servicios import tiene_clave_temporal
+from core.servicios import cambiar_clave_temporal, tiene_clave_temporal
 
-AVISO_CLAVE_TEMPORAL = "Cambia tu contraseña en la web antes de usar la app."
+AVISO_CLAVE_TEMPORAL = "Tu contraseña es temporal: crea la tuya para entrar."
+AVISO_CLAVE_PROPIA = "Tu contraseña ya no es temporal: inicia sesión con ella."
 
 
-class IniciarSesionSerializer(TokenObtainPairSerializer):
-    """El de la librería, pero sin entregar tokens si la contraseña es temporal (HU-18)."""
+class _SesionSerializer(TokenObtainPairSerializer):
+    """El de la librería, sin recortar los espacios de la contraseña, como en la web (F-R1)."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["password"].trim_whitespace = False
+
+
+class IniciarSesionSerializer(_SesionSerializer):
+    """No entrega tokens si la contraseña es temporal (HU-18)."""
 
     def validate(self, attrs):
         # Primero valida usuario y contraseña: si están mal, sigue siendo 401.
@@ -30,6 +40,28 @@ class IniciarSesionDocumentacion(TokenObtainPairSerializerExtension):
     """
 
     target_class = "api.serializers.IniciarSesionSerializer"
+
+
+class CrearClaveSerializer(_SesionSerializer):
+    """Cambia la contraseña temporal por la del usuario y entrega los tokens (HU-35, TI-35.1)."""
+
+    nueva = PasswordField(trim_whitespace=False)
+    # Lo que devuelve validate. Se declara para que salga en /api/docs/.
+    access = serializers.CharField(read_only=True)
+    refresh = serializers.CharField(read_only=True)
+
+    def validate(self, attrs):
+        # Primero valida usuario y temporal: si están mal, es 401 y no se revisa la nueva.
+        super().validate(attrs)
+        if not tiene_clave_temporal(self.user):
+            raise PermissionDenied(AVISO_CLAVE_PROPIA)
+        try:
+            cambiar_clave_temporal(self.user, attrs["password"], attrs["nueva"])
+        except ValidationError as error:
+            raise serializers.ValidationError({"nueva": error.messages}) from error
+        # Los tokens se piden después del cambio: los de la temporal quedan anulados.
+        refresh = self.get_token(self.user)
+        return {"refresh": str(refresh), "access": str(refresh.access_token)}
 
 
 # HU-19 (TI-19.1): empresas, datos y proyección. Solo dan formato (sección 7.2):
@@ -87,6 +119,12 @@ class PeriodoProyectadoSerializer(serializers.Serializer):
     unidades = serializers.IntegerField()
 
 
+class PeriodoTendenciaSerializer(PeriodoProyectadoSerializer):
+    """Un periodo vendido: sus unidades y lo que marca la recta, que puede ser negativo."""
+
+    tendencia = serializers.IntegerField()
+
+
 class ProyeccionSerializer(serializers.Serializer):
     empresa_id = serializers.IntegerField()
     fecha_calculo = serializers.DateTimeField()
@@ -100,10 +138,11 @@ class ProyeccionSerializer(serializers.Serializer):
     ecuacion = serializers.CharField()
     r2 = serializers.DecimalField(max_digits=7, decimal_places=6, allow_null=True)
     confiabilidad = serializers.CharField(allow_null=True)
-    pendiente_recalculo = serializers.BooleanField(allow_null=True)
+    pendiente_recalculo = serializers.BooleanField()
     horizonte = serializers.IntegerField()
     periodos = PeriodoProyectadoSerializer(many=True)
     total_unidades = serializers.IntegerField()
+    tendencia = PeriodoTendenciaSerializer(many=True)
 
 
 # HU-19 (TI-19.2): presupuesto y resumen.
@@ -157,7 +196,7 @@ class PeriodoPresupuestoSerializer(serializers.Serializer):
 class PresupuestoSerializer(serializers.Serializer):
     empresa_id = serializers.IntegerField()
     fecha_calculo = serializers.DateTimeField()
-    pendiente_recalculo = serializers.BooleanField(allow_null=True)
+    pendiente_recalculo = serializers.BooleanField()
     porcentaje_contado = serializers.DecimalField(max_digits=5, decimal_places=2, allow_null=True)
     lineas_sin_precio = serializers.ListField(child=serializers.CharField())
     mensaje = serializers.CharField(allow_null=True)
@@ -191,7 +230,7 @@ class ResumenSerializer(serializers.Serializer):
     ecuacion = serializers.CharField()
     r2 = serializers.DecimalField(max_digits=7, decimal_places=6, allow_null=True)
     confiabilidad = serializers.CharField(allow_null=True)
-    pendiente_recalculo = serializers.BooleanField(allow_null=True)
+    pendiente_recalculo = serializers.BooleanField()
     lineas_sin_precio = serializers.ListField(child=serializers.CharField())
     mensaje = serializers.CharField(allow_null=True)
     periodos = PeriodoResumenSerializer(many=True)

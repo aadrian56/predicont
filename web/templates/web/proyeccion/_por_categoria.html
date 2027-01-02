@@ -1,0 +1,54 @@
+{% comment %}
+"Por categoría y producto" (HU-13, HU-14 y F-A21): las unidades repartidas y sus ventas brutas.
+Las dos tablas están siempre en la página. principal.js muestra los botones y deja a la vista solo
+la elegida; sin JavaScript se ven las dos, cada una con su título.
+{% endcomment %}
+<section class="cuadro-periodos cuadro-lineas" aria-labelledby="titulo-lineas">
+    <div class="cabecera-lineas">
+        <h2 id="titulo-lineas">Por categoría y producto</h2>
+        {% if not motivo_sin_reparto %}
+        <div class="elegir-tabla" role="group" aria-label="Qué mostrar" data-elegir-tabla hidden>
+            <button type="button" aria-controls="por-unidades" aria-pressed="true">Unidades</button>
+            <button type="button" aria-controls="por-brutas" aria-pressed="false">Ventas brutas</button>
+        </div>
+        {% endif %}
+    </div>
+    {% if motivo_sin_reparto %}
+        <div class="aviso aviso-advertencia" role="status">
+            <span class="aviso-icono" aria-hidden="true">!</span>
+            <div>
+                <strong>No se pudieron repartir las unidades por línea.</strong>
+                {{ motivo_sin_reparto }}
+                <a class="boton boton-secundario boton-pequeno" href="{% url 'participacion' %}?empresa={{ empresa.pk }}">Ver la participación</a>
+            </div>
+        </div>
+    {% else %}
+        <div id="por-unidades">
+            <h3>Unidades</h3>
+            <p>{{ empresa.unidad_medida|capfirst }} de cada {{ palabras.uno }}</p>
+            {% include "web/proyeccion/_tabla_lineas.html" with nombre="Unidades por categoría y producto" lineas=distribucion totales=unidades_periodos total_final=total %}
+        </div>
+        {# HU-14 (TI-14.2): ventas brutas = unidades de la línea × su precio. #}
+        <div id="por-brutas">
+            <h3>Ventas brutas ({{ empresa.moneda }})</h3>
+            {% if faltan_precios %}
+                <div class="aviso aviso-advertencia" role="status">
+                    <span class="aviso-icono" aria-hidden="true">!</span>
+                    <div>
+                        <strong>Falta el precio de {{ faltan_precios|join:", " }}.</strong>
+                        Sin todos los precios no se calcula ningún monto; las unidades sí se proyectan.
+                        <a class="boton boton-secundario boton-pequeno" href="{% url 'precio_lista' empresa.pk %}">Registrar los precios</a>
+                    </div>
+                </div>
+            {% elif brutas_sin_calcular %}
+                <div class="aviso aviso-info" role="status">
+                    <span class="aviso-icono" aria-hidden="true">i</span>
+                    <div>Esta proyección se guardó antes de calcular las ventas brutas. Guarda los precios o proyecta otra vez para verlas.</div>
+                </div>
+            {% else %}
+                <p>En {{ empresa.moneda }}: {{ empresa.unidad_medida }} por precio</p>
+                {% include "web/proyeccion/_tabla_lineas.html" with nombre="Ventas brutas por categoría y producto" lineas=ventas_brutas totales=brutas_periodos total_final=brutas_total %}
+            {% endif %}
+        </div>
+    {% endif %}
+</section>

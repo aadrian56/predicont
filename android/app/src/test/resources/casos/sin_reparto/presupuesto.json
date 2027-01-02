@@ -1,0 +1,49 @@
+{
+  "empresa_id": 11,
+  "fecha_calculo": "2026-12-29T11:44:36.539117-05:00",
+  "pendiente_recalculo": false,
+  "porcentaje_contado": null,
+  "lineas_sin_precio": [],
+  "mensaje": "La empresa no tiene ventas en el historial, así que no se puede hacer la distribución calculada; usa la participación manual.",
+  "periodos": [
+    {
+      "numero": 6,
+      "etiqueta": "M6",
+      "lineas": [],
+      "total": {
+        "unidades": 0,
+        "ventas_brutas": null,
+        "descuento": null,
+        "ventas_netas": null,
+        "contado": null,
+        "credito": null
+      }
+    },
+    {
+      "numero": 7,
+      "etiqueta": "M7",
+      "lineas": [],
+      "total": {
+        "unidades": 0,
+        "ventas_brutas": null,
+        "descuento": null,
+        "ventas_netas": null,
+        "contado": null,
+        "credito": null
+      }
+    },
+    {
+      "numero": 8,
+      "etiqueta": "M8",
+      "lineas": [],
+      "total": {
+        "unidades": 0,
+        "ventas_brutas": null,
+        "descuento": null,
+        "ventas_netas": null,
+        "contado": null,
+        "credito": null
+      }
+    }
+  ]
+}

@@ -7,8 +7,10 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
+from api.limites import ConLimiteDeIntentos
 from api.permisos import AccesoEmpresa
 from api.serializers import (
+    CrearClaveSerializer,
     DatosEmpresaSerializer,
     EmpresaListaSerializer,
     IniciarSesionSerializer,
@@ -21,10 +23,12 @@ from core.models import Empresa, Proyeccion
 from core.servicios import (
     PRESUPUESTO_PRINCIPAL,
     aviso_resumen,
+    confiabilidad_guardada,
     empresas_visibles,
     lineas_venta,
     obtener_historial,
     obtener_precios,
+    obtener_tendencia,
     periodos_con_ventas,
     precios_faltantes,
     presupuesto_principal,
@@ -34,14 +38,32 @@ from core.servicios import (
 )
 
 
-class IniciarSesion(TokenObtainPairView):
-    """POST /api/sesion/: recibe username y password, devuelve access y refresh (HU-18)."""
+class IniciarSesion(ConLimiteDeIntentos, TokenObtainPairView):
+    """POST /api/sesion/: recibe username y password, devuelve access y refresh (HU-18).
+
+    Con más de 5 intentos en un minuto del mismo usuario y desde la misma dirección,
+    responde 429 y dice cuánto falta para volver a intentar.
+    """
 
     serializer_class = IniciarSesionSerializer
 
 
 class RenovarSesion(TokenRefreshView):
     """POST /api/sesion/renovar/: recibe refresh y devuelve access y refresh nuevos (HU-18)."""
+
+
+class CrearClave(ConLimiteDeIntentos, TokenObtainPairView):
+    """POST /api/sesion/clave/: cambia la contraseña temporal por la del usuario (HU-35).
+
+    Recibe username, password (la temporal) y nueva, y devuelve access y refresh.
+    Si algo falla no cambia nada: 400 con los motivos en nueva, 401 si el usuario o la
+    temporal son incorrectos y 403 si la contraseña ya no es temporal.
+
+    Con más de 5 intentos en un minuto del mismo usuario y desde la misma dirección,
+    responde 429 y dice cuánto falta para volver a intentar.
+    """
+
+    serializer_class = CrearClaveSerializer
 
 
 # HU-19 (TI-19.1): empresas, datos y proyección. Solo consulta: AccesoEmpresa ya
@@ -142,7 +164,18 @@ class DatosEmpresa(GenericAPIView):
 
 
 class ProyeccionEmpresa(GenericAPIView):
-    """Sumatorias, coeficientes, ecuación y unidades de la proyección vigente."""
+    """Sumatorias, ecuación, confiabilidad, unidades y tendencia de la proyección vigente.
+
+    Si todas las ventas son iguales, r2 va en null y confiabilidad es NO_APLICA.
+    Si la proyección no tiene su confiabilidad calculada, los dos van en null: se
+    completan al proyectar otra vez en la web.
+
+    tendencia compara lo vendido con lo que marca la recta en cada periodo que
+    entró en el cálculo.
+
+    pendiente_recalculo es true si el historial, las categorías o los productos
+    cambiaron después de proyectar: se entrega la última proyección guardada.
+    """
 
     permission_classes = [IsAuthenticated, AccesoEmpresa]
     serializer_class = ProyeccionSerializer
@@ -161,10 +194,9 @@ class ProyeccionEmpresa(GenericAPIView):
             "a": proyeccion.a,
             "b": proyeccion.b,
             "ecuacion": texto_ecuacion(proyeccion),
-            # Van en null hasta HU-11 y HU-31: no se copia el valor guardado.
-            "r2": None,
-            "confiabilidad": None,
-            "pendiente_recalculo": None,
+            "r2": proyeccion.r2,
+            "confiabilidad": confiabilidad_guardada(proyeccion),
+            "pendiente_recalculo": proyeccion.presupuesto.pendiente_recalculo,
             "horizonte": proyeccion.horizonte,
             "periodos": [
                 {
@@ -175,6 +207,7 @@ class ProyeccionEmpresa(GenericAPIView):
                 for periodo in resumen["periodos"]
             ],
             "total_unidades": resumen["totales"]["unidades"],
+            "tendencia": obtener_tendencia(proyeccion),
         }
         return Response(self.get_serializer(datos).data)
 
@@ -208,6 +241,9 @@ class PresupuestoEmpresa(GenericAPIView):
 
     Si falta un dato, los montos que dependen de él van en null y mensaje dice
     cuál es. El contado y el crédito solo van en el total de cada periodo.
+
+    pendiente_recalculo es true si el historial, las categorías o los productos
+    cambiaron después de proyectar: se entrega la última proyección guardada.
     """
 
     permission_classes = [IsAuthenticated, AccesoEmpresa]
@@ -219,8 +255,7 @@ class PresupuestoEmpresa(GenericAPIView):
         datos = {
             "empresa_id": empresa_id,
             "fecha_calculo": proyeccion.fecha_calculo,
-            # Va en null hasta HU-31: no se copia el valor guardado.
-            "pendiente_recalculo": None,
+            "pendiente_recalculo": proyeccion.presupuesto.pendiente_recalculo,
             "porcentaje_contado": proyeccion.presupuesto.porcentaje_contado,
             **_lo_que_falta(proyeccion, resumen["totales"]),
             "periodos": resumen["periodos"],
@@ -232,7 +267,11 @@ class ResumenEmpresa(GenericAPIView):
     """Ecuación, totales, indicadores y controles de cuadre de la proyección vigente.
 
     Lo que no se puede calcular va en null; si es porque falta un dato, mensaje
-    dice cuál. Un control es true solo si cuadra en todos los periodos.
+    dice cuál. Un control es true solo si cuadra en todos los periodos. r2 y
+    confiabilidad son los mismos de proyeccion/, y mensaje no habla de ellos.
+
+    pendiente_recalculo es true si el historial, las categorías o los productos
+    cambiaron después de proyectar: se entrega la última proyección guardada.
     """
 
     permission_classes = [IsAuthenticated, AccesoEmpresa]
@@ -245,10 +284,9 @@ class ResumenEmpresa(GenericAPIView):
             "empresa_id": empresa_id,
             "fecha_calculo": proyeccion.fecha_calculo,
             "ecuacion": texto_ecuacion(proyeccion),
-            # Van en null hasta HU-11 y HU-31: no se copia el valor guardado.
-            "r2": None,
-            "confiabilidad": None,
-            "pendiente_recalculo": None,
+            "r2": proyeccion.r2,
+            "confiabilidad": confiabilidad_guardada(proyeccion),
+            "pendiente_recalculo": proyeccion.presupuesto.pendiente_recalculo,
             **_lo_que_falta(proyeccion, resumen["totales"]),
             "periodos": [
                 {

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La línea clara entre los productos, en la barra que reparte su categoría. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="@color/crema" />
+    <size android:width="2dp" />
+</shape>

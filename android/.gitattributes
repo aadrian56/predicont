@@ -1,0 +1,3 @@
+# gradlew es un script de Unix: con fin de línea de Windows no funciona en Git Bash.
+gradlew text eol=lf
+gradlew.bat text eol=crlf

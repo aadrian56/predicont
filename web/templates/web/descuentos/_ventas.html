@@ -1,0 +1,66 @@
+{% comment %}
+"Así quedan tus ventas" (F-A23): ventas brutas, descuento y ventas netas de cada periodo, o por qué no hay montos.
+Con un solo periodo no repite el total.
+{% endcomment %}
+<section class="cuadro-periodos" aria-labelledby="titulo-ventas">
+    <h2 id="titulo-ventas">Así quedan tus ventas</h2>
+    {% if faltan_precios %}
+        <div class="aviso aviso-advertencia" role="status">
+            <span class="aviso-icono" aria-hidden="true">!</span>
+            <div>
+                <strong>Falta el precio de {{ faltan_precios|join:", " }}.</strong>
+                Sin todos los precios no se calcula ningún monto; los descuentos sí se guardan.
+                <a class="boton boton-secundario boton-pequeno" href="{% url 'precio_lista' empresa.pk %}">Registrar los precios</a>
+            </div>
+        </div>
+    {% elif motivo_sin_reparto %}
+        <div class="aviso aviso-advertencia" role="status">
+            <span class="aviso-icono" aria-hidden="true">!</span>
+            <div>
+                <strong>No se pudieron repartir las unidades por línea.</strong>
+                {{ motivo_sin_reparto }}
+                <a class="boton boton-secundario boton-pequeno" href="{% url 'participacion' %}?empresa={{ empresa.pk }}">Ver la participación</a>
+            </div>
+        </div>
+    {% elif netas_sin_calcular %}
+        <div class="aviso aviso-info" role="status">
+            <span class="aviso-icono" aria-hidden="true">i</span>
+            <div>Esta proyección se guardó antes de calcular las ventas netas. Guarda los descuentos o proyecta otra vez para verlas.</div>
+        </div>
+    {% else %}
+        <p>En {{ empresa.moneda }}. Se actualiza cuando guardas.</p>
+        <p class="aviso aviso-cambios" data-sin-guardar hidden>Tienes cambios sin guardar. Estos montos todavía no los incluyen.</p>
+        <div class="deslizable" tabindex="0" role="group" aria-labelledby="titulo-ventas">
+            <table class="tabla tabla-historial tabla-calculo tabla-ventas">
+                <thead>
+                    <tr>
+                        <th scope="col">{{ palabras.uno|capfirst }}</th>
+                        <th scope="col" class="celda-numero">Ventas brutas</th>
+                        <th scope="col" class="celda-numero">Descuento</th>
+                        <th scope="col" class="celda-numero">Ventas netas</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for fila in resumen %}
+                    <tr>
+                        <th scope="row">{{ fila.etiqueta }}</th>
+                        <td class="celda-numero">{{ fila.brutas }}</td>
+                        <td class="celda-numero">{{ fila.descuento }}</td>
+                        <td class="celda-numero">{{ fila.netas }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                {% if resumen|length > 1 %}
+                <tfoot>
+                    <tr>
+                        <th scope="row">Total</th>
+                        <td class="celda-numero">{{ resumen_total.brutas }}</td>
+                        <td class="celda-numero">{{ resumen_total.descuento }}</td>
+                        <td class="celda-numero">{{ resumen_total.netas }}</td>
+                    </tr>
+                </tfoot>
+                {% endif %}
+            </table>
+        </div>
+    {% endif %}
+</section>

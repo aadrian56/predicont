@@ -1,10 +1,12 @@
 # Predicont
 
-Sistema de presupuesto de ventas del Grupo 3 (Computación Móvil y Presupuestos, ESPOCH Sede Morona Santiago). Calcula la proyección de ventas por mínimos cuadrados y el presupuesto de ventas por categorías y productos, para cualquier empresa. Tiene tres partes: Predicont Web (registro de datos, cálculo y revisión), Predicont API (servicio REST que consume la app) y Predicont Móvil (app Android de consulta, que se construye en el Sprint 3 en la carpeta `android/`).
+Sistema de presupuesto de ventas del Grupo 3 (Computación Móvil y Presupuestos, ESPOCH Sede Morona Santiago). Calcula la proyección de ventas por mínimos cuadrados y el presupuesto de ventas por categorías y productos, para cualquier empresa. Tiene tres partes: Predicont Web (registro de datos, cálculo y revisión), Predicont API (servicio REST que consume la app) y Predicont Móvil (app Android de consulta, en la carpeta `android/`).
 
 Equipo: Anthony Martínez (Scrum Master y desarrollador), Heidy Bacacela y Rosa Chimbolema (desarrolladoras).
 
-Al cierre del Sprint 2 funcionan la web y la API: registro de empresas, categorías, productos, historial y precios; proyección, participación y distribución de unidades; ventas brutas, descuentos, ventas netas, contado y crédito; resumen con indicadores; usuarios por rol, y consulta por API con token.
+La web y la API están publicadas en https://predicont.onrender.com/ y la app se descarga desde la página de [Releases](https://github.com/aadrian56/predicont/releases). El servidor se detiene si nadie lo usa: la primera visita puede tardar cerca de un minuto.
+
+Al cierre del Sprint 3 funcionan la web, la API y la app. En la web: empresas, categorías, productos, historial y precios; proyección con gráfico de tendencia, valores de referencia, participación y distribución de unidades; ventas brutas, descuentos, ventas netas, contado y crédito; disponibilidad, resumen con indicadores y reporte descargable, y usuarios por rol. En la app, el gerente consulta el presupuesto de sus empresas con gráficos.
 
 ## 1. Estructura del proyecto
 
@@ -15,10 +17,12 @@ predicont/
 ├── calculos/    lógica en Python: mínimos cuadrados, participación, distribución, ventas e indicadores
 ├── web/         vistas y plantillas de la página web
 ├── api/         API REST con Django REST Framework
+├── android/     app Android en Kotlin (se abre sola en Android Studio, sección 9)
 ├── fixtures/    script que carga los casos de prueba
 ├── docs/        diagrama entidad-relación
 ├── manage.py
 ├── requirements.txt
+├── build.sh     construcción en Render
 └── .env.example
 ```
 
@@ -163,7 +167,7 @@ python manage.py shell -c "exec(open('fixtures/cargar_casos_prueba.py', encoding
 
 Carga los tres casos principales (Caso 1, Calzados Andinos; Caso 2, una distribuidora; Caso 3, la empresa de la guía) y otras empresas para comprobar casos especiales. Después pide la contraseña de tres usuarios de prueba, uno por rol: `superadmin_prueba`, `contador_prueba` y `gerente_prueba`. La contraseña no se ve al escribirla, y si la dejas vacía ese usuario no se crea. Se puede correr varias veces: lo que ya existe no se modifica.
 
-Los casos se cargan sin proyección. Para ver el presupuesto, abre Proyección, elige la empresa, entra a "Proyectar periodos" y pulsa "Proyectar".
+Los casos se cargan sin proyección. Para ver el presupuesto, abre Proyección, elige la empresa, entra a "Ir a proyectar" y pulsa "Proyectar y guardar".
 
 La documentación de la API está en http://127.0.0.1:8000/api/docs/. Necesita conexión a internet, porque la página carga su interfaz desde un servidor externo.
 
@@ -180,7 +184,7 @@ Debe terminar en `OK`. Las pruebas usan una base temporal y no tocan tus datos.
 El repositorio tiene estas ramas:
 
 ```
-main      versión estable; se actualiza en cada Sprint Review
+main      versión estable, la que está publicada en Render
 develop   integración del trabajo de las tres
 anthony, heidy, rosa   rama personal de cada integrante
 ```
@@ -230,3 +234,55 @@ Los modelos los modifica una persona a la vez. Si dos personas crean migraciones
 ```powershell
 pip freeze | Set-Content -Encoding ascii requirements.txt
 ```
+
+## 9. App Android
+
+La app está en la carpeta `android/`. Para ejecutarla necesitas Android Studio 2026.2.2, el servidor local (sección 6) y un teléfono con Android 8.0 o más nuevo, o el emulador.
+
+1. En Android Studio, usa File > Open y elige solo la carpeta `android/`, no todo el repositorio. La primera vez tarda, porque descarga las librerías y lo que falte del SDK.
+2. Si Android Studio sugiere actualizar el Android Gradle Plugin, Gradle, Kotlin o alguna librería, no lo aceptes. Las versiones son las del grupo y están en `android/gradle/libs.versions.toml`.
+3. Conecta el teléfono por USB con la depuración USB activada, o abre el emulador. Usa solo uno a la vez: con los dos, `adb` no sabe a cuál dirigirse.
+4. Con el servidor funcionando, ejecuta este comando para que el teléfono llegue a tu PC. Hay que repetirlo cada vez que se desconecta el teléfono o se cierra el emulador:
+
+```powershell
+adb reverse tcp:8000 tcp:8000
+```
+
+5. Pulsa Run. La app consulta a http://127.0.0.1:8000/, que con el paso anterior es el servidor de tu PC.
+
+Si `adb` no se reconoce, usa su ruta completa. Está en la carpeta `platform-tools` del SDK, y la ruta del SDK aparece en Android Studio, en Settings > Languages & Frameworks > Android SDK.
+
+Para correr las pruebas y compilar desde la terminal:
+
+```powershell
+cd android
+.\gradlew test                         # pruebas en la PC, sin teléfono
+.\gradlew assembleDebug                # APK de desarrollo
+.\gradlew connectedDebugAndroidTest    # prueba en el teléfono: necesita los pasos 3 y 4
+```
+
+El proyecto se compila con Java 21. Gradle lo busca en tu PC y, si no lo encuentra, lo descarga. Si `gradlew` responde que `JAVA_HOME` no está definida o no es válida, indícale una carpeta de Java 21 solo para esa ventana:
+
+```powershell
+$env:JAVA_HOME = "C:\ruta\de\tu\jdk-21"
+```
+
+### APK final
+
+Lo genera solo Anthony, porque necesita la clave de firma. Para programar la app no hace falta: las pruebas y el APK de desarrollo funcionan sin ella.
+
+La dirección del servidor publicado está en `urlApiRender`, en `android/gradle.properties`. Los datos de la clave van en `android/keystore.properties`, que nunca se sube, con estas cuatro líneas. La ruta se escribe con `/`:
+
+```
+storeFile=C:/ruta/de/la/clave.jks
+storePassword=
+keyAlias=
+keyPassword=
+```
+
+```powershell
+cd android
+.\gradlew assembleRelease              # queda en app\build\outputs\apk\release\app-release.apk
+```
+
+Si falta la dirección o algún dato de la firma, el APK final no se genera y el error dice qué falta. Antes de instalarlo, desinstala del teléfono la versión de desarrollo: tiene otra firma y Android no permite instalar una sobre la otra.

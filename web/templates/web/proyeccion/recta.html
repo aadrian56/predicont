@@ -1,63 +1,20 @@
 {% extends "web/base.html" %}
 {% comment %}
-Procedimiento de la recta por mínimos cuadrados (HU-08, TI-08.3).
+Procedimiento de la recta por mínimos cuadrados (HU-08, TI-08.3), en cuatro cuadros numerados (F-A21).
 Los valores llegan ya calculados por calculos.servicios y con formato desde la vista.
 {% endcomment %}
 
-{% block titulo %}Proyección | Predicont{% endblock %}
+{% block titulo %}Cómo se calculó la proyección de {{ empresa.nombre }} | Predicont{% endblock %}
 
 {% block ruta %}Proyección{% endblock %}
 
 {% block contenido %}
 
-<div class="encabezado-pagina">
-    <div>
-        <span class="antetitulo">Presupuesto de ventas</span>
-        <h1 class="titulo-pagina">{% if empresa %}{{ empresa.nombre }}{% else %}Recta de tendencia{% endif %}</h1>
-        <p class="descripcion-pagina">
-            Método de mínimos cuadrados con X consecutiva (X = 1, 2, … n) y el total de
-            unidades de la empresa en cada periodo.
-        </p>
-    </div>
-    {% if empresa %}
-    <a class="boton boton-secundario boton-pequeno" href="{% url 'proyeccion' %}">Cambiar de empresa</a>
-    {% endif %}
-</div>
+{% include "web/proyeccion/_encabezado.html" with actual='proyeccion' %}
 
-{% if not empresa %}
+{% include "web/proyeccion/_pendiente_recalculo.html" with en_calculo=True %}
 
-    <h2 class="titulo-seccion">Elige una empresa</h2>
-    {% if empresas %}
-    <div class="rejilla rejilla-3" style="margin-top: 16px;">
-        {% for item in empresas %}
-        <article class="tarjeta">
-            <h3>{{ item.nombre }}</h3>
-            <p>Periodo {{ item.get_tipo_periodo_display|lower }} · {{ item.unidad_medida }}</p>
-            <a class="boton boton-pequeno" href="?empresa={{ item.id }}">Ver procedimiento</a>
-        </article>
-        {% endfor %}
-    </div>
-    {% else %}
-    <div class="aviso aviso-info">
-        <span class="aviso-icono" aria-hidden="true">i</span>
-        <div>
-            <strong>No hay empresas registradas.</strong>
-            Regístralas en la pantalla de <a href="{% url 'empresa_lista' %}">Empresas</a>.
-        </div>
-    </div>
-    {% endif %}
-
-{% elif not presupuesto %}
-
-    <div class="aviso aviso-advertencia">
-        <span class="aviso-icono" aria-hidden="true">!</span>
-        <div>
-            <strong>Sin presupuesto.</strong>
-            La empresa no tiene un «Presupuesto principal» con historial de ventas.
-        </div>
-    </div>
-
-{% elif error %}
+{% if error %}
 
     <div class="aviso aviso-error" role="alert">
         <span class="aviso-icono" aria-hidden="true">!</span>
@@ -67,82 +24,124 @@ Los valores llegan ya calculados por calculos.servicios y con formato desde la v
         </div>
     </div>
 
-{% else %}
+{% elif recta %}
 
-    <h2 class="titulo-seccion">Historial y sumatorias</h2>
-    <p class="descripcion-pagina">Y es la suma de las unidades de todas las categorías y productos en cada periodo.</p>
-    <div class="tabla-contenedor" style="margin-top: 12px;">
-        <table class="tabla">
-            <thead>
-                <tr>
-                    <th>Periodo</th>
-                    <th class="celda-numero">X</th>
-                    <th class="celda-numero">Y</th>
-                    <th class="celda-numero">X²</th>
-                    <th class="celda-numero">X·Y</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for fila in filas %}
-                <tr>
-                    <td>{{ fila.etiqueta }}</td>
-                    <td class="celda-numero">{{ fila.x }}</td>
-                    <td class="celda-numero">{{ fila.y_texto }}</td>
-                    <td class="celda-numero">{{ fila.x2_texto }}</td>
-                    <td class="celda-numero">{{ fila.xy_texto }}</td>
-                </tr>
-                {% endfor %}
-                <tr class="fila-total">
-                    <td>Σ (n = {{ recta.n }})</td>
-                    <td class="celda-numero">{{ sumas.x }}</td>
-                    <td class="celda-numero">{{ sumas.y }}</td>
-                    <td class="celda-numero">{{ sumas.x2 }}</td>
-                    <td class="celda-numero">{{ sumas.xy }}</td>
-                </tr>
-            </tbody>
-        </table>
-    </div>
-
-    <hr class="separador">
-
-    <div class="rejilla rejilla-2">
-        <article class="tarjeta">
-            <span class="antetitulo">Pendiente</span>
-            <h3>b = {{ b_texto }}</h3>
-            <p>b = (n·ΣXY − ΣX·ΣY) / (n·ΣX² − (ΣX)²)</p>
-        </article>
-        <article class="tarjeta">
-            <span class="antetitulo">Intercepto</span>
-            <h3>a = {{ a_texto }}</h3>
-            <p>a = (ΣY − b·ΣX) / n</p>
-        </article>
-    </div>
-
-    <hr class="separador">
-
-    <section class="bloque-oscuro">
-        <span class="antetitulo">Ecuación de la recta</span>
-        <h2>{{ ecuacion }}</h2>
-        <p>{{ interpretacion }}</p>
+<div class="calculo">
+    <section class="cuadro-calculo" aria-labelledby="titulo-historial">
+        <div class="cabecera-numerada">
+            <span class="cuadro-numero" aria-hidden="true">1</span>
+            <div class="cabecera-numerada-texto">
+                <h2 id="titulo-historial">Historial y sumas</h2>
+                <p>Y es el total de {{ empresa.unidad_medida }} de cada {{ palabras.uno }}. X es su número de orden.</p>
+            </div>
+        </div>
+        {# Con números muy largos la tabla se desliza dentro de su cuadro; tabindex permite hacerlo con el teclado. #}
+        <div class="deslizable" tabindex="0" role="group" aria-label="Historial y sumas">
+            <table class="tabla tabla-historial tabla-calculo">
+                <thead>
+                    <tr>
+                        <th scope="col">{{ palabras.uno|capfirst }}</th>
+                        <th scope="col" class="celda-numero">X</th>
+                        <th scope="col" class="celda-numero">Y</th>
+                        <th scope="col" class="celda-numero">X²</th>
+                        <th scope="col" class="celda-numero">X·Y</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for fila in filas %}
+                    <tr>
+                        <th scope="row"><span class="nombre-celda">{{ fila.etiqueta }}</span></th>
+                        <td class="celda-numero">{{ fila.x }}</td>
+                        <td class="celda-numero">{{ fila.y_texto }}</td>
+                        <td class="celda-numero">{{ fila.x2_texto }}</td>
+                        <td class="celda-numero">{{ fila.xy_texto }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <th scope="row">Suma (n = {{ recta.n }})</th>
+                        <td class="celda-numero">{{ sumas.x }}</td>
+                        <td class="celda-numero">{{ sumas.y }}</td>
+                        <td class="celda-numero">{{ sumas.x2 }}</td>
+                        <td class="celda-numero">{{ sumas.xy }}</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
     </section>
 
-    {# HU-09 (TI-09.2) #}
-    <p><a class="boton" href="{% url 'proyeccion_unidades' %}?empresa={{ empresa.pk }}">Proyectar periodos</a></p>
+    <div class="calculo-par">
+        <section class="cuadro-calculo" aria-labelledby="titulo-pendiente">
+            <div class="cabecera-numerada">
+                <span class="cuadro-numero" aria-hidden="true">2</span>
+                <div class="cabecera-numerada-texto">
+                    <h2 id="titulo-pendiente">Pendiente e intercepto</h2>
+                    <p>Los dos números que definen la recta.</p>
+                </div>
+            </div>
+            <div class="dato-calculo">
+                <span>Pendiente</span>
+                <strong>b = {{ b_texto }}</strong>
+                <p>b = (n·ΣXY − ΣX·ΣY) / (n·ΣX² − (ΣX)²)</p>
+            </div>
+            <div class="dato-calculo">
+                <span>Intercepto</span>
+                <strong>a = {{ a_texto }}</strong>
+                <p>a = (ΣY − b·ΣX) / n</p>
+            </div>
+        </section>
 
+        <section class="cuadro-calculo" aria-labelledby="titulo-ecuacion">
+            <div class="cabecera-numerada">
+                <span class="cuadro-numero" aria-hidden="true">3</span>
+                <div class="cabecera-numerada-texto">
+                    <h2 id="titulo-ecuacion">Ecuación de la recta</h2>
+                    <p>Con ella se proyecta cada {{ palabras.uno }}.</p>
+                </div>
+            </div>
+            <div class="dato-calculo">
+                <span>Y = a + b·X</span>
+                <strong>{{ ecuacion }}</strong>
+                <p>{{ interpretacion }}</p>
+            </div>
+            <div class="dato-calculo">
+                <b>Ejemplo, {{ ejemplo.periodo }} (X = {{ ejemplo.x }}):</b>
+                <p>{{ ejemplo.cuenta }} = {{ ejemplo.exacto }}, que se redondea a {{ ejemplo.unidades }} {{ empresa.unidad_medida }}.</p>
+            </div>
+        </section>
+    </div>
+
+    <section class="cuadro-calculo" aria-labelledby="titulo-confiabilidad">
+        <div class="cabecera-numerada">
+            <span class="cuadro-numero" aria-hidden="true">4</span>
+            <div class="cabecera-numerada-texto">
+                <h2 id="titulo-confiabilidad">Confiabilidad</h2>
+                <p>Mide qué tanto siguen las ventas a la recta. El máximo es 1.</p>
+            </div>
+        </div>
+        <div class="calculo-par">
+            <div class="dato-calculo">
+                <span>Coeficiente</span>
+                <strong>{% if confiabilidad.r2 %}R² = {{ confiabilidad.r2 }}{% else %}No aplica{% endif %}</strong>
+                <p>R² = 1 − Σ(Y − Ŷ)² / Σ(Y − Ȳ)²</p>
+                <p>Σ(Y − Ŷ)² = {{ confiabilidad.suma_residuos }}. Ŷ es lo que marca la recta en cada {{ palabras.uno }}.</p>
+                <p>Σ(Y − Ȳ)² = {{ confiabilidad.suma_total }}. Ȳ es el promedio de Y.</p>
+            </div>
+            <div class="dato-calculo">
+                <span>Resultado</span>
+                <strong>{{ confiabilidad.nombre }}</strong>
+                <p>Alta: {{ confiabilidad.minimo_alta }} o más. Media: de {{ confiabilidad.minimo_media }} a menos de {{ confiabilidad.minimo_alta }}. Baja: menos de {{ confiabilidad.minimo_media }}.</p>
+            </div>
+        </div>
+        {% include "web/proyeccion/_aviso_confiabilidad.html" %}
+    </section>
+
+    {# HU-34: los de "Comparar con otros valores". El admin permite guardar uno solo. #}
     {% if a_referencia or b_referencia %}
-    <hr class="separador">
-    <section class="bloque-amarillo">
-        <span class="antetitulo">Valor de referencia</span>
-        <p>
-            Registrado en el presupuesto; se muestra aparte y no reemplaza los valores calculados.
-        </p>
-        <p>
-            {% if a_referencia %}a = {{ a_referencia }}{% endif %}
-            {% if a_referencia and b_referencia %} · {% endif %}
-            {% if b_referencia %}b = {{ b_referencia }}{% endif %}
-        </p>
-    </section>
+    <p class="cuadro-calculo"><b>Valor de referencia:</b> {% if a_referencia %}a = {{ a_referencia }}{% endif %}{% if a_referencia and b_referencia %} y {% endif %}{% if b_referencia %}b = {{ b_referencia }}{% endif %}. Se muestra aparte y no reemplaza los valores calculados.</p>
     {% endif %}
+</div>
 
 {% endif %}
 

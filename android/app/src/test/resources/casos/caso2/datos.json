@@ -1,0 +1,186 @@
+{
+  "empresa": {
+    "id": 2,
+    "nombre": "Caso 2 - Distribuidora",
+    "unidad_medida": "unidades",
+    "moneda": "USD",
+    "tipo_periodo": "TRIMESTRAL"
+  },
+  "categorias": [
+    {
+      "id": 4,
+      "nombre": "Bebidas",
+      "precio": null,
+      "productos": [
+        {
+          "id": 1,
+          "nombre": "Jugo",
+          "precio": "1.25"
+        },
+        {
+          "id": 2,
+          "nombre": "Agua",
+          "precio": "0.80"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "nombre": "Snacks",
+      "precio": "2.10",
+      "productos": []
+    }
+  ],
+  "historial": [
+    {
+      "numero": 1,
+      "etiqueta": "T1",
+      "total_unidades": 210,
+      "lineas": [
+        {
+          "categoria_id": 4,
+          "producto_id": 1,
+          "nombre": "Bebidas / Jugo",
+          "unidades": 84
+        },
+        {
+          "categoria_id": 4,
+          "producto_id": 2,
+          "nombre": "Bebidas / Agua",
+          "unidades": 42
+        },
+        {
+          "categoria_id": 5,
+          "producto_id": null,
+          "nombre": "Snacks",
+          "unidades": 84
+        }
+      ]
+    },
+    {
+      "numero": 2,
+      "etiqueta": "T2",
+      "total_unidades": 230,
+      "lineas": [
+        {
+          "categoria_id": 4,
+          "producto_id": 1,
+          "nombre": "Bebidas / Jugo",
+          "unidades": 92
+        },
+        {
+          "categoria_id": 4,
+          "producto_id": 2,
+          "nombre": "Bebidas / Agua",
+          "unidades": 46
+        },
+        {
+          "categoria_id": 5,
+          "producto_id": null,
+          "nombre": "Snacks",
+          "unidades": 92
+        }
+      ]
+    },
+    {
+      "numero": 3,
+      "etiqueta": "T3",
+      "total_unidades": 228,
+      "lineas": [
+        {
+          "categoria_id": 4,
+          "producto_id": 1,
+          "nombre": "Bebidas / Jugo",
+          "unidades": 91
+        },
+        {
+          "categoria_id": 4,
+          "producto_id": 2,
+          "nombre": "Bebidas / Agua",
+          "unidades": 46
+        },
+        {
+          "categoria_id": 5,
+          "producto_id": null,
+          "nombre": "Snacks",
+          "unidades": 91
+        }
+      ]
+    },
+    {
+      "numero": 4,
+      "etiqueta": "T4",
+      "total_unidades": 255,
+      "lineas": [
+        {
+          "categoria_id": 4,
+          "producto_id": 1,
+          "nombre": "Bebidas / Jugo",
+          "unidades": 102
+        },
+        {
+          "categoria_id": 4,
+          "producto_id": 2,
+          "nombre": "Bebidas / Agua",
+          "unidades": 51
+        },
+        {
+          "categoria_id": 5,
+          "producto_id": null,
+          "nombre": "Snacks",
+          "unidades": 102
+        }
+      ]
+    },
+    {
+      "numero": 5,
+      "etiqueta": "T5",
+      "total_unidades": 270,
+      "lineas": [
+        {
+          "categoria_id": 4,
+          "producto_id": 1,
+          "nombre": "Bebidas / Jugo",
+          "unidades": 108
+        },
+        {
+          "categoria_id": 4,
+          "producto_id": 2,
+          "nombre": "Bebidas / Agua",
+          "unidades": 54
+        },
+        {
+          "categoria_id": 5,
+          "producto_id": null,
+          "nombre": "Snacks",
+          "unidades": 108
+        }
+      ]
+    },
+    {
+      "numero": 6,
+      "etiqueta": "T6",
+      "total_unidades": 281,
+      "lineas": [
+        {
+          "categoria_id": 4,
+          "producto_id": 1,
+          "nombre": "Bebidas / Jugo",
+          "unidades": 112
+        },
+        {
+          "categoria_id": 4,
+          "producto_id": 2,
+          "nombre": "Bebidas / Agua",
+          "unidades": 57
+        },
+        {
+          "categoria_id": 5,
+          "producto_id": null,
+          "nombre": "Snacks",
+          "unidades": 112
+        }
+      ]
+    }
+  ]
+}

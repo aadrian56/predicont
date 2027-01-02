@@ -1,4 +1,5 @@
-"""Pruebas de la API: sesión por token y permiso por empresa (HU-18), y consultas (HU-19).
+"""Pruebas de la API: sesión por token y permiso por empresa (HU-18), consultas (HU-19
+y HU-31), contraseña propia en lugar de la temporal (HU-35) y límite de intentos (IT-02).
 
 La protección de HU-18 se prueba con VistaProtegida y VistaDeEmpresa, que solo
 existen en este archivo y se publican cambiando ROOT_URLCONF. Los endpoints de
@@ -7,9 +8,11 @@ consulta usan los datos de _BaseConsultaTests.
 
 from datetime import timedelta
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.db import connection
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
@@ -20,8 +23,15 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
+from api.limites import LimiteSesion
 from api.permisos import AccesoEmpresa
-from calculos.servicios import MONTOS_PERIODO, calcular_recta, proyectar, serie_total
+from calculos.servicios import (
+    MONTOS_PERIODO,
+    calcular_r2,
+    calcular_recta,
+    proyectar,
+    serie_total,
+)
 from core.models import (
     Empresa,
     PerfilUsuario,
@@ -37,13 +47,18 @@ from core.servicios import (
     crear_categoria,
     crear_empresa,
     crear_producto,
+    editar_periodo,
     guardar_descuentos,
+    guardar_disponibilidad,
     guardar_participacion_manual,
     guardar_porcentaje_contado,
     guardar_precios,
     guardar_proyeccion,
+    marcar_clave_temporal,
     obtener_historial,
     presupuesto_principal,
+    texto_r2,
+    tiene_clave_temporal,
 )
 
 CLAVE = "Clave-de-prueba-2026"
@@ -107,11 +122,22 @@ class _BaseApiTests(TestCase):
     def setUpTestData(cls):
         cls.usuario = crear_usuario()
 
+    def setUp(self):
+        # El límite de intentos se guarda en la memoria, que no se vacía entre pruebas.
+        cache.clear()
+
     def iniciar(self, username="gerente", password=CLAVE):
         return self.client.post(reverse("sesion"), {"username": username, "password": password})
 
     def renovar(self, refresh):
         return self.client.post(reverse("sesion_renovar"), {"refresh": refresh})
+
+    def crear_clave(self, username="gerente", password=CLAVE, nueva="Mi-propia-clave-2026"):
+        """Cambia la temporal (password) por la nueva. Un dato en None no se envía."""
+        datos = {"username": username, "password": password, "nueva": nueva}
+        return self.client.post(
+            reverse("sesion_clave"), {campo: valor for campo, valor in datos.items() if valor is not None}
+        )
 
     def consultar(self, access=None):
         cabeceras = {"Authorization": f"Bearer {access}"} if access else {}
@@ -124,6 +150,7 @@ class InicioSesionTests(_BaseApiTests):
     def test_rutas_de_la_seccion_7(self):
         self.assertEqual(reverse("sesion"), "/api/sesion/")
         self.assertEqual(reverse("sesion_renovar"), "/api/sesion/renovar/")
+        self.assertEqual(reverse("sesion_clave"), "/api/sesion/clave/")
 
     def test_credenciales_validas_devuelven_los_dos_tokens(self):
         respuesta = self.iniciar()
@@ -153,6 +180,17 @@ class InicioSesionTests(_BaseApiTests):
         self.assertEqual(respuesta.status_code, 401)
         self.assertIn("detail", respuesta.json())
         self.assertNotIn("access", respuesta.json())
+
+    def test_los_espacios_de_la_contrasena_cuentan_como_en_la_web(self):
+        """F-R1: la API los recortaba y daba 401 con la contraseña correcta."""
+        for clave in (f" {CLAVE}", f"{CLAVE} "):
+            with self.subTest(clave=clave):
+                self.usuario.set_password(clave)
+                self.usuario.save()
+                web = self.client.post(reverse("login"), {"username": "gerente", "password": clave})
+                self.assertEqual(web.status_code, 302)
+                self.assertEqual(self.iniciar(password=clave).status_code, 200)
+                self.assertEqual(self.iniciar(password=CLAVE).status_code, 401)
 
     def test_usuario_desactivado_no_puede_entrar(self):
         crear_usuario("inactivo", is_active=False)
@@ -301,7 +339,7 @@ class AccesoEmpresaTests(_BaseApiTests):
 class ClaveTemporalTests(_BaseApiTests):
     """CP-26, parte de la app: con contraseña temporal no se entregan tokens."""
 
-    AVISO = "Cambia tu contraseña en la web antes de usar la app."
+    AVISO = "Tu contraseña es temporal: crea la tuya para entrar."
     CLAVE_NUEVA = "Otra-clave-propia-2026"
 
     def marcar_temporal(self):
@@ -338,6 +376,242 @@ class ClaveTemporalTests(_BaseApiTests):
         self.assertEqual(con_nueva.status_code, 200)
         self.assertEqual(set(con_nueva.json()), {"access", "refresh"})
         self.assertEqual(self.iniciar("gerente_nuevo").status_code, 401)
+
+    def test_gerente_nuevo_crea_la_clave_en_la_app_y_entra(self):
+        agregar_gerente("gerente_nuevo", CLAVE, Empresa.objects.create(nombre="Empresa del gerente nuevo"))
+        primero = self.iniciar("gerente_nuevo")
+        self.assertEqual(primero.status_code, 403)
+        self.assertEqual(primero.json(), {"detail": self.AVISO})
+
+        creada = self.crear_clave("gerente_nuevo", nueva=self.CLAVE_NUEVA)
+        self.assertEqual(creada.status_code, 200)
+        self.assertEqual(set(creada.json()), {"access", "refresh"})
+        self.assertEqual(self.iniciar("gerente_nuevo", self.CLAVE_NUEVA).status_code, 200)
+        self.assertEqual(self.iniciar("gerente_nuevo").status_code, 401)
+
+
+class CrearClaveTests(_BaseApiTests):
+    """HU-35 (TI-35.1): el usuario cambia la contraseña temporal por la suya y recibe los tokens."""
+
+    NUEVA = "Mi-propia-clave-2026"
+
+    def setUp(self):
+        super().setUp()
+        marcar_clave_temporal(self.usuario, True)
+
+    def comprobar_rechazo(self, respuesta, codigo):
+        """Con un error no hay tokens y la contraseña temporal sigue activa."""
+        self.assertEqual(respuesta.status_code, codigo)
+        self.assertFalse({"access", "refresh"} & set(respuesta.json()))
+        guardado = get_user_model().objects.get(pk=self.usuario.pk)
+        self.assertEqual(guardado.password, self.usuario.password)
+        self.assertTrue(tiene_clave_temporal(guardado))
+
+    def test_cp_30(self):
+        asignar_empresa(self.usuario, Empresa.objects.create(nombre="Empresa del gerente"))
+        for nueva, motivo in (
+            ("abc12", "La contraseña es demasiado corta. Debe contener por lo menos 8 caracteres."),
+            (CLAVE, "La contraseña nueva no puede ser igual a la temporal."),
+        ):
+            with self.subTest(nueva=nueva):
+                respuesta = self.crear_clave(nueva=nueva)
+                self.comprobar_rechazo(respuesta, 400)
+                self.assertEqual(respuesta.json(), {"nueva": [motivo]})
+
+        valida = self.crear_clave(nueva=self.NUEVA)
+        self.assertEqual(valida.status_code, 200)
+        tokens = valida.json()
+        self.assertEqual(set(tokens), {"access", "refresh"})
+        # Los dos sirven: con uno se abre "Mis empresas" y con el otro se renueva la sesión.
+        empresas = self.client.get(
+            reverse("api_empresas"), headers={"Authorization": f"Bearer {tokens['access']}"}
+        )
+        self.assertEqual([empresa["nombre"] for empresa in empresas.json()], ["Empresa del gerente"])
+        self.assertEqual(self.renovar(tokens["refresh"]).status_code, 200)
+
+        # La temporal ya no sirve, ni para entrar ni para cambiarla otra vez.
+        self.assertEqual(self.iniciar().status_code, 401)
+        self.assertEqual(self.crear_clave().status_code, 401)
+        self.assertEqual(self.iniciar(password=self.NUEVA).status_code, 200)
+
+    def test_dice_todos_los_motivos_a_la_vez(self):
+        respuesta = self.crear_clave(nueva="12345")
+        self.comprobar_rechazo(respuesta, 400)
+        self.assertEqual(respuesta.json(), {"nueva": [
+            "La contraseña es demasiado corta. Debe contener por lo menos 8 caracteres.",
+            "Esta contraseña es demasiado común.",
+            "Esta contraseña es completamente numérica.",
+        ]})
+
+    def test_si_falta_un_dato_responde_400_en_ese_campo(self):
+        for falta in ("username", "password", "nueva"):
+            for vacio in (None, ""):
+                with self.subTest(falta=falta, vacio=vacio):
+                    respuesta = self.crear_clave(**{falta: vacio})
+                    self.comprobar_rechazo(respuesta, 400)
+                    self.assertEqual(set(respuesta.json()), {falta})
+
+    def test_sin_la_temporal_correcta_responde_401_y_no_revisa_la_nueva(self):
+        """Criterio 4."""
+        for datos in ({"password": "otra-clave"}, {"username": "nadie"}):
+            with self.subTest(datos=datos):
+                respuesta = self.crear_clave(nueva="abc", **datos)
+                self.comprobar_rechazo(respuesta, 401)
+                self.assertEqual(set(respuesta.json()), {"detail"})
+        get_user_model().objects.filter(pk=self.usuario.pk).update(is_active=False)
+        self.comprobar_rechazo(self.crear_clave(), 401)
+
+    def test_si_ya_no_es_temporal_responde_403_y_no_la_cambia(self):
+        marcar_clave_temporal(self.usuario, False)
+        for nueva in (self.NUEVA, "abc"):
+            with self.subTest(nueva=nueva):
+                respuesta = self.crear_clave(nueva=nueva)
+                self.assertEqual(respuesta.status_code, 403)
+                self.assertEqual(
+                    respuesta.json(), {"detail": "Tu contraseña ya no es temporal: inicia sesión con ella."}
+                )
+        self.assertEqual(self.iniciar().status_code, 200)
+
+    def test_los_espacios_cuentan_en_la_temporal_y_en_la_nueva(self):
+        """F-R1: igual que al iniciar sesión."""
+        temporal, nueva = f" {CLAVE} ", f" {self.NUEVA} "
+        self.usuario.set_password(temporal)
+        self.usuario.save()
+        self.assertEqual(self.crear_clave(password=CLAVE, nueva=nueva).status_code, 401)
+        self.assertEqual(self.crear_clave(password=temporal, nueva=nueva).status_code, 200)
+        self.assertEqual(self.iniciar(password=self.NUEVA).status_code, 401)
+        self.assertEqual(self.iniciar(password=nueva).status_code, 200)
+
+
+# IT-02 (TI-02.3): límite de intentos.
+
+
+# Un cifrado rápido: aquí se prueban muchos intentos, no cómo se guarda la contraseña.
+@override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
+class LimiteSesionTests(_BaseApiTests):
+    """CP-29: cinco intentos por minuto para cada usuario y dirección, en cada endpoint."""
+
+    RUTAS = ("sesion", "sesion_clave")
+
+    def setUp(self):
+        super().setUp()
+        # El reloj del límite se mueve a mano: ninguna prueba espera un minuto real.
+        parche = patch.object(LimiteSesion, "timer", return_value=1000.0)
+        self.reloj = parche.start()
+        self.addCleanup(parche.stop)
+
+    def intentar(self, ruta="sesion", username="gerente", password="incorrecta", **cabeceras):
+        datos = {"username": username, "password": password, "nueva": "Mi-propia-clave-2026"}
+        return self.client.post(
+            reverse(ruta), datos, content_type="application/json", headers=cabeceras
+        )
+
+    def agotar(self, ruta="sesion", **datos):
+        for numero in range(1, 6):
+            self.assertEqual(self.intentar(ruta, **datos).status_code, 401, f"intento {numero}")
+
+    def test_cp_29(self):
+        for ruta in self.RUTAS:
+            with self.subTest(ruta=ruta):
+                self.reloj.return_value = 1000.0
+                self.agotar(ruta)
+                self.reloj.return_value = 1018.0
+                sexto = self.intentar(ruta)
+                self.assertEqual(sexto.status_code, 429)
+                self.assertEqual(
+                    sexto.json(), {"detail": "Demasiados intentos. Vuelve a intentar en 42 segundos."}
+                )
+                self.assertEqual(sexto.headers["Retry-After"], "42")
+                # Los rechazados no alargan la espera.
+                self.reloj.return_value = 1059.0
+                ultimo = self.intentar(ruta)
+                self.assertEqual(ultimo.status_code, 429)
+                self.assertEqual(
+                    ultimo.json(), {"detail": "Demasiados intentos. Vuelve a intentar en 1 segundo."}
+                )
+                self.reloj.return_value = 1060.0
+                self.assertEqual(self.intentar(ruta).status_code, 401)
+
+    def test_con_la_contrasena_correcta_tampoco_entra_hasta_que_pase_el_minuto(self):
+        self.agotar()
+        respuesta = self.intentar(password=CLAVE)
+        self.assertEqual(respuesta.status_code, 429)
+        self.assertEqual(set(respuesta.json()), {"detail"})
+        self.reloj.return_value = 1060.0
+        self.assertEqual(self.intentar(password=CLAVE).status_code, 200)
+
+    def test_los_intentos_correctos_tambien_cuentan(self):
+        for _ in range(5):
+            self.assertEqual(self.intentar(password=CLAVE).status_code, 200)
+        self.assertEqual(self.intentar(password=CLAVE).status_code, 429)
+
+    def test_las_mayusculas_y_los_espacios_no_evitan_el_limite(self):
+        for nombre in ("gerente", "GERENTE", "Gerente", " gerente", "gerente  "):
+            self.assertEqual(self.intentar(username=nombre).status_code, 401)
+        self.assertEqual(self.intentar(username="gerentE ").status_code, 429)
+
+    def test_otro_usuario_otra_direccion_y_el_otro_endpoint_llevan_su_cuenta(self):
+        casa = {"CF-Connecting-IP": "203.0.113.5"}
+        self.agotar(**casa)
+        self.assertEqual(self.intentar(**casa).status_code, 429)
+        self.assertEqual(self.intentar(username="otro", **casa).status_code, 401)
+        self.assertEqual(self.intentar(**{"CF-Connecting-IP": "203.0.113.6"}).status_code, 401)
+        self.assertEqual(self.intentar("sesion_clave", **casa).status_code, 401)
+
+    def test_cambiar_x_forwarded_for_no_evita_el_limite(self):
+        """Ese encabezado lo puede escribir el cliente."""
+        for conocida in ({}, {"CF-Connecting-IP": "203.0.113.5"}):
+            with self.subTest(conocida=conocida):
+                codigos = [
+                    self.intentar(**conocida, **{"X-Forwarded-For": f"198.51.100.{n}"}).status_code
+                    for n in range(6)
+                ]
+                self.assertEqual(codigos, [401] * 5 + [429])
+
+    def test_sin_el_encabezado_usa_la_direccion_de_la_conexion(self):
+        datos = {"username": "gerente", "password": "incorrecta"}
+        codigos = [
+            self.client.post(reverse("sesion"), datos, REMOTE_ADDR=direccion).status_code
+            for direccion in ["192.0.2.1"] * 6 + ["192.0.2.2"]
+        ]
+        self.assertEqual(codigos, [401] * 5 + [429, 401])
+
+    def test_un_usuario_que_no_sirve_responde_400_en_ese_campo(self):
+        """Vacío, que no es texto o con caracteres que la base no acepta: nunca un 500."""
+        malos = ("", "   ", None, True, [], ["gerente"], {}, {"a": 1}, "ger\x00ente", "ger\ud800ente")
+        for ruta in self.RUTAS:
+            for malo in malos:
+                with self.subTest(ruta=ruta, malo=malo):
+                    respuesta = self.intentar(ruta, username=malo)
+                    self.assertEqual(respuesta.status_code, 400)
+                    self.assertEqual(set(respuesta.json()), {"username"})
+
+    def test_un_usuario_muy_largo_o_un_numero_responde_401_y_tiene_limite(self):
+        for ruta in self.RUTAS:
+            for nombre in ("a" * 151, "ñ" * 100_000, 12345, 1.5):
+                with self.subTest(ruta=ruta, nombre=str(nombre)[:10]):
+                    self.agotar(ruta, username=nombre)
+                    self.assertEqual(self.intentar(ruta, username=nombre).status_code, 429)
+
+    def test_un_cuerpo_que_no_es_un_objeto_responde_400(self):
+        for ruta in self.RUTAS:
+            for cuerpo in ("[]", '["gerente"]', '"gerente"', "5", "null", "{mal", ""):
+                with self.subTest(ruta=ruta, cuerpo=cuerpo):
+                    respuesta = self.client.post(
+                        reverse(ruta), cuerpo, content_type="application/json"
+                    )
+                    self.assertEqual(respuesta.status_code, 400)
+
+    def test_el_inicio_de_sesion_de_la_web_no_tiene_este_limite(self):
+        def entrar(clave):
+            return self.client.post(reverse("login"), {"username": "gerente", "password": clave})
+
+        for _ in range(6):
+            self.assertEqual(entrar("incorrecta").status_code, 200)
+        # Los fallos de la web no gastan los intentos de la API, ni al revés.
+        self.agotar()
+        self.assertEqual(self.intentar().status_code, 429)
+        self.assertEqual(entrar(CLAVE).status_code, 302)
 
 
 # HU-19 (TI-19.1): empresas, datos y proyección.
@@ -441,9 +715,26 @@ class _BaseConsultaTests(TestCase):
     def proyectar_empresa(empresa, horizonte):
         """Proyecta como la web, con el historial actual, y devuelve la proyección guardada."""
         presupuesto = presupuesto_principal(empresa)
-        recta = calcular_recta(serie_total(obtener_historial(presupuesto)["lineas"]))
-        valores = proyectar(recta.a, recta.b, recta.n, horizonte)
-        return guardar_proyeccion(presupuesto, recta, valores, None)
+        historial = obtener_historial(presupuesto)
+        y = serie_total(historial["lineas"])
+        recta = calcular_recta(y)
+        resultado_r2 = calcular_r2(y, recta.a, recta.b)
+        valores = proyectar(recta.a, recta.b, recta.n, horizonte, historial["etiquetas"])
+        return guardar_proyeccion(presupuesto, recta, resultado_r2, valores, None)
+
+    def situaciones_r2(self):
+        """Pasa el Caso 1 por las tres situaciones del R² y da lo que toca en cada una.
+
+        Con el R² guardado; con una proyección anterior a HU-11, que no lo tiene;
+        y con todas las ventas iguales (CP-14).
+        """
+        yield {"r2": "0.990712", "confiabilidad": "ALTA"}
+        presupuesto = presupuesto_principal(self.caso_1)
+        presupuesto.proyecciones.update(r2=None, confiabilidad="NO_APLICA")
+        yield {"r2": None, "confiabilidad": None}
+        VentaHistorica.objects.filter(periodo__presupuesto=presupuesto).update(unidades=100)
+        self.proyectar_empresa(self.caso_1, 3)
+        yield {"r2": None, "confiabilidad": "NO_APLICA"}
 
     def pedir(self, ruta, empresa=None, usuario=None):
         """GET con token. empresa: una Empresa, un id, o None si la ruta no lleva empresa."""
@@ -598,7 +889,7 @@ class DatosEmpresaTests(_BaseConsultaTests):
 
 
 class ProyeccionEmpresaTests(_BaseConsultaTests):
-    """GET /api/empresas/<id>/proyeccion/ (criterios 1 y 2; CP-01 sin R² y CP-03)."""
+    """GET /api/empresas/<id>/proyeccion/ (criterios 1 y 2; CP-01 a CP-03, CP-14, CP-31 y CP-35)."""
 
     def test_caso_1(self):
         self.assertEqual(reverse("api_proyeccion", args=[1]), "/api/empresas/1/proyeccion/")
@@ -619,16 +910,23 @@ class ProyeccionEmpresaTests(_BaseConsultaTests):
             "a": "760.00000000",
             "b": "80.00000000",
             "ecuacion": "Y = 760,0000 + 80,0000X",
-            "r2": None,
-            "confiabilidad": None,
-            "pendiente_recalculo": None,
+            "r2": "0.990712",
+            "confiabilidad": "ALTA",
+            "pendiente_recalculo": False,
             "horizonte": 3,
             "periodos": [
-                {"numero": 6, "etiqueta": "Periodo 6", "unidades": 1240},
-                {"numero": 7, "etiqueta": "Periodo 7", "unidades": 1320},
-                {"numero": 8, "etiqueta": "Periodo 8", "unidades": 1400},
+                {"numero": 6, "etiqueta": "Junio", "unidades": 1240},
+                {"numero": 7, "etiqueta": "Julio", "unidades": 1320},
+                {"numero": 8, "etiqueta": "Agosto", "unidades": 1400},
             ],
             "total_unidades": 3960,
+            "tendencia": [
+                {"numero": 1, "etiqueta": "Enero", "unidades": 850, "tendencia": 840},
+                {"numero": 2, "etiqueta": "Febrero", "unidades": 920, "tendencia": 920},
+                {"numero": 3, "etiqueta": "Marzo", "unidades": 980, "tendencia": 1000},
+                {"numero": 4, "etiqueta": "Abril", "unidades": 1080, "tendencia": 1080},
+                {"numero": 5, "etiqueta": "Mayo", "unidades": 1170, "tendencia": 1160},
+            ],
         })
 
     def test_caso_2(self):
@@ -639,8 +937,36 @@ class ProyeccionEmpresaTests(_BaseConsultaTests):
         )
         self.assertEqual((datos["a"], datos["b"]), ("195.46666667", "14.34285714"))
         self.assertEqual(datos["ecuacion"], "Y = 195,4667 + 14,3429X")
-        self.assertEqual([p["unidades"] for p in datos["periodos"]], [296, 310, 325, 339])
+        self.assertEqual(
+            [(p["etiqueta"], p["unidades"]) for p in datos["periodos"]],
+            [("T7", 296), ("T8", 310), ("T9", 325), ("T10", 339)],
+        )
         self.assertEqual((datos["horizonte"], datos["total_unidades"]), (4, 1270))
+        self.assertEqual((datos["r2"], datos["confiabilidad"]), ("0.958142", "ALTA"))
+        self.assertEqual(
+            [periodo["tendencia"] for periodo in datos["tendencia"]],
+            [210, 224, 238, 253, 267, 282],
+        )
+
+    def test_r2_y_confiabilidad_segun_lo_guardado(self):
+        for esperado in self.situaciones_r2():
+            with self.subTest(esperado=esperado):
+                datos = self.pedir("api_proyeccion", self.caso_1).json()
+                self.assertEqual({campo: datos[campo] for campo in esperado}, esperado)
+
+    def test_la_tendencia_lleva_las_ventas_de_hoy_como_datos(self):
+        """Editar una venta cambia las unidades, no lo que marca la recta guardada."""
+        ventas = VentaHistorica.objects.filter(periodo__numero=1)
+        for empresa, marca in ((self.caso_1, 840), (self.caso_2, 210)):
+            with self.subTest(empresa=empresa.nombre):
+                ventas.filter(periodo__presupuesto__empresa=empresa).update(unidades=5)
+                historial = self.pedir("api_datos", empresa).json()["historial"]
+                tendencia = self.pedir("api_proyeccion", empresa).json()["tendencia"]
+                self.assertEqual(
+                    [(p["numero"], p["etiqueta"], p["unidades"]) for p in tendencia],
+                    [(p["numero"], p["etiqueta"], p["total_unidades"]) for p in historial],
+                )
+                self.assertEqual((tendencia[0]["unidades"], tendencia[0]["tendencia"]), (15, marca))
 
     def test_la_ecuacion_es_la_de_la_web(self):
         contador = crear_usuario("contador", Rol.CONTADOR)
@@ -657,15 +983,6 @@ class ProyeccionEmpresaTests(_BaseConsultaTests):
         self.proyectar_empresa(self.caso_1, 1)
         datos = self.pedir("api_proyeccion", self.caso_1).json()
         self.assertEqual((datos["horizonte"], datos["total_unidades"]), (1, 1240))
-
-    def test_no_entrega_la_confiabilidad_ni_la_marca_guardadas(self):
-        presupuesto = presupuesto_principal(self.caso_1)
-        presupuesto.pendiente_recalculo = True
-        presupuesto.save()
-        presupuesto.proyecciones.update(r2=Decimal("0.990700"), confiabilidad="ALTA")
-        datos = self.pedir("api_proyeccion", self.caso_1).json()
-        for campo in ("r2", "confiabilidad", "pendiente_recalculo"):
-            self.assertIsNone(datos[campo], campo)
 
     def test_acceso_y_sin_proyeccion(self):
         self.comprobar_acceso("api_proyeccion")
@@ -737,6 +1054,13 @@ class _BasePresupuestoTests(_BaseConsultaTests):
         self.proyectar_empresa(self.caso_1, 3)
         yield "Falta el porcentaje manual de «Gorras»."
 
+    def comprobar_sin_disponibilidad(self):
+        """HU-28: la disponibilidad se ve solo en la web; la respuesta no cambia."""
+        antes = self.consultar(self.caso_1)
+        guardar_disponibilidad(presupuesto_principal(self.caso_1), {6: 1300, 7: 1300, 8: 1300})
+        self.assertEqual(self.consultar(self.caso_1), antes)
+        self.assertNotIn("disponibilidad", str(antes))
+
 
 class PresupuestoEmpresaTests(_BasePresupuestoTests):
     """GET /api/empresas/<id>/presupuesto/ (criterios 1 y 2; CP-09, CP-11, CP-12 y CP-20)."""
@@ -744,6 +1068,9 @@ class PresupuestoEmpresaTests(_BasePresupuestoTests):
     ruta = "api_presupuesto"
     LINEAS_1 = [[558, 434, 248], [594, 462, 264], [630, 490, 280]]
     SIN_MONTOS_1 = [[1240, *[None] * 5], [1320, *[None] * 5], [1400, *[None] * 5]]
+
+    def test_la_disponibilidad_no_sale(self):
+        self.comprobar_sin_disponibilidad()
 
     def comprobar_periodos(self, datos, unidades, totales):
         """unidades: las de cada línea, por periodo. totales: unidades y montos del periodo."""
@@ -763,7 +1090,7 @@ class PresupuestoEmpresaTests(_BasePresupuestoTests):
         periodos = datos.pop("periodos")
         self.assertEqual(datos, {
             "empresa_id": self.caso_1.pk,
-            "pendiente_recalculo": None,
+            "pendiente_recalculo": False,
             "porcentaje_contado": "60.00",
             "lineas_sin_precio": [],
             "mensaje": None,
@@ -772,7 +1099,7 @@ class PresupuestoEmpresaTests(_BasePresupuestoTests):
         damas, caballeros, ninos = (categoria for categoria, _ in self.claves_1.values())
         self.assertEqual(periodos[1], {
             "numero": 7,
-            "etiqueta": "Periodo 7",
+            "etiqueta": "Julio",
             "lineas": [
                 {"categoria_id": damas, "categoria": "Damas", "producto_id": None,
                  "producto": None, "participacion": "0.4500", "unidades": 594,
@@ -867,10 +1194,13 @@ class PresupuestoEmpresaTests(_BasePresupuestoTests):
         self.assertEqual((total["contado"], total["credito"]), ("0.00", "47678.00"))
 
     def test_sin_reparto(self):
-        """Una categoría nueva no cuenta hasta proyectar; después falta su porcentaje."""
+        """Una categoría nueva no cuenta hasta proyectar; después falta su porcentaje.
+
+        Mientras tanto solo cambia la marca pendiente_recalculo (HU-31).
+        """
         completo = self.consultar(self.caso_1)
         crear_categoria(self.caso_1, "Gorras")
-        self.assertEqual(self.consultar(self.caso_1), completo)
+        self.assertEqual(self.consultar(self.caso_1), {**completo, "pendiente_recalculo": True})
         self.proyectar_empresa(self.caso_1, 3)
         datos = self.consultar(self.caso_1)
         self.assertEqual(datos["lineas_sin_precio"], [])
@@ -893,12 +1223,21 @@ class PresupuestoEmpresaTests(_BasePresupuestoTests):
         for empresa in (self.caso_1, self.caso_2):
             periodos = self.consultar(empresa)["periodos"]
             proyeccion = self.ver_pantalla("proyeccion_unidades", empresa).context
-            descuentos = self.ver_pantalla("descuentos", empresa).context
+
+            def comparar(monto):
+                """Las filas de la pestaña "Comparar" de "Descuentos", sin su columna del total."""
+                datos = {"empresa": empresa.pk, "vista": "comparar", "monto": monto}
+                contexto = self.client.get(reverse("descuentos"), datos).context
+                return [
+                    {**fila, "montos": fila["montos"][:-1]}
+                    for grupo in contexto["grupos"] for fila in (grupo["productos"] or [grupo])
+                ]
+
             for campo, filas in (
                 ("unidades", proyeccion["distribucion"]),
                 ("ventas_brutas", proyeccion["ventas_brutas"]),
-                ("descuento", descuentos["filas_descuentos"]),
-                ("ventas_netas", descuentos["filas_netas"]),
+                ("descuento", comparar("descuento")),
+                ("ventas_netas", comparar("netas")),
             ):
                 # La web agrega el subtotal de las categorías con productos; la API no.
                 filas = [
@@ -930,6 +1269,9 @@ class ResumenEmpresaTests(_BasePresupuestoTests):
 
     ruta = "api_resumen"
 
+    def test_la_disponibilidad_no_sale(self):
+        self.comprobar_sin_disponibilidad()
+
     def test_caso_1(self):
         self.assertEqual(reverse("api_resumen", args=[1]), "/api/empresas/1/resumen/")
         datos = self.consultar(self.caso_1)
@@ -937,19 +1279,19 @@ class ResumenEmpresaTests(_BasePresupuestoTests):
         self.assertEqual(datos, {
             "empresa_id": self.caso_1.pk,
             "ecuacion": "Y = 760,0000 + 80,0000X",
-            "r2": None,
-            "confiabilidad": None,
-            "pendiente_recalculo": None,
+            "r2": "0.990712",
+            "confiabilidad": "ALTA",
+            "pendiente_recalculo": False,
             "lineas_sin_precio": [],
             "mensaje": None,
             "periodos": [
-                {"numero": 6, "etiqueta": "Periodo 6", "unidades": 1240,
+                {"numero": 6, "etiqueta": "Junio", "unidades": 1240,
                  "ventas_brutas": "47678.00", "descuento": "0.00", "ventas_netas": "47678.00",
                  "contado": "28606.80", "credito": "19071.20"},
-                {"numero": 7, "etiqueta": "Periodo 7", "unidades": 1320,
+                {"numero": 7, "etiqueta": "Julio", "unidades": 1320,
                  "ventas_brutas": "50754.00", "descuento": "1128.60", "ventas_netas": "49625.40",
                  "contado": "29775.24", "credito": "19850.16"},
-                {"numero": 8, "etiqueta": "Periodo 8", "unidades": 1400,
+                {"numero": 8, "etiqueta": "Agosto", "unidades": 1400,
                  "ventas_brutas": "53830.00", "descuento": "1117.20", "ventas_netas": "52712.80",
                  "contado": "31627.68", "credito": "21085.12"},
             ],
@@ -1062,6 +1404,23 @@ class ResumenEmpresaTests(_BasePresupuestoTests):
                     [control["cumple"] for control in pantalla["controles"]],
                 )
 
+    def test_el_mismo_r2_y_nivel_que_las_dos_pantallas(self):
+        """"Proyección" lo calcula en el momento; "Resumen" y la API leen el guardado."""
+        for empresa in (self.caso_1, self.caso_2):
+            datos = self.consultar(empresa)
+            esperado = (texto_r2(Decimal(datos["r2"])), datos["confiabilidad"])
+            for nombre in ("proyeccion", "resumen"):
+                with self.subTest(empresa=empresa.nombre, pantalla=nombre):
+                    seccion = self.ver_pantalla(nombre, empresa).context["confiabilidad"]
+                    self.assertEqual((seccion["r2"], seccion["nivel"]), esperado)
+
+    def test_r2_y_confiabilidad_son_los_de_proyeccion(self):
+        for esperado in self.situaciones_r2():
+            for ruta in (self.ruta, "api_proyeccion"):
+                with self.subTest(esperado=esperado, ruta=ruta):
+                    datos = self.pedir(ruta, self.caso_1).json()
+                    self.assertEqual({campo: datos[campo] for campo in esperado}, esperado)
+
     def test_el_mensaje_es_el_de_la_pantalla(self):
         """La API y la plantilla tienen cada una su texto: si uno cambia, esta prueba falla."""
         for mensaje in self.faltantes():
@@ -1072,19 +1431,51 @@ class ResumenEmpresaTests(_BasePresupuestoTests):
                 for frase in mensaje.split(". "):
                     self.assertContains(pantalla, frase)
 
-    def test_no_entrega_la_confiabilidad_ni_la_marca_guardadas(self):
-        presupuesto = presupuesto_principal(self.caso_1)
-        presupuesto.pendiente_recalculo = True
-        presupuesto.save()
-        presupuesto.proyecciones.update(r2=Decimal("0.990700"), confiabilidad="ALTA")
-        datos = self.consultar(self.caso_1)
-        for campo in ("r2", "confiabilidad", "pendiente_recalculo"):
-            self.assertIsNone(datos[campo], campo)
-        self.assertIsNone(self.pedir("api_presupuesto", self.caso_1).json()["pendiente_recalculo"])
-
     def test_acceso_y_sin_proyeccion(self):
         self.comprobar_acceso(self.ruta)
         self.comprobar_sin_proyeccion(self.ruta)
+
+
+# HU-31 (TI-31.1): proyección pendiente de recalcular.
+
+
+class PendienteRecalculoTests(_BaseConsultaTests):
+    """pendiente_recalculo en proyeccion/, presupuesto/ y resumen/ (CP-27)."""
+
+    RUTAS = ("api_proyeccion", "api_presupuesto", "api_resumen")
+
+    def consultar(self):
+        """Lo que responde cada ruta para el Caso 1."""
+        return {ruta: self.pedir(ruta, self.caso_1).json() for ruta in self.RUTAS}
+
+    def marcas(self):
+        return [datos["pendiente_recalculo"] for datos in self.consultar().values()]
+
+    def test_cp_27(self):
+        antes = self.consultar()
+        self.assertEqual(self.marcas(), [False] * 3)
+
+        mayo = presupuesto_principal(self.caso_1).periodos_historicos.get(numero=5)
+        ventas = {"Damas": 540, "Caballeros": 420, "Niños": 240}
+        editar_periodo(
+            mayo, mayo.etiqueta, {self.claves_1[linea]: v for linea, v in ventas.items()}
+        )
+        # Lo demás es el último resultado; tendencia lleva las ventas de hoy (HU-11).
+        esperado = {ruta: {**datos, "pendiente_recalculo": True} for ruta, datos in antes.items()}
+        *otros, ultimo = antes["api_proyeccion"]["tendencia"]
+        esperado["api_proyeccion"]["tendencia"] = [*otros, {**ultimo, "unidades": 1200}]
+        self.assertEqual(self.consultar(), esperado)
+
+        self.proyectar_empresa(self.caso_1, 3)
+        self.assertEqual(self.marcas(), [False] * 3)
+        datos = self.consultar()["api_proyeccion"]
+        self.assertEqual((datos["a"], datos["b"]), ("748.00000000", "86.00000000"))
+        self.assertEqual([p["unidades"] for p in datos["periodos"]], [1264, 1350, 1436])
+        self.assertEqual(datos["total_unidades"], 4050)
+
+    def test_una_categoria_nueva_tambien_la_deja_pendiente(self):
+        crear_categoria(self.caso_1, "Gorras")
+        self.assertEqual(self.marcas(), [True] * 3)
 
 
 # HU-19 (TI-19.3): página de documentación.
@@ -1093,7 +1484,7 @@ class ResumenEmpresaTests(_BasePresupuestoTests):
 class DocumentacionTests(SimpleTestCase):
     """Criterio 3: los endpoints están documentados en una página navegable."""
 
-    SESION = ["/api/sesion/", "/api/sesion/renovar/"]
+    SESION = ["/api/sesion/", "/api/sesion/renovar/", "/api/sesion/clave/"]
     CONSULTA = [
         "/api/empresas/",
         "/api/empresas/{empresa_id}/datos/",
@@ -1114,7 +1505,7 @@ class DocumentacionTests(SimpleTestCase):
         self.assertContains(respuesta, "API de Predicont")
         self.assertContains(respuesta, "/api/docs/esquema/")
 
-    def test_documenta_los_siete_endpoints_con_su_metodo_y_descripcion(self):
+    def test_documenta_los_ocho_endpoints_con_su_metodo_y_descripcion(self):
         rutas = self.esquema()["paths"]
         esperado = {ruta: ["post"] for ruta in self.SESION}
         esperado.update({ruta: ["get"] for ruta in self.CONSULTA})
@@ -1125,7 +1516,7 @@ class DocumentacionTests(SimpleTestCase):
                     self.assertTrue(operacion["description"])
                     self.assertIn("application/json", operacion["responses"]["200"]["content"])
 
-    def test_los_dos_de_sesion_documentan_los_tokens_que_entregan(self):
+    def test_los_tres_de_sesion_documentan_los_tokens_que_entregan(self):
         esquema = self.esquema()
         for ruta in self.SESION:
             with self.subTest(ruta=ruta):
@@ -1135,6 +1526,39 @@ class DocumentacionTests(SimpleTestCase):
                 # Los writeOnly solo se envían: la página no los muestra en la respuesta.
                 entrega = {nombre for nombre, campo in campos.items() if not campo.get("writeOnly")}
                 self.assertEqual(entrega, {"access", "refresh"})
+
+    def test_cambiar_la_contrasena_temporal_muestra_lo_que_recibe_y_no_pide_token(self):
+        """HU-35 (TI-35.1)."""
+        esquema = self.esquema()
+        operacion = esquema["paths"]["/api/sesion/clave/"]["post"]
+        componente = operacion["requestBody"]["content"]["application/json"]["schema"]["$ref"].split("/")[-1]
+        campos = esquema["components"]["schemas"][componente]["properties"]
+        recibe = {nombre for nombre, campo in campos.items() if not campo.get("readOnly")}
+        self.assertEqual(recibe, {"username", "password", "nueva"})
+        self.assertNotIn("security", operacion)
+
+    def test_los_dos_con_limite_lo_dicen_en_su_descripcion(self):
+        """IT-02 (TI-02.3)."""
+        rutas = self.esquema()["paths"]
+        for ruta in ("/api/sesion/", "/api/sesion/clave/"):
+            with self.subTest(ruta=ruta):
+                self.assertIn("429", rutas[ruta]["post"]["description"])
+
+    def test_la_descripcion_general_nombra_lo_unico_que_se_puede_cambiar(self):
+        descripcion = self.esquema()["info"]["description"]
+        self.assertIn("/api/sesion/clave/", descripcion)
+        self.assertNotIn("solo de lectura", descripcion)
+
+    def test_pendiente_recalculo_es_true_o_false_y_dice_que_significa(self):
+        """HU-31 (TI-31.1)."""
+        esquema = self.esquema()
+        for nombre in ("Proyeccion", "Presupuesto", "Resumen"):
+            with self.subTest(respuesta=nombre):
+                campo = esquema["components"]["schemas"][nombre]["properties"]["pendiente_recalculo"]
+                self.assertEqual(campo["type"], "boolean")
+                self.assertNotIn("nullable", campo)
+                ruta = f"/api/empresas/{{empresa_id}}/{nombre.lower()}/"
+                self.assertIn("pendiente_recalculo", esquema["paths"][ruta]["get"]["description"])
 
     def test_las_consultas_indican_que_piden_token(self):
         esquema = self.esquema()

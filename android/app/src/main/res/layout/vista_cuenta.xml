@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- El contenido de "Ver cómo se calculó": la ecuación, o qué parte es lo elegido, y la cuenta del periodo. Si el
+     periodo ya se vendió, en lugar de la cuenta va por qué no la lleva. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingTop="12dp"
+    android:paddingBottom="14dp">
+
+    <TextView
+        android:id="@+id/parte_titulo"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="@color/texto_ayuda"
+        android:textSize="14sp"
+        tools:text="@string/graficos_cuenta_ecuacion" />
+
+    <TextView
+        android:id="@+id/parte_valor"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="@color/texto"
+        android:textSize="17sp"
+        app:fontFamily="@font/bricolage_seminegrita"
+        tools:text="Y = 0,0000 + 0,0000X" />
+
+    <TextView
+        android:id="@+id/parte_nota"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:textColor="@color/texto_ayuda"
+        android:textSize="14sp"
+        tools:text="@string/graficos_cuenta_x_periodo" />
+
+    <TextView
+        android:id="@+id/periodo_titulo"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:textColor="@color/texto_ayuda"
+        android:textSize="14sp"
+        tools:text="@string/graficos_cuenta_x" />
+
+    <TextView
+        android:id="@+id/periodo_valor"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="@color/texto"
+        android:textSize="17sp"
+        app:fontFamily="@font/bricolage_seminegrita"
+        tools:text="@string/graficos_cuenta_recta" />
+
+    <TextView
+        android:id="@+id/periodo_nota"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:textColor="@color/texto_ayuda"
+        android:textSize="14sp"
+        tools:text="@string/graficos_cuenta_son" />
+
+    <TextView
+        android:id="@+id/vendido"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:textColor="@color/texto"
+        android:textSize="15sp"
+        tools:text="@string/graficos_cuenta_vendido_periodo" />
+</LinearLayout>

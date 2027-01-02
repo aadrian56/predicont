@@ -1,0 +1,26 @@
+[
+  {
+    "id": 1,
+    "nombre": "Caso 1 - Calzados Andinos",
+    "unidad_medida": "pares",
+    "moneda": "USD",
+    "tipo_periodo": "MENSUAL",
+    "tiene_proyeccion": true
+  },
+  {
+    "id": 2,
+    "nombre": "Caso 2 - Distribuidora",
+    "unidad_medida": "unidades",
+    "moneda": "USD",
+    "tipo_periodo": "TRIMESTRAL",
+    "tiene_proyeccion": true
+  },
+  {
+    "id": 3,
+    "nombre": "Caso 3 - Empresa de la guia",
+    "unidad_medida": "unidades",
+    "moneda": "USD",
+    "tipo_periodo": "TRIMESTRAL",
+    "tiene_proyeccion": false
+  }
+]

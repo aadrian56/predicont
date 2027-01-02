@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- El color de una categoría y su nombre, arriba de las barras. -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:drawablePadding="6dp"
+    android:ellipsize="end"
+    android:gravity="center_vertical"
+    android:maxWidth="180dp"
+    android:maxLines="1"
+    android:textColor="@color/texto"
+    android:textSize="14sp"
+    tools:text="Una categoría" />

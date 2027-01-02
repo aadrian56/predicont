@@ -1,0 +1,91 @@
+{% comment %}
+Comparar con otros valores (HU-34, TI-34.2): los valores de referencia de a y b, y su proyección al lado de la oficial.
+"referencia" sale de _datos_referencia (web/views.py). Solo se incluye con proyección vigente.
+"referencia_guardada" es el texto que sale una vez, después de guardar.
+{% endcomment %}
+<section id="comparar" class="cuadro-historial cuadro-comparar" aria-labelledby="titulo-comparar">
+    {# En pantallas anchas, las casillas van a la izquierda y la tabla a la derecha (F-A21). #}
+    <div>
+    <h2 id="titulo-comparar">Comparar con otros valores</h2>
+    <p>Es solo para comparar. No cambia la proyección oficial ni el presupuesto.</p>
+
+    {% if referencia_guardada %}
+        <div class="aviso aviso-exito" role="status">{{ referencia_guardada }}</div>
+    {% endif %}
+
+    {# Con su dirección: sin ella conserva #comparar, y con un error el cursor no llega a la casilla. #}
+    <form method="post" action="{{ request.get_full_path }}" novalidate>
+        {% csrf_token %}
+        <table class="tabla tabla-valores">
+            <thead>
+                <tr>
+                    <td></td>
+                    {% for campo in referencia.form %}<th scope="col">{{ campo.label }}</th>{% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <th scope="row">Oficial</th>
+                    <td>{{ referencia.a_oficial }}</td>
+                    <td>{{ referencia.b_oficial }}</td>
+                </tr>
+                <tr>
+                    <th scope="row">Tus valores</th>
+                    {% for campo in referencia.form %}<td>{{ campo }}</td>{% endfor %}
+                </tr>
+            </tbody>
+        </table>
+        {# Los errores van a todo el ancho. Django une cada casilla con el suyo por el id (aria-describedby). #}
+        {% for error in referencia.form.non_field_errors %}<small class="error-campo" id="{{ referencia.form.ID_ERROR_COMUN }}">{{ error }}</small>{% endfor %}
+        {% for campo in referencia.form %}{% if campo.errors %}<small class="error-campo" id="{{ campo.id_for_label }}_error">{{ campo.label }}: {{ campo.errors|join:" " }}</small>{% endif %}{% endfor %}
+        <button type="submit" name="accion" value="guardar_referencia" class="boton boton-secundario">Comparar</button>
+        {% if referencia.hay_guardados %}<small class="ayuda-campo">Para quitar la comparación, vacía las dos casillas y presiona "Comparar".</small>{% endif %}
+    </form>
+    </div>
+
+    <div>
+    {% if referencia.filas %}
+        {% if referencia.negativos %}
+            <div class="aviso aviso-advertencia" role="status">
+                <span class="aviso-icono" aria-hidden="true">!</span>
+                <div>
+                    <strong>Con tus valores salen negativos: {{ referencia.negativos }}.</strong>
+                    Así la proyección no sería válida. La oficial no cambia.
+                </div>
+            </div>
+        {% endif %}
+        <div class="deslizable" tabindex="0" role="group" aria-label="Comparación por {{ palabras.uno }}">
+            <table class="tabla tabla-historial tabla-calculo{% if muchos_periodos %} tabla-baja{% endif %}">
+                <thead>
+                    <tr>
+                        <th scope="col">{{ palabras.uno|capfirst }}</th>
+                        <th scope="col" class="celda-numero">Oficial</th>
+                        <th scope="col" class="celda-numero">Con tus valores</th>
+                        <th scope="col" class="celda-numero">Diferencia</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for fila in referencia.filas %}
+                        <tr>
+                            <th scope="row">{{ fila.etiqueta }}</th>
+                            <td class="celda-numero">{{ fila.oficial }}</td>
+                            <td class="celda-numero">{{ fila.referencia }}</td>
+                            <td class="celda-numero">{{ fila.diferencia }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <th scope="row">Total</th>
+                        <td class="celda-numero">{{ referencia.total_oficial }}</td>
+                        <td class="celda-numero">{{ referencia.total_referencia }}</td>
+                        <td class="celda-numero">{{ referencia.total_diferencia }}</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    {% else %}
+        <p>Escribe los dos valores y presiona "Comparar" para ver la diferencia de cada {{ palabras.uno }}.</p>
+    {% endif %}
+    </div>
+</section>

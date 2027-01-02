@@ -1,0 +1,156 @@
+{
+  "empresa": {
+    "id": 1,
+    "nombre": "Caso 1 - Calzados Andinos",
+    "unidad_medida": "pares",
+    "moneda": "USD",
+    "tipo_periodo": "MENSUAL"
+  },
+  "categorias": [
+    {
+      "id": 1,
+      "nombre": "Damas",
+      "precio": "38.00",
+      "productos": []
+    },
+    {
+      "id": 2,
+      "nombre": "Caballeros",
+      "precio": "45.00",
+      "productos": []
+    },
+    {
+      "id": 3,
+      "nombre": "Niños",
+      "precio": "28.00",
+      "productos": []
+    }
+  ],
+  "historial": [
+    {
+      "numero": 1,
+      "etiqueta": "Enero",
+      "total_unidades": 850,
+      "lineas": [
+        {
+          "categoria_id": 1,
+          "producto_id": null,
+          "nombre": "Damas",
+          "unidades": 383
+        },
+        {
+          "categoria_id": 2,
+          "producto_id": null,
+          "nombre": "Caballeros",
+          "unidades": 298
+        },
+        {
+          "categoria_id": 3,
+          "producto_id": null,
+          "nombre": "Niños",
+          "unidades": 169
+        }
+      ]
+    },
+    {
+      "numero": 2,
+      "etiqueta": "Febrero",
+      "total_unidades": 920,
+      "lineas": [
+        {
+          "categoria_id": 1,
+          "producto_id": null,
+          "nombre": "Damas",
+          "unidades": 414
+        },
+        {
+          "categoria_id": 2,
+          "producto_id": null,
+          "nombre": "Caballeros",
+          "unidades": 322
+        },
+        {
+          "categoria_id": 3,
+          "producto_id": null,
+          "nombre": "Niños",
+          "unidades": 184
+        }
+      ]
+    },
+    {
+      "numero": 3,
+      "etiqueta": "Marzo",
+      "total_unidades": 980,
+      "lineas": [
+        {
+          "categoria_id": 1,
+          "producto_id": null,
+          "nombre": "Damas",
+          "unidades": 441
+        },
+        {
+          "categoria_id": 2,
+          "producto_id": null,
+          "nombre": "Caballeros",
+          "unidades": 343
+        },
+        {
+          "categoria_id": 3,
+          "producto_id": null,
+          "nombre": "Niños",
+          "unidades": 196
+        }
+      ]
+    },
+    {
+      "numero": 4,
+      "etiqueta": "Abril",
+      "total_unidades": 1080,
+      "lineas": [
+        {
+          "categoria_id": 1,
+          "producto_id": null,
+          "nombre": "Damas",
+          "unidades": 486
+        },
+        {
+          "categoria_id": 2,
+          "producto_id": null,
+          "nombre": "Caballeros",
+          "unidades": 378
+        },
+        {
+          "categoria_id": 3,
+          "producto_id": null,
+          "nombre": "Niños",
+          "unidades": 216
+        }
+      ]
+    },
+    {
+      "numero": 5,
+      "etiqueta": "Mayo",
+      "total_unidades": 1170,
+      "lineas": [
+        {
+          "categoria_id": 1,
+          "producto_id": null,
+          "nombre": "Damas",
+          "unidades": 527
+        },
+        {
+          "categoria_id": 2,
+          "producto_id": null,
+          "nombre": "Caballeros",
+          "unidades": 410
+        },
+        {
+          "categoria_id": 3,
+          "producto_id": null,
+          "nombre": "Niños",
+          "unidades": 233
+        }
+      ]
+    }
+  ]
+}

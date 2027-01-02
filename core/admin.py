@@ -8,6 +8,7 @@ from .models import (
     Categoria,
     DescuentoLinea,
     DetalleProyeccion,
+    Disponibilidad,
     Empresa,
     ParticipacionManual,
     PerfilUsuario,
@@ -34,6 +35,7 @@ admin.site.register([
     Proyeccion,
     DetalleProyeccion,
     DescuentoLinea,
+    Disponibilidad,
 ])
 
 

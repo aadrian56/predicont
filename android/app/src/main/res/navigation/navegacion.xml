@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Todas las pantallas de la app y cómo se pasa de una a otra. Con la sesión abierta empieza en
+     mis_empresas: lo decide PrincipalActivity. -->
+<navigation xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/navegacion"
+    app:startDestination="@id/inicio_sesion">
+
+    <fragment
+        android:id="@+id/inicio_sesion"
+        android:name="predicont.espoch.pantallas.sesion.InicioSesionFragment"
+        tools:layout="@layout/fragment_acceso" />
+
+    <!-- Se abre desde el inicio de sesión si la contraseña es temporal. -->
+    <fragment
+        android:id="@+id/crear_clave"
+        android:name="predicont.espoch.pantallas.sesion.CrearClaveFragment"
+        tools:layout="@layout/fragment_acceso" />
+
+    <fragment
+        android:id="@+id/mis_empresas"
+        android:name="predicont.espoch.pantallas.empresas.EmpresasFragment"
+        tools:layout="@layout/fragment_empresas" />
+
+    <!-- Una empresa abierta. La recibe completa, como JSON. -->
+    <fragment
+        android:id="@+id/empresa"
+        android:name="predicont.espoch.pantallas.empresas.EmpresaFragment"
+        tools:layout="@layout/fragment_empresa">
+        <argument
+            android:name="empresa"
+            app:argType="string" />
+    </fragment>
+</navigation>

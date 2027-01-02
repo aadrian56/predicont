@@ -1,0 +1,151 @@
+{
+  "empresa_id": 1,
+  "fecha_calculo": "2026-12-29T11:44:36.480437-05:00",
+  "pendiente_recalculo": true,
+  "porcentaje_contado": "60.00",
+  "lineas_sin_precio": [],
+  "mensaje": null,
+  "periodos": [
+    {
+      "numero": 6,
+      "etiqueta": "Junio",
+      "lineas": [
+        {
+          "categoria_id": 1,
+          "categoria": "Damas",
+          "producto_id": null,
+          "producto": null,
+          "participacion": "0.4500",
+          "unidades": 558,
+          "ventas_brutas": "21204.00",
+          "descuento": "0.00",
+          "ventas_netas": "21204.00"
+        },
+        {
+          "categoria_id": 2,
+          "categoria": "Caballeros",
+          "producto_id": null,
+          "producto": null,
+          "participacion": "0.3500",
+          "unidades": 434,
+          "ventas_brutas": "19530.00",
+          "descuento": "0.00",
+          "ventas_netas": "19530.00"
+        },
+        {
+          "categoria_id": 3,
+          "categoria": "Niños",
+          "producto_id": null,
+          "producto": null,
+          "participacion": "0.2000",
+          "unidades": 248,
+          "ventas_brutas": "6944.00",
+          "descuento": "0.00",
+          "ventas_netas": "6944.00"
+        }
+      ],
+      "total": {
+        "unidades": 1240,
+        "ventas_brutas": "47678.00",
+        "descuento": "0.00",
+        "ventas_netas": "47678.00",
+        "contado": "28606.80",
+        "credito": "19071.20"
+      }
+    },
+    {
+      "numero": 7,
+      "etiqueta": "Julio",
+      "lineas": [
+        {
+          "categoria_id": 1,
+          "categoria": "Damas",
+          "producto_id": null,
+          "producto": null,
+          "participacion": "0.4500",
+          "unidades": 594,
+          "ventas_brutas": "22572.00",
+          "descuento": "1128.60",
+          "ventas_netas": "21443.40"
+        },
+        {
+          "categoria_id": 2,
+          "categoria": "Caballeros",
+          "producto_id": null,
+          "producto": null,
+          "participacion": "0.3500",
+          "unidades": 462,
+          "ventas_brutas": "20790.00",
+          "descuento": "0.00",
+          "ventas_netas": "20790.00"
+        },
+        {
+          "categoria_id": 3,
+          "categoria": "Niños",
+          "producto_id": null,
+          "producto": null,
+          "participacion": "0.2000",
+          "unidades": 264,
+          "ventas_brutas": "7392.00",
+          "descuento": "0.00",
+          "ventas_netas": "7392.00"
+        }
+      ],
+      "total": {
+        "unidades": 1320,
+        "ventas_brutas": "50754.00",
+        "descuento": "1128.60",
+        "ventas_netas": "49625.40",
+        "contado": "29775.24",
+        "credito": "19850.16"
+      }
+    },
+    {
+      "numero": 8,
+      "etiqueta": "Agosto",
+      "lineas": [
+        {
+          "categoria_id": 1,
+          "categoria": "Damas",
+          "producto_id": null,
+          "producto": null,
+          "participacion": "0.4500",
+          "unidades": 630,
+          "ventas_brutas": "23940.00",
+          "descuento": "0.00",
+          "ventas_netas": "23940.00"
+        },
+        {
+          "categoria_id": 2,
+          "categoria": "Caballeros",
+          "producto_id": null,
+          "producto": null,
+          "participacion": "0.3500",
+          "unidades": 490,
+          "ventas_brutas": "22050.00",
+          "descuento": "882.00",
+          "ventas_netas": "21168.00"
+        },
+        {
+          "categoria_id": 3,
+          "categoria": "Niños",
+          "producto_id": null,
+          "producto": null,
+          "participacion": "0.2000",
+          "unidades": 280,
+          "ventas_brutas": "7840.00",
+          "descuento": "235.20",
+          "ventas_netas": "7604.80"
+        }
+      ],
+      "total": {
+        "unidades": 1400,
+        "ventas_brutas": "53830.00",
+        "descuento": "1117.20",
+        "ventas_netas": "52712.80",
+        "contado": "31627.68",
+        "credito": "21085.12"
+      }
+    }
+  ]
+}

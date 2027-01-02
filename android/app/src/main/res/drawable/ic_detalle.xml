@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ícono de la pestaña Por mes, pasado de la maqueta. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="22dp"
+    android:height="22dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M9,6 h11 M9,12 h11 M9,18 h11 M4.5,6 h0.01 M4.5,12 h0.01 M4.5,18 h0.01"
+        android:strokeColor="@color/grafito"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

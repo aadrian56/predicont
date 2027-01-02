@@ -1,17 +1,31 @@
+import json
+import os
+import subprocess
+import sys
 from decimal import Decimal
+from io import StringIO
+from unittest.mock import patch
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
+from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
+from django.core.management import CommandError, call_command
 from django.db import IntegrityError, connection, transaction
 from django.db.migrations.executor import MigrationExecutor
-from django.test import TestCase, TransactionTestCase
+from django.test import Client, SimpleTestCase, TestCase, TransactionTestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
+from calculos.servicios import serie_total
+
+from . import servicios
 from .models import (
     Categoria,
     DescuentoLinea,
     DetalleProyeccion,
+    Disponibilidad,
     Empresa,
     ParticipacionManual,
     PerfilUsuario,
@@ -26,30 +40,64 @@ from .models import (
     VentaHistorica,
 )
 from .servicios import (
+    MENSAJE_EMPRESA_AJENA,
+    MENSAJE_FALTA_EMPRESA,
+    MENSAJE_GERENTE_DESACTIVADO,
     MENSAJE_NO_ES_GERENTE,
     MENSAJE_PRIMER_PRODUCTO,
     PRESUPUESTO_PRINCIPAL,
+    GerenteExistente,
     agregar_gerente,
+    agregar_periodo,
     asignar_empresa,
     aviso_resumen,
     buscar_usuario,
+    cambiar_clave_temporal,
+    cambiar_modo_participacion,
     categoria_tiene_datos_como_linea,
+    categorias_con_datos_como_linea,
+    categorias_por_empresa,
     crear_categoria,
     crear_empresa,
+    crear_gerente,
     crear_producto,
+    crear_superadmin_inicial,
     cuatro_decimales,
+    editar_periodo,
+    eliminar_ultimo_periodo,
     empresa_tiene_datos,
     empresas_visibles,
+    generar_clave_temporal,
+    gerentes_visibles,
+    guardar_descuentos,
+    guardar_disponibilidad,
+    guardar_empresas_gerente,
     guardar_porcentaje_contado,
     guardar_precios,
+    guardar_valores_referencia,
+    historial_por_empresa,
     lineas_sin_precio,
+    lineas_venta,
+    marcar_clave_temporal,
+    numeros_panel,
+    obtener_disponibilidad,
+    obtener_historial,
     obtener_precios,
+    obtener_proyeccion_referencia,
+    periodo_anterior,
+    periodos_con_ventas,
+    precios_por_empresa,
     presupuesto_principal,
     quitar_empresa,
+    resumen_historial,
     resumen_presupuesto,
+    sugerir_etiqueta,
     rol_usuario,
+    tarjetas_empresas,
     texto_ecuacion,
     tiene_clave_temporal,
+    unidades_de_periodo,
+    validar_clave_nueva,
 )
 
 
@@ -450,6 +498,40 @@ class CategoriasProductosTests(TestCase):
         crear_producto(bebidas, "Agua")
         self.assertEqual(bebidas.productos.count(), 2)
 
+    def test_categorias_con_datos_como_linea(self):
+        """F-A19: las de toda la empresa en una sola consulta, sin contar los datos de sus productos."""
+        periodo = PeriodoHistorico.objects.create(presupuesto=self.presupuesto, numero=1, etiqueta="E")
+        libre, venta, precio, manual, con_producto, ajena = (
+            crear_categoria(self.empresa, nombre) for nombre in ("A", "B", "C", "D", "E", "F")
+        )
+        VentaHistorica.objects.create(periodo=periodo, categoria=venta, unidades=0)
+        for categoria in (precio, ajena):
+            PrecioLinea.objects.create(presupuesto=self.presupuesto, categoria=categoria, precio=1)
+        ParticipacionManual.objects.create(
+            presupuesto=self.presupuesto, categoria=manual, porcentaje=Decimal("1")
+        )
+        VentaHistorica.objects.create(
+            periodo=periodo, categoria=con_producto,
+            producto=crear_producto(con_producto, "P"), unidades=5,
+        )
+        with self.assertNumQueries(1):
+            con_datos = categorias_con_datos_como_linea([libre, venta, precio, manual, con_producto])
+        self.assertEqual(con_datos, {venta.pk, precio.pk, manual.pk})
+        self.assertEqual(categorias_con_datos_como_linea([]), set())
+
+    def test_categorias_por_empresa(self):
+        """F-A19: en el orden recibido, con sus nombres en orden y las mismas consultas para todas."""
+        for nombre in ("Zapatos", "Abrigos"):
+            crear_categoria(self.empresa, nombre)
+        vacia = crear_empresa("Sin nada", "cajas", TipoPeriodo.MENSUAL)
+        with self.assertNumQueries(1):
+            filas = categorias_por_empresa([vacia, self.empresa])
+        self.assertEqual(filas, [
+            {"empresa": vacia, "categorias": []},
+            {"empresa": self.empresa, "categorias": ["Zapatos", "Abrigos"]},
+        ])
+
+
 class PreciosTests(TestCase):
     """HU-05 (TI-05.1): precios por linea del presupuesto."""
 
@@ -689,16 +771,19 @@ class PruebaGuardarProyeccion(TestCase):
         self.presupuesto = Presupuesto.objects.create(empresa=empresa)
 
     def _proyectar(self, serie, h):
-        from calculos.servicios import calcular_recta, proyectar
+        from calculos.servicios import calcular_r2, calcular_recta, proyectar
 
         recta = calcular_recta(serie)
-        return recta, proyectar(recta.a, recta.b, recta.n, h)
+        resultado_r2 = calcular_r2(serie, recta.a, recta.b)
+        return recta, resultado_r2, proyectar(recta.a, recta.b, recta.n, h)
 
     def test_guarda_caso_impar(self):
         from core.servicios import guardar_proyeccion
 
-        recta, valores = self._proyectar([850, 920, 980, 1080, 1170], 3)
-        proyeccion = guardar_proyeccion(self.presupuesto, recta, valores, self.usuario)
+        recta, resultado_r2, valores = self._proyectar([850, 920, 980, 1080, 1170], 3)
+        proyeccion = guardar_proyeccion(
+            self.presupuesto, recta, resultado_r2, valores, self.usuario
+        )
         proyeccion.refresh_from_db()
         self.assertEqual(proyeccion.n, 5)
         self.assertEqual(proyeccion.suma_x, Decimal("15"))
@@ -709,8 +794,8 @@ class PruebaGuardarProyeccion(TestCase):
         self.assertEqual(proyeccion.b, Decimal("80"))
         self.assertEqual(proyeccion.horizonte, 3)
         self.assertTrue(proyeccion.vigente)
-        self.assertIsNone(proyeccion.r2)
-        self.assertEqual(proyeccion.confiabilidad, "NO_APLICA")
+        self.assertEqual(proyeccion.r2, Decimal("0.990712"))
+        self.assertEqual(proyeccion.confiabilidad, "ALTA")
         self.assertEqual(proyeccion.creado_por, self.usuario)
         detalles = list(proyeccion.detalles.order_by("numero_periodo"))
         self.assertEqual([d.numero_periodo for d in detalles], [6, 7, 8])
@@ -724,12 +809,15 @@ class PruebaGuardarProyeccion(TestCase):
     def test_caso_par_redondea_solo_al_guardar(self):
         from core.servicios import guardar_proyeccion
 
-        recta, valores = self._proyectar([210, 230, 228, 255, 270, 281], 3)
+        recta, resultado_r2, valores = self._proyectar([210, 230, 228, 255, 270, 281], 3)
         self.assertNotEqual(recta.a, Decimal("195.46666667"))
-        proyeccion = guardar_proyeccion(self.presupuesto, recta, valores, self.usuario)
+        proyeccion = guardar_proyeccion(
+            self.presupuesto, recta, resultado_r2, valores, self.usuario
+        )
         proyeccion.refresh_from_db()
         self.assertEqual(proyeccion.a, Decimal("195.46666667"))
         self.assertEqual(proyeccion.b, Decimal("14.34285714"))
+        self.assertEqual((proyeccion.r2, proyeccion.confiabilidad), (Decimal("0.958142"), "ALTA"))
         self.assertEqual(
             [d.unidades for d in proyeccion.detalles.order_by("numero_periodo")],
             [296, 310, 325],
@@ -738,9 +826,9 @@ class PruebaGuardarProyeccion(TestCase):
     def test_la_anterior_deja_de_ser_vigente(self):
         from core.servicios import guardar_proyeccion
 
-        recta, valores = self._proyectar([850, 920, 980, 1080, 1170], 3)
-        primera = guardar_proyeccion(self.presupuesto, recta, valores, self.usuario)
-        segunda = guardar_proyeccion(self.presupuesto, recta, valores, self.usuario)
+        datos = self._proyectar([850, 920, 980, 1080, 1170], 3)
+        primera = guardar_proyeccion(self.presupuesto, *datos, self.usuario)
+        segunda = guardar_proyeccion(self.presupuesto, *datos, self.usuario)
         primera.refresh_from_db()
         self.assertFalse(primera.vigente)
         self.assertTrue(segunda.vigente)
@@ -749,28 +837,149 @@ class PruebaGuardarProyeccion(TestCase):
     def test_cp_05_no_se_guarda(self):
         from core.servicios import guardar_proyeccion
 
-        recta, valores = self._proyectar([500, 400, 300, 200, 100], 3)
+        datos = self._proyectar([500, 400, 300, 200, 100], 3)
         with self.assertRaises(ValueError):
-            guardar_proyeccion(self.presupuesto, recta, valores, self.usuario)
+            guardar_proyeccion(self.presupuesto, *datos, self.usuario)
         self.assertEqual(Proyeccion.objects.count(), 0)
         self.assertEqual(DetalleProyeccion.objects.count(), 0)
+
+    # Cifras que no entran en la base (F-H4)
+
+    LIMITE = 2147483647
+
+    def test_las_unidades_en_el_limite_se_guardan(self):
+        from core.servicios import guardar_proyeccion
+
+        datos = self._proyectar([self.LIMITE] * 5, 1)
+        proyeccion = guardar_proyeccion(self.presupuesto, *datos, self.usuario)
+        self.assertEqual(proyeccion.detalles.get(categoria=None).unidades, self.LIMITE)
+
+    def test_cifras_demasiado_grandes_no_se_guardan(self):
+        from core.servicios import CifrasDemasiadoGrandes, guardar_proyeccion
+
+        anterior = guardar_proyeccion(
+            self.presupuesto, *self._proyectar([100, 200, 300, 400, 500], 3), self.usuario
+        )
+        casos = {
+            "una unidad de más": ([self.LIMITE - resta for resta in (5, 4, 3, 2, 1)], 2),
+            "sumatorias": ([self.LIMITE] * 36, 1),
+        }
+        for caso, (serie, horizonte) in casos.items():
+            with self.subTest(caso):
+                with self.assertRaises(CifrasDemasiadoGrandes):
+                    guardar_proyeccion(
+                        self.presupuesto, *self._proyectar(serie, horizonte), self.usuario
+                    )
+                self.assertEqual(self.presupuesto.proyecciones.get(), anterior)
+                anterior.refresh_from_db()
+                self.assertTrue(anterior.vigente)
+                self.assertEqual(anterior.detalles.filter(categoria=None).count(), 3)
+
+    def test_otro_error_de_la_base_no_se_confunde_con_cifras_grandes(self):
+        from dataclasses import replace
+
+        from django.db import DataError
+
+        from core.servicios import guardar_proyeccion
+
+        recta, resultado_r2, valores = self._proyectar([100, 200, 300, 400, 500], 1)
+        valores = [replace(valores[0], etiqueta="x" * 61)]
+        with self.assertRaises(DataError):
+            guardar_proyeccion(self.presupuesto, recta, resultado_r2, valores, self.usuario)
 
     def test_atomicidad(self):
         from unittest import mock
 
         from core.servicios import guardar_proyeccion
 
-        recta, valores = self._proyectar([850, 920, 980, 1080, 1170], 3)
-        anterior = guardar_proyeccion(self.presupuesto, recta, valores, self.usuario)
+        datos = self._proyectar([850, 920, 980, 1080, 1170], 3)
+        anterior = guardar_proyeccion(self.presupuesto, *datos, self.usuario)
         with mock.patch.object(
             DetalleProyeccion.objects, "bulk_create", side_effect=RuntimeError("falla simulada")
         ):
             with self.assertRaises(RuntimeError):
-                guardar_proyeccion(self.presupuesto, recta, valores, self.usuario)
+                guardar_proyeccion(self.presupuesto, *datos, self.usuario)
         anterior.refresh_from_db()
         self.assertTrue(anterior.vigente)
         self.assertEqual(Proyeccion.objects.count(), 1)
         self.assertEqual(DetalleProyeccion.objects.count(), 3)
+
+    # R² y nivel (HU-11, TI-11.2)
+
+    def test_guarda_el_r2_y_su_nivel(self):
+        """CP-06, CP-14 y ventas que varían con b = 0."""
+        from core.servicios import guardar_proyeccion
+
+        casos = (
+            ([100, 115, 110, 130, 135], Decimal("0.870482"), "MEDIA"),
+            ([200, 230, 210, 250, 240], Decimal("0.581395"), "BAJA"),
+            ([100, 100, 100, 100, 100], None, "NO_APLICA"),
+            ([100, 110, 100, 110, 100], Decimal("0"), "BAJA"),
+        )
+        for serie, r2, nivel in casos:
+            with self.subTest(serie=serie):
+                proyeccion = guardar_proyeccion(
+                    self.presupuesto, *self._proyectar(serie, 3), self.usuario
+                )
+                proyeccion.refresh_from_db()
+                self.assertEqual((proyeccion.r2, proyeccion.confiabilidad), (r2, nivel))
+
+    def test_guarda_el_nivel_tal_como_llega(self):
+        """0,8999996 es Media aunque, con 6 decimales, se guarde como 0,900000."""
+        from dataclasses import replace
+
+        from core.servicios import guardar_proyeccion
+
+        recta, resultado_r2, valores = self._proyectar([100, 115, 110, 130, 135], 3)
+        casi_alta = replace(resultado_r2, r2=Decimal("0.8999996"))
+        proyeccion = guardar_proyeccion(self.presupuesto, recta, casi_alta, valores, self.usuario)
+        proyeccion.refresh_from_db()
+        self.assertEqual((proyeccion.r2, proyeccion.confiabilidad), (Decimal("0.900000"), "MEDIA"))
+
+    def test_los_niveles_de_calculos_son_los_del_modelo(self):
+        from calculos.servicios import clasificar_confiabilidad
+
+        niveles = {clasificar_confiabilidad(r2) for r2 in (1, Decimal("0.8"), 0, None)}
+        self.assertEqual(niveles, set(Proyeccion.Confiabilidad.values))
+
+
+class PruebaConfiabilidadGuardada(SimpleTestCase):
+    """Cómo se lee el R² de una proyección guardada (HU-11, TI-11.2)."""
+
+    def nivel(self, r2, b, guardado):
+        proyeccion = Proyeccion(r2=r2 and Decimal(r2), b=Decimal(b), confiabilidad=guardado)
+        return servicios.confiabilidad_guardada(proyeccion)
+
+    def test_con_r2_es_el_nivel_guardado(self):
+        for r2, guardado in (("0.990712", "ALTA"), ("0.870482", "MEDIA"), ("0.581395", "BAJA")):
+            with self.subTest(guardado=guardado):
+                self.assertEqual(self.nivel(r2, "80", guardado), guardado)
+
+    def test_un_r2_de_cero_es_un_dato(self):
+        """Con ventas muy dispersas se guarda 0,000000, aunque la b no sea 0."""
+        for b in ("0", "0.1"):
+            with self.subTest(b=b):
+                self.assertEqual(self.nivel("0.000000", b, "BAJA"), "BAJA")
+
+    def test_sin_r2_no_aplica_solo_si_b_es_cero(self):
+        self.assertEqual(self.nivel(None, "0", "NO_APLICA"), "NO_APLICA")
+
+    def test_sin_r2_y_con_otra_b_es_anterior_a_la_historia(self):
+        for b in ("80", "-14.34285714"):
+            with self.subTest(b=b):
+                self.assertIsNone(self.nivel(None, b, "NO_APLICA"))
+
+    def test_texto_r2_parte_de_los_6_decimales_que_se_guardan(self):
+        from calculos.servicios import calcular_r2, calcular_recta
+
+        serie = [230, 165, 120, 230, 150]
+        recta = calcular_recta(serie)
+        completo = calcular_r2(serie, recta.a, recta.b).r2
+        # El completo es 0,0928497...: redondeado directo no daría lo que se guarda.
+        self.assertEqual(cuatro_decimales(completo), "0,0928")
+        self.assertEqual(servicios.texto_r2(completo), "0,0929")
+        self.assertEqual(servicios.texto_r2(Decimal("0.092850")), "0,0929")
+        self.assertEqual(servicios.texto_r2(Decimal("0")), "0,0000")
 
 
 # Historial (HU-08, TI-08.3).
@@ -1037,6 +1246,146 @@ class PruebaServiciosHistorial(TestCase):
 # Distribución por línea y recálculo (HU-13, TI-13.2).
 
 
+class PruebaPantallasHistorial(TestCase):
+    """F-A19 (TI-00.6): lo que leen las pantallas del historial de ventas."""
+
+    def setUp(self):
+        self.empresa = crear_empresa("Taller Norte", "cajas", TipoPeriodo.MENSUAL)
+        self.presupuesto = self.empresa.presupuestos.get()
+        self.ropa = crear_categoria(self.empresa, "Ropa")
+        self.pan = crear_categoria(self.empresa, "Pan")
+
+    def registrar(self, *periodos):
+        """Cada periodo: (nombre, unidades de Ropa, unidades de Pan); None es un dato vacío."""
+        for nombre, *unidades in periodos:
+            periodo = PeriodoHistorico.objects.create(
+                presupuesto=self.presupuesto, etiqueta=nombre,
+                numero=self.presupuesto.periodos_historicos.count() + 1,
+            )
+            for categoria, valor in zip((self.ropa, self.pan), unidades):
+                if valor is not None:
+                    VentaHistorica.objects.create(periodo=periodo, categoria=categoria, unidades=valor)
+
+    def resumen(self):
+        filas = periodos_con_ventas(self.presupuesto, lineas_venta(self.empresa))
+        with self.assertNumQueries(0):
+            resumen = resumen_historial(filas)
+        mejor = resumen["mejor"]
+        return [fila["total"] for fila in filas], resumen["total"], mejor and mejor["periodo"].etiqueta
+
+    def test_totales_y_mejor_periodo(self):
+        self.registrar(("A", 10, 5), ("B", 20, 1), ("C", 3, 4))
+        self.assertEqual(self.resumen(), ([15, 21, 7], 43, "B"))
+
+    def test_si_dos_empatan_el_mas_reciente(self):
+        self.registrar(("A", 10, 5), ("B", 7, 8), ("C", 1, 1))
+        self.assertEqual(self.resumen(), ([15, 15, 2], 32, "B"))
+
+    def test_un_dato_vacio_no_suma_y_sin_ninguno_no_hay_total(self):
+        self.registrar(("A", 10, None), ("B", None, None), ("C", 0, None))
+        self.assertEqual(self.resumen(), ([10, None, 0], 10, "A"))
+
+    def test_sin_ventas_no_hay_mejor_periodo(self):
+        self.assertEqual(self.resumen(), ([], None, None))
+        self.registrar(("A", 0, 0), ("B", 0, 0))
+        self.assertEqual(self.resumen(), ([0, 0], 0, None))
+
+    def test_periodo_anterior(self):
+        self.registrar(("Mayo", 10, None), ("Junio", 20, 0))
+        self.assertIsNone(periodo_anterior(self.presupuesto, 1))
+        self.assertEqual(
+            periodo_anterior(self.presupuesto, 2),
+            {"etiqueta": "Mayo", "unidades": {(self.ropa.pk, None): 10}},
+        )
+        # Al agregar: el que sigue todavía no existe.
+        self.assertEqual(
+            periodo_anterior(self.presupuesto, 3),
+            {"etiqueta": "Junio", "unidades": {(self.ropa.pk, None): 20, (self.pan.pk, None): 0}},
+        )
+
+    def test_sugerir_etiqueta(self):
+        casos = (
+            (["Mayo", "Junio"], "Julio"),
+            (["Noviembre 2026", "Diciembre 2026"], "Enero 2027"),
+            (["Semana 9", "Semana 10"], "Semana 11"),
+            (["T05", "T06"], "T07"),
+            (["2025", "2026"], "2027"),
+            # "Periodo" es también el nombre de relleno: aquí sí sigue la forma.
+            (["Periodo 1", "Periodo 2"], "Periodo 3"),
+            (["Periodo 7", "Periodo 8"], "Periodo 9"),
+            # Aquí la función solo devuelve el de relleno.
+            (["Feria", "Rebajas"], ""),
+            (["Periodo 2", "Periodo 1"], ""),
+            (["Abril", "Junio"], ""),
+            (["T" * 58 + "98", "T" * 58 + "99"], ""),  # El que sigue no entra en 60 letras.
+            (["Mayo"], ""),
+            ([], ""),
+        )
+        for nombres, esperado in casos:
+            with self.subTest(nombres=nombres):
+                self.presupuesto.periodos_historicos.all().delete()
+                for numero, nombre in enumerate(nombres, start=1):
+                    PeriodoHistorico.objects.create(
+                        presupuesto=self.presupuesto, numero=numero, etiqueta=nombre
+                    )
+                self.assertEqual(sugerir_etiqueta(self.presupuesto), esperado)
+
+    def test_historial_por_empresa(self):
+        self.registrar(("A", 10, 5), ("B", 20, None))
+        vacia = crear_empresa("Vacia", "cajas", TipoPeriodo.MENSUAL)
+        sin_presupuesto = Empresa.objects.create(nombre="Del admin")
+
+        def leer(empresas):
+            with CaptureQueriesContext(connection) as consultas:
+                filas = historial_por_empresa(empresas)
+            return [(fila["empresa"], fila["vendido"]) for fila in filas], len(consultas)
+
+        filas, pocas = leer([vacia, self.empresa, sin_presupuesto])
+        self.assertEqual(filas, [(vacia, []), (self.empresa, [15, 20]), (sin_presupuesto, [])])
+        otras = [crear_empresa(f"E{i}", "cajas", TipoPeriodo.MENSUAL) for i in range(6)]
+        for empresa in otras:
+            clave = (crear_categoria(empresa, "X").pk, None)
+            agregar_periodo(empresa.presupuestos.get(), "P1", {clave: 3})
+        filas, muchas = leer([self.empresa, *otras])
+        self.assertEqual([vendido for _, vendido in filas], [[15, 20]] + [[3]] * 6)
+        self.assertEqual(muchas, pocas)
+
+
+class PruebaPreciosPorEmpresa(TestCase):
+    """F-A19 (TI-00.6): cuántos precios tiene cada empresa, para elegir una."""
+
+    def leer(self, empresas):
+        with CaptureQueriesContext(connection) as consultas:
+            filas = precios_por_empresa(empresas)
+        return [(fila["empresa"], fila["con_precio"], fila["lineas"]) for fila in filas], len(consultas)
+
+    def test_cuenta_las_lineas_con_precio(self):
+        empresa = crear_empresa("Taller Norte", "cajas", TipoPeriodo.MENSUAL)
+        ropa = crear_categoria(empresa, "Ropa")
+        camisa, _ = crear_producto(ropa, "Camisa"), crear_producto(ropa, "Falda")
+        pan = crear_categoria(empresa, "Pan")
+        presupuesto = empresa.presupuestos.get()
+        guardar_precios(presupuesto, {(ropa.pk, camisa.pk): Decimal("2"), (pan.pk, None): Decimal("3")})
+        # Dos precios que no cuentan: el de una categoría con productos y el de otro presupuesto.
+        PrecioLinea.objects.create(presupuesto=presupuesto, categoria=ropa, precio=Decimal("9"))
+        otro = Presupuesto.objects.create(empresa=empresa, nombre="Otro")
+        PrecioLinea.objects.create(
+            presupuesto=otro, categoria=ropa, producto=ropa.productos.get(nombre="Falda"), precio=Decimal("9")
+        )
+        vacia = crear_empresa("Vacia", "cajas", TipoPeriodo.MENSUAL)
+        sin_presupuesto = Empresa.objects.create(nombre="Del admin")
+
+        filas, pocas = self.leer([vacia, empresa, sin_presupuesto])
+        self.assertEqual(filas, [(vacia, 0, 0), (empresa, 2, 3), (sin_presupuesto, 0, 0)])
+        otras = [crear_empresa(f"E{i}", "cajas", TipoPeriodo.MENSUAL) for i in range(6)]
+        for otra in otras:
+            clave = (crear_categoria(otra, "X").pk, None)
+            guardar_precios(otra.presupuestos.get(), {clave: Decimal("1")})
+        filas, muchas = self.leer([empresa, *otras])
+        self.assertEqual([fila[1:] for fila in filas], [(2, 3)] + [(1, 1)] * 6)
+        self.assertEqual(muchas, pocas)
+
+
 class _BaseDistribucion(TestCase):
     """Empresas pequeñas, con historial opcional, para repartir su proyección."""
 
@@ -1112,12 +1461,13 @@ class _BaseDistribucion(TestCase):
         )
 
     def proyectar(self, presupuesto, serie, h=3):
-        from calculos.servicios import calcular_recta, proyectar
+        from calculos.servicios import calcular_r2, calcular_recta, proyectar
         from core.servicios import guardar_proyeccion
 
         recta = calcular_recta(serie)
+        resultado_r2 = calcular_r2(serie, recta.a, recta.b)
         valores = proyectar(recta.a, recta.b, recta.n, h)
-        return guardar_proyeccion(presupuesto, recta, valores, None)
+        return guardar_proyeccion(presupuesto, recta, resultado_r2, valores, None)
 
     def reparto(self, proyeccion):
         """Unidades por línea de cada periodo, en orden: [[...], [...]]."""
@@ -1477,6 +1827,391 @@ class PruebaSinVentasDesdeElHistorial(_BaseDistribucion):
         self.assertEqual(self.partes(presupuesto), [Decimal("0.75"), Decimal("0.25"), Decimal("0")])
         proyeccion = self.proyectar(presupuesto, [40] * 5, 1)
         self.assertEqual(self.reparto(proyeccion), [[30, 10, 0, 0]])
+
+
+class PruebaObtenerTendencia(_BaseDistribucion):
+    """Lo vendido y lo que marca la recta en cada periodo (HU-11, TI-11.2; CP-31)."""
+
+    def preparar(self, serie):
+        """Una empresa con una sola línea, ya proyectada."""
+        self.presupuesto = self.crear({"General": []}, {"General": serie})
+        self.proyectar(self.presupuesto, serie)
+
+    def tendencia(self):
+        """La de la proyección leída de la base: con la a y la b de 8 decimales."""
+        return servicios.obtener_tendencia(servicios.proyeccion_vigente(self.presupuesto))
+
+    def filas(self, *campos):
+        return [tuple(fila[campo] for campo in campos) for fila in self.tendencia()]
+
+    def test_caso_1(self):
+        self.preparar(self.CASO_1_SERIE)
+        self.assertEqual(self.tendencia(), [
+            {"numero": 1, "etiqueta": "P1", "unidades": 850, "tendencia": 840},
+            {"numero": 2, "etiqueta": "P2", "unidades": 920, "tendencia": 920},
+            {"numero": 3, "etiqueta": "P3", "unidades": 980, "tendencia": 1000},
+            {"numero": 4, "etiqueta": "P4", "unidades": 1080, "tendencia": 1080},
+            {"numero": 5, "etiqueta": "P5", "unidades": 1170, "tendencia": 1160},
+        ])
+
+    def test_caso_2_suma_todas_las_lineas(self):
+        self.presupuesto = self.caso_2()
+        self.proyectar(self.presupuesto, self.CASO_2_SERIE, 4)
+        self.assertEqual(
+            self.filas("unidades", "tendencia"),
+            [(210, 210), (230, 224), (228, 238), (255, 253), (270, 267), (281, 282)],
+        )
+
+    def test_las_ventas_son_las_de_hoy_y_la_recta_la_guardada(self):
+        self.preparar(self.CASO_1_SERIE)
+        periodo = self.presupuesto.periodos_historicos.get(numero=5)
+        servicios.editar_periodo(periodo, "Quinto", {self.claves["General"]: 1500})
+        self.assertEqual(
+            self.filas("numero", "etiqueta", "unidades", "tendencia")[-1],
+            (5, "Quinto", 1500, 1160),
+        )
+
+    def test_un_periodo_nuevo_no_entra_y_uno_eliminado_no_aparece(self):
+        self.preparar(self.CASO_1_SERIE)
+        servicios.agregar_periodo(self.presupuesto, "P6", {self.claves["General"]: 1300})
+        self.assertEqual(self.filas("numero"), [(1,), (2,), (3,), (4,), (5,)])
+        for _ in range(2):
+            servicios.eliminar_ultimo_periodo(self.presupuesto)
+        self.assertEqual(
+            self.filas("numero", "tendencia"), [(1, 840), (2, 920), (3, 1000), (4, 1080)]
+        )
+
+    def test_un_hueco_no_corre_a_los_demas(self):
+        """Solo puede pasar si se borra un periodo desde el admin."""
+        self.preparar(self.CASO_1_SERIE)
+        self.presupuesto.periodos_historicos.get(numero=2).delete()
+        self.assertEqual(
+            self.filas("numero", "tendencia"), [(1, 840), (3, 1000), (4, 1080), (5, 1160)]
+        )
+
+    def test_puede_ser_negativa(self):
+        self.preparar([0, 0, 0, 0, 100])
+        self.assertEqual(self.filas("tendencia"), [(-20,), (0,), (20,), (40,), (60,)])
+
+
+class PruebaObtenerGrafico(_BaseDistribucion):
+    """Lo que dibuja el gráfico de tendencia, periodo por periodo (HU-10, TI-10.1)."""
+
+    def preparar(self, serie):
+        """Una empresa con una sola línea, ya proyectada a 3 periodos."""
+        self.presupuesto = self.crear({"General": []}, {"General": serie})
+        self.proyectar(self.presupuesto, serie)
+
+    def grafico(self):
+        """El de la proyección leída de la base: con la a y la b de 8 decimales."""
+        return servicios.obtener_grafico(servicios.proyeccion_vigente(self.presupuesto))
+
+    def columna(self, campo):
+        return [fila[campo] for fila in self.grafico()]
+
+    def test_caso_1(self):
+        """CP-03 y CP-31: lo vendido, la recta completa y lo proyectado."""
+        self.preparar(self.CASO_1_SERIE)
+        campos = ("numero", "etiqueta", "real", "recta", "proyectado")
+        esperado = [
+            (1, "P1", 850, 840, None),
+            (2, "P2", 920, 920, None),
+            (3, "P3", 980, 1000, None),
+            (4, "P4", 1080, 1080, None),
+            (5, "P5", 1170, 1160, None),
+            (6, "Periodo 6", None, 1240, 1240),
+            (7, "Periodo 7", None, 1320, 1320),
+            (8, "Periodo 8", None, 1400, 1400),
+        ]
+        self.assertEqual(self.grafico(), [dict(zip(campos, fila)) for fila in esperado])
+
+    def test_caso_2_suma_todas_las_lineas_y_no_redondea_la_recta(self):
+        """CP-03 y CP-31: redondeada, la recta va de 210 a 339."""
+        self.presupuesto = self.caso_2()
+        self.proyectar(self.presupuesto, self.CASO_2_SERIE, 4)
+        self.assertEqual(self.columna("real"), [210, 230, 228, 255, 270, 281] + [None] * 4)
+        self.assertEqual(self.columna("proyectado"), [None] * 6 + [296, 310, 325, 339])
+        recta = [
+            "209.80952381", "224.15238095", "238.49523809", "252.83809523", "267.18095237",
+            "281.52380951", "295.86666665", "310.20952379", "324.55238093", "338.89523807",
+        ]
+        self.assertEqual(self.columna("recta"), [Decimal(valor) for valor in recta])
+
+    def test_ventas_iguales(self):
+        """CP-14: la recta es horizontal."""
+        self.preparar([100] * 5)
+        self.assertEqual(self.columna("real"), [100] * 5 + [None] * 3)
+        self.assertEqual(self.columna("recta"), [100] * 8)
+        self.assertEqual(self.columna("proyectado"), [None] * 5 + [100] * 3)
+
+    def test_la_recta_puede_bajar_de_cero(self):
+        """Y una venta de 0 es un dato: no queda vacía."""
+        self.preparar([0, 0, 0, 0, 100])
+        self.assertEqual(self.columna("real"), [0, 0, 0, 0, 100] + [None] * 3)
+        self.assertEqual(self.columna("recta"), [-20, 0, 20, 40, 60, 80, 100, 120])
+
+    def test_las_ventas_son_las_de_hoy_y_la_recta_la_guardada(self):
+        self.preparar(self.CASO_1_SERIE)
+        esperado = self.grafico()
+        periodo = self.presupuesto.periodos_historicos.get(numero=5)
+        servicios.editar_periodo(periodo, "Quinto", {self.claves["General"]: 1500})
+        esperado[4].update(etiqueta="Quinto", real=1500)
+        self.assertEqual(self.grafico(), esperado)
+
+    def test_un_periodo_nuevo_sale_solo_como_proyectado(self):
+        """CP-34: hasta proyectar otra vez; entonces sale como vendido."""
+        self.preparar(self.CASO_1_SERIE)
+        esperado = self.grafico()
+        servicios.agregar_periodo(self.presupuesto, "P6", {self.claves["General"]: 1250})
+        self.assertEqual(self.grafico(), esperado)
+        self.proyectar(self.presupuesto, self.CASO_1_SERIE + [1250])
+        self.assertEqual(self.columna("numero"), [1, 2, 3, 4, 5, 6, 7, 8, 9])
+        sexto = self.grafico()[5]
+        self.assertEqual(
+            (sexto["etiqueta"], sexto["real"], sexto["proyectado"]), ("P6", 1250, None)
+        )
+
+    def test_un_periodo_eliminado_conserva_su_lugar(self):
+        """Queda solo con la recta, sin nombre ni venta."""
+        self.preparar(self.CASO_1_SERIE)
+        esperado = self.grafico()
+        servicios.eliminar_ultimo_periodo(self.presupuesto)
+        esperado[4].update(etiqueta=None, real=None)
+        self.assertEqual(self.grafico(), esperado)
+
+    def test_lo_proyectado_es_lo_guardado(self):
+        """Como en la tabla: redondear otra vez la recta, con 8 decimales, daría 2 y no 3."""
+        self.preparar([1, 1, 1, 1, 2, 2, 2])
+        noveno = self.grafico()[8]
+        self.assertEqual((noveno["recta"], noveno["proyectado"]), (Decimal("2.49999996"), 3))
+
+    def test_una_fila_por_periodo_con_cualquier_horizonte(self):
+        self.preparar(self.CASO_1_SERIE)
+        for h in (1, 12):
+            with self.subTest(horizonte=h):
+                self.proyectar(self.presupuesto, self.CASO_1_SERIE, h)
+                self.assertEqual(self.columna("numero"), list(range(1, 5 + h + 1)))
+                proyectado = [1160 + 80 * paso for paso in range(1, h + 1)]
+                self.assertEqual(self.columna("proyectado"), [None] * 5 + proyectado)
+
+
+class PruebaValoresReferencia(_BaseDistribucion):
+    """Valores de referencia de a y b, y su proyección para comparar (HU-34, TI-34.1)."""
+
+    def guardar(self, a, b):
+        """Guarda los dos; un texto pasa a Decimal y None queda como None."""
+        guardar_valores_referencia(
+            self.presupuesto, *(None if valor is None else Decimal(valor) for valor in (a, b))
+        )
+
+    def guardados(self):
+        """La a y la b leídas de la base, no las del objeto en memoria."""
+        return Presupuesto.objects.values_list("a_referencia", "b_referencia").get(
+            pk=self.presupuesto.pk
+        )
+
+    def preparar(self, h=3):
+        """El Caso 1 en una sola línea, ya proyectado."""
+        self.presupuesto = self.crear({"General": []}, {"General": self.CASO_1_SERIE})
+        self.proyectar(self.presupuesto, self.CASO_1_SERIE, h)
+
+    def referencia(self):
+        """La de la proyección vigente, todo leído de la base."""
+        presupuesto = Presupuesto.objects.get(pk=self.presupuesto.pk)
+        return obtener_proyeccion_referencia(servicios.proyeccion_vigente(presupuesto))
+
+    def columna(self, campo):
+        return [fila[campo] for fila in self.referencia()["filas"]]
+
+    # Guardar los dos valores
+
+    def test_guarda_los_dos_valores_y_none_los_quita(self):
+        self.presupuesto = self.crear({"A": []})
+        for a, b in (("766", "80"), ("0", "0"), ("195.4667", "-14.3429")):
+            with self.subTest(a=a, b=b):
+                self.guardar(a, b)
+                self.assertEqual(self.guardados(), (Decimal(a), Decimal(b)))
+        self.guardar(None, None)
+        self.assertEqual(self.guardados(), (None, None))
+
+    def test_rechaza_valores_no_validos_y_conserva_los_anteriores(self):
+        self.presupuesto = self.crear({"A": []})
+        self.guardar("766", "80")
+        for a, b, campo, motivo in (
+            (None, "80", "a_referencia", "los dos valores"),
+            ("766", None, "b_referencia", "los dos valores"),
+            ("0", None, "b_referencia", "los dos valores"),
+            ("1.00001", "80", "a_referencia", "4 decimales"),
+            ("766", "-1.00001", "b_referencia", "4 decimales"),
+            ("10000000000", "80", "a_referencia", "demasiado grande"),
+            ("766", "-10000000000", "b_referencia", "demasiado grande"),
+            ("1E+40", "80", "a_referencia", "demasiado grande"),
+            ("NaN", "80", "a_referencia", "Escribe un número"),
+            ("766", "Infinity", "b_referencia", "Escribe un número"),
+        ):
+            with self.subTest(a=a, b=b):
+                with self.assertRaises(ValidationError) as contexto:
+                    self.guardar(a, b)
+                errores = contexto.exception.message_dict
+                self.assertEqual(list(errores), [campo])
+                self.assertIn(motivo, errores[campo][0])
+                self.assertEqual(self.guardados(), (Decimal("766"), Decimal("80")))
+                self.assertEqual(self.presupuesto.a_referencia, Decimal("766"))
+                self.assertEqual(self.presupuesto.b_referencia, Decimal("80"))
+
+    def test_si_los_dos_estan_mal_senala_los_dos(self):
+        self.presupuesto = self.crear({"A": []})
+        with self.assertRaises(ValidationError) as contexto:
+            self.guardar("1.00001", "10000000000")
+        self.assertEqual(set(contexto.exception.message_dict), {"a_referencia", "b_referencia"})
+
+    def test_acepta_el_valor_mas_grande_y_lo_proyecta(self):
+        """10 cifras enteras y 4 decimales, con el horizonte más largo."""
+        self.preparar(h=12)
+        mayor = "9999999999.9999"
+        for signo in ("", "-"):
+            with self.subTest(signo=signo):
+                self.guardar(signo + mayor, signo + mayor)
+                self.assertEqual(self.guardados(), (Decimal(signo + mayor),) * 2)
+                # a + b·17 = 18 veces el valor: 179 999 999 999,9982.
+                self.assertEqual(self.columna("referencia")[-1], int(signo + "180000000000"))
+
+    def test_no_cambia_los_de_otra_empresa(self):
+        self.presupuesto = self.crear({"A": []})
+        otra = crear_empresa("Otra empresa", "unidades", TipoPeriodo.MENSUAL).presupuestos.get()
+        self.guardar("766", "80")
+        otra.refresh_from_db()
+        self.assertEqual((otra.a_referencia, otra.b_referencia), (None, None))
+
+    # Lo oficial no cambia
+
+    def test_no_cambia_la_proyeccion_ni_el_presupuesto(self):
+        """CP-23: siguen con la a calculada (760)."""
+        self.presupuesto = self.caso_1()
+        guardar_precios(
+            self.presupuesto,
+            {
+                self.claves["Damas"]: Decimal("38"),
+                self.claves["Caballeros"]: Decimal("45"),
+                self.claves["Niños"]: Decimal("28"),
+            },
+        )
+        guardar_porcentaje_contado(self.presupuesto, Decimal("60"))
+        vigente = self.proyectar(self.presupuesto, self.CASO_1_SERIE)
+
+        def oficial():
+            propios = ("a_referencia", "b_referencia", "actualizado_en")
+            presupuesto = Presupuesto.objects.filter(pk=self.presupuesto.pk).values().get()
+            return (
+                {campo: valor for campo, valor in presupuesto.items() if campo not in propios},
+                list(Proyeccion.objects.values()),
+                list(DetalleProyeccion.objects.order_by("id").values()),
+                resumen_presupuesto(Proyeccion.objects.get(pk=vigente.pk)),
+            )
+
+        antes = oficial()
+        self.assertEqual(antes[1][0]["a"], Decimal("760"))
+        for a, b in (("766", "80"), (None, None)):
+            with self.subTest(a=a, b=b):
+                self.guardar(a, b)
+                self.assertEqual(oficial(), antes)
+
+    def test_no_pone_ni_quita_la_marca_de_recalculo(self):
+        self.preparar()
+        for marca in (False, True):
+            with self.subTest(marca=marca):
+                Presupuesto.objects.filter(pk=self.presupuesto.pk).update(pendiente_recalculo=marca)
+                # El objeto en memoria sigue con la marca anterior: tampoco debe guardarla.
+                self.guardar("766", "80")
+                guardada = Presupuesto.objects.get(pk=self.presupuesto.pk).pendiente_recalculo
+                self.assertEqual(guardada, marca)
+
+    # La proyección de referencia
+
+    def test_caso_1(self):
+        """CP-23: la referencia, la oficial y la diferencia."""
+        self.preparar()
+        self.guardar("766", "80")
+        campos = ("numero", "etiqueta", "oficial", "referencia", "diferencia")
+        filas = [
+            (6, "Periodo 6", 1240, 1246, 6),
+            (7, "Periodo 7", 1320, 1326, 6),
+            (8, "Periodo 8", 1400, 1406, 6),
+        ]
+        self.assertEqual(
+            self.referencia(),
+            {
+                "filas": [dict(zip(campos, fila)) for fila in filas],
+                "total_oficial": 3960,
+                "total_referencia": 3978,
+                "total_diferencia": 18,
+            },
+        )
+
+    def test_none_si_falta_alguno(self):
+        """El admin puede dejar uno solo; un 0 sí cuenta como valor."""
+        self.preparar()
+        for a, b in ((None, None), (Decimal("766"), None), (None, Decimal("80"))):
+            with self.subTest(a=a, b=b):
+                Presupuesto.objects.filter(pk=self.presupuesto.pk).update(
+                    a_referencia=a, b_referencia=b
+                )
+                self.assertIsNone(self.referencia())
+        self.guardar("0", "0")
+        self.assertEqual(self.columna("referencia"), [0, 0, 0])
+
+    def test_los_negativos_no_se_cambian_por_cero(self):
+        self.preparar()
+        self.guardar("100", "-20")
+        self.assertEqual(self.columna("referencia"), [-20, -40, -60])
+        self.assertEqual(self.columna("diferencia"), [-1260, -1360, -1460])
+        referencia = self.referencia()
+        self.assertEqual(referencia["total_referencia"], -120)
+        self.assertEqual(referencia["total_diferencia"], -4080)
+
+    def test_redondeo_aritmetico_y_total_de_lo_redondeado(self):
+        """0,5 sube y -2,5 da -3, igual que Excel."""
+        self.preparar()
+        for a, unidades in (("0.5", 1), ("-2.5", -3)):
+            with self.subTest(a=a):
+                self.guardar(a, "0")
+                self.assertEqual(self.columna("referencia"), [unidades] * 3)
+                self.assertEqual(self.referencia()["total_referencia"], unidades * 3)
+
+    def test_usa_todos_los_decimales_que_dejo_el_admin(self):
+        """Con 4 decimales, 0,49999999 pasaría a 0,5 y daría 1."""
+        self.preparar()
+        Presupuesto.objects.filter(pk=self.presupuesto.pk).update(
+            a_referencia=Decimal("0.49999999"), b_referencia=Decimal("0")
+        )
+        self.assertEqual(self.columna("referencia"), [0, 0, 0])
+
+    def test_usa_la_proyeccion_guardada_y_no_el_historial_de_hoy(self):
+        self.preparar()
+        self.guardar("766", "80")
+        DetalleProyeccion.objects.filter(numero_periodo=6).update(etiqueta="Junio")
+        esperado = self.referencia()
+        self.assertEqual(self.columna("etiqueta"), ["Junio", "Periodo 7", "Periodo 8"])
+
+        def eliminar_dos():
+            eliminar_ultimo_periodo(self.presupuesto)
+            eliminar_ultimo_periodo(self.presupuesto)
+            self.assertEqual(self.presupuesto.periodos_historicos.count(), 4)
+
+        def cambiar_horizonte():
+            self.presupuesto.horizonte = 5
+            self.presupuesto.save(update_fields=["horizonte"])
+
+        for nombre, cambio in (
+            ("un periodo mas", lambda: agregar_periodo(
+                self.presupuesto, "P6", {self.claves["General"]: 1250}
+            )),
+            ("quedan 4 periodos", eliminar_dos),
+            ("otro horizonte", cambiar_horizonte),
+        ):
+            with self.subTest(nombre):
+                cambio()
+                self.assertEqual(self.referencia(), esperado)
 
 
 # HU-01 (TI-01.4): usuarios, roles, empresas asignadas, descuentos y montos.
@@ -2334,6 +3069,157 @@ class PruebaAgregarGerente(TestCase):
         self.assertFalse(get_user_model().objects.filter(username="nuevo").exists())
 
 
+class PruebaGenerarClaveTemporal(SimpleTestCase):
+    """F-A16 (TI-00.6): la contraseña temporal que sugiere "Crear gerente"."""
+
+    def test_clave_segura_y_sin_caracteres_que_se_confunden(self):
+        claves = {generar_clave_temporal() for _ in range(200)}
+        self.assertEqual(len(claves), 200)  # Distinta cada vez.
+        for clave in claves:
+            self.assertRegex(clave, r"^(?=.*[A-Za-z])(?=.*[0-9])[A-Za-z0-9]{12}$")
+            self.assertNotRegex(clave, "[0O1lI]")
+            validate_password(clave)
+
+    def test_si_una_no_pasa_las_validaciones_se_genera_otra(self):
+        # Solo letras, solo números y una que Django rechaza; la cuarta es la buena.
+        intentos = ["a" * 12, "2" * 12, "abcdefghjk23", "Kp7mWx4RtB9q"]
+        with patch("core.servicios.secrets.choice", side_effect=list("".join(intentos))), patch(
+            "core.servicios.validate_password", side_effect=[ValidationError("no"), None]
+        ):
+            self.assertEqual(generar_clave_temporal(), "Kp7mWx4RtB9q")
+
+
+class PruebaEmpresasDelGerente(TestCase):
+    """F-A16 (TI-00.6): crear un gerente y editar sus empresas, sin tocar las de otro contador (CP-25)."""
+
+    CLAVE = "Clave-segura-2026"
+
+    def setUp(self):
+        self.contador = _usuario("contador", Rol.CONTADOR)
+        self.otro = _usuario("otro", Rol.CONTADOR)
+        self.uno, self.dos, self.tres = (
+            crear_empresa(nombre, "unidades", TipoPeriodo.MENSUAL, usuario=self.contador)
+            for nombre in ("Empresa Uno", "Empresa Dos", "Empresa Tres")
+        )
+        self.ajena = crear_empresa("Empresa Ajena", "unidades", TipoPeriodo.MENSUAL, usuario=self.otro)
+        self.gerente = _usuario("pedro", Rol.GERENTE)
+        for empresa in (self.uno, self.ajena):
+            asignar_empresa(self.gerente, empresa)
+
+    def desactivar(self):
+        self.gerente.is_active = False
+        self.gerente.save()
+
+    def comprobar(self, *empresas):
+        """Las empresas asignadas al gerente, también si está desactivado."""
+        self.assertEqual(
+            set(UsuarioEmpresa.objects.filter(usuario=self.gerente).values_list("empresa__nombre", flat=True)),
+            {empresa.nombre for empresa in empresas},
+        )
+
+    def test_gerentes_visibles(self):
+        # Con dos empresas del mismo contador sale una sola vez; el desactivado también sale.
+        asignar_empresa(self.gerente, self.dos)
+        inactivo = _usuario("inactivo", Rol.GERENTE, is_active=False)
+        asignar_empresa(inactivo, self.uno)
+        ajeno = _usuario("ajeno", Rol.GERENTE)
+        asignar_empresa(ajeno, self.ajena)
+        _usuario("sin_empresas", Rol.GERENTE)
+        self.assertCountEqual(gerentes_visibles(self.contador), [self.gerente, inactivo])
+        self.assertCountEqual(gerentes_visibles(self.otro), [self.gerente, ajeno])
+        self.assertCountEqual(
+            gerentes_visibles(_usuario("jefe", Rol.SUPERADMIN)), [self.gerente, inactivo, ajeno]
+        )
+
+    def test_agrega_y_quita_sin_tocar_la_ajena(self):
+        guardar_empresas_gerente(self.contador, self.gerente, [self.dos, self.tres])
+        self.comprobar(self.dos, self.tres, self.ajena)
+
+    def test_sin_ninguna_conserva_la_cuenta_y_la_ajena(self):
+        guardar_empresas_gerente(self.contador, self.gerente, [])
+        self.comprobar(self.ajena)
+        self.assertFalse(gerentes_visibles(self.contador).exists())
+        self.gerente.refresh_from_db()
+        self.assertTrue(self.gerente.is_active)
+
+    def test_empresa_ajena_no_guarda_nada(self):
+        with self.assertRaisesMessage(ValidationError, MENSAJE_EMPRESA_AJENA):
+            guardar_empresas_gerente(self.contador, self.gerente, [self.dos, self.ajena])
+        self.comprobar(self.uno, self.ajena)
+        with self.assertRaisesMessage(ValidationError, MENSAJE_EMPRESA_AJENA):
+            crear_gerente(self.contador, "nuevo", self.CLAVE, [self.dos, self.ajena])
+        self.assertIsNone(buscar_usuario("nuevo"))
+
+    def test_no_edita_a_un_gerente_ajeno_ni_a_otro_rol(self):
+        ajeno = _usuario("ajeno", Rol.GERENTE)
+        asignar_empresa(ajeno, self.ajena)
+        for usuario in (ajeno, self.contador):
+            with self.subTest(usuario=usuario.username):
+                antes = set(empresas_visibles(usuario))
+                with self.assertRaises(ValidationError):
+                    guardar_empresas_gerente(self.contador, usuario, [self.uno])
+                self.assertEqual(set(empresas_visibles(usuario)), antes)
+
+    def test_desactivado_se_le_puede_quitar_pero_no_dar(self):
+        asignar_empresa(self.gerente, self.dos)
+        self.desactivar()
+        with self.assertRaisesMessage(ValidationError, MENSAJE_GERENTE_DESACTIVADO):
+            guardar_empresas_gerente(self.contador, self.gerente, [self.uno, self.tres])
+        self.comprobar(self.uno, self.dos, self.ajena)
+        guardar_empresas_gerente(self.contador, self.gerente, [self.uno])
+        self.comprobar(self.uno, self.ajena)
+
+    def test_un_error_a_mitad_no_deja_cambios(self):
+        original = servicios.asignar_empresa
+
+        def falla_en_tres(usuario, empresa):
+            if empresa == self.tres:
+                raise RuntimeError("falla simulada")
+            return original(usuario, empresa)
+
+        with patch("core.servicios.asignar_empresa", side_effect=falla_en_tres):
+            with self.assertRaises(RuntimeError):
+                guardar_empresas_gerente(self.contador, self.gerente, [self.dos, self.tres])
+            with self.assertRaises(RuntimeError):
+                crear_gerente(self.contador, "nuevo", self.CLAVE, [self.uno, self.dos, self.tres])
+        self.comprobar(self.uno, self.ajena)
+        self.assertIsNone(buscar_usuario("nuevo"))
+
+    def test_crea_con_varias_empresas_y_clave_temporal(self):
+        nuevo, creado = crear_gerente(self.contador, "nuevo", self.CLAVE, [self.uno, self.tres])
+        self.assertTrue(creado)
+        self.assertEqual(set(empresas_visibles(nuevo)), {self.uno, self.tres})
+        self.assertTrue(tiene_clave_temporal(nuevo))
+
+    def test_crear_sin_empresas_se_rechaza(self):
+        with self.assertRaisesMessage(ValidationError, MENSAJE_FALTA_EMPRESA):
+            crear_gerente(self.contador, "nuevo", self.CLAVE, [])
+        self.assertIsNone(buscar_usuario("nuevo"))
+
+    def test_existente_solo_recibe_empresas_si_se_confirma(self):
+        clave = self.gerente.password
+        with self.assertRaises(GerenteExistente):
+            crear_gerente(self.contador, "PEDRO", self.CLAVE, [self.dos])
+        self.comprobar(self.uno, self.ajena)
+        gerente, creado = crear_gerente(self.contador, "PEDRO", "", [self.dos], confirmado=True)
+        self.assertFalse(creado)
+        self.assertEqual(gerente, self.gerente)
+        # Solo agrega: conserva la que ya tenía, aunque no se haya marcado.
+        self.comprobar(self.uno, self.dos, self.ajena)
+        self.gerente.refresh_from_db()
+        self.assertEqual(self.gerente.password, clave)
+
+    def test_dh7_ni_confirmando(self):
+        self.desactivar()
+        for nombre in ("pedro", "otro"):
+            for confirmado in (False, True):
+                with self.subTest(nombre=nombre, confirmado=confirmado):
+                    with self.assertRaisesMessage(ValidationError, MENSAJE_NO_ES_GERENTE):
+                        crear_gerente(self.contador, nombre, self.CLAVE, [self.dos], confirmado=confirmado)
+        self.comprobar(self.uno, self.ajena)
+        self.assertEqual(list(empresas_visibles(self.otro)), [self.ajena])
+
+
 class PruebaClaveTemporalAdmin(TestCase):
     def setUp(self):
         self.admin = _usuario("admin", Rol.SUPERADMIN, is_staff=True, is_superuser=True)
@@ -2603,3 +3489,738 @@ class PruebaAvisoResumen(_BaseDistribucion):
         self.assertEqual(self.aviso(), ("sin_precio", "Niños"))
         self.quitar_reparto()
         self.assertEqual(self.aviso()[0], "sin_reparto")
+
+
+# Disponibilidad (HU-28, TI-28.1).
+
+
+class PruebaDisponibilidadModelo(TestCase):
+    def setUp(self):
+        self.presupuesto = crear_empresa(
+            "Empresa de prueba", "unidades", TipoPeriodo.MENSUAL
+        ).presupuestos.get()
+
+    def fila(self, numero=6, unidades=100):
+        return Disponibilidad(
+            presupuesto=self.presupuesto, numero_periodo=numero, unidades=unidades
+        )
+
+    def test_una_por_presupuesto_y_periodo(self):
+        self.fila().save()
+        self.fila(numero=7).save()
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            self.fila(unidades=5).save()
+
+    def test_limites(self):
+        self.fila(numero=1, unidades=0).full_clean()
+        for fila in (self.fila(numero=0), self.fila(unidades=-1)):
+            with self.subTest(fila=str(fila)), self.assertRaises(ValidationError):
+                fila.full_clean()
+
+
+class PruebaDisponibilidadGuardada(_BaseDistribucion):
+    """CP-13 y criterios 1 y 3, con proyecciones guardadas."""
+
+    def faltan(self, presupuesto):
+        """faltante_disponibilidad de cada fila del total de la proyección vigente."""
+        vigente = presupuesto.proyecciones.get(vigente=True)
+        return list(
+            vigente.detalles.filter(categoria__isnull=True)
+            .order_by("numero_periodo")
+            .values_list("faltante_disponibilidad", flat=True)
+        )
+
+    def caso_1_con_montos(self):
+        presupuesto = self.caso_1()
+        precios = {"Damas": "38.00", "Caballeros": "45.00", "Niños": "28.00"}
+        guardar_precios(presupuesto, {self.claves[n]: Decimal(v) for n, v in precios.items()})
+        guardar_descuentos(presupuesto, {(*self.claves["Damas"], 7): Decimal("5")})
+        guardar_porcentaje_contado(presupuesto, Decimal("60"))
+        return presupuesto
+
+    def test_cp_13_caso_1(self):
+        presupuesto = self.caso_1()
+        proyeccion = self.proyectar(presupuesto, self.CASO_1_SERIE)
+        self.assertEqual(self.faltan(presupuesto), [None, None, None])
+        guardar_disponibilidad(presupuesto, {6: 1300, 7: 1300, 8: 1300})
+        self.assertEqual(self.faltan(presupuesto), [0, 20, 100])
+        por_linea = proyeccion.detalles.filter(categoria__isnull=False)
+        self.assertEqual(por_linea.count(), 9)
+        self.assertFalse(por_linea.filter(faltante_disponibilidad__isnull=False).exists())
+
+    def test_cp_13_caso_2(self):
+        presupuesto = self.caso_2()
+        self.proyectar(presupuesto, self.CASO_2_SERIE, 4)
+        guardar_disponibilidad(presupuesto, dict.fromkeys(range(7, 11), 320))
+        self.assertEqual(self.faltan(presupuesto), [0, 0, 5, 19])
+
+    def test_vacio_quita_el_dato_y_un_cero_se_compara(self):
+        presupuesto = self.caso_1()
+        self.proyectar(presupuesto, self.CASO_1_SERIE)
+        guardar_disponibilidad(presupuesto, {6: 1300, 7: 0, 8: None})
+        self.assertEqual(obtener_disponibilidad(presupuesto), {6: 1300, 7: 0})
+        self.assertEqual(self.faltan(presupuesto), [0, 1320, None])
+        guardar_disponibilidad(presupuesto, {7: None})
+        self.assertEqual(obtener_disponibilidad(presupuesto), {6: 1300})
+        self.assertEqual(self.faltan(presupuesto), [0, None, None])
+
+    def test_cambiar_un_periodo_conserva_los_demas(self):
+        presupuesto = self.caso_1()
+        self.proyectar(presupuesto, self.CASO_1_SERIE)
+        guardar_disponibilidad(presupuesto, {6: 1300, 8: 1300})
+        guardar_disponibilidad(presupuesto, {8: 1200})
+        self.assertEqual(obtener_disponibilidad(presupuesto), {6: 1300, 8: 1200})
+        self.assertEqual(self.faltan(presupuesto), [0, None, 200])
+
+    def test_si_un_dato_es_invalido_no_guarda_ninguno(self):
+        presupuesto = self.caso_1()
+        self.proyectar(presupuesto, self.CASO_1_SERIE)
+        guardar_disponibilidad(presupuesto, {6: 1000})
+        malos = [{7: -1}, {0: 5}, {-1: 5}, {0: None}, {7: 1.5}, {7: "5"}, {7: True}, {"7": 5}, {7: 2147483648}]
+        for malo in malos:
+            with self.subTest(malo=malo):
+                with self.assertRaises(ValidationError):
+                    guardar_disponibilidad(presupuesto, {6: 1, **malo})
+                self.assertEqual(obtener_disponibilidad(presupuesto), {6: 1000})
+                self.assertEqual(self.faltan(presupuesto), [240, None, None])
+
+    def test_sin_proyeccion_se_guarda_y_se_compara_al_proyectar(self):
+        presupuesto = self.caso_1()
+        guardar_disponibilidad(presupuesto, {6: 1300, 7: 1300, 8: 1300})
+        self.proyectar(presupuesto, self.CASO_1_SERIE)
+        self.assertEqual(self.faltan(presupuesto), [0, 20, 100])
+
+    def test_no_cambia_unidades_ni_montos(self):
+        presupuesto = self.caso_1_con_montos()
+        proyeccion = self.proyectar(presupuesto, self.CASO_1_SERIE)
+
+        def filas():
+            return [
+                {campo: valor for campo, valor in fila.items() if campo != "faltante_disponibilidad"}
+                for fila in proyeccion.detalles.order_by("id").values()
+            ]
+
+        antes = filas()
+        self.assertTrue(all(fila["ventas_netas"] is not None for fila in antes))
+        guardar_disponibilidad(presupuesto, {6: 500, 7: 500, 8: 500})
+        self.assertEqual(self.faltan(presupuesto), [740, 820, 900])
+        self.assertEqual(filas(), antes)
+        self.assertEqual(presupuesto.proyecciones.get(vigente=True), proyeccion)
+
+    def test_guardar_un_precio_no_cambia_lo_que_falta(self):
+        presupuesto = self.caso_1_con_montos()
+        self.proyectar(presupuesto, self.CASO_1_SERIE)
+        guardar_disponibilidad(presupuesto, {8: 1300})
+        guardar_precios(presupuesto, {self.claves["Damas"]: Decimal("40.00")})
+        self.assertEqual(self.faltan(presupuesto), [None, None, 100])
+
+    def test_los_periodos_fuera_de_la_proyeccion_se_conservan(self):
+        presupuesto = self.caso_1()
+        anterior = self.proyectar(presupuesto, self.CASO_1_SERIE)
+        guardar_disponibilidad(presupuesto, {6: 1200, 8: 1300})
+        self.proyectar(presupuesto, self.CASO_1_SERIE, 1)
+        self.assertEqual(self.faltan(presupuesto), [40])
+        self.assertEqual(obtener_disponibilidad(presupuesto), {6: 1200, 8: 1300})
+        # La proyección que ya no es la vigente no cambia.
+        guardar_disponibilidad(presupuesto, {6: 0})
+        self.assertEqual(
+            anterior.detalles.get(numero_periodo=6, categoria=None).faltante_disponibilidad, 40
+        )
+        self.proyectar(presupuesto, self.CASO_1_SERIE)
+        self.assertEqual(self.faltan(presupuesto), [1240, None, 100])
+
+    def test_se_compara_aunque_no_se_pueda_repartir(self):
+        presupuesto = self.cinco_iguales()
+        self.manual(presupuesto, self.VEINTE_CADA_UNA)
+        guardar_disponibilidad(presupuesto, {6: 2})
+        proyeccion = self.proyectar(presupuesto, [3] * 5)
+        self.assertEqual(self.reparto(proyeccion), [[], [], []])
+        self.assertEqual(self.faltan(presupuesto), [1, None, None])
+        guardar_disponibilidad(presupuesto, {7: 3, 8: 0})
+        self.assertEqual(self.faltan(presupuesto), [1, 0, 3])
+
+    def test_no_mezcla_dos_empresas(self):
+        presupuesto = self.caso_1()
+        self.proyectar(presupuesto, self.CASO_1_SERIE)
+        otro = crear_empresa("Otra empresa", "cajas", TipoPeriodo.MENSUAL).presupuestos.get()
+        guardar_disponibilidad(otro, {6: 1})
+        self.assertEqual(obtener_disponibilidad(presupuesto), {})
+        self.assertEqual(self.faltan(presupuesto), [None, None, None])
+
+
+# HU-35 (TI-35.1): el usuario cambia su contraseña temporal por la suya.
+
+
+class PruebaClaveNueva(TestCase):
+    TEMPORAL = "Temporal-segura-2026"
+    PROPIA = "Mi-propia-clave-2026"
+
+    def setUp(self):
+        empresa = Empresa.objects.create(nombre="Empresa Uno", tipo_periodo=TipoPeriodo.MENSUAL)
+        self.gerente, _ = agregar_gerente("pedro", self.TEMPORAL, empresa)
+
+    def guardado(self):
+        """El gerente como está en la base."""
+        return get_user_model().objects.get(pk=self.gerente.pk)
+
+    def comprobar_que_no_cambio_nada(self):
+        self.assertEqual(self.guardado().password, self.gerente.password)
+        self.assertTrue(tiene_clave_temporal(self.guardado()))
+
+    def test_cada_regla_dice_su_motivo(self):
+        corta = "La contraseña es demasiado corta. Debe contener por lo menos 8 caracteres."
+        comun = "Esta contraseña es demasiado común."
+        numeros = "Esta contraseña es completamente numérica."
+        for nueva, motivos in (
+            (self.TEMPORAL, ["La contraseña nueva no puede ser igual a la temporal."]),
+            ("abc12", [corta]),
+            ("password1", [comun]),
+            ("8462059173", [numeros]),
+            ("pedro-99", ["La contraseña es demasiado similar a la de nombre de usuario."]),
+            ("12345", [corta, comun, numeros]),
+        ):
+            with self.subTest(nueva=nueva):
+                with self.assertRaises(ValidationError) as contexto:
+                    validar_clave_nueva(self.gerente, self.TEMPORAL, nueva)
+                self.assertEqual(contexto.exception.messages, motivos)
+
+    def test_validar_no_guarda_nada(self):
+        validar_clave_nueva(self.gerente, self.TEMPORAL, self.PROPIA)
+        self.comprobar_que_no_cambio_nada()
+
+    def test_una_propia_si_se_puede_repetir(self):
+        marcar_clave_temporal(self.gerente, False)
+        validar_clave_nueva(self.guardado(), self.TEMPORAL, self.TEMPORAL)
+
+    def test_cambia_la_contrasena_y_la_marca(self):
+        cambiar_clave_temporal(self.gerente, self.TEMPORAL, self.PROPIA)
+        guardado = self.guardado()
+        self.assertTrue(guardado.check_password(self.PROPIA))
+        self.assertFalse(guardado.check_password(self.TEMPORAL))
+        self.assertFalse(tiene_clave_temporal(guardado))
+
+    def test_si_no_cumple_las_reglas_no_cambia_nada(self):
+        for nueva in ("abc12", self.TEMPORAL):
+            with self.subTest(nueva=nueva):
+                with self.assertRaises(ValidationError):
+                    cambiar_clave_temporal(self.gerente, self.TEMPORAL, nueva)
+                self.comprobar_que_no_cambio_nada()
+
+    def test_si_falla_la_marca_tampoco_cambia_la_contrasena(self):
+        antes = self.guardado().password
+        with patch("core.servicios.marcar_clave_temporal", side_effect=RuntimeError):
+            with self.assertRaises(RuntimeError):
+                cambiar_clave_temporal(self.gerente, self.TEMPORAL, self.PROPIA)
+        self.assertEqual(self.guardado().password, antes)
+        self.assertTrue(tiene_clave_temporal(self.guardado()))
+
+
+# Proyección pendiente de recalcular (HU-31, TI-31.1).
+
+
+class PruebaPendienteRecalculo(_BaseDistribucion):
+    """La marca pendiente_recalculo (CP-27), con el historial y las líneas del Caso 1."""
+
+    VENTAS = {
+        "Damas": [383, 414, 441, 486, 527],
+        "Caballeros": [298, 322, 343, 378, 410],
+        "Niños": [169, 184, 196, 216, 233],
+    }
+
+    def setUp(self):
+        self.presupuesto = self.crear({nombre: [] for nombre in self.VENTAS}, self.VENTAS)
+        self.empresa = self.presupuesto.empresa
+
+    def pendiente(self, presupuesto=None):
+        """La marca que está en la base: los servicios no actualizan el objeto que reciben."""
+        return Presupuesto.objects.get(pk=(presupuesto or self.presupuesto).pk).pendiente_recalculo
+
+    def proyectar_historial(self):
+        """Proyecta 3 periodos con el historial guardado, como la web."""
+        return self.proyectar(
+            self.presupuesto, serie_total(obtener_historial(self.presupuesto)["lineas"])
+        )
+
+    def mayo(self):
+        return self.presupuesto.periodos_historicos.get(numero=5)
+
+    def cambiar_mayo(self, damas=527, caballeros=410, ninos=233, etiqueta="P5"):
+        """Edita mayo. Sin argumentos lo deja con sus datos originales."""
+        editar_periodo(self.mayo(), etiqueta, {
+            self.claves["Damas"]: damas,
+            self.claves["Caballeros"]: caballeros,
+            self.claves["Niños"]: ninos,
+        })
+
+    def ultimo_resultado(self):
+        """Todo lo guardado de la proyección vigente y de sus filas."""
+        vigente = self.presupuesto.proyecciones.get(vigente=True)
+        return (
+            list(Proyeccion.objects.filter(pk=vigente.pk).values()),
+            list(vigente.detalles.order_by("id").values()),
+        )
+
+    def test_cp_27(self):
+        proyeccion = self.proyectar_historial()
+        self.assertEqual(self.totales(proyeccion), [1240, 1320, 1400])
+        self.assertFalse(self.pendiente())
+        antes = self.ultimo_resultado()
+
+        self.cambiar_mayo(540, 420, 240)
+        self.assertTrue(self.pendiente())
+        self.assertEqual(self.ultimo_resultado(), antes)
+
+        nueva = self.proyectar_historial()
+        nueva.refresh_from_db()
+        self.assertEqual((nueva.b, nueva.a), (Decimal("86"), Decimal("748")))
+        self.assertEqual(self.totales(nueva), [1264, 1350, 1436])
+        self.assertEqual(sum(self.totales(nueva)), 4050)
+        self.assertFalse(self.pendiente())
+
+    # Qué marca y qué no
+
+    def test_marca_al_agregar_y_al_eliminar_un_periodo(self):
+        self.proyectar_historial()
+        agregar_periodo(self.presupuesto, "P6", dict.fromkeys(self.claves.values(), 400))
+        self.assertTrue(self.pendiente())
+        self.proyectar_historial()
+        self.assertFalse(self.pendiente())
+        eliminar_ultimo_periodo(self.presupuesto)
+        self.assertTrue(self.pendiente())
+
+    def test_editar_marca_solo_si_cambia_alguna_unidad(self):
+        casos = (
+            ("sin cambios", {}, False),
+            ("solo la etiqueta", {"etiqueta": "Mayo"}, False),
+            ("una unidad", {"damas": 528}, True),
+            ("de una línea a otra, con el mismo total", {"damas": 537, "caballeros": 400}, True),
+        )
+        for que, cambios, esperado in casos:
+            with self.subTest(que):
+                self.cambiar_mayo()
+                self.proyectar_historial()
+                self.cambiar_mayo(**cambios)
+                self.assertEqual(self.pendiente(), esperado)
+
+    def test_un_cero_donde_no_habia_dato_no_marca(self):
+        """El cálculo ya cuenta como 0 la línea que no tiene dato en ese periodo."""
+        gorras = (crear_categoria(self.empresa, "Gorras").id, None)
+        self.proyectar_historial()
+        guardadas = unidades_de_periodo(self.mayo())
+        self.assertNotIn(gorras, guardadas)
+        editar_periodo(self.mayo(), "P5", {**guardadas, gorras: 0})
+        self.assertFalse(self.pendiente())
+        editar_periodo(self.mayo(), "P5", {**guardadas, gorras: 1})
+        self.assertTrue(self.pendiente())
+
+    def test_una_linea_nueva_marca_los_presupuestos_de_la_empresa_con_proyeccion(self):
+        otro = Presupuesto.objects.create(empresa=self.empresa, nombre="Otro")
+        sin_proyeccion = Presupuesto.objects.create(empresa=self.empresa, nombre="Nuevo")
+        ajeno = crear_empresa("Otra empresa", "unidades", TipoPeriodo.MENSUAL).presupuestos.get()
+        lineas = (
+            ("categoría", lambda: crear_categoria(self.empresa, "Gorras")),
+            ("producto", lambda: crear_producto(self.empresa.categorias.get(nombre="Gorras"), "Visera")),
+        )
+        for que, crear_linea in lineas:
+            with self.subTest(que):
+                for presupuesto in (self.presupuesto, otro, ajeno):
+                    self.proyectar(presupuesto, self.CASO_1_SERIE)
+                crear_linea()
+                self.assertEqual(
+                    [self.pendiente(p) for p in (self.presupuesto, otro, sin_proyeccion, ajeno)],
+                    [True, True, False, False],
+                )
+
+    def test_sin_proyeccion_vigente_no_marca(self):
+        """Ni antes de proyectar por primera vez, ni si la que hay ya no es la vigente."""
+        self.cambiar_mayo(damas=540)
+        agregar_periodo(self.presupuesto, "P6", dict.fromkeys(self.claves.values(), 400))
+        eliminar_ultimo_periodo(self.presupuesto)
+        crear_producto(crear_categoria(self.empresa, "Gorras"), "Visera")
+        self.assertFalse(self.pendiente())
+
+        self.proyectar_historial()
+        self.presupuesto.proyecciones.update(vigente=False)
+        eliminar_ultimo_periodo(self.presupuesto)
+        self.assertFalse(self.pendiente())
+
+    def test_un_cambio_rechazado_no_marca(self):
+        self.proyectar_historial()
+        damas = Categoria.objects.get(pk=self.claves["Damas"][0])
+        rechazados = (
+            ("agregar sin todas las líneas", lambda: agregar_periodo(self.presupuesto, "P6", {})),
+            ("editar sin todas las líneas", lambda: editar_periodo(self.mayo(), "P5", {})),
+            ("producto en una categoría con ventas (D-H5)", lambda: crear_producto(damas, "Botas")),
+        )
+        for que, cambio in rechazados:
+            with self.subTest(que):
+                with self.assertRaises(ValidationError):
+                    cambio()
+                self.assertFalse(self.pendiente())
+
+    # Qué la quita: solo guardar una proyección
+
+    def test_guardar_otros_datos_no_la_quita(self):
+        self.proyectar_historial()
+        self.cambiar_mayo(damas=540)
+        participacion = {"Damas": "0.45", "Caballeros": "0.35", "Niños": "0.20"}
+        datos = (
+            ("precios", lambda: guardar_precios(
+                self.presupuesto, dict.fromkeys(self.claves.values(), Decimal("10")))),
+            ("descuentos", lambda: guardar_descuentos(
+                self.presupuesto, {(*self.claves["Damas"], 6): Decimal("5")})),
+            ("contado", lambda: guardar_porcentaje_contado(self.presupuesto, Decimal("60"))),
+            ("participación manual", lambda: self.manual(self.presupuesto, participacion)),
+            ("participación calculada", lambda: cambiar_modo_participacion(
+                self.presupuesto, Presupuesto.ModoParticipacion.CALCULADA)),
+            ("disponibilidad", lambda: guardar_disponibilidad(self.presupuesto, {6: 1000})),
+        )
+        for que, guardar_dato in datos:
+            with self.subTest(que):
+                guardar_dato()
+                self.assertTrue(self.pendiente())
+        # Ninguno proyectó otra vez.
+        self.assertEqual(self.totales(self.presupuesto.proyecciones.get()), [1240, 1320, 1400])
+
+    def test_con_negativos_queda_como_estaba(self):
+        """CP-05: una proyección con negativos no se guarda."""
+        self.proyectar_historial()
+        for cambiar, esperado in ((lambda: None, False), (lambda: self.cambiar_mayo(damas=540), True)):
+            with self.subTest(pendiente=esperado):
+                cambiar()
+                with self.assertRaises(ValueError):
+                    self.proyectar(self.presupuesto, [500, 400, 300, 200, 100])
+                self.assertEqual(self.pendiente(), esperado)
+
+    # Todo o nada
+
+    def test_si_falla_la_marca_tampoco_queda_el_cambio(self):
+        gorras = crear_categoria(self.empresa, "Gorras")
+        self.proyectar_historial()
+        todas = {**unidades_de_periodo(self.mayo()), (gorras.id, None): 7}
+        tablas = (Categoria, Producto, PeriodoHistorico, VentaHistorica)
+
+        def datos():
+            return [list(tabla.objects.order_by("id").values()) for tabla in tablas]
+
+        cambios = (
+            ("agregar", lambda: agregar_periodo(self.presupuesto, "P6", todas)),
+            ("editar", lambda: editar_periodo(self.mayo(), "Otra", todas)),
+            ("eliminar", lambda: eliminar_ultimo_periodo(self.presupuesto)),
+            ("categoría", lambda: crear_categoria(self.empresa, "Bolsos")),
+            ("producto", lambda: crear_producto(gorras, "Visera")),
+        )
+        antes = datos()
+        with patch("core.servicios._marcar_pendiente", side_effect=RuntimeError):
+            for que, cambio in cambios:
+                with self.subTest(que):
+                    with self.assertRaises(RuntimeError):
+                        cambio()
+                    self.assertEqual(datos(), antes)
+
+    def test_si_falla_al_guardar_la_proyeccion_todo_queda_como_estaba(self):
+        self.proyectar_historial()
+        self.cambiar_mayo(damas=540)
+        antes = self.ultimo_resultado()
+        fallas = (
+            ("a la mitad", patch("core.servicios._actualizar_faltante", side_effect=RuntimeError)),
+            ("al quitar la marca", patch.object(Presupuesto, "save", side_effect=RuntimeError)),
+        )
+        for que, falla in fallas:
+            with self.subTest(que):
+                with falla, self.assertRaises(RuntimeError):
+                    self.proyectar_historial()
+                self.assertTrue(self.pendiente())
+                self.assertEqual(self.ultimo_resultado(), antes)
+
+
+# F-A15 (TI-00.6): números de Inicio y tarjetas de las empresas.
+
+
+class PruebaNumerosPanel(TestCase):
+    def setUp(self):
+        self.ana = _usuario("ana", Rol.CONTADOR)
+        self.luis = _usuario("luis", Rol.CONTADOR)
+        self.admin = _usuario("admin", Rol.SUPERADMIN)
+        self.empresas = {}
+        for nombre, contador in (("Uno", self.ana), ("Dos", self.ana), ("Tres", self.luis)):
+            self.empresas[nombre] = crear_empresa(nombre, "cajas", TipoPeriodo.MENSUAL, contador)
+
+    def proyeccion(self, nombre, vigente=True, presupuesto=None):
+        return Proyeccion.objects.create(
+            presupuesto=presupuesto or self.empresas[nombre].presupuestos.get(),
+            n=5, suma_x=15, suma_y=5, suma_x2=55, suma_xy=15, a=1, b=0, horizonte=3, vigente=vigente,
+        )
+
+    def gerente(self, nombre, empresas, activo=True):
+        usuario = _usuario(nombre, Rol.GERENTE, is_active=activo)
+        for empresa in empresas:
+            asignar_empresa(usuario, self.empresas[empresa])
+
+    def comprobar(self, usuario, *esperado):
+        campos = ("empresas", "con_proyeccion", "sin_proyeccion", "gerentes", "contadores")
+        self.assertEqual(numeros_panel(usuario), dict(zip(campos, esperado)))
+
+    def test_sin_datos(self):
+        self.comprobar(_usuario("nuevo", Rol.CONTADOR), 0, 0, 0, 0, None)
+
+    def test_el_contador_solo_cuenta_lo_suyo(self):
+        self.proyeccion("Uno")
+        self.proyeccion("Tres")
+        self.gerente("comun", ["Uno", "Dos", "Tres"])  # Con dos empresas de Ana, cuenta una vez.
+        self.gerente("de_luis", ["Tres"])
+        self.comprobar(self.ana, 2, 1, 1, 1, None)
+        self.comprobar(self.luis, 1, 1, 0, 2, None)
+
+    def test_el_superadministrador_cuenta_todas_y_solo_usuarios_activos(self):
+        self.proyeccion("Uno")
+        self.gerente("activo", ["Uno"])
+        self.gerente("sin_empresas", [])
+        self.gerente("desactivado", ["Uno"], activo=False)
+        _usuario("contador_desactivado", Rol.CONTADOR, is_active=False)
+        self.comprobar(self.admin, 3, 1, 2, 2, 2)
+
+    def test_solo_cuenta_la_proyeccion_vigente_del_presupuesto_principal(self):
+        self.proyeccion("Uno", vigente=False)
+        otro = Presupuesto.objects.create(empresa=self.empresas["Dos"], nombre="Otro escenario")
+        self.proyeccion("Dos", presupuesto=otro)
+        self.comprobar(self.ana, 2, 0, 2, 0, None)
+        self.assertEqual(
+            [tarjeta["con_proyeccion"] for tarjeta in tarjetas_empresas(empresas_visibles(self.ana))],
+            [False, False],
+        )
+
+
+class PruebaTarjetasEmpresas(_BaseDistribucion):
+    def empresa(self, nombre, *datos):
+        """Como crear, con otro nombre: así puede haber varias a la vez."""
+        presupuesto = self.crear(*datos)
+        presupuesto.empresa.nombre = nombre
+        presupuesto.empresa.save()
+        return presupuesto
+
+    def tarjeta(self, presupuesto):
+        """La de esa empresa, leída junto con todas las demás."""
+        tarjetas = tarjetas_empresas(Empresa.objects.order_by("nombre"))
+        self.assertEqual(
+            [tarjeta["empresa"].nombre for tarjeta in tarjetas],
+            list(Empresa.objects.order_by("nombre").values_list("nombre", flat=True)),
+        )
+        return next(t for t in tarjetas if t["empresa"].pk == presupuesto.empresa_id)
+
+    def barras(self, presupuesto):
+        return [(b["unidades"], b["proyectado"]) for b in self.tarjeta(presupuesto)["barras"]]
+
+    def test_sin_empresas(self):
+        self.assertEqual(tarjetas_empresas(Empresa.objects.none()), [])
+
+    def test_sin_historial(self):
+        """Tampoco falla una empresa creada en el admin, sin presupuesto principal."""
+        sin_historial = self.empresa("Sin historial", {"General": []})
+        Empresa.objects.create(nombre="Sin presupuesto", tipo_periodo=TipoPeriodo.MENSUAL)
+        self.tarjeta(sin_historial)
+        for tarjeta in tarjetas_empresas(Empresa.objects.all()):
+            with self.subTest(empresa=tarjeta["empresa"].nombre):
+                self.assertEqual(
+                    (tarjeta["con_proyeccion"], tarjeta["barras"], tarjeta["ultimo"]), (False, [], None)
+                )
+
+    def test_con_historial_y_sin_proyeccion_suma_como_obtener_historial(self):
+        con_productos = self.empresa(
+            "Con productos",
+            {"Una": ["A", "B"], "Otra": []},
+            {"Una / A": [1, 2], "Una / B": [10, 20], "Otra": [100, 200]},
+        )
+        # Una venta de la categoría, que tiene productos, no se cuenta (obtener_historial).
+        VentaHistorica.objects.create(
+            periodo=con_productos.periodos_historicos.get(numero=2),
+            categoria_id=self.claves["Una"][0], unidades=5000,
+        )
+        self.empresa("Vecina", {"General": []}, {"General": [7, 8, 9]})
+        self.assertEqual(self.barras(con_productos), [(111, False), (222, False)])
+        self.assertEqual(self.tarjeta(con_productos)["ultimo"], 222)
+        self.assertEqual(
+            [unidades for unidades, _ in self.barras(con_productos)],
+            serie_total(obtener_historial(con_productos)["lineas"]),
+        )
+
+    def test_ventas_en_cero(self):
+        presupuesto = self.empresa("En cero", {"General": []}, {"General": [0] * 5})
+        self.assertEqual(self.barras(presupuesto), [(0, False)] * 5)
+        self.assertEqual(self.tarjeta(presupuesto)["ultimo"], 0)
+
+    def test_periodos_sin_categorias_valen_cero(self):
+        presupuesto = self.empresa("Sin categorias", {})
+        PeriodoHistorico.objects.create(presupuesto=presupuesto, numero=1, etiqueta="P1")
+        self.assertEqual(self.barras(presupuesto), [(0, False)])
+        self.assertEqual(self.tarjeta(presupuesto)["ultimo"], 0)
+
+    def test_con_proyeccion_las_barras_son_las_de_obtener_grafico(self):
+        """También si el historial cambió después de proyectar."""
+        serie = [10, 20, 30, 40, 50]
+        presupuesto = self.empresa("Proyectada", {"General": []}, {"General": serie})
+        general = self.claves["General"]
+        self.proyectar(presupuesto, serie, 12)
+        vecina = self.empresa("Vecina", {"General": []}, {"General": [5] * 6})
+        self.proyectar(vecina, [5] * 6, 2)
+
+        def comprobar(que, vendidos, ultimo):
+            with self.subTest(que):
+                proyectados = [(10 * numero, True) for numero in range(6, 18)]
+                self.assertEqual(self.barras(presupuesto), vendidos + proyectados)
+                grafico = servicios.obtener_grafico(servicios.proyeccion_vigente(presupuesto))
+                self.assertEqual(
+                    self.barras(presupuesto),
+                    [(f["real"], False) if f["proyectado"] is None else (f["proyectado"], True)
+                     for f in grafico],
+                )
+                self.assertEqual(self.tarjeta(presupuesto)["ultimo"], ultimo)
+                self.assertTrue(self.tarjeta(presupuesto)["con_proyeccion"])
+
+        vendidos = [(unidades, False) for unidades in serie]
+        comprobar("recién proyectada", vendidos, 50)
+        agregar_periodo(presupuesto, "P6", {general: 99})
+        comprobar("con un periodo nuevo, que sigue como proyectado", vendidos, 99)
+        eliminar_ultimo_periodo(presupuesto)
+        eliminar_ultimo_periodo(presupuesto)
+        comprobar("sin el quinto, que conserva su lugar", vendidos[:4] + [(None, False)], 40)
+        presupuesto.periodos_historicos.all().delete()
+        tarjeta = self.tarjeta(presupuesto)
+        self.assertEqual(
+            (tarjeta["con_proyeccion"], tarjeta["barras"], tarjeta["ultimo"]), (True, [], None)
+        )
+
+    def test_usa_la_ultima_proyeccion(self):
+        serie = [10, 20, 30, 40, 50]
+        presupuesto = self.empresa("Proyectada", {"General": []}, {"General": serie})
+        for horizonte in (3, 1):
+            self.proyectar(presupuesto, serie, horizonte)
+        self.assertEqual(self.barras(presupuesto)[5:], [(60, True)])
+
+    def test_las_consultas_no_dependen_de_cuantas_empresas_hay(self):
+        def consultas():
+            with CaptureQueriesContext(connection) as capturadas:
+                tarjetas = tarjetas_empresas(Empresa.objects.all())
+            return len(tarjetas), len(capturadas)
+
+        def agregar(desde, hasta):
+            for numero in range(desde, hasta):
+                serie = [numero + 1] * 5
+                presupuesto = self.empresa(f"E{numero}", {"General": ["A"]}, {"General / A": serie})
+                self.proyectar(presupuesto, serie)
+
+        agregar(0, 2)
+        self.assertEqual(consultas(), (2, 8))
+        agregar(2, 10)
+        self.assertEqual(consultas(), (10, 8))
+
+
+class PruebaSuperadminInicial(TestCase):
+    """TI-02.4: el superadministrador que crea build.sh en Render."""
+
+    CLAVE = "Lluvia-Verde-48"
+
+    def correr(self, **variables):
+        """Corre el comando solo con esas variables. Devuelve (salida, error)."""
+        salida, error = StringIO(), None
+        limpio = {k: v for k, v in os.environ.items() if not k.startswith("SUPERADMIN_")}
+        with patch.dict(os.environ, {**limpio, **variables}, clear=True):
+            try:
+                call_command("crear_superadmin", stdout=salida, stderr=salida)
+            except CommandError as fallo:
+                error = str(fallo)
+        return salida.getvalue(), error
+
+    def test_lo_crea_con_su_perfil_y_puede_entrar(self):
+        _, error = self.correr(SUPERADMIN_USUARIO=" jefe ", SUPERADMIN_CLAVE=self.CLAVE)
+        self.assertIsNone(error)
+        usuario = get_user_model().objects.get()
+        self.assertEqual(usuario.username, "jefe")
+        self.assertTrue(usuario.is_staff and usuario.is_superuser)
+        self.assertEqual(usuario.perfil.rol, Rol.SUPERADMIN)
+        self.assertFalse(tiene_clave_temporal(usuario))
+        self.assertTrue(self.client.login(username="jefe", password=self.CLAVE))
+
+    def test_repetir_no_crea_otro_ni_cambia_la_clave(self):
+        crear_superadmin_inicial("jefe", self.CLAVE)
+        for variables in (
+            {"SUPERADMIN_USUARIO": "jefe", "SUPERADMIN_CLAVE": "Otra-Distinta-73"},
+            {"SUPERADMIN_USUARIO": "otro", "SUPERADMIN_CLAVE": "Otra-Distinta-73"},
+            {},
+        ):
+            with self.subTest(usuario=variables.get("SUPERADMIN_USUARIO")):
+                _, error = self.correr(**variables)
+                self.assertIsNone(error)
+                self.assertTrue(get_user_model().objects.get().check_password(self.CLAVE))
+
+    def test_si_algo_falta_o_no_sirve_no_crea_nada(self):
+        get_user_model().objects.create_user("ocupado", password=self.CLAVE)
+        for usuario, clave in (
+            ("", self.CLAVE), ("jefe", ""), ("jefe", "12345678"), ("Ocupado", self.CLAVE),
+        ):
+            with self.subTest(usuario=usuario, clave=bool(clave)):
+                _, error = self.correr(SUPERADMIN_USUARIO=usuario, SUPERADMIN_CLAVE=clave)
+                self.assertTrue(error)
+                self.assertEqual(get_user_model().objects.count(), 1)
+                self.assertFalse(get_user_model().objects.get().is_superuser)
+
+    def test_la_clave_nunca_se_muestra(self):
+        for usuario, clave in (("", self.CLAVE), ("jefe", "12345678"), ("jefe", self.CLAVE), ("jefe", self.CLAVE)):
+            with self.subTest(usuario=usuario):
+                salida, error = self.correr(SUPERADMIN_USUARIO=usuario, SUPERADMIN_CLAVE=clave)
+                self.assertTrue(salida or error)
+                self.assertNotIn(clave, salida + (error or ""))
+
+
+class PruebaAjustesProduccion(TestCase):
+    """TI-02.4: Render atiende por HTTPS y le pasa la petición a Django por HTTP."""
+
+    def entrar_detras_del_proxy(self):
+        get_user_model().objects.create_user("ana", password="Lluvia-Verde-48")
+        cliente = Client(enforce_csrf_checks=True)
+        proxy = {"HTTP_HOST": "predicont.example", "HTTP_X_FORWARDED_PROTO": "https"}
+        cliente.get(reverse("login"), **proxy)
+        return cliente.post(
+            reverse("login"),
+            {
+                "username": "ana",
+                "password": "Lluvia-Verde-48",
+                "csrfmiddlewaretoken": cliente.cookies["csrftoken"].value,
+            },
+            HTTP_ORIGIN="https://predicont.example",
+            **proxy,
+        )
+
+    @override_settings(
+        ALLOWED_HOSTS=["predicont.example"],
+        SECURE_PROXY_SSL_HEADER=("HTTP_X_FORWARDED_PROTO", "https"),
+    )
+    def test_reconociendo_el_proxy_el_formulario_entra(self):
+        self.assertEqual(self.entrar_detras_del_proxy().status_code, 302)
+
+    @override_settings(ALLOWED_HOSTS=["predicont.example"], SECURE_PROXY_SSL_HEADER=None)
+    def test_sin_reconocerlo_da_403(self):
+        self.assertEqual(self.entrar_detras_del_proxy().status_code, 403)
+
+    def test_los_ajustes_de_https_dependen_de_debug(self):
+        # Los ajustes se leen al arrancar: hace falta otro proceso para cada valor de DEBUG.
+        codigo = (
+            "import json; from config import settings as s; print(json.dumps(["
+            "getattr(s, 'SESSION_COOKIE_SECURE', False), getattr(s, 'CSRF_COOKIE_SECURE', False), "
+            "getattr(s, 'SECURE_PROXY_SSL_HEADER', None), getattr(s, 'SECURE_SSL_REDIRECT', False), "
+            "any('whitenoise' in m for m in s.MIDDLEWARE)]))"
+        )
+        for debug, esperado in (
+            ("False", [True, True, ["HTTP_X_FORWARDED_PROTO", "https"], False, True]),
+            ("True", [False, False, None, False, False]),
+        ):
+            with self.subTest(debug=debug):
+                proceso = subprocess.run(
+                    [sys.executable, "-c", codigo],
+                    cwd=settings.BASE_DIR,
+                    env={**os.environ, "DEBUG": debug},
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                self.assertEqual(json.loads(proceso.stdout), esperado)

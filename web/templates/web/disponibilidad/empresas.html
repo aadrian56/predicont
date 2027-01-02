@@ -1,0 +1,33 @@
+{% extends "web/empresas/elegir.html" %}
+{# F-A24: elegir la empresa cuya disponibilidad se va a registrar. #}
+
+{% block titulo %}Disponibilidad | Predicont{% endblock %}
+
+{% block ruta %}Disponibilidad{% endblock %}
+
+{% block encabezado %}Disponibilidad{% endblock %}
+
+{% block descripcion %}Elige una empresa para registrar cuánto puede ofrecer.{% endblock %}
+
+{% block direccion %}{% url 'disponibilidad' %}?empresa={{ tarjeta.empresa.pk }}{% endblock %}
+
+{% block resumen %}{% if tarjeta.cantidad %}{{ tarjeta.cantidad }} {{ tarjeta.registrados }}{% else %}{{ tarjeta.empresa.get_tipo_periodo_display }}{% endif %}{% endblock %}
+
+{% block detalle %}
+{% if tarjeta.barras %}
+            {# Es solo un dibujo: la cantidad de periodos ya está escrita arriba. #}
+            <span class="barras">
+                <svg width="{{ tarjeta.barras.ancho }}" height="{{ tarjeta.barras.alto }}" viewBox="0 0 {{ tarjeta.barras.ancho }} {{ tarjeta.barras.alto }}" preserveAspectRatio="none" aria-hidden="true">
+                    <path class="barra-vendido" d="{{ tarjeta.barras.vendido }}"/>
+                </svg>
+            </span>
+{% endif %}
+            <span class="etiquetas">
+                {% if not tarjeta.con_proyeccion %}<span class="insignia insignia-amarilla">Falta proyectar</span>
+                {% elif tarjeta.no_alcanza %}<span class="insignia insignia-naranja">No alcanza</span>
+                {% elif tarjeta.falta_registrar %}<span class="insignia insignia-amarilla">Falta registrar</span>
+                {% else %}<span class="insignia insignia-exito">Alcanza</span>{% endif %}
+            </span>
+{% endblock %}
+
+{% block sin_empresas %}para indicar su disponibilidad.{% endblock %}

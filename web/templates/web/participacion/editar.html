@@ -1,0 +1,53 @@
+{% extends "web/base.html" %}
+{# Escribir los porcentajes manuales (HU-12 y F-A22): ?empresa=<id>&editar=1. Nada cambia hasta guardar. #}
+
+{% block titulo %}Porcentajes manuales de {{ empresa.nombre }} | Predicont{% endblock %}
+
+{% block ruta %}Participación{% endblock %}
+
+{% block contenido %}
+
+{% include "web/participacion/_encabezado.html" %}
+
+<form method="post" class="participacion" novalidate data-porcentajes>
+    {% csrf_token %}
+
+    {% if form.non_field_errors %}
+        <div class="aviso aviso-error" role="alert">
+            {% for error in form.non_field_errors %}{{ error }}{% endfor %}
+        </div>
+    {% elif motivo and not form.is_bound %}
+        <div class="aviso aviso-advertencia" role="status">
+            <span class="aviso-icono" aria-hidden="true">!</span>
+            <div>
+                <strong>Los porcentajes manuales ya no sirven.</strong>
+                {{ motivo }}
+            </div>
+        </div>
+    {% endif %}
+
+    <div class="cuadro-periodos cabecera-lineas cabecera-manuales">
+        <div>
+            <h2>Porcentajes manuales</h2>
+            <p>Cada cuadro tiene que sumar 100 %. Se usan solo cuando los guardes.</p>
+        </div>
+        <a class="boton boton-secundario boton-editar" href="{{ url }}">Cancelar</a>
+    </div>
+
+    <div class="rejilla-porcentajes">
+        {% include "web/participacion/_cuadro_porcentajes.html" with id_titulo="titulo-categorias" nombre="Categorías" ayuda="Parte de las ventas de la empresa" campos=form.grupo_categorias %}
+        {% for grupo in form.grupos_productos %}
+            {% with numero=forloop.counter|stringformat:"d" %}
+                {% include "web/participacion/_cuadro_porcentajes.html" with id_titulo="titulo-productos-"|add:numero nombre=grupo.nombre ayuda="Cómo se reparte entre sus productos" campos=grupo.campos %}
+            {% endwith %}
+        {% endfor %}
+    </div>
+
+    {# Guardar nunca se deshabilita: al pulsarlo, principal.js dice qué cuadro falta completar. #}
+    <div class="acciones-participacion">
+        <button type="submit" name="accion" value="guardar_manual" class="boton" data-guardar-porcentajes>Guardar</button>
+        <span class="error-campo" data-pendientes aria-live="polite"></span>
+    </div>
+</form>
+
+{% endblock %}

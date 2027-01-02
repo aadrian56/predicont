@@ -1,4 +1,8 @@
 {% extends "web/base.html" %}
+{% comment %}
+Precios de una empresa (HU-05): un cuadro por categoría con sus casillas (F-A19).
+Las casillas vacías dicen "Falta el precio"; se puede guardar igual.
+{% endcomment %}
 
 {% block titulo %}Precios de {{ empresa.nombre }} | Predicont{% endblock %}
 
@@ -8,14 +12,13 @@
 
 <div class="encabezado-pagina">
     <div>
-        <span class="antetitulo">Datos de la empresa</span>
+        <p class="migas texto-largo">Precios / {{ empresa.nombre }}</p>
         <h1 class="titulo-pagina">Precios de {{ empresa.nombre }}</h1>
-        <p class="descripcion-pagina">Precio unitario en {{ empresa.moneda }} de cada línea. Deja vacío un precio para quitarlo.</p>
+        <p class="descripcion-pagina">Precio unitario en {{ empresa.moneda }}. Unidad de medida: {{ empresa.unidad_medida }}.</p>
     </div>
-    <a href="{% url 'precio_empresas' %}" class="boton boton-secundario">Cambiar de empresa</a>
 </div>
 
-{% if not form.fields %}
+{% if not grupos %}
     <div class="aviso aviso-info">
         <span class="aviso-icono" aria-hidden="true">i</span>
         <div>
@@ -24,49 +27,47 @@
         </div>
     </div>
 {% else %}
-    {% if faltantes %}
-        <div class="aviso aviso-advertencia" role="status">
-            <span class="aviso-icono" aria-hidden="true">!</span>
-            <div>
-                <strong>Faltan precios. Sin ellos no se podrá calcular el presupuesto en dinero.</strong>
-                Líneas sin precio: {% for linea in faltantes %}{{ linea.nombre }}{% if not forloop.last %}, {% endif %}{% endfor %}.
-            </div>
-        </div>
+<form method="post" class="formulario-cuadros" novalidate>
+    {% csrf_token %}
+
+    {% if form.non_field_errors %}
+    <div class="aviso aviso-error" role="alert">
+        {% for error in form.non_field_errors %}{{ error }}{% endfor %}
+    </div>
     {% endif %}
 
-    <form method="post" novalidate>
-        {% csrf_token %}
+    {% if faltan %}
+    <div class="aviso aviso-advertencia" role="status">
+        <span class="aviso-icono" aria-hidden="true">!</span>
+        <div><strong>Falta{{ faltan|pluralize:"n" }} {{ faltan }} precio{{ faltan|pluralize }}.</strong> Hasta completarlo{{ faltan|pluralize }}, el presupuesto sale en unidades, sin montos en dinero.</div>
+    </div>
+    {% endif %}
 
-        {% if form.non_field_errors %}
-            <div class="aviso aviso-error" role="alert">
-                {% for error in form.non_field_errors %}{{ error }}{% endfor %}
-            </div>
-        {% endif %}
-
-        <div class="tabla-contenedor">
-            <table class="tabla">
-                <thead>
-                    <tr>
-                        <th scope="col">Línea</th>
-                        <th scope="col">Precio ({{ empresa.moneda }})</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for campo in form %}
-                        <tr>
-                            <td><label for="{{ campo.id_for_label }}">{{ campo.label }}</label></td>
-                            <td>
-                                {{ campo }}
-                                {% for error in campo.errors %}<small class="error-campo">{{ error }}</small>{% endfor %}
-                            </td>
-                        </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+    {% for grupo in grupos %}
+    <section class="cuadro-categoria" aria-labelledby="{{ grupo.id_titulo }}">
+        <div class="cuadro-categoria-cabecera">
+            {% include "web/categorias/_cabecera.html" with numero=forloop.counter nombre=grupo.categoria.nombre id=grupo.id_titulo detalle="" %}
+            <span class="cuadro-categoria-dato">{{ grupo.detalle }}</span>
         </div>
+        <div class="casillas-cuadro">
+            {% for casilla in grupo.casillas %}
+            {% if casilla.producto %}{% include "web/_casilla.html" with campo=casilla.campo nombre=casilla.producto.nombre moneda=empresa.moneda vacia=casilla.campo.help_text %}
+            {% else %}{% include "web/_casilla.html" with campo=casilla.campo nombre="Precio promedio" moneda=empresa.moneda vacia=casilla.campo.help_text %}{% endif %}
+            {% endfor %}
+        </div>
+    </section>
+    {% endfor %}
 
-        <button type="submit" class="boton">Guardar precios</button>
-    </form>
+    <div class="total-formulario pie-precios">
+        <div class="acciones-formulario">
+            <button type="submit" class="boton boton-amarillo boton-grande">Guardar precios</button>
+            {# Vuelve a abrir la pantalla con lo guardado. #}
+            <a href="{% url 'precio_lista' empresa.pk %}" class="boton boton-secundario boton-grande">Cancelar</a>
+        </div>
+        <span>{{ con_precio }} de {{ total }} precio{{ total|pluralize }}</span>
+    </div>
+    <p class="descripcion-pagina">Deja vacío un precio para quitarlo.{% if con_proyeccion %} Al guardar, los montos del presupuesto se calculan otra vez. Las unidades no cambian.{% endif %}</p>
+</form>
 {% endif %}
 
 {% endblock %}

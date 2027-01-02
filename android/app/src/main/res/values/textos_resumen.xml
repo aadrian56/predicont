@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="resumen_pendiente">El historial, las categorías o los productos cambiaron después de proyectar. Ves el último resultado confirmado.</string>
+
+    <!-- Cuánto cambian las ventas del primer al último periodo: "En marzo, 4,30 % más que en enero". -->
+    <string name="resumen_sube">En %1$s, %2$s más que en %3$s</string>
+    <string name="resumen_baja">En %1$s, %2$s menos que en %3$s</string>
+    <string name="resumen_igual">En %1$s, igual que en %2$s</string>
+    <string name="resumen_crecimiento">Crecimiento: %1$s</string>
+
+    <!-- Según el tipo de periodo de la empresa. El último es para uno que esta versión no conozca. -->
+    <string name="resumen_cada_semana">¿Cuánto se venderá cada semana?</string>
+    <string name="resumen_cada_mes">¿Cuánto se venderá cada mes?</string>
+    <string name="resumen_cada_trimestre">¿Cuánto se venderá cada trimestre?</string>
+    <string name="resumen_cada_anio">¿Cuánto se venderá cada año?</string>
+    <string name="resumen_cada_periodo">¿Cuánto se venderá cada periodo?</string>
+    <string name="resumen_ventas_netas">Ventas netas en %1$s, ya sin los descuentos.</string>
+
+    <string name="resumen_cobro">¿Cómo se cobrará?</string>
+    <string name="resumen_contado">Al contado</string>
+    <string name="resumen_credito">A crédito</string>
+
+    <!-- Los cuatro datos del final. Los descuentos llevan su porcentaje. -->
+    <string name="resumen_lider">La que más dinero deja</string>
+    <string name="resumen_precio_promedio">Precio promedio</string>
+    <string name="resumen_ventas_brutas">Ventas brutas</string>
+    <string name="resumen_descuentos">Descuentos (%1$s)</string>
+</resources>

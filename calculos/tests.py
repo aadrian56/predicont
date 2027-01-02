@@ -191,6 +191,211 @@ class PruebaEntradasInvalidas(SimpleTestCase):
             calcular_recta([850.0, 920, 980, 1080, 1170])
 
 
+# Pruebas de la confiabilidad (HU-11, TI-11.1). Paso 5 de la sección 5.
+
+# CP-06: confiabilidad Media y Baja.
+CP_06_MEDIA = [100, 115, 110, 130, 135]
+CP_06_BAJA = [200, 230, 210, 250, 240]
+
+SEIS_DECIMALES = Decimal("0.000001")
+OCHO_DECIMALES = Decimal("0.00000001")
+
+
+def _r2_de(serie):
+    """El ResultadoR2 de una serie, con la a y la b sin redondear de su recta."""
+    recta = calcular_recta(serie)
+    return _servicios().calcular_r2(serie, recta.a, recta.b)
+
+
+class PruebaValoresTendencia(SimpleTestCase):
+    """CP-31: lo que marca la recta en cada periodo vendido."""
+
+    CP_31 = (
+        (CASO_1_SERIE, [840, 920, 1000, 1080, 1160], -20),
+        (CASO_2_SERIE, [210, 224, 238, 253, 267, 282], -10),
+    )
+
+    def enteros(self, a, b, n):
+        s = _servicios()
+        return [s.redondear_unidades(valor) for valor in s.valores_tendencia(a, b, n)]
+
+    def test_cp_31_en_enteros(self):
+        for serie, esperados, _ in self.CP_31:
+            with self.subTest(serie=serie):
+                recta = calcular_recta(serie)
+                self.assertEqual(self.enteros(recta.a, recta.b, recta.n), esperados)
+
+    def test_cp_31_el_que_mas_se_aleja_es_el_tercero(self):
+        for serie, _, diferencia in self.CP_31:
+            with self.subTest(serie=serie):
+                recta = calcular_recta(serie)
+                tendencia = self.enteros(recta.a, recta.b, recta.n)
+                diferencias = [y - valor for y, valor in zip(serie, tendencia)]
+                self.assertEqual(max(diferencias, key=abs), diferencia)
+                self.assertEqual(diferencias.index(diferencia), 2)
+
+    def test_van_sin_redondear(self):
+        recta = calcular_recta(CASO_2_SERIE)
+        valores = _servicios().valores_tendencia(recta.a, recta.b, recta.n)
+        self.assertEqual(valores[0], recta.a + recta.b)
+        self.assertEqual(valores[5], recta.a + recta.b * 6)
+        self.assertNotEqual(valores[0], 210)
+
+    def test_con_la_a_y_la_b_guardadas(self):
+        """La API parte de los 8 decimales guardados (decisión 9): mismos enteros."""
+        for serie, esperados, _ in self.CP_31:
+            with self.subTest(serie=serie):
+                recta = calcular_recta(serie)
+                a, b = (
+                    valor.quantize(OCHO_DECIMALES, rounding=ROUND_HALF_UP)
+                    for valor in (recta.a, recta.b)
+                )
+                self.assertEqual(self.enteros(a, b, recta.n), esperados)
+
+    def test_con_el_horizonte_da_la_recta_completa(self):
+        """Con n + 3 termina en los valores de CP-03: es la recta que dibuja HU-10."""
+        for serie, proyectado in (
+            (CASO_1_SERIE, [1240, 1320, 1400]), (CASO_2_SERIE, [296, 310, 325]),
+        ):
+            with self.subTest(serie=serie):
+                recta = calcular_recta(serie)
+                enteros = self.enteros(recta.a, recta.b, recta.n + 3)
+                self.assertEqual(len(enteros), len(serie) + 3)
+                self.assertEqual(enteros[-3:], proyectado)
+
+
+class PruebaRedondearUnidades(SimpleTestCase):
+    """Paso 6: redondeo aritmético a entero, el mismo de proyectar."""
+
+    def test_redondeo(self):
+        for valor, esperado in (("0.5", 1), ("2.4999", 2), ("2.5", 3), ("-2.5", -3), ("0", 0)):
+            with self.subTest(valor=valor):
+                self.assertEqual(_servicios().redondear_unidades(Decimal(valor)), esperado)
+
+    def test_devuelve_un_entero(self):
+        self.assertIsInstance(_servicios().redondear_unidades(Decimal("1240.2")), int)
+
+    def test_un_5_exacto_sube_aunque_decimal_lo_deje_por_debajo(self):
+        """F-A14: el noveno periodo es 92,5, pero a + b·9 da 92,4999...96."""
+        recta = calcular_recta([100, 100, 100, 100, 95, 95, 95])
+        self.assertLess(recta.a + recta.b * 9, Decimal("92.5"))
+        noveno = _servicios().proyectar(recta.a, recta.b, recta.n, 3)[1]
+        self.assertEqual((noveno.numero, noveno.unidades), (9, 93))
+
+    def test_cerca_de_5_sin_llegar_no_sube(self):
+        """El valor más cercano a 92,5 que no debe subir: tiene 15 decimales."""
+        self.assertEqual(_servicios().redondear_unidades(Decimal("92.499999999999999")), 92)
+
+
+class PruebaCalcularR2(SimpleTestCase):
+    """Criterios 1, 2 y 3: CP-01, CP-02, CP-06 y CP-14, y el caso b = 0."""
+
+    def comprobar(self, serie, r2, nivel):
+        """r2 con los 6 decimales que se guardan. Devuelve el resultado."""
+        resultado = _r2_de(serie)
+        self.assertEqual(
+            resultado.r2.quantize(SEIS_DECIMALES, rounding=ROUND_HALF_UP), Decimal(r2)
+        )
+        self.assertEqual(resultado.confiabilidad, nivel)
+        return resultado
+
+    def test_cp_01_caso_impar(self):
+        resultado = self.comprobar(CASO_1_SERIE, "0.990712", "ALTA")
+        self.assertEqual(a_cuatro_decimales(resultado.r2), Decimal("0.9907"))
+        self.assertEqual((resultado.suma_residuos, resultado.suma_total), (600, 64600))
+
+    def test_cp_02_caso_par(self):
+        resultado = self.comprobar(CASO_2_SERIE, "0.958142", "ALTA")
+        self.assertEqual(a_cuatro_decimales(resultado.r2), Decimal("0.9581"))
+        self.assertEqual(
+            [a_cuatro_decimales(suma) for suma in (resultado.suma_residuos, resultado.suma_total)],
+            [Decimal("157.2762"), Decimal("3757.3333")],
+        )
+
+    def test_cp_06_media_y_baja(self):
+        media = self.comprobar(CP_06_MEDIA, "0.870482", "MEDIA")
+        self.assertEqual(a_cuatro_decimales(media.r2), Decimal("0.8705"))
+        baja = self.comprobar(CP_06_BAJA, "0.581395", "BAJA")
+        self.assertEqual(a_cuatro_decimales(baja.r2), Decimal("0.5814"))
+
+    def test_cp_14_no_aplica(self):
+        resultado = _r2_de(CP_14_SERIE)
+        self.assertIsNone(resultado.r2)
+        self.assertEqual(resultado.confiabilidad, "NO_APLICA")
+        self.assertEqual((resultado.suma_residuos, resultado.suma_total), (0, 0))
+
+    def test_pendiente_cero_con_ventas_que_varian(self):
+        """b = 0 no es "no aplica": la recta no explica nada, R² = 0 y Baja."""
+        # En la segunda, el promedio (22/7) no es exacto.
+        for serie in ([100, 110, 100, 110, 100], [1, 2, 5, 6, 5, 2, 1]):
+            with self.subTest(serie=serie):
+                self.assertEqual(calcular_recta(serie).b, 0)
+                resultado = _r2_de(serie)
+                self.assertEqual(resultado.r2, 0)
+                # Un cero con signo se vería como "-0,0000".
+                self.assertFalse(resultado.r2.is_signed())
+                self.assertEqual(resultado.confiabilidad, "BAJA")
+
+    def test_ventas_en_linea_recta(self):
+        for serie in ([100, 200, 300, 400, 500], [500, 400, 300, 200, 100]):
+            with self.subTest(serie=serie):
+                resultado = _r2_de(serie)
+                self.assertEqual((resultado.r2, resultado.confiabilidad), (1, "ALTA"))
+
+    def test_r2_va_sin_redondear(self):
+        r2 = _r2_de(CASO_1_SERIE).r2
+        self.assertEqual(r2, 1 - Decimal(600) / Decimal(64600))
+        self.assertNotEqual(r2, r2.quantize(SEIS_DECIMALES, rounding=ROUND_HALF_UP))
+
+
+class PruebaClasificarConfiabilidad(SimpleTestCase):
+    """Criterio 3: Alta desde 0,90; Media desde 0,70; Baja si es menor."""
+
+    def test_limites(self):
+        for r2, nivel in (
+            ("1", "ALTA"), ("0.90", "ALTA"), ("0.8999", "MEDIA"),
+            ("0.70", "MEDIA"), ("0.6999", "BAJA"), ("0", "BAJA"),
+        ):
+            with self.subTest(r2=r2):
+                self.assertEqual(_servicios().clasificar_confiabilidad(Decimal(r2)), nivel)
+
+    def test_clasifica_sin_redondear_a_cuatro_decimales(self):
+        """0,89996 y 0,69996 se ven como 0,9000 y 0,7000, pero no llegan al límite."""
+        for r2, nivel in (("0.89996", "MEDIA"), ("0.69996", "BAJA")):
+            with self.subTest(r2=r2):
+                self.assertEqual(_servicios().clasificar_confiabilidad(Decimal(r2)), nivel)
+
+    def test_sin_r2_no_aplica(self):
+        self.assertEqual(_servicios().clasificar_confiabilidad(None), "NO_APLICA")
+
+    def test_r2_exacto_en_el_limite(self):
+        """Regla de HU-11: un R² de 0,90 es Alta aunque Decimal lo deje en 0,8999…9."""
+        en_noventa = _r2_de([8, 9, 7, 5, 1, 0, 0])
+        self.assertLess(en_noventa.r2, Decimal("0.90"))
+        self.assertEqual(en_noventa.confiabilidad, "ALTA")
+        self.assertEqual(_r2_de([0, 2, 4, 2, 7]).confiabilidad, "MEDIA")
+        # El mismo error de la última cifra, en el límite de Media.
+        casi_setenta = Decimal("0.70") - Decimal("1E-28")
+        self.assertEqual(_servicios().clasificar_confiabilidad(casi_setenta), "MEDIA")
+
+
+class PruebaConfiabilidadEntradas(SimpleTestCase):
+    """Regla 3.3: el cálculo no acepta float."""
+
+    def test_rechaza_float(self):
+        s = _servicios()
+        a, b = Decimal("760"), Decimal("80")
+        for nombre, llamada in (
+            ("valores_tendencia", lambda: s.valores_tendencia(760.0, b, 5)),
+            ("redondear_unidades", lambda: s.redondear_unidades(0.5)),
+            ("calcular_r2, ventas", lambda: s.calcular_r2([850.0, 920, 980, 1080, 1170], a, b)),
+            ("calcular_r2, pendiente", lambda: s.calcular_r2(CASO_1_SERIE, a, 80.0)),
+            ("clasificar_confiabilidad", lambda: s.clasificar_confiabilidad(0.95)),
+        ):
+            with self.subTest(funcion=nombre), self.assertRaises(TypeError):
+                llamada()
+
+
 # Pruebas de la participación (HU-12, TI-12.1). Paso 7 de la sección 5.
 
 
@@ -361,6 +566,16 @@ class PruebaProyeccionCasos(SimpleTestCase):
         valores = s.proyectar(Decimal("760"), Decimal("80"), 5, 1)
         self.assertEqual(valores[0].etiqueta, "Periodo 6")
 
+    def test_con_los_nombres_del_historial(self):
+        """CP-35: solo cambian los nombres; las unidades son las de CP-03."""
+        s = _servicios()
+        recta = calcular_recta(CASO_1_SERIE)
+        valores = s.proyectar(recta.a, recta.b, recta.n, 3, MESES[:5])
+        self.assertEqual(
+            [(v.numero, v.etiqueta, v.unidades) for v in valores],
+            [(6, "Junio", 1240), (7, "Julio", 1320), (8, "Agosto", 1400)],
+        )
+
 
 class PruebaProyeccionNegativa(SimpleTestCase):
     """CP-05: 0 es válido; los negativos tienen advertencia y no se reemplazan por 0."""
@@ -421,6 +636,118 @@ class PruebaHorizonte(SimpleTestCase):
         for h in (0, 13, 3.0):
             with self.subTest(h=h), self.assertRaises(s.HorizonteInvalido):
                 s.proyectar(Decimal("760"), Decimal("80"), 5, h)
+
+
+# Nombres de los periodos proyectados (HU-11, TI-11.3). Paso 6 de la sección 5.
+
+MESES = [
+    "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+    "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+]
+
+
+class PruebaEtiquetasSiguientes(SimpleTestCase):
+    """CP-35 y las decisiones 2 y 3 de HU-11. Deciden los dos últimos nombres del historial."""
+
+    def comprobar(self, casos):
+        """casos: los dos últimos nombres de un historial de 5 periodos, y los que siguen."""
+        for ultimos, esperados in casos:
+            with self.subTest(ultimos=ultimos):
+                historial = ["Uno", "Dos", "Tres", *ultimos]
+                self.assertEqual(
+                    _servicios().etiquetas_siguientes(historial, 5, len(esperados)), esperados
+                )
+
+    def comprobar_no_sigue(self, *casos):
+        self.comprobar([(ultimos, ["Periodo 6", "Periodo 7"]) for ultimos in casos])
+
+    def test_cp_35(self):
+        casos = (
+            (MESES[:5], ["Junio", "Julio", "Agosto"]),
+            (["T1", "T2", "T3", "T4", "T5", "T6"], ["T7", "T8"]),
+            ([f"Periodo {numero}" for numero in range(1, 6)], ["Periodo 6"]),
+            ([f"{mes} 2026" for mes in MESES[7:]], ["Enero 2027"]),
+            (["Verano", "Carnaval", "Aniversario", "Feria", "Rebajas"], ["Periodo 6"]),
+        )
+        for historial, esperados in casos:
+            with self.subTest(historial=historial):
+                obtenidos = _servicios().etiquetas_siguientes(
+                    historial, len(historial), len(esperados)
+                )
+                self.assertEqual(obtenidos, esperados)
+
+    def test_sigue_el_numero_de_la_empresa_y_no_el_del_sistema(self):
+        self.comprobar([(["Periodo 10", "Periodo 11"], ["Periodo 12", "Periodo 13"])])
+
+    def test_los_doce_meses(self):
+        """Completos y de tres letras, solos y con año, también de diciembre a enero."""
+        for nombres in (MESES, [mes[:3] for mes in MESES]):
+            solos = nombres * 2
+            con_anio = [f"{mes} {anio}" for anio in (2026, 2027) for mes in nombres]
+            for serie in (solos, con_anio):
+                self.comprobar([(serie[i:i + 2], serie[i + 2:i + 5]) for i in range(12)])
+
+    def test_doce_periodos(self):
+        self.comprobar([(["Abril", "Mayo"], MESES[5:] + MESES[:5])])
+
+    def test_conserva_los_ceros(self):
+        self.comprobar([
+            (["T05", "T06"], ["T07", "T08"]),
+            (["T08", "T09"], ["T10", "T11"]),
+            (["T9", "T10"], ["T11"]),
+            (["01", "02"], ["03"]),
+            (["98", "99"], ["100"]),
+        ])
+
+    def test_conserva_las_mayusculas(self):
+        self.comprobar([
+            (["ABRIL", "MAYO"], ["JUNIO"]),
+            (["abril", "mayo"], ["junio"]),
+            (["NOV 2026", "DIC 2026"], ["ENE 2027"]),
+            # Al comparar no importan: el nombre nuevo se escribe como el último.
+            (["abril", "Mayo"], ["Junio"]),
+            (["t5", "T6"], ["T7"]),
+        ])
+
+    def test_anios(self):
+        self.comprobar([
+            (["2025", "2026"], ["2027", "2028"]),
+            (["Año 2025", "Año 2026"], ["Año 2027"]),
+            (["Diciembre 2025", "Enero 2026"], ["Febrero 2026"]),
+            # Una empresa que solo registra noviembres.
+            (["Noviembre de 2025", "Noviembre de 2026"], ["Noviembre de 2027"]),
+        ])
+
+    def test_con_otro_numero_ademas_del_final_no_sigue(self):
+        """Sin esta regla, después de 2026-12 seguiría 2026-13, que no existe."""
+        self.comprobar_no_sigue(
+            ["2026-11", "2026-12"], ["T3 2026", "T4 2026"], ["T4 2025", "T4 2026"],
+            ["26-11", "26-12"], ["Año 1 T3", "Año 1 T4"], ["Local 2 T5", "Local 2 T6"],
+        )
+
+    def test_otra_forma_no_sigue(self):
+        self.comprobar_no_sigue(
+            ["Oct-26", "Nov-26"], ["Octubre de 2026", "Noviembre de 2026"],
+            ["Ene.", "Feb."], ["1T", "2T"],
+        )
+
+    def test_si_el_ultimo_no_sigue_al_penultimo_no_continua(self):
+        self.comprobar_no_sigue(
+            ["Abril", "Junio"], ["Mayo", "Abril"], ["T5", "T5"], ["Semana 4", "Mes 5"],
+            ["Abr", "Mayo"], ["T05", "T6"], ["Abril 2025", "Mayo 2026"], ["Feria", "T6"],
+        )
+
+    def test_sin_nombres(self):
+        for etiquetas in (None, [], ["Mayo"]):
+            with self.subTest(etiquetas=etiquetas):
+                self.assertEqual(
+                    _servicios().etiquetas_siguientes(etiquetas, 5, 2), ["Periodo 6", "Periodo 7"]
+                )
+
+    def test_60_caracteres(self):
+        """El que termina en 9 entra justo; el que termina en 10 tendría 61."""
+        texto = "T" * 59
+        self.comprobar([([f"{texto}7", f"{texto}8"], [f"{texto}9", "Periodo 7"])])
 
 
 # Pruebas de la distribución (HU-13, TI-13.1). Paso 8 de la sección 5.
@@ -1326,3 +1653,41 @@ class PruebaResumenEntradas(SimpleTestCase):
         resultado = _servicios().indicadores([_periodo([2], "0.25", "0.00", "0.25")], [])
         self.assertEqual(str(resultado["precio_promedio"]), "0.13")
         self.assertEqual(str(resultado["porcentaje_descuento"]), "0.00")
+
+
+# Disponibilidad (HU-28, TI-28.1). Paso 12 de la sección 5.
+
+
+class PruebaCompararDisponibilidad(SimpleTestCase):
+    """CP-13 y criterio 2: cuántas unidades faltan en un periodo."""
+
+    def faltan(self, unidades, disponibilidad):
+        s = _servicios()
+        return [s.comparar_disponibilidad(valor, disponibilidad) for valor in unidades]
+
+    def test_cp_13_caso_1(self):
+        self.assertEqual(self.faltan(CASO_1_PROYECTADO, 1300), [0, 20, 100])
+
+    def test_cp_13_caso_2(self):
+        self.assertEqual(self.faltan(CASOS_2_Y_3_PROYECTADO, 320), [0, 0, 5, 19])
+
+    def test_criterio_2(self):
+        self.assertEqual(self.faltan([1400], 1200), [200])
+
+    def test_limites(self):
+        casos = [(1400, 1400, 0), (1400, 1399, 1), (1400, 0, 1400), (0, 0, 0), (0, 5, 0)]
+        for unidades, disponibilidad, esperado in casos:
+            with self.subTest(unidades=unidades, disponibilidad=disponibilidad):
+                self.assertEqual(self.faltan([unidades], disponibilidad), [esperado])
+
+    def test_sin_dato_no_se_compara(self):
+        self.assertEqual(self.faltan([1400, 0], None), [None, None])
+
+    def test_rechaza_lo_que_no_es_un_entero_mayor_o_igual_a_0(self):
+        s = _servicios()
+        for malo in (-1, 1.5, "1400", True, Decimal("1400")):
+            with self.subTest(malo=malo):
+                with self.assertRaises(ValueError):
+                    s.comparar_disponibilidad(malo, 1200)
+                with self.assertRaises(ValueError):
+                    s.comparar_disponibilidad(1400, malo)

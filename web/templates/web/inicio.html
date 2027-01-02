@@ -6,6 +6,101 @@
 
 {% block contenido %}
 
+{% if numeros %}
+{# F-A15: panel del contador y del superadministrador. "numeros" y "tarjetas" salen de la vista inicio. #}
+<section class="bloque-oscuro panel">
+    <h1 class="titulo-pagina">Panel de control</h1>
+    <p>Hola, {{ user.first_name|default:user.get_username }}. Así están {% if es_superadmin %}todas las{% else %}tus{% endif %} empresas hoy.</p>
+    <div class="panel-numeros">
+        <a class="panel-numero" href="{% url 'empresa_lista' %}">
+            {% include "web/_icono.html" with nombre="empresas" %}
+            <strong>{{ numeros.empresas }}</strong>
+            <span>Empresas</span>
+        </a>
+        {% if es_superadmin %}
+        <a class="panel-numero" href="{% url 'admin:auth_user_changelist' %}">
+            {% include "web/_icono.html" with nombre="contadores" %}
+            <strong>{{ numeros.contadores }}</strong>
+            <span>Contadores</span>
+        </a>
+        <a class="panel-numero" href="{% url 'admin:auth_user_changelist' %}">
+            {% include "web/_icono.html" with nombre="gerentes" %}
+            <strong>{{ numeros.gerentes }}</strong>
+            <span>Gerentes</span>
+        </a>
+        {% else %}
+        <a class="panel-numero" href="{% url 'gerente_lista' %}">
+            {% include "web/_icono.html" with nombre="gerentes" %}
+            <strong>{{ numeros.gerentes }}</strong>
+            <span>Gerentes</span>
+        </a>
+        {% endif %}
+        <a class="panel-numero" href="{% url 'empresa_lista' %}">
+            {% include "web/_icono.html" with nombre="proyeccion" %}
+            <strong>{{ numeros.con_proyeccion }}</strong>
+            <span>Con proyección</span>
+        </a>
+        <a class="panel-numero panel-numero-amarillo" href="{% url 'empresa_lista' %}">
+            {% include "web/_icono.html" with nombre="sin_proyeccion" %}
+            <strong>{{ numeros.sin_proyeccion }}</strong>
+            <span>Sin proyección</span>
+        </a>
+    </div>
+</section>
+
+<section class="seccion-inicio">
+    <h2 class="titulo-seccion">Accesos rápidos</h2>
+    <div class="atajos">
+        <a class="atajo" href="{% url 'empresa_crear' %}">
+            <span class="atajo-icono">{% include "web/_icono.html" with nombre="agregar" %}</span>
+            <span><strong>Registrar empresa</strong>Empezar una nueva</span>
+        </a>
+        <a class="atajo" href="{% url 'proyeccion_unidades' %}">
+            <span class="atajo-icono">{% include "web/_icono.html" with nombre="proyeccion" %}</span>
+            <span><strong>Proyectar ventas</strong>De 1 a 12 periodos</span>
+        </a>
+        <a class="atajo" href="{% url 'resumen' %}">
+            <span class="atajo-icono">{% include "web/_icono.html" with nombre="resumen" %}</span>
+            <span><strong>Ver un resumen</strong>Totales y controles</span>
+        </a>
+        {% if es_superadmin %}
+        <a class="atajo" href="{% url 'admin:auth_user_changelist' %}">
+            <span class="atajo-icono">{% include "web/_icono.html" with nombre="agregar_usuario" %}</span>
+            <span><strong>Administrar usuarios</strong>Roles y empresas</span>
+        </a>
+        {% else %}
+        <a class="atajo" href="{% url 'gerente_lista' %}">
+            <span class="atajo-icono">{% include "web/_icono.html" with nombre="gerentes" %}</span>
+            <span><strong>Administrar gerentes</strong>Accesos y empresas</span>
+        </a>
+        {% endif %}
+    </div>
+</section>
+
+<section class="seccion-inicio">
+    <div class="seccion-cabecera">
+        <h2 class="titulo-seccion">{% if es_superadmin %}Últimas empresas{% else %}Tus últimas empresas{% endif %}</h2>
+        {% if tarjetas %}
+            {% include "web/empresas/_leyenda.html" %}
+            <a class="enlace" href="{% url 'empresa_lista' %}">Ver {% if numeros.empresas == 1 %}todas{% else %}las {{ numeros.empresas }}{% endif %}</a>
+        {% endif %}
+    </div>
+    {% if tarjetas %}
+        <div class="rejilla-empresas">
+            {% for tarjeta in tarjetas %}{% include "web/empresas/_tarjeta.html" %}{% endfor %}
+        </div>
+    {% else %}
+        <div class="aviso aviso-info">
+            <span class="aviso-icono" aria-hidden="true">i</span>
+            <div>
+                <strong>Todavía no hay empresas registradas.</strong>
+                Registra la primera con el botón «Registrar empresa».
+                <a href="{% url 'empresa_crear' %}" class="boton boton-pequeno">Registrar empresa</a>
+            </div>
+        </div>
+    {% endif %}
+</section>
+{% else %}
 <div class="encabezado-pagina">
     <div>
         <span class="antetitulo">Panel principal</span>
@@ -25,73 +120,7 @@
         <a class="boton boton-secundario boton-pequeno" href="{% url 'cambiar_clave' %}">Cambiar contraseña</a>
     </div>
 </div>
-{% elif user.is_superuser or user.perfil.rol == 'CONTADOR' or user.perfil.rol == 'SUPERADMIN' %}
-{# F-A5 (TI-00.4): la misma condición de _menu.html, porque solo ellos abren las pantallas de las etapas. #}
-<section class="bloque-oscuro">
-    <span class="antetitulo">Cómo funciona</span>
-    <h2>Presupuesto de ventas</h2>
-    <p>
-        Registra los datos de la empresa y sus ventas históricas, proyecta las unidades
-        de los próximos periodos y conviértelas en ventas brutas por categoría y producto.
-    </p>
-    <span class="logo-grande" aria-hidden="true">P</span>
-</section>
-
-<hr class="separador">
-
-<h2 class="titulo-seccion">Etapas del presupuesto</h2>
-<p class="descripcion-pagina">Así se elabora el presupuesto, paso a paso.</p>
-
-<div class="rejilla rejilla-2" style="margin-top: 16px;">
-
-    <article class="tarjeta">
-        <div class="tarjeta-cabecera">
-            <span class="numero-paso">1</span>
-            <a class="boton boton-secundario boton-pequeno" href="{% url 'empresa_lista' %}">Ver empresas</a>
-        </div>
-        <h3>Datos de la empresa</h3>
-        <p>
-            Registra la empresa, sus categorías y productos, el historial de ventas
-            y los precios.
-        </p>
-    </article>
-
-    <article class="tarjeta">
-        <div class="tarjeta-cabecera">
-            <span class="numero-paso">2</span>
-            <a class="boton boton-secundario boton-pequeno" href="{% url 'proyeccion' %}">Ver proyección</a>
-        </div>
-        <h3>Proyección y participación</h3>
-        <p>
-            Calcula la recta por mínimos cuadrados, las unidades proyectadas y su
-            reparto entre categorías y productos.
-        </p>
-    </article>
-
-    <article class="tarjeta">
-        <div class="tarjeta-cabecera">
-            <span class="numero-paso">3</span>
-            <a class="boton boton-secundario boton-pequeno" href="{% url 'descuentos' %}">Ver descuentos</a>
-        </div>
-        <h3>Descuentos, contado y crédito</h3>
-        <p>
-            Obtén las ventas brutas, los descuentos y las ventas netas, y cuánto se
-            cobra al contado.
-        </p>
-    </article>
-
-    <article class="tarjeta">
-        <div class="tarjeta-cabecera">
-            <span class="numero-paso">4</span>
-            <a class="boton boton-secundario boton-pequeno" href="{% url 'resumen' %}">Ver resumen</a>
-        </div>
-        <h3>Resumen</h3>
-        <p>
-            Revisa los montos por periodo, los indicadores y los controles de cuadre.
-        </p>
-    </article>
-
-</div>
+{% endif %}
 {% endif %}
 
 {% endblock %}

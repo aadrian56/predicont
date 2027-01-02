@@ -1,0 +1,63 @@
+{
+  "empresa_id": 13,
+  "fecha_calculo": "2026-12-28T21:45:36.028438-05:00",
+  "ecuacion": "Y = 760,0000 + 80,0000X",
+  "r2": "0.990712",
+  "confiabilidad": "ALTA",
+  "pendiente_recalculo": false,
+  "lineas_sin_precio": [
+    "Niños"
+  ],
+  "mensaje": "Falta el precio de Niños.",
+  "periodos": [
+    {
+      "numero": 6,
+      "etiqueta": "Junio",
+      "unidades": 1240,
+      "ventas_brutas": null,
+      "descuento": null,
+      "ventas_netas": null,
+      "contado": null,
+      "credito": null
+    },
+    {
+      "numero": 7,
+      "etiqueta": "Julio",
+      "unidades": 1320,
+      "ventas_brutas": null,
+      "descuento": null,
+      "ventas_netas": null,
+      "contado": null,
+      "credito": null
+    },
+    {
+      "numero": 8,
+      "etiqueta": "Agosto",
+      "unidades": 1400,
+      "ventas_brutas": null,
+      "descuento": null,
+      "ventas_netas": null,
+      "contado": null,
+      "credito": null
+    }
+  ],
+  "totales": {
+    "unidades": 3960,
+    "ventas_brutas": null,
+    "descuento": null,
+    "ventas_netas": null,
+    "contado": null,
+    "credito": null
+  },
+  "indicadores": {
+    "precio_promedio": null,
+    "crecimiento_ventas_netas": null,
+    "porcentaje_descuento": null,
+    "categoria_lider": null
+  },
+  "cuadre": {
+    "unidades": null,
+    "descuentos": null,
+    "contado_credito": null
+  }
+}

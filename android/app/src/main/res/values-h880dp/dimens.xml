@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="acceso_margen">26dp</dimen>
+    <dimen name="cuadro_arriba">24dp</dimen>
+    <dimen name="cuadro_abajo">20dp</dimen>
+    <dimen name="lamina_titulo">32sp</dimen>
+    <dimen name="lamina_textos">132sp</dimen>
+    <dimen name="lamina_puntos">44dp</dimen>
+    <dimen name="laminas_alto_minimo">176sp</dimen>
+
+    <dimen name="clave_titulo">25sp</dimen>
+    <dimen name="clave_separacion">12dp</dimen>
+    <dimen name="clave_nombre_campo">6dp</dimen>
+    <dimen name="clave_alto_campo">54dp</dimen>
+    <dimen name="clave_entre_reglas">7dp</dimen>
+    <dimen name="clave_signo">22dp</dimen>
+</resources>

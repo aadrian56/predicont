@@ -1,18 +1,25 @@
-from decimal import Decimal
+import re
+from decimal import Decimal, InvalidOperation
 
 from django import forms
 from django.contrib.auth import get_user_model
+from django.contrib.auth.forms import PasswordChangeForm
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 
 from calculos.servicios import HORIZONTE_MAXIMO, HORIZONTE_MINIMO
 from core.models import Empresa
 from core.servicios import (
+    MENSAJE_EMPRESA_AJENA,
     MENSAJE_FALTA_CLAVE,
+    MENSAJE_FALTA_EMPRESA,
     MENSAJE_PRIMER_PRODUCTO,
     buscar_usuario,
     categoria_tiene_datos_como_linea,
     empresa_tiene_datos,
+    es_gerente_activo,
+    generar_clave_temporal,
+    validar_clave_nueva,
 )
 
 MENSAJE_NOMBRE_REPETIDO = "Ya existe una empresa con ese nombre."
@@ -42,7 +49,8 @@ UNIDADES_SUGERIDAS = (
 class EmpresaForm(forms.ModelForm):
     """Datos de la empresa que elige el usuario. La moneda es USD y no se edita."""
 
-    # La plantilla las pone en el datalist al que apunta la casilla unidad_medida.
+    # La plantilla las pone en el datalist al que apunta la casilla unidad_medida;
+    # de ahí las lee principal.js para mostrar la lista con el diseño de la web (F-A15).
     unidades_sugeridas = UNIDADES_SUGERIDAS
 
     class Meta:
@@ -54,17 +62,18 @@ class EmpresaForm(forms.ModelForm):
             "tipo_periodo": "Tipo de periodo",
         }
         help_texts = {
-            "unidad_medida": (
-                "Cómo se cuentan las ventas. Elige una sugerencia o escribe otra; "
-                "borra el texto para verlas todas."
+            "unidad_medida": "Cómo se cuentan las ventas. Elige una sugerencia o escribe otra.",
+            "tipo_periodo": (
+                "Se usa en todos los cálculos. Ya no se puede cambiar cuando la empresa "
+                "tiene historial de ventas o proyecciones."
             ),
-            "tipo_periodo": "Se usa en todos los cálculos de la empresa.",
         }
         widgets = {
             # autocomplete="off": que no se mezclen con lo que recuerda el navegador.
             "unidad_medida": forms.TextInput(
                 attrs={"list": "unidades-sugeridas", "autocomplete": "off"}
             ),
+            "tipo_periodo": forms.RadioSelect,
         }
 
     def __init__(self, *args, **kwargs):
@@ -140,12 +149,32 @@ class ProductoForm(forms.Form):
         return datos
 
 
+def agrupar_casillas(form, lineas_campos):
+    """Las casillas de un formulario por línea, agrupadas por categoría, en su orden (F-A19).
+
+    lineas_campos va del nombre del campo a su línea (como las de lineas_venta).
+    Devuelve una lista de diccionarios con categoria, id_titulo (para unir el
+    título del cuadro con sus casillas) y casillas; cada casilla
+    lleva campo y producto, que es None si la línea es la categoría.
+    """
+    grupos = []
+    for nombre_campo, linea in lineas_campos.items():
+        if not grupos or grupos[-1]["categoria"] != linea["categoria"]:
+            categoria = linea["categoria"]
+            grupos.append(
+                {"categoria": categoria, "id_titulo": f"categoria-{categoria.pk}", "casillas": []}
+            )
+        grupos[-1]["casillas"].append({"campo": form[nombre_campo], "producto": linea["producto"]})
+    return grupos
+
+
 class PreciosForm(forms.Form):
     """Un campo de precio por linea (HU-05). Vacio = la linea queda sin precio."""
 
     def __init__(self, lineas, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._claves = {}
+        self.lineas_campos = {}
         for linea in lineas:
             categoria = linea["categoria"]
             producto = linea["producto"]
@@ -157,6 +186,7 @@ class PreciosForm(forms.Form):
                 decimal_places=2,
                 min_value=Decimal("0.01"),
                 localize=True,
+                widget=forms.TextInput(attrs={"inputmode": "decimal", "autocomplete": "off"}),
                 initial=linea["precio"],
                 error_messages={
                     "min_value": "El precio debe ser mayor que 0.",
@@ -167,6 +197,11 @@ class PreciosForm(forms.Form):
                 },
             )
             self._claves[nombre_campo] = (categoria.id, producto.id if producto else None)
+            self.lineas_campos[nombre_campo] = linea
+
+    def grupos(self):
+        """Para la plantilla: las casillas de cada categoría (agrupar_casillas)."""
+        return agrupar_casillas(self, self.lineas_campos)
 
     def precios(self):
         """Precios listos para guardar_precios: (categoria_id, producto_id o None) -> Decimal o None."""
@@ -216,6 +251,23 @@ def _campo_porcentaje(etiqueta, obligatorio=True):
     return campo
 
 
+def escribir_porcentaje(porcentaje):
+    """El porcentaje como se escribe: "5", "45,50", "0"; vacio si no hay (F-A23)."""
+    if porcentaje is None:
+        return ""
+    if porcentaje == porcentaje.to_integral_value():
+        return f"{porcentaje:.0f}"
+    return f"{porcentaje:.2f}".replace(".", ",")
+
+
+def _mayor_que_cero(texto):
+    """Si lo escrito en una casilla es un numero mayor que 0; con letras o vacio, no."""
+    try:
+        return Decimal((texto or "").strip().replace(",", ".")) > 0
+    except InvalidOperation:
+        return False
+
+
 class ParticipacionForm(forms.Form):
     """Porcentajes manuales (HU-12): uno por categoria y uno por producto.
 
@@ -233,6 +285,8 @@ class ParticipacionForm(forms.Form):
             campos = [self._agregar(categoria, producto) for producto in categoria.productos.all()]
             if campos:
                 self._campos_productos.append((categoria.nombre, campos))
+        # El mismo orden de la pantalla: primero todas las categorias y despues los productos.
+        self.order_fields([*self._campos_categorias, *(c for _, campos in self._campos_productos for c in campos)])
 
     def _agregar(self, categoria, producto):
         nombre_campo = f"porcentaje_{categoria.id}_{producto.id if producto else 0}"
@@ -253,6 +307,12 @@ class ParticipacionForm(forms.Form):
             for nombre, campos in self._campos_productos
         ]
 
+    def campo_por_corregir(self):
+        """Con las casillas validas, la primera del primer cuadro que no suma 100 %; si todos suman, la primera."""
+        grupos = [self._campos_categorias, *(campos for _, campos in self._campos_productos)]
+        no_suma = (g for g in grupos if sum(self.cleaned_data[campo] for campo in g) != CIEN)
+        return next(no_suma, grupos[0])[0]
+
     def fracciones(self):
         """(categoria_id, producto_id o None) -> fraccion con 4 decimales."""
         return {
@@ -264,26 +324,35 @@ class ParticipacionForm(forms.Form):
 class ContadoForm(forms.Form):
     """Porcentaje de las ventas netas que se cobra al contado (HU-30).
 
-    Vacio = la empresa queda sin porcentaje. No guarda: la vista llama a
+    guardado es el porcentaje de la empresa, o None. Vacio = la empresa queda
+    sin porcentaje; un 0 si es un dato. No guarda: la vista llama a
     guardar_porcentaje_contado con cleaned_data["porcentaje"].
     """
 
-    porcentaje = _campo_porcentaje("Se cobra al contado", obligatorio=False)
+    porcentaje = _campo_porcentaje("¿Qué parte se cobra al contado?", obligatorio=False)
+
+    def __init__(self, guardado, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        campo = self.fields["porcentaje"]
+        campo.initial = escribir_porcentaje(guardado)
+        # principal.js compara lo escrito con data-guardado para avisar de los cambios sin guardar.
+        campo.widget.attrs["data-guardado"] = campo.initial
 
 
 class DescuentosForm(forms.Form):
     """Descuentos por linea y periodo (HU-29): una casilla de 0 a 100 por cada par.
 
     lineas es lo que devuelve lineas_venta; periodos, lo que devuelve
-    obtener_distribucion (numero y etiqueta); iniciales, lo que devuelve
-    obtener_descuentos. Vacio cuenta como 0 %. No guarda: la vista llama a
-    guardar_descuentos con descuentos().
+    obtener_distribucion (numero y etiqueta); guardados, lo que devuelve
+    obtener_descuentos. Vacio cuenta como 0 %, y un 0 guardado se ve vacio
+    (F-A23). No guarda: la vista llama a guardar_descuentos con cambios().
     """
 
-    def __init__(self, lineas, periodos, iniciales, *args, **kwargs):
+    def __init__(self, lineas, periodos, guardados, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self._guardados = guardados
         self._claves = {}
-        self._filas = []
+        self._categorias = []
         for linea in lineas:
             categoria_id = linea["categoria"].id
             producto_id = linea["producto"].id if linea["producto"] else None
@@ -292,36 +361,70 @@ class DescuentosForm(forms.Form):
                 numero = periodo["numero"]
                 nombre_campo = f"descuento_{categoria_id}_{producto_id or 0}_{numero}"
                 campo = _campo_porcentaje(f"{linea['nombre']}, {periodo['etiqueta']}", obligatorio=False)
-                campo.initial = iniciales.get((categoria_id, producto_id, numero), Decimal("0"))
+                # Sin descuento, y tambien con un 0 guardado, la casilla se ve vacia.
+                campo.initial = escribir_porcentaje(guardados.get((categoria_id, producto_id, numero)) or None)
+                # principal.js compara lo escrito con data-guardado para avisar de los cambios sin guardar.
+                campo.widget.attrs.update({"placeholder": "0", "data-guardado": campo.initial})
                 # La tabla muestra la linea y el periodo en sus encabezados; el lector de pantalla los lee aqui.
                 campo.widget.attrs["aria-label"] = campo.label
                 self.fields[nombre_campo] = campo
                 self._claves[nombre_campo] = (categoria_id, producto_id, numero)
                 nombres.append(nombre_campo)
-            self._filas.append((linea["nombre"], nombres))
+            if not self._categorias or self._categorias[-1][0] != linea["categoria"]:
+                self._categorias.append((linea["categoria"], []))
+            self._categorias[-1][1].append((linea["producto"], nombres))
 
-    def filas(self):
-        """Para la plantilla: (nombre de la linea, [casillas de cada periodo])."""
-        return [(nombre, [self[campo] for campo in campos]) for nombre, campos in self._filas]
+    def categorias(self):
+        """Para la plantilla: cada categoria con sus filas de casillas.
 
-    def descuentos(self):
-        """Listo para guardar_descuentos: (categoria_id, producto_id o None, numero) -> Decimal o None."""
-        return {clave: self.cleaned_data.get(campo) for campo, clave in self._claves.items()}
+        Una categoria sin productos tiene una sola fila, la suya (es_producto falso).
+        """
+        return [
+            {
+                "nombre": categoria.nombre,
+                "filas": [
+                    {
+                        "nombre": (producto or categoria).nombre,
+                        "es_producto": producto is not None,
+                        "casillas": [
+                            {"campo": self[campo], "con_descuento": _mayor_que_cero(self[campo].value())}
+                            for campo in campos
+                        ],
+                    }
+                    for producto, campos in filas
+                ],
+            }
+            for categoria, filas in self._categorias
+        ]
+
+    def cambios(self):
+        """Listo para guardar_descuentos: solo lo que vale distinto de lo guardado.
+
+        (categoria_id, producto_id o None, numero) -> Decimal o None. Vacio y 0
+        valen lo mismo. guardar_descuentos consulta la base por cada casilla.
+        """
+        return {
+            clave: self.cleaned_data[campo]
+            for campo, clave in self._claves.items()
+            if (self.cleaned_data[campo] or 0) != self._guardados.get(clave, 0)
+        }
 
 
-MENSAJE_HORIZONTE = (
-    f"El horizonte debe ser de {HORIZONTE_MINIMO} a {HORIZONTE_MAXIMO} periodos."
-)
+MENSAJE_HORIZONTE = f"Escribe un número entero de {HORIZONTE_MINIMO} a {HORIZONTE_MAXIMO}."
 
 
 class HorizonteForm(forms.Form):
-    """Cuantos periodos se proyectan (HU-09)."""
+    """Cuantos periodos se proyectan (HU-09). El texto de la casilla lo pone la plantilla: "Meses a proyectar".
+
+    Es una casilla de texto con teclado de numeros: en una de tipo number el
+    navegador borra lo que no es un numero, y con un error debe seguir a la vista.
+    """
 
     horizonte = forms.IntegerField(
-        label="Periodos a proyectar",
+        widget=forms.TextInput(attrs={"inputmode": "numeric", "autocomplete": "off"}),
         min_value=HORIZONTE_MINIMO,
         max_value=HORIZONTE_MAXIMO,
-        help_text=f"De {HORIZONTE_MINIMO} a {HORIZONTE_MAXIMO} periodos.",
+        help_text=f"De {HORIZONTE_MINIMO} a {HORIZONTE_MAXIMO}",
         error_messages={
             "required": MENSAJE_HORIZONTE,
             "invalid": MENSAJE_HORIZONTE,
@@ -329,6 +432,61 @@ class HorizonteForm(forms.Form):
             "max_value": MENSAJE_HORIZONTE,
         },
     )
+
+
+# Valores de referencia (HU-34, TI-34.2).
+
+
+class CampoReferencia(forms.DecimalField):
+    """Casilla de un número con coma decimal: acepta "80,5", "1 000" y "−15".
+
+    Rechaza el punto: DecimalField leería "1.000" como 1, sin avisar. El
+    tamaño y los decimales los comprueba guardar_valores_referencia.
+    """
+
+    # Sin inputmode: el teclado numérico del iPhone no tiene el signo menos.
+    widget = forms.TextInput(attrs={"autocomplete": "off"})
+
+    def to_python(self, value):
+        texto = "" if value is None else "".join(str(value).split()).replace("−", "-")
+        if "." in texto:
+            raise ValidationError("Usa coma para los decimales, por ejemplo 80,5.", code="punto")
+        if texto and not re.fullmatch(r"-?[0-9]*,?[0-9]+", texto):
+            raise ValidationError("Escribe un número, por ejemplo 80,5.", code="invalid")
+        return super().to_python(texto.replace(",", "."))
+
+
+class ReferenciaForm(forms.Form):
+    """Los valores de a y b con los que se compara la proyección oficial.
+
+    presupuesto es el de la empresa: de él sale lo ya guardado. No guarda: la
+    vista llama a guardar_valores_referencia, que exige los dos valores o ninguno.
+    """
+
+    a_referencia = CampoReferencia(label="Valor de a", required=False)
+    b_referencia = CampoReferencia(label="Valor de b", required=False)
+
+    # El error que es de las dos casillas a la vez (id en _referencia.html).
+    ID_ERROR_COMUN = "comparar-error"
+
+    def __init__(self, presupuesto, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for nombre, campo in self.fields.items():
+            # La tabla muestra el nombre en su encabezado; el lector de pantalla lo lee aquí.
+            campo.widget.attrs["aria-label"] = f"Tu {campo.label[0].lower()}{campo.label[1:]}"
+            guardado = getattr(presupuesto, nombre)
+            if guardado is not None:
+                # normalize quita los ceros de sobra; "f" evita que 50 salga como 5E+1.
+                campo.initial = f"{guardado.normalize():f}".replace(".", ",")
+
+    def pedir_los_dos(self):
+        """Error de las dos casillas: están vacías y no hay nada guardado que quitar."""
+        self.add_error(None, "Escribe los dos valores para comparar.")
+        for campo in self.fields.values():
+            campo.widget.attrs.update(
+                {"aria-invalid": "true", "aria-describedby": self.ID_ERROR_COMUN}
+            )
+        self.fields["a_referencia"].widget.attrs["autofocus"] = True
 
 
 # Historial de ventas (HU-04, TI-04.2).
@@ -348,8 +506,8 @@ class PeriodoHistoricoForm(forms.Form):
 
     etiqueta = forms.CharField(
         max_length=60,
-        label="Etiqueta del periodo",
-        error_messages={"required": "Escribe la etiqueta del periodo."},
+        label="Nombre del periodo",
+        error_messages={"required": "Escribe el nombre del periodo."},
     )
 
     def __init__(self, lineas, *args, **kwargs):
@@ -361,7 +519,8 @@ class PeriodoHistoricoForm(forms.Form):
             categoria = linea["categoria"]
             producto = linea["producto"]
             nombre_campo = f"unidades_{categoria.id}_{producto.id if producto else 0}"
-            self.fields[nombre_campo] = forms.IntegerField(
+            # Con IntegerField, "1.000" se guardaba como 1, sin avisar (F-H1).
+            self.fields[nombre_campo] = CampoEntero(
                 label=linea["nombre"],
                 min_value=0,
                 max_value=UNIDADES_MAXIMAS,
@@ -369,7 +528,7 @@ class PeriodoHistoricoForm(forms.Form):
                     "required": "Escribe las unidades; si no vendió, escribe 0.",
                     "min_value": "Las unidades no pueden ser negativas.",
                     "max_value": "El número de unidades es demasiado grande.",
-                    "invalid": "Escribe un número entero, por ejemplo 120.",
+                    "invalid": "Escribe un número entero, sin puntos ni comas, por ejemplo 120.",
                 },
             )
             self.lineas_campos[nombre_campo] = linea
@@ -379,39 +538,112 @@ class PeriodoHistoricoForm(forms.Form):
         """Unidades listas para los servicios: (categoria_id, producto_id o None) -> int."""
         return {clave: self.cleaned_data[campo] for campo, clave in self._claves.items()}
 
+    def grupos(self):
+        """Para la plantilla: las casillas de cada categoría (agrupar_casillas)."""
+        return agrupar_casillas(self, self.lineas_campos)
 
-# HU-01 (TI-01.6): el contador agrega un gerente a una empresa suya.
 
-MENSAJE_CLAVES_DISTINTAS = "Las dos contraseñas no coinciden."
+# HU-35 (TI-35.1): cambiar la contraseña, con las mismas reglas que la API.
+
+
+class CambiarClaveForm(PasswordChangeForm):
+    """El formulario de Django, pero las reglas de la nueva son las de validar_clave_nueva."""
+
+    def validate_password_for_user(self, user, password_field_name="password2"):
+        nueva = self.cleaned_data.get(password_field_name)
+        if nueva:
+            try:
+                # Si la actual es incorrecta, Django ya puso su error y aquí llega None.
+                validar_clave_nueva(user, self.cleaned_data.get("old_password"), nueva)
+            except ValidationError as error:
+                self.add_error(password_field_name, error)
+
+
+# HU-01 (TI-01.6) y F-A16 (TI-00.6): el contador crea gerentes y elige qué empresas suyas ven.
+
+MENSAJE_CLAVE_SUGERIDA = "Es un gerente nuevo: copia esta contraseña y vuelve a enviar."
+
+
+class CasillasEmpresas(forms.CheckboxSelectMultiple):
+    """Una casilla por empresa. Las de "bloqueadas" (sus pk) no se pueden marcar."""
+
+    bloqueadas = frozenset()
+
+    def create_option(self, name, value, *args, **kwargs):
+        opcion = super().create_option(name, value, *args, **kwargs)
+        if getattr(value, "value", value) in self.bloqueadas:
+            opcion["attrs"]["disabled"] = True
+        return opcion
+
+
+class CampoEmpresas(forms.ModelMultipleChoiceField):
+    """Las empresas que verá el gerente. Una ajena se rechaza sin decir cuál es."""
+
+    widget = CasillasEmpresas
+    default_error_messages = {
+        "required": MENSAJE_FALTA_EMPRESA,
+        "invalid_choice": MENSAJE_EMPRESA_AJENA,
+        "invalid_pk_value": MENSAJE_EMPRESA_AJENA,
+    }
+
+    def __init__(self, **kwargs):
+        # Las opciones las pone cada formulario, según el usuario conectado.
+        super().__init__(queryset=Empresa.objects.none(), label="Empresas que verá en la app", **kwargs)
+
+
+class EmpresasGerenteForm(forms.Form):
+    """Las empresas de un gerente que ya existe. Puede quedarse sin ninguna."""
+
+    empresas = CampoEmpresas(required=False)
+
+    def __init__(self, empresas, gerente, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        campo = self.fields["empresas"]
+        campo.queryset = empresas
+        campo.initial = set(
+            empresas.filter(pk__in=gerente.empresas_asignadas.values("empresa")).values_list("pk", flat=True)
+        )
+        if not gerente.is_active:
+            # D-H7: a un gerente desactivado no se le dan empresas nuevas.
+            campo.widget.bloqueadas = set(empresas.values_list("pk", flat=True)) - campo.initial
 
 
 class GerenteForm(forms.Form):
-    """Si el gerente ya existe, basta su usuario; la contraseña solo se usa para uno nuevo."""
+    """Un gerente nuevo. Si el usuario ya es un gerente activo, queda en gerente_existente
+    y no se le muestra ninguna contraseña: la pantalla pregunta si se le da acceso."""
+
+    gerente_existente = None
 
     usuario = forms.CharField(
-        label="Usuario del gerente",
-        max_length=150,
-        help_text="Si el gerente ya existe, escribe solo su usuario y elige la empresa.",
+        label="Usuario", max_length=150, widget=forms.TextInput(attrs={"autocomplete": "off"}),
     )
-    empresa = forms.ModelChoiceField(label="Empresa", queryset=Empresa.objects.none())
-    clave1 = forms.CharField(
-        label="Contraseña temporal", required=False, strip=False, widget=forms.PasswordInput,
-        help_text="Solo para un gerente nuevo. Deberá cambiarla la primera vez que entre.",
+    # Se ve a propósito, solo antes de crear: el contador la copia y se la da al gerente.
+    # Al abrir la pantalla trae una sugerida; si hay un error, sigue la que se envió.
+    clave = forms.CharField(
+        label="Contraseña temporal", required=False, strip=False, initial=generar_clave_temporal,
+        widget=forms.TextInput(attrs={
+            "autocomplete": "off", "autocapitalize": "none", "spellcheck": "false",
+        }),
+        help_text=(
+            "Cópiala y dásela al gerente: después de crearlo no se vuelve a mostrar. "
+            "La cambiará la primera vez que entre."
+        ),
     )
-    clave2 = forms.CharField(
-        label="Repite la contraseña", required=False, strip=False, widget=forms.PasswordInput,
-    )
+    empresas = CampoEmpresas()
 
     def __init__(self, empresas, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["empresa"].queryset = empresas
+        self.fields["empresas"].queryset = empresas
 
     def clean(self):
         datos = super().clean()
         nombre = datos.get("usuario")
-        if not nombre or buscar_usuario(nombre) is not None:
+        existente = buscar_usuario(nombre)
+        if existente is not None and es_gerente_activo(existente):
+            self.gerente_existente = existente
+        if not nombre or existente is not None:
             # Gerente existente: no se le cambia la contraseña (solo el superadministrador puede).
-            datos["clave1"] = ""
+            datos["clave"] = ""
             return datos
         Usuario = get_user_model()
         try:
@@ -419,14 +651,77 @@ class GerenteForm(forms.Form):
                 validador(nombre)
         except ValidationError as error:
             self.add_error("usuario", error)
-        clave1, clave2 = datos.get("clave1"), datos.get("clave2")
-        if not clave1:
-            self.add_error("clave1", MENSAJE_FALTA_CLAVE)
-        elif clave1 != clave2:
-            self.add_error("clave2", MENSAJE_CLAVES_DISTINTAS)
+        clave = datos.get("clave")
+        if "clave" not in self.data:
+            # Viene del aviso de un gerente existente, que no trae contraseña, con otro
+            # usuario. Se sugiere una y no se crea nada hasta que el contador la vea.
+            self.data = self.data.copy()
+            self.data["clave"] = generar_clave_temporal()
+            self.add_error("clave", MENSAJE_CLAVE_SUGERIDA)
+        elif not clave:
+            self.add_error("clave", MENSAJE_FALTA_CLAVE)
         else:
             try:
-                validate_password(clave1, user=Usuario(username=nombre))
+                validate_password(clave, user=Usuario(username=nombre))
             except ValidationError as error:
-                self.add_error("clave1", error)
+                self.add_error("clave", error)
         return datos
+
+
+# HU-28 (TI-28.2): disponibilidad por periodo proyectado.
+
+
+class CampoEntero(forms.IntegerField):
+    """Casilla de un número entero: acepta "2 500" y rechaza los puntos y las comas.
+
+    IntegerField quita el ".000" antes de convertir: guardaría "1.000" como 1,
+    sin avisar. El espacio sí vale, porque así escribe los miles la web.
+    """
+
+    widget = forms.TextInput(attrs={"inputmode": "numeric"})
+
+    def to_python(self, value):
+        texto = "" if value is None else "".join(str(value).split())
+        if "." in texto:
+            raise ValidationError(self.error_messages["invalid"], code="invalid")
+        return super().to_python(texto)
+
+
+class DisponibilidadForm(forms.Form):
+    """Cuántas unidades puede ofrecer la empresa: una casilla por periodo proyectado.
+
+    periodos es lo que devuelve obtener_distribucion (numero y etiqueta);
+    guardada, lo que devuelve obtener_disponibilidad. Una casilla vacía quita
+    el dato; un 0 sí cuenta. No guarda: la vista llama a guardar_disponibilidad
+    con disponibilidad().
+    """
+
+    def __init__(self, periodos, guardada, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._campos = {}
+        for periodo in periodos:
+            numero = periodo["numero"]
+            campo = CampoEntero(
+                label=periodo["etiqueta"],
+                required=False,
+                initial=guardada.get(numero),
+                min_value=0,
+                max_value=UNIDADES_MAXIMAS,
+                error_messages={
+                    "min_value": "La disponibilidad no puede ser negativa.",
+                    "max_value": "El número es demasiado grande.",
+                    "invalid": "Escribe un número entero, sin puntos ni comas, por ejemplo 120.",
+                },
+            )
+            # principal.js compara lo escrito con data-guardado para avisar de los cambios sin guardar.
+            campo.widget.attrs["data-guardado"] = "" if campo.initial is None else str(campo.initial)
+            self._campos[numero] = f"disponibilidad_{numero}"
+            self.fields[self._campos[numero]] = campo
+
+    def casilla(self, numero):
+        """Para la plantilla: la casilla de un periodo."""
+        return self[self._campos[numero]]
+
+    def disponibilidad(self):
+        """Lista para guardar_disponibilidad: numero de periodo -> unidades, o None si está vacía."""
+        return {numero: self.cleaned_data[campo] for numero, campo in self._campos.items()}
