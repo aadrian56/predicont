@@ -132,6 +132,8 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    # Intentos por usuario y dirección al iniciar sesión y al crear la contraseña (IT-02).
+    "DEFAULT_THROTTLE_RATES": {"sesion": "5/min"},
 }
 
 SIMPLE_JWT = {

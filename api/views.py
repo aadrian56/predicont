@@ -7,6 +7,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
+from api.limites import ConLimiteDeIntentos
 from api.permisos import AccesoEmpresa
 from api.serializers import (
     CrearClaveSerializer,
@@ -37,8 +38,12 @@ from core.servicios import (
 )
 
 
-class IniciarSesion(TokenObtainPairView):
-    """POST /api/sesion/: recibe username y password, devuelve access y refresh (HU-18)."""
+class IniciarSesion(ConLimiteDeIntentos, TokenObtainPairView):
+    """POST /api/sesion/: recibe username y password, devuelve access y refresh (HU-18).
+
+    Con más de 5 intentos en un minuto del mismo usuario y desde la misma dirección,
+    responde 429 y dice cuánto falta para volver a intentar.
+    """
 
     serializer_class = IniciarSesionSerializer
 
@@ -47,12 +52,15 @@ class RenovarSesion(TokenRefreshView):
     """POST /api/sesion/renovar/: recibe refresh y devuelve access y refresh nuevos (HU-18)."""
 
 
-class CrearClave(TokenObtainPairView):
+class CrearClave(ConLimiteDeIntentos, TokenObtainPairView):
     """POST /api/sesion/clave/: cambia la contraseña temporal por la del usuario (HU-35).
 
     Recibe username, password (la temporal) y nueva, y devuelve access y refresh.
     Si algo falla no cambia nada: 400 con los motivos en nueva, 401 si el usuario o la
     temporal son incorrectos y 403 si la contraseña ya no es temporal.
+
+    Con más de 5 intentos en un minuto del mismo usuario y desde la misma dirección,
+    responde 429 y dice cuánto falta para volver a intentar.
     """
 
     serializer_class = CrearClaveSerializer
