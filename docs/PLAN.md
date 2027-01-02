@@ -173,7 +173,7 @@ Nombre de los periodos proyectados: continúan la secuencia que escribió la emp
 | Noviembre 2026, Diciembre 2026 | Enero 2027, Febrero 2027 |
 | Dos nombres que no siguen un orden | "Periodo" y su número, por ejemplo Periodo 6 |
 
-Se reconocen los nombres con un solo número, al final, y los meses, completos o con tres letras, solos o con un año de cuatro cifras. Se conservan los ceros (T06, T07) y las mayúsculas (MAYO, JUNIO). Con otro número además del final ("2026-12", "T4 2026"), con otra forma ("Nov-26") o con más de 60 caracteres, queda "Periodo" y su número. Solo se continúa si el último nombre es de verdad el que sigue al penúltimo. El nombre se guarda al proyectar: una proyección anterior conserva los suyos hasta proyectar otra vez.
+Se reconocen los nombres con un solo número, al final, los meses, completos o con tres letras, solos o con un año de cuatro cifras, y los trimestres con su año: "T", "Q" o "Trimestre", un número del 1 al 4 y un año de cuatro cifras (después de "T4 2025", "T1 2026"). Se conservan los ceros (T06, T07) y las mayúsculas (MAYO, JUNIO). Con otro número además del final ("2026-12", "Semana 52 2025"), con otra forma ("Nov-26") o con más de 60 caracteres, queda "Periodo" y su número. Solo se continúa si el último nombre es de verdad el que sigue al penúltimo. El nombre se guarda al proyectar: una proyección anterior conserva los suyos hasta proyectar otra vez.
 
 Recálculo del dinero: al guardar un precio, un descuento, el % de contado o la participación, un solo servicio de `core` vuelve a calcular los pasos 9 a 11 de la proyección vigente; si cambió la participación, también el paso 8. Las unidades totales proyectadas no cambian. Se bloquea solo lo que depende del dato que falta, y se avisa cuál es:
 
@@ -288,7 +288,7 @@ Los valores se recalcularon el 22/12/2026 y coinciden con los de la guía.
 | CP-32 | Parte de cada categoría y producto en la app | Casos 1 y 2, total de los periodos proyectados | Caso 1: 45, 35 y 20 % de las unidades; 44, 41 y 15 % del dinero. Caso 2: Bebidas 60 % y Snacks 40 % de las unidades; 44 y 56 % del dinero; Jugo 40 % y 33 %; Agua 20 % y 11 % | HU-23 |
 | CP-33 | "Ver cómo se calculó" de Gráficos | Casos 1 y 2, octavo periodo | Caso 1: 760 + 80 × 8 = 1 400; Damas, 45 % de 1 400 = 630. Caso 2: 195,4667 + 14,3429 × 8 = 310,21, que se redondea a 310; Bebidas, 186 de 310; Jugo, 66,55 % de 186 = 124 | HU-23 |
 | CP-34 | Ventas registradas después de proyectar, en la app | Caso 1: después de proyectar, se registra el sexto periodo con 1 250 | El sexto periodo sale una sola vez, por vender y con 1 240, y Resumen avisa que falta recalcular; al proyectar otra vez, sale como vendido con 1 250 | HU-22, HU-23 |
-| CP-35 | Nombre de los periodos proyectados | Historiales que terminan en: Abril y Mayo; T5 y T6; Periodo 4 y Periodo 5; Noviembre 2026 y Diciembre 2026; Feria y Rebajas (n = 5) | Junio, Julio y Agosto; T7 y T8; Periodo 6; Enero 2027; Periodo 6 | HU-11 (TI-11.3) |
+| CP-35 | Nombre de los periodos proyectados | Historiales que terminan en: Abril y Mayo; T5 y T6; Periodo 4 y Periodo 5; Noviembre 2026 y Diciembre 2026; T3 2025 y T4 2025; Feria y Rebajas (n = 5) | Junio, Julio y Agosto; T7 y T8; Periodo 6; Enero 2027; T1 2026; Periodo 6 | HU-11 (TI-11.3), F-A25 |
 
 En el Sprint 1, la HU-08 verifica b, a y las sumatorias de CP-01, CP-02, CP-04 y CP-14; los valores de R² de esos casos los verifica la HU-11.
 
@@ -1421,7 +1421,7 @@ Decisiones al construir:
 - El nivel se decide comparando el R² con 15 decimales, porque `Decimal` puede dejar un 0,90 exacto en 0,8999…9. Un 0,90 exacto es Alta y un 0,70 exacto, Media.
 - Una proyección anterior a esta historia y una que no aplica están guardadas igual (`r2` vacío y NO_APLICA). Dice "No aplica" solo si la b guardada es 0; si no, pide proyectar otra vez.
 - Baja, "No aplica" y la proyección anterior llevan su aviso; en "Resumen", desde F-A24, sale arriba, con los demás. Alta y Media, no. `aviso_resumen` y el `mensaje` de la API no hablan del R².
-- Nombres: continúan los meses, completos o de tres letras, solos o con un año de cuatro cifras, y los nombres con un solo número, al final. Se conservan los ceros y las mayúsculas. Con otro número ("2026-12", "T4 2026"), con otra forma ("Nov-26") o con más de 60 caracteres, queda "Periodo" y su número. "Setiembre" no se reconoce.
+- Nombres: continúan los meses, completos o de tres letras, solos o con un año de cuatro cifras, los trimestres con su año (desde F-A25) y los nombres con un solo número, al final. Se conservan los ceros y las mayúsculas. Con otro número ("2026-12", "Semana 52 2025"), con otra forma ("Nov-26") o con más de 60 caracteres, queda "Periodo" y su número. "Setiembre" no se reconoce.
 - `tendencia` usa la a y la b guardadas, con 8 decimales: puede diferir en 1 si el valor termina en ,5, y puede ser negativa en los primeros periodos. HU-24 debe tenerlo en cuenta.
 - Sin modelos ni migraciones nuevas.
 
@@ -2525,3 +2525,4 @@ Trabajo previo que sirve como idea para las historias pendientes. No cuenta como
 | 31/12/2026 | Se genera un solo APK, y otro únicamente si la app cambia, en lugar de uno de prueba y uno final | Anthony |
 | 02/01/2027 | `main` guarda la versión estable y Render publica desde ahí, ya no desde `develop`. Se unieron a `main` las entregas de los Sprints 2 y 3 (#54 y #97) antes de la Sprint Review; la aceptación del Product Owner se registra ese día | Anthony |
 | 02/01/2027 | La base de datos de Render usa PostgreSQL 18, porque Render avisa que la 19 aún no es estable. En las computadoras del grupo sigue la 19 | Anthony |
+| 02/01/2027 | Los trimestres con año siguen en el año siguiente: después de "T4 2025", "T1 2026". Las semanas con año siguen como "Periodo" y su número, porque hay años de 52 y de 53 semanas. Precisa D-A5 y amplía el CP-35 (F-A25) | Anthony |
