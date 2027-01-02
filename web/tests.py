@@ -5946,6 +5946,21 @@ class ResumenPantallaTests(DatosPresupuesto, SeccionConfiabilidad, TestCase):
             with self.subTest(pantalla=pantalla):
                 self.assertNotContains(respuesta, 'Periodo 6')
 
+    def test_los_trimestres_con_anio_siguen_en_el_anio_siguiente(self):
+        """F-A25: después de T4 2025, T1 2026, al proyectar y al agregar un periodo."""
+        self.caso_1()
+        nombres = ('T4 2024', 'T1 2025', 'T2 2025', 'T3 2025', 'T4 2025')
+        for numero, nombre in enumerate(nombres, start=1):
+            self.presupuesto.periodos_historicos.filter(numero=numero).update(etiqueta=nombre)
+        self.proyectar()
+        respuesta = self.client.get(self.url_de('proyeccion_unidades'))
+        for nombre in ('T1 2026', 'T2 2026', 'T3 2026'):
+            with self.subTest(nombre=nombre):
+                self.assertContains(respuesta, f'>{nombre}</t')
+        self.assertNotContains(respuesta, 'Periodo 6')
+        nuevo = self.client.get(reverse('historial_periodo_nuevo', args=[self.presupuesto.empresa_id]))
+        self.assertEqual(nuevo.context['form']['etiqueta'].value(), 'T1 2026')
+
     def test_la_ecuacion_es_la_de_la_proyeccion_guardada(self):
         self.caso_1()
         servicios.agregar_periodo(
