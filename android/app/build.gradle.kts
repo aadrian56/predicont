@@ -1,3 +1,4 @@
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -8,6 +9,28 @@ plugins {
 
 // Dirección del servidor publicado. Se escribe en gradle.properties.
 val urlApiRender = providers.gradleProperty("urlApiRender").getOrElse("").trim()
+
+// Firma del APK final. Los datos están en android/keystore.properties, que no se sube a GitHub:
+// sin ese archivo se puede trabajar igual, y solo no se genera el APK final.
+val archivoFirma = rootProject.file("keystore.properties")
+val datosFirma = Properties().apply {
+    if (archivoFirma.exists()) archivoFirma.bufferedReader().use { load(it) }
+}
+
+fun datoFirma(nombre: String): String = datosFirma.getProperty(nombre).orEmpty()
+
+// Qué falta para firmar, o null si está todo. Nunca incluye las contraseñas.
+val faltaFirma: String? = run {
+    val vacios = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+        .filter { datoFirma(it).isBlank() }
+    when {
+        !archivoFirma.exists() -> "Falta android/keystore.properties, con los datos de la clave de firma."
+        vacios.isNotEmpty() -> "En android/keystore.properties falta: ${vacios.joinToString()}."
+        !file(datoFirma("storeFile")).isFile ->
+            "No se encuentra la clave de firma. Revisa storeFile en android/keystore.properties: la ruta va con /."
+        else -> null
+    }
+}
 
 android {
     namespace = "predicont.espoch"
@@ -23,6 +46,17 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (faltaFirma == null) {
+            create("release") {
+                storeFile = file(datoFirma("storeFile"))
+                storePassword = datoFirma("storePassword")
+                keyAlias = datoFirma("keyAlias")
+                keyPassword = datoFirma("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             // El servidor local. El teléfono lo alcanza con "adb reverse tcp:8000 tcp:8000".
@@ -30,6 +64,7 @@ android {
         }
         release {
             buildConfigField("String", "URL_API", "\"$urlApiRender\"")
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 
@@ -50,10 +85,11 @@ kotlin {
     }
 }
 
-// Sin la dirección de Render no se genera el APK final. Se revisa al empaquetar, y no al
-// compilar, para que "gradlew test" funcione aunque todavía no exista esa dirección.
+// Sin la dirección de Render o sin la firma no se genera el APK final. Se revisa al empaquetar,
+// y no al compilar, para que "gradlew test" funcione aunque falten.
 tasks.matching { it.name == "packageRelease" }.configureEach {
     val direccion = urlApiRender
+    val motivoFirma = faltaFirma
     doFirst {
         if (!direccion.startsWith("https://") || !direccion.endsWith("/")) {
             throw GradleException(
@@ -61,6 +97,7 @@ tasks.matching { it.name == "packageRelease" }.configureEach {
                     "con https:// al inicio y / al final.",
             )
         }
+        if (motivoFirma != null) throw GradleException(motivoFirma)
     }
 }
 

@@ -266,4 +266,22 @@ El proyecto se compila con Java 21. Gradle lo busca en tu PC y, si no lo encuent
 $env:JAVA_HOME = "C:\ruta\de\tu\jdk-21"
 ```
 
-La dirección del servidor publicado se escribe en `urlApiRender`, en `android/gradle.properties`. Mientras esté vacía, el APK final no se genera.
+### APK final
+
+Lo genera solo Anthony, porque necesita la clave de firma. Para programar la app no hace falta: las pruebas y el APK de desarrollo funcionan sin ella.
+
+La dirección del servidor publicado está en `urlApiRender`, en `android/gradle.properties`. Los datos de la clave van en `android/keystore.properties`, que nunca se sube, con estas cuatro líneas. La ruta se escribe con `/`:
+
+```
+storeFile=C:/ruta/de/la/clave.jks
+storePassword=
+keyAlias=
+keyPassword=
+```
+
+```powershell
+cd android
+.\gradlew assembleRelease              # queda en app\build\outputs\apk\release\app-release.apk
+```
+
+Si falta la dirección o algún dato de la firma, el APK final no se genera y el error dice qué falta. Antes de instalarlo, desinstala del teléfono la versión de desarrollo: tiene otra firma y Android no permite instalar una sobre la otra.

@@ -37,4 +37,7 @@ android/.cxx/
 # Claves de firma del APK: nunca se suben (el repositorio es público)
 *.jks
 *.keystore
-android/keystore.properties
+*.p12
+*.pfx
+# En cualquier carpeta, y también si Windows le agrega .txt
+keystore.properties*
