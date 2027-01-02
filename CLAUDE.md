@@ -42,7 +42,7 @@ En Android: Kotlin, arquitectura MVVM, pantallas en XML con ViewBinding y fragme
 
 Ninguna skill hace commit ni push. Al terminar una tarea, la skill propone el mensaje con el formato `TI-xx.n: descripción corta` y la persona hace el commit desde su propia cuenta, porque la nota individual cuenta los commits de cada uno. Cada integrante trabaja en su rama (`anthony`, `heidy`, `rosa`) y todo entra a `develop` por pull request, aprobado por una integrante distinta de la autora. Los pull request que tocan `calculos/` o `docs/PLAN.md` los aprueba Anthony; si el autor es Anthony, aprueba Heidy o Rosa.
 
-A `main` solo llega la entrega de cada sprint, por pull request y después de que el Product Owner la acepta. La entrega sale de una rama `entrega-sprint-n` creada desde `develop`, en la que se quitan los archivos internos de desarrollo (`.claude/`, `CLAUDE.md`, `docs/PLAN.md`, `docs/ESTADO.md` y `docs/historias/`). Nunca se une `main` ni una rama de entrega hacia `develop`, porque se borrarían esos archivos.
+`main` guarda la versión estable, que es la que publica Render. Solo llega ahí una entrega, por pull request y cuando Anthony lo decide; la aceptación del Product Owner se registra en la Sprint Review, y si pide cambios se corrigen en `develop` y se hace otra entrega. La entrega sale de una rama `entrega-sprint-n` creada desde `develop`, en la que se quitan los archivos internos de desarrollo (`.claude/`, `CLAUDE.md`, `docs/PLAN.md`, `docs/ESTADO.md` y `docs/historias/`). Nunca se une `main` ni una rama de entrega hacia `develop`, porque se borrarían esos archivos.
 
 Nunca se suben `.env`, contraseñas, tokens ni claves de firma (`*.jks`). Nunca se pide ni se muestra el contenido del `.env`.
 

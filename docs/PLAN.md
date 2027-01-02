@@ -58,7 +58,7 @@ Las ramas son `main` (versión estable), `develop` (integración) y una por inte
 
 Antes de empezar una tarea, cada uno actualiza su rama con `develop`, porque por ahí llegan las fichas y los planes aprobados.
 
-A `main` solo llega la entrega de cada sprint, por pull request y después de que el Product Owner la acepta. La entrega sale de una rama `entrega-sprint-n` creada desde `develop`, en la que se quitan los archivos internos de desarrollo (`.claude/`, `CLAUDE.md`, `docs/PLAN.md`, `docs/ESTADO.md` y `docs/historias/`). Nunca se une `main` ni una rama de entrega hacia `develop`, porque se borrarían esos archivos.
+`main` guarda la versión estable, que es la que publica Render. Solo llega ahí una entrega, por pull request y cuando Anthony lo decide; la aceptación del Product Owner se registra en la Sprint Review, y si pide cambios se corrigen en `develop` y se hace otra entrega. La entrega sale de una rama `entrega-sprint-n` creada desde `develop`, en la que se quitan los archivos internos de desarrollo (`.claude/`, `CLAUDE.md`, `docs/PLAN.md`, `docs/ESTADO.md` y `docs/historias/`). Nunca se une `main` ni una rama de entrega hacia `develop`, porque se borrarían esos archivos.
 
 ### 3.2 Commits
 
@@ -517,11 +517,11 @@ La instalación local está en el README del repositorio.
 
 La web y la API se publican juntas en Render, con el plan gratis (IT-02). El servicio se construye con `build.sh`: instala las dependencias, junta los archivos estáticos y aplica las migraciones. Usa Gunicorn como servidor y WhiteNoise para los archivos estáticos.
 
-Durante el Sprint 3 se publica desde `develop`. Cuando el Product Owner acepta la entrega, el servicio pasa a `main`.
+Desde el 02/01/2027 el servicio publica `main` y se actualiza solo con cada entrega que se une ahí. Los cambios que entran a `develop` no llegan a la web publicada hasta la siguiente entrega.
 
 Las variables se escriben en el panel de Render, nunca en el repositorio: `SECRET_KEY`, `DEBUG` (apagado), `ALLOWED_HOSTS`, `DATABASE_URL` y las del superadministrador inicial, que se crea al construir porque el plan gratis no tiene consola.
 
-Límites del plan gratis, comprobados el 26/12/2026 en la documentación de Render: el servicio se detiene tras 15 minutos sin visitas y tarda cerca de un minuto en volver; la base de datos dura 30 días desde que se crea. Por eso la app espera más tiempo y avisa que el servidor está iniciando (HU-20), la base se crea el 31/12, y antes de cada presentación se abre la página.
+Límites del plan gratis, comprobados el 26/12/2026 en la documentación de Render: el servicio se detiene tras 15 minutos sin visitas y tarda cerca de un minuto en volver; la base de datos dura 30 días desde que se crea. Por eso la app espera más tiempo y avisa que el servidor está iniciando (HU-20), la base se creó el 02/01/2027 y vence el 01/02/2027, y antes de cada presentación se abre la página.
 
 El script de casos de prueba no se corre en Render. Los datos de la demostración se registran a mano en la web publicada.
 
@@ -2106,11 +2106,11 @@ Tareas de ingeniería:
 |---|---|---|---|---|---|
 | TI-02.3 | Límite de intentos de inicio de sesión en la API, con pruebas | Desarrollo | 2 | Anthony | 03/01 |
 | TI-02.4 | Preparar la configuración de producción y publicar la web y la API | Desarrollo | 4 | Anthony | 29/12 al 31/12 |
-| TI-02.5 | APK firmado: uno de prueba el 03/01 y el final el 05/01 | Desarrollo | 3 | Anthony | 03/01 al 05/01 |
+| TI-02.5 | APK firmado, uno solo: se genera otro únicamente si la app cambia | Desarrollo | 3 | Anthony | 03/01 al 05/01 |
 
 #### Implementado
 
-Hecha el 02/01/2027. Pull requests #94 (especificación, plan general y TI-02.4), #95 (TI-02.3), #96 (TI-02.5) y uno con el Release, PA-02.5, la revisión y el cierre (número pendiente). Ficha: [IT-02](historias/IT-02.md).
+Hecha el 02/01/2027. Pull requests #94 (especificación, plan general y TI-02.4), #95 (TI-02.3), #96 (TI-02.5) y #98 (Release, PA-02.5, revisión y cierre). Ficha: [IT-02](historias/IT-02.md).
 
 La web y la API están en `https://predicont.onrender.com/`. El APK está en el Release [v1.0](https://github.com/aadrian56/predicont/releases/tag/v1.0), creado desde `main`.
 
@@ -2522,3 +2522,6 @@ Trabajo previo que sirve como idea para las historias pendientes. No cuenta como
 | 30/12/2026 | La Sprint Review 2, prevista para el 29/12, no se realizó. Se presenta junto con la del Sprint 3, y ahí se informan al PO las decisiones pendientes | Anthony |
 | 30/12/2026 | Heidy, que ya terminó sus historias, adelanta dos de la reserva: primero HU-17, exportar el resumen, y después HU-16, gráfico de participación en la web. No pertenecen al Sprint 3, que sigue en 47 puntos. El resumen se exporta como un reporte en PDF | Equipo; se informa al PO en la Sprint Review conjunta de los Sprints 2 y 3 |
 | 30/12/2026 | En el reporte de HU-17, el detalle por categoría y producto lleva solo el total de todos los periodos, en unidades y ventas brutas, y la alerta de disponibilidad sale cuando no alcanza | Equipo, respuestas provisionales (D-H8 y D-H9); las ratifica el PO en la Sprint Review conjunta de los Sprints 2 y 3 |
+| 31/12/2026 | Se genera un solo APK, y otro únicamente si la app cambia, en lugar de uno de prueba y uno final | Anthony |
+| 02/01/2027 | `main` guarda la versión estable y Render publica desde ahí, ya no desde `develop`. Se unieron a `main` las entregas de los Sprints 2 y 3 (#54 y #97) antes de la Sprint Review; la aceptación del Product Owner se registra ese día | Anthony |
+| 02/01/2027 | La base de datos de Render usa PostgreSQL 18, porque Render avisa que la 19 aún no es estable. En las computadoras del grupo sigue la 19 | Anthony |
