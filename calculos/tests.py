@@ -721,9 +721,47 @@ class PruebaEtiquetasSiguientes(SimpleTestCase):
     def test_con_otro_numero_ademas_del_final_no_sigue(self):
         """Sin esta regla, después de 2026-12 seguiría 2026-13, que no existe."""
         self.comprobar_no_sigue(
-            ["2026-11", "2026-12"], ["T3 2026", "T4 2026"], ["T4 2025", "T4 2026"],
+            ["2026-11", "2026-12"], ["Semana 51 2025", "Semana 52 2025"],
             ["26-11", "26-12"], ["Año 1 T3", "Año 1 T4"], ["Local 2 T5", "Local 2 T6"],
         )
+
+    def test_trimestres_con_anio(self):
+        """F-A25: después del cuarto trimestre empieza otro año."""
+        for texto in ("T", "Q", "Trimestre "):
+            serie = [f"{texto}{numero} {anio}" for anio in (2025, 2026, 2027) for numero in range(1, 5)]
+            self.comprobar([(serie[i:i + 2], serie[i + 2:i + 7]) for i in range(4)])
+
+    def test_trimestres_con_anio_conservan_como_se_escribieron(self):
+        self.comprobar([
+            (["t3 2025", "t4 2025"], ["t1 2026"]),
+            (["q3 2025", "q4 2025"], ["q1 2026"]),
+            (["TRIMESTRE 3 2025", "TRIMESTRE 4 2025"], ["TRIMESTRE 1 2026"]),
+            (["trimestre 3 2025", "trimestre 4 2025"], ["trimestre 1 2026"]),
+            (["T 3 2025", "T 4 2025"], ["T 1 2026"]),
+            (["T3  2025", "T4  2025"], ["T1  2026"]),
+            (["t3 2025", "T4 2025"], ["T1 2026"]),
+        ])
+
+    def test_trimestres_sin_anio_siguen_contando(self):
+        """CP-35: sin año no se sabe que T4 es el último."""
+        self.comprobar([
+            (["T3", "T4"], ["T5", "T6"]),
+            (["Q3", "Q4"], ["Q5"]),
+            (["Trimestre 3", "Trimestre 4"], ["Trimestre 5"]),
+        ])
+
+    def test_trimestres_que_no_se_reconocen(self):
+        self.comprobar_no_sigue(
+            ["T4 2025", "T5 2025"], ["T5 2025", "T6 2025"], ["T0 2025", "T1 2025"],
+            ["T03 2025", "T04 2025"], ["T3 25", "T4 25"], ["T3-2025", "T4-2025"],
+            ["T3 de 2025", "T4 de 2025"], ["S3 2025", "S4 2025"],
+            # Son trimestres, pero el último no sigue al penúltimo.
+            ["T4 2025", "T4 2026"], ["T4 2025", "T1 2025"], ["T2 2025", "T4 2025"],
+        )
+
+    def test_trimestres_hasta_el_anio_9999(self):
+        """Un año de cinco cifras ya no se reconoce: no falla y queda "Periodo"."""
+        self.comprobar_no_sigue(["T3 9999", "T4 9999"])
 
     def test_otra_forma_no_sigue(self):
         self.comprobar_no_sigue(

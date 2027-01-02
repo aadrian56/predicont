@@ -314,13 +314,30 @@ def _mes_siguiente(mes):
     return None
 
 
+def _trimestre_siguiente(etiqueta):
+    """T1 2026 después de T4 2025; None si no es un trimestre con su año.
+
+    Reconoce "T", "Q" o "Trimestre", un número del 1 al 4 y un año de cuatro
+    cifras. Conserva las mayúsculas y los espacios.
+    """
+    partes = re.fullmatch(r"((?:T|Q|Trimestre) *)([1-4])( +)([0-9]{4})", etiqueta, re.IGNORECASE)
+    if not partes:
+        return None
+    texto, numero, espacio, anio = partes.groups()
+    if numero != "4":
+        return f"{texto}{int(numero) + 1}{espacio}{anio}"
+    # Después del cuarto empieza otro año, que también debe tener cuatro cifras.
+    return f"{texto}1{espacio}{int(anio) + 1:04}" if anio != "9999" else None
+
+
 def _etiqueta_siguiente(etiqueta):
     """El nombre que sigue a uno dado, o None si no reconoce su forma.
 
     Reconoce un mes, completo o de tres letras, solo o con un año de cuatro
-    cifras; y un texto con un solo número, al final, que conserva sus ceros
-    (T10 después de T09). Con otro número además del final no sigue: después
-    de 2026-12 daría 2026-13, que no existe.
+    cifras; un trimestre con su año (_trimestre_siguiente); y un texto con un
+    solo número, al final, que conserva sus ceros (T10 después de T09). Con
+    otro número además del final no sigue: después de 2026-12 daría 2026-13,
+    que no existe.
     """
     partes = re.fullmatch(r"([A-Za-z]+)(?: ([0-9]{4}))?", etiqueta)
     mes = _mes_siguiente(partes[1]) if partes else None
@@ -334,7 +351,7 @@ def _etiqueta_siguiente(etiqueta):
     if partes:
         texto, numero = partes.groups()
         return texto + str(int(numero) + 1).zfill(len(numero))
-    return None
+    return _trimestre_siguiente(etiqueta)
 
 
 def etiquetas_siguientes(etiquetas, n, h):
@@ -354,6 +371,8 @@ def etiquetas_siguientes(etiquetas, n, h):
         return nombres
     for posicion in range(h):
         ultima = _etiqueta_siguiente(ultima)
+        if ultima is None:
+            break
         if len(ultima) <= LARGO_ETIQUETA:
             nombres[posicion] = ultima
     return nombres

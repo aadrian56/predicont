@@ -948,6 +948,19 @@ class ProyeccionEmpresaTests(_BaseConsultaTests):
             [210, 224, 238, 253, 267, 282],
         )
 
+    def test_los_trimestres_con_anio_siguen_en_el_anio_siguiente(self):
+        """F-A25: después de T4 2025, T1 2026. Las unidades no cambian."""
+        periodos = presupuesto_principal(self.caso_2).periodos_historicos
+        nombres = ("T3 2024", "T4 2024", "T1 2025", "T2 2025", "T3 2025", "T4 2025")
+        for numero, nombre in enumerate(nombres, start=1):
+            periodos.filter(numero=numero).update(etiqueta=nombre)
+        self.proyectar_empresa(self.caso_2, 4)
+        datos = self.pedir("api_proyeccion", self.caso_2).json()
+        self.assertEqual(
+            [(p["etiqueta"], p["unidades"]) for p in datos["periodos"]],
+            [("T1 2026", 296), ("T2 2026", 310), ("T3 2026", 325), ("T4 2026", 339)],
+        )
+
     def test_r2_y_confiabilidad_segun_lo_guardado(self):
         for esperado in self.situaciones_r2():
             with self.subTest(esperado=esperado):

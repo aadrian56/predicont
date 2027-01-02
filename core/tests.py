@@ -1309,6 +1309,7 @@ class PruebaPantallasHistorial(TestCase):
             (["Noviembre 2026", "Diciembre 2026"], "Enero 2027"),
             (["Semana 9", "Semana 10"], "Semana 11"),
             (["T05", "T06"], "T07"),
+            (["T3 2025", "T4 2025"], "T1 2026"),  # F-A25.
             (["2025", "2026"], "2027"),
             # "Periodo" es también el nombre de relleno: aquí sí sigue la forma.
             (["Periodo 1", "Periodo 2"], "Periodo 3"),
