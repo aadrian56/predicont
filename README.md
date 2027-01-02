@@ -1,16 +1,17 @@
 # Predicont
 
-Sistema de presupuesto de ventas del Grupo 3 (Computación Móvil y Presupuestos, ESPOCH Sede Morona Santiago). Calcula la proyección de ventas por mínimos cuadrados y el presupuesto de ventas por categorías y productos, para cualquier empresa. Tiene tres partes: Predicont Web (registro de datos, cálculo y revisión), Predicont API (servicio REST que consume la app) y Predicont Móvil (app Android de consulta, que se construye en el Sprint 3 en la carpeta `android/`).
+Sistema de presupuesto de ventas del Grupo 3 (Computación Móvil y Presupuestos, ESPOCH Sede Morona Santiago). Calcula la proyección de ventas por mínimos cuadrados y el presupuesto de ventas por categorías y productos, para cualquier empresa. Tiene tres partes: Predicont Web (registro de datos, cálculo y revisión), Predicont API (servicio REST que consume la app) y Predicont Móvil (app Android de consulta, en la carpeta `android/`).
 
 Equipo: Anthony Martínez (Scrum Master y desarrollador), Heidy Bacacela y Rosa Chimbolema (desarrolladoras).
 
-Al cierre del Sprint 2 funcionan la web y la API: registro de empresas, categorías, productos, historial y precios; proyección, participación y distribución de unidades; ventas brutas, descuentos, ventas netas, contado y crédito; resumen con indicadores; usuarios por rol, y consulta por API con token.
+La web y la API están publicadas en https://predicont.onrender.com/ y la app se descarga desde la página de [Releases](https://github.com/aadrian56/predicont/releases). El servidor se detiene si nadie lo usa: la primera visita puede tardar cerca de un minuto.
+
+Al cierre del Sprint 3 funcionan la web, la API y la app. En la web: empresas, categorías, productos, historial y precios; proyección con gráfico de tendencia, valores de referencia, participación y distribución de unidades; ventas brutas, descuentos, ventas netas, contado y crédito; disponibilidad, resumen con indicadores y reporte descargable, y usuarios por rol. En la app, el gerente consulta el presupuesto de sus empresas con gráficos.
 
 ## 1. Estructura del proyecto
 
 ```
 predicont/
-├── CLAUDE.md    reglas para la IA
 ├── config/      configuración de Django (settings, urls)
 ├── core/        modelos y servicios: usuarios, empresas, historial, precios, descuentos y proyecciones
 ├── calculos/    lógica en Python: mínimos cuadrados, participación, distribución, ventas e indicadores
@@ -18,10 +19,10 @@ predicont/
 ├── api/         API REST con Django REST Framework
 ├── android/     app Android en Kotlin (se abre sola en Android Studio, sección 9)
 ├── fixtures/    script que carga los casos de prueba
-├── docs/        PLAN.md (especificación), ESTADO.md (avance), historias/ (fichas) y diagrama entidad-relación
-├── .claude/     skills del flujo de trabajo de Claude Code
+├── docs/        diagrama entidad-relación
 ├── manage.py
 ├── requirements.txt
+├── build.sh     construcción en Render
 └── .env.example
 ```
 
@@ -183,7 +184,7 @@ Debe terminar en `OK`. Las pruebas usan una base temporal y no tocan tus datos.
 El repositorio tiene estas ramas:
 
 ```
-main      versión estable; se actualiza en cada Sprint Review
+main      versión estable, la que está publicada en Render
 develop   integración del trabajo de las tres
 anthony, heidy, rosa   rama personal de cada integrante
 ```
