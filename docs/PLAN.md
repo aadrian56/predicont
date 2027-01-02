@@ -58,7 +58,7 @@ Las ramas son `main` (versión estable), `develop` (integración) y una por inte
 
 Antes de empezar una tarea, cada uno actualiza su rama con `develop`, porque por ahí llegan las fichas y los planes aprobados.
 
-A `main` solo llega la entrega de cada sprint, por pull request y después de que el Product Owner la acepta. La entrega sale de una rama `entrega-sprint-n` creada desde `develop`, en la que se quitan los archivos internos de desarrollo (`.claude/`, `CLAUDE.md`, `docs/PLAN.md`, `docs/ESTADO.md` y `docs/historias/`). Nunca se une `main` ni una rama de entrega hacia `develop`, porque se borrarían esos archivos.
+`main` guarda la versión estable, que es la que publica Render. Solo llega ahí una entrega, por pull request y cuando Anthony lo decide; la aceptación del Product Owner se registra en la Sprint Review, y si pide cambios se corrigen en `develop` y se hace otra entrega. La entrega sale de una rama `entrega-sprint-n` creada desde `develop`, en la que se quitan los archivos internos de desarrollo (`.claude/`, `CLAUDE.md`, `docs/PLAN.md`, `docs/ESTADO.md` y `docs/historias/`). Nunca se une `main` ni una rama de entrega hacia `develop`, porque se borrarían esos archivos.
 
 ### 3.2 Commits
 
@@ -517,11 +517,11 @@ La instalación local está en el README del repositorio.
 
 La web y la API se publican juntas en Render, con el plan gratis (IT-02). El servicio se construye con `build.sh`: instala las dependencias, junta los archivos estáticos y aplica las migraciones. Usa Gunicorn como servidor y WhiteNoise para los archivos estáticos.
 
-Durante el Sprint 3 se publica desde `develop`. Cuando el Product Owner acepta la entrega, el servicio pasa a `main`.
+Desde el 02/01/2027 el servicio publica `main` y se actualiza solo con cada entrega que se une ahí. Los cambios que entran a `develop` no llegan a la web publicada hasta la siguiente entrega.
 
 Las variables se escriben en el panel de Render, nunca en el repositorio: `SECRET_KEY`, `DEBUG` (apagado), `ALLOWED_HOSTS`, `DATABASE_URL` y las del superadministrador inicial, que se crea al construir porque el plan gratis no tiene consola.
 
-Límites del plan gratis, comprobados el 26/12/2026 en la documentación de Render: el servicio se detiene tras 15 minutos sin visitas y tarda cerca de un minuto en volver; la base de datos dura 30 días desde que se crea. Por eso la app espera más tiempo y avisa que el servidor está iniciando (HU-20), la base se crea el 31/12, y antes de cada presentación se abre la página.
+Límites del plan gratis, comprobados el 26/12/2026 en la documentación de Render: el servicio se detiene tras 15 minutos sin visitas y tarda cerca de un minuto en volver; la base de datos dura 30 días desde que se crea. Por eso la app espera más tiempo y avisa que el servidor está iniciando (HU-20), la base se creó el 02/01/2027 y vence el 01/02/2027, y antes de cada presentación se abre la página.
 
 El script de casos de prueba no se corre en Render. Los datos de la demostración se registran a mano en la web publicada.
 
@@ -2106,7 +2106,35 @@ Tareas de ingeniería:
 |---|---|---|---|---|---|
 | TI-02.3 | Límite de intentos de inicio de sesión en la API, con pruebas | Desarrollo | 2 | Anthony | 03/01 |
 | TI-02.4 | Preparar la configuración de producción y publicar la web y la API | Desarrollo | 4 | Anthony | 29/12 al 31/12 |
-| TI-02.5 | APK firmado: uno de prueba el 03/01 y el final el 05/01 | Desarrollo | 3 | Anthony | 03/01 al 05/01 |
+| TI-02.5 | APK firmado, uno solo: se genera otro únicamente si la app cambia | Desarrollo | 3 | Anthony | 03/01 al 05/01 |
+
+#### Implementado
+
+Hecha el 02/01/2027. Pull requests #94 (especificación, plan general y TI-02.4), #95 (TI-02.3), #96 (TI-02.5) y #98 (Release, PA-02.5, revisión y cierre). Ficha: [IT-02](historias/IT-02.md).
+
+La web y la API están en `https://predicont.onrender.com/`. El APK está en el Release [v1.0](https://github.com/aadrian56/predicont/releases/tag/v1.0), creado desde `main`.
+
+TI-02.3 (Anthony): el sexto intento en un minuto responde 429 con su motivo, en `/api/sesion/` y en `/api/sesion/clave/`. Pruebas con CP-29 en `LimiteSesionTests` (`api/tests.py`).
+
+TI-02.4 (Anthony): ajustes de producción, construcción en Render y superadministrador inicial. Pruebas en `PruebaSuperadminInicial` y `PruebaAjustesProduccion` (`core/tests.py`). CP-21 y CP-22 se comprobaron en la dirección publicada (PA-02.7).
+
+TI-02.5 (Anthony): firma del APK final, con los datos de `android/keystore.properties`. Se probó en un teléfono, descargado desde el Release (PA-02.5).
+
+| Elemento | Qué hace |
+|---|---|
+| `LimiteSesion` y `ConLimiteDeIntentos` (`api/limites.py`) | Cuentan los intentos por usuario, dirección y endpoint. El número está en `DEFAULT_THROTTLE_RATES` (`config/settings.py`) |
+| `direccion_cliente(request)` (`api/limites.py`) | La dirección real, de `CF-Connecting-IP`. `X-Forwarded-For` no se usa, porque se puede falsificar |
+| Bloque `if not DEBUG` (`config/settings.py`) | WhiteNoise, `SECURE_PROXY_SSL_HEADER` y cookies seguras |
+| `build.sh` | Instala, junta los estáticos, migra y corre `crear_superadmin`. `.gitattributes` le asegura saltos de línea LF |
+| `crear_superadmin_inicial(nombre, clave)` (`core/servicios.py`) | Crea el primer superadministrador. Si ya hay uno, no cambia nada |
+| `faltaFirma` (`android/app/build.gradle.kts`) | Sin la clave no se genera el APK final y se dice el motivo. Las pruebas y el APK de desarrollo no la necesitan |
+
+Decisiones al construir:
+
+- Gunicorn corre con un solo proceso y cuatro hilos, porque los intentos se cuentan en la memoria del proceso. Con más procesos, el límite fallaría.
+- Cada endpoint lleva su propia cuenta, y cuentan también los intentos correctos. El inicio de sesión de la web no tiene límite.
+- Se generó un solo APK, el final. Solo se genera otro si cambia la app, y en ese caso sube `versionCode`.
+- La base de Render usa PostgreSQL 18 y vence el 01/02/2027.
 
 ### Tareas comunes del Sprint 3
 
@@ -2234,8 +2262,8 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 |---|---|---|---|---|
 | Proyecto Django con las apps `config`, `core`, `calculos`, `web` y `api` | Estructura | `config/`, `manage.py` | IT-01 (TI-01.1) | 13/12/2026 |
 | Conexión a PostgreSQL por variables de entorno | Configuración | `config/settings.py`, `.env.example` | IT-01 (TI-01.1) | 13/12/2026 |
-| Dependencias del proyecto, incluidas `djangorestframework-simplejwt` y `drf-spectacular`; desde HU-17, `reportlab`, `pillow` y `charset-normalizer` | Configuración | `requirements.txt` | IT-01 (TI-01.1), HU-18 (TI-18.1), HU-17 (TI-17.1) | 24/12/2026; modificado el 31/12/2026 |
-| Guía de instalación local y, desde HU-20, cómo abrir, ejecutar y probar la app (sección 9) | Documentación | `README.md` | IT-01 (TI-01.1), HU-20 (TI-20.1) | 13/12/2026; modificado el 28/12/2026 |
+| Dependencias del proyecto, incluidas `djangorestframework-simplejwt` y `drf-spectacular`; desde HU-17, `reportlab`, `pillow` y `charset-normalizer`; desde IT-02, `gunicorn` y `whitenoise` | Configuración | `requirements.txt` | IT-01 (TI-01.1), HU-18 (TI-18.1), HU-17 (TI-17.1), IT-02 (TI-02.4) | 24/12/2026; modificado el 02/01/2027 |
+| Guía de instalación local y, desde HU-20, cómo abrir, ejecutar y probar la app (sección 9); desde IT-02, cómo se genera el APK final | Documentación | `README.md` | IT-01 (TI-01.1), HU-20 (TI-20.1), IT-02 (TI-02.5) | 13/12/2026; modificado el 02/01/2027 |
 | Modelos del Sprint 1: `Empresa`, `Categoria`, `Producto`, `Presupuesto`, `PeriodoHistorico`, `VentaHistorica`, `PrecioLinea`, `ParticipacionManual`, `Proyeccion` y `DetalleProyeccion` (solo unidades y participación), con restricciones y validadores | Modelo | `core/models.py` | IT-01 (TI-01.2) | 20/12/2026 |
 | Migración inicial de `core` | Migración | `core/migrations/0001_initial.py` | IT-01 (TI-01.2) | 20/12/2026 |
 | Modelos del Sprint 1 en el admin de Django, `DescuentoLinea` desde HU-01 y `Disponibilidad` desde HU-28 | Admin | `core/admin.py` | IT-01 (TI-01.2), HU-01 (TI-01.4), HU-28 (TI-28.1) | 20/12/2026; modificado el 28/12/2026 |
@@ -2319,7 +2347,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Formulario del porcentaje de contado (`ContadoForm`), casilla de porcentaje común a los formularios (`_campo_porcentaje`) y el porcentaje como se escribe (`escribir_porcentaje`, F-A23) | Formulario | `web/forms.py` | HU-30 (TI-30.1), F-A23 (TI-00.6) | 24/12/2026; modificado el 31/12/2026 |
 | Pantalla de contado y crédito (URL `contado_credito`), con su tabla por periodo (`_tabla_contado`, `_monto_o_vacio`); desde F-A23, con tarjetas para elegir empresa y una barra del reparto | Vista y plantilla | `web/views.py`, `web/urls.py`, `web/templates/web/contado/` (`contado_credito.html`, `empresas.html` y `_reparto.html`) | HU-30 (TI-30.1), F-A23 (TI-00.6) | 24/12/2026; modificado el 31/12/2026 |
 | Autenticación por token (`REST_FRAMEWORK`, `SIMPLE_JWT`) y rutas de la API bajo `api/` | Configuración | `config/settings.py`, `config/urls.py`, `api/urls.py` | HU-18 (TI-18.1) | 24/12/2026 |
-| Iniciar y renovar sesión (`POST /api/sesion/` y `/api/sesion/renovar/`) | Endpoint | `api/views.py` | HU-18 (TI-18.1) | 24/12/2026 |
+| Iniciar y renovar sesión (`POST /api/sesion/` y `/api/sesion/renovar/`); desde IT-02, iniciar sesión tiene límite de intentos | Endpoint | `api/views.py` | HU-18 (TI-18.1), IT-02 (TI-02.3) | 24/12/2026; modificado el 02/01/2027 |
 | Sin tokens con contraseña temporal (`IniciarSesionSerializer`, `AVISO_CLAVE_TEMPORAL`); desde HU-35 no recorta los espacios de la contraseña (`_SesionSerializer`) | Serializador | `api/serializers.py` | HU-18 (TI-18.2), HU-35 (TI-35.1, F-R1) | 24/12/2026; modificado el 28/12/2026 |
 | Permiso por empresa (`AccesoEmpresa`): 404 si no existe, 403 si no está asignada | Permiso | `api/permisos.py` | HU-18 (TI-18.2) | 24/12/2026 |
 | Controles de cuadre e indicadores del presupuesto (`MONTOS_PERIODO`, `controles_cuadre`, `indicadores`) | Cálculo | `calculos/servicios.py` | HU-15 (TI-15.1) | 25/12/2026 |
@@ -2359,7 +2387,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Aviso de recálculo, para el historial, las dos pestañas de "Proyección", "Resumen", "Descuentos", "Contado y crédito" y "Disponibilidad" | Plantilla | `web/templates/web/proyeccion/_pendiente_recalculo.html` | HU-31 (TI-31.2), F-A21, F-A23 y F-A24 (TI-00.6) | 28/12/2026; modificado el 31/12/2026 |
 | Datos de la proyección vigente para "Proyección de unidades" (`_datos_vigente`); desde HU-10, también los del gráfico; desde HU-34, también los de la comparación; desde F-A21, también las tarjetas y la lista por periodo | Vista | `web/views.py` | HU-31 (TI-31.2), HU-10 (TI-10.2), HU-34 (TI-34.2), F-A21 (TI-00.6) | 28/12/2026; modificado el 30/12/2026 |
 | Proyecto Android, con el identificador `predicont.espoch`, versiones fijas, Java 21 y Android 8.0 (API 26) como mínimo | Estructura (app) | `android/`, `android/gradle/libs.versions.toml`, `android/app/build.gradle.kts` | HU-20 (TI-20.1), HU-21 (TI-21.1) | 28/12/2026 |
-| Dirección de la API (`BuildConfig.URL_API`): la de la PC al desarrollar y la de Render en el APK final (`urlApiRender`, vacía hasta IT-02) | Configuración (app) | `android/app/build.gradle.kts`, `android/gradle.properties`, `android/app/src/debug/` | HU-20 (TI-20.1) | 28/12/2026 |
+| Dirección de la API (`BuildConfig.URL_API`): la de la PC al desarrollar y la de Render en el APK final (`urlApiRender`, escrita por IT-02) | Configuración (app) | `android/app/build.gradle.kts`, `android/gradle.properties`, `android/app/src/debug/` | HU-20 (TI-20.1), IT-02 (TI-02.5) | 28/12/2026; modificado el 02/01/2027 |
 | Clientes de la API y repositorios, creados una sola vez (`PredicontApp`, `Contenedor`) | Estructura (app) | `android/app/src/main/java/predicont/espoch/PredicontApp.kt`, `android/app/src/main/java/predicont/espoch/Contenedor.kt` | HU-20 (TI-20.1, TI-20.2), HU-25 (TI-25.1) | 28/12/2026; modificado el 30/12/2026 |
 | Consultas a la API (`ApiPredicont`, `Consultas`, `crearClienteHttp`) y su resultado (`Respuesta`) | Datos (app) | `android/app/src/main/java/predicont/espoch/datos/remoto/`, `android/app/src/main/java/predicont/espoch/datos/Respuesta.kt` | HU-20 (TI-20.1, TI-20.2), HU-21 (TI-21.1), HU-35 (TI-35.2) | 28/12/2026; modificado el 30/12/2026 |
 | Empresas de quien inició sesión y, de cada una, su resumen, presupuesto, datos y proyección (`EmpresaRepositorio`, `Empresa`). Desde HU-25 guarda lo último que llegó y hace juntas las cuatro consultas de una empresa (`completos`) | Datos (app) | `android/app/src/main/java/predicont/espoch/datos/EmpresaRepositorio.kt`, `android/app/src/main/java/predicont/espoch/datos/remoto/Empresa.kt` | HU-20 (TI-20.1), HU-21 (TI-21.1), HU-25 (TI-25.1) | 28/12/2026; modificado el 30/12/2026 |
@@ -2415,7 +2443,7 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Qué dice el aviso cuando no se pudo consultar, de cuándo son los datos y si lleva botón (`Aviso`, `avisoDe`, `avisoDeEspera`) | Función (app) | `android/app/src/main/java/predicont/espoch/pantallas/comun/Aviso.kt`, `android/app/src/main/res/values/textos_avisos.xml` | HU-25 (TI-25.1) | 30/12/2026 |
 | Recuadro del aviso, con "Reintentar" (`AvisoView`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/comun/AvisoView.kt`, `android/app/src/main/res/layout/vista_aviso.xml`, `android/app/src/main/res/drawable/ic_sin_conexion.xml` | HU-25 (TI-25.1) | 30/12/2026 |
 | Reglas de una contraseña nueva y cambio de la temporal, para la web y la API (`validar_clave_nueva`, `cambiar_clave_temporal`, `MENSAJE_CLAVE_REPETIDA`) | Servicio | `core/servicios.py` | HU-35 (TI-35.1) | 28/12/2026 |
-| Cambiar la contraseña temporal (`POST /api/sesion/clave/`, URL `sesion_clave`, `CrearClave`, `CrearClaveSerializer`, `AVISO_CLAVE_PROPIA`) | Endpoint | `api/views.py`, `api/serializers.py`, `api/urls.py` | HU-35 (TI-35.1) | 28/12/2026 |
+| Cambiar la contraseña temporal (`POST /api/sesion/clave/`, URL `sesion_clave`, `CrearClave`, `CrearClaveSerializer`, `AVISO_CLAVE_PROPIA`); desde IT-02, con límite de intentos | Endpoint | `api/views.py`, `api/serializers.py`, `api/urls.py` | HU-35 (TI-35.1), IT-02 (TI-02.3) | 28/12/2026; modificado el 02/01/2027 |
 | Formulario para cambiar la contraseña, con las reglas de la API (`CambiarClaveForm`) | Formulario | `web/forms.py` | HU-35 (TI-35.1) | 28/12/2026 |
 | "Crea tu contraseña" (`CrearClaveFragment`, `CrearClaveViewModel`), con sus láminas de consejos (`consejo_larga`, `consejo_mezcla`, `consejo_datos`, `consejo_tuya`) | Pantalla (app) | `android/app/src/main/java/predicont/espoch/pantallas/sesion/`, `android/app/src/main/res/layout/formulario_crear_clave.xml`, `android/app/src/main/res/layout/item_regla.xml`, `android/app/src/main/res/values/textos_crear_clave.xml`, `android/app/src/main/res/drawable/` | HU-35 (TI-35.2) | 30/12/2026 |
 | Reglas de la contraseña nueva que revisa la app (`reglas`, `ReglaClave`) | Función (app) | `android/app/src/main/java/predicont/espoch/pantallas/sesion/ReglasClave.kt` | HU-35 (TI-35.2) | 30/12/2026 |
@@ -2423,6 +2451,11 @@ Lista de todo lo que ya está terminado y unido a `develop`. Antes de construir 
 | Descarga del reporte (URL `resumen_reporte`), con sus datos, avisos y nombre del archivo (`_datos_reporte`, `_avisos_reporte`, `_nombre_reporte`) | Vista | `web/views.py`, `web/urls.py` | HU-17 (TI-17.1, TI-17.2) | 31/12/2026 |
 | Gráfico de tendencia para el PDF, con su leyenda (`dibujar_tendencia`), desde lo que da `_datos_grafico` | Función | `web/reporte.py` | HU-17 (TI-17.2) | 31/12/2026 |
 | Gráfico circular de "Participación" en SVG, con su lista y los productos de una categoría con `&categoria=<id>` (`_datos_circulo`) | Vista y plantilla | `web/views.py`, `web/templates/web/participacion/_grafico.html` | HU-16 (TI-16.1) | 31/12/2026 |
+| Límite de intentos por usuario y dirección, con el motivo del 429 (`LimiteSesion`, `DemasiadosIntentos`, `ConLimiteDeIntentos`, `direccion_cliente`, `usuario_enviado`) | Función | `api/limites.py`, `config/settings.py` | IT-02 (TI-02.3) | 02/01/2027 |
+| Ajustes de producción, solo con `DEBUG` apagado: archivos estáticos con WhiteNoise, HTTPS detrás del proxy y cookies seguras | Configuración | `config/settings.py` | IT-02 (TI-02.4) | 02/01/2027 |
+| Construcción en Render, con saltos de línea LF | Script | `build.sh`, `.gitattributes` | IT-02 (TI-02.4) | 02/01/2027 |
+| Superadministrador inicial, solo si no hay ninguno (`crear_superadmin_inicial` y el comando `crear_superadmin`) | Servicio y comando | `core/servicios.py`, `core/management/commands/crear_superadmin.py` | IT-02 (TI-02.4) | 02/01/2027 |
+| Firma del APK final, con los datos de `android/keystore.properties`, que no se sube (`faltaFirma`) | Configuración (app) | `android/app/build.gradle.kts`, `.gitignore` | IT-02 (TI-02.5) | 02/01/2027 |
 
 ## 12. Material de referencia
 
@@ -2489,3 +2522,6 @@ Trabajo previo que sirve como idea para las historias pendientes. No cuenta como
 | 30/12/2026 | La Sprint Review 2, prevista para el 29/12, no se realizó. Se presenta junto con la del Sprint 3, y ahí se informan al PO las decisiones pendientes | Anthony |
 | 30/12/2026 | Heidy, que ya terminó sus historias, adelanta dos de la reserva: primero HU-17, exportar el resumen, y después HU-16, gráfico de participación en la web. No pertenecen al Sprint 3, que sigue en 47 puntos. El resumen se exporta como un reporte en PDF | Equipo; se informa al PO en la Sprint Review conjunta de los Sprints 2 y 3 |
 | 30/12/2026 | En el reporte de HU-17, el detalle por categoría y producto lleva solo el total de todos los periodos, en unidades y ventas brutas, y la alerta de disponibilidad sale cuando no alcanza | Equipo, respuestas provisionales (D-H8 y D-H9); las ratifica el PO en la Sprint Review conjunta de los Sprints 2 y 3 |
+| 31/12/2026 | Se genera un solo APK, y otro únicamente si la app cambia, en lugar de uno de prueba y uno final | Anthony |
+| 02/01/2027 | `main` guarda la versión estable y Render publica desde ahí, ya no desde `develop`. Se unieron a `main` las entregas de los Sprints 2 y 3 (#54 y #97) antes de la Sprint Review; la aceptación del Product Owner se registra ese día | Anthony |
+| 02/01/2027 | La base de datos de Render usa PostgreSQL 18, porque Render avisa que la 19 aún no es estable. En las computadoras del grupo sigue la 19 | Anthony |
