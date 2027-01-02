@@ -7,6 +7,12 @@ from django.db.models import Q
 from django.db.models.functions import Lower
 
 
+class Rol(models.TextChoices):
+    SUPERADMIN = "SUPERADMIN", "Superadministrador"
+    CONTADOR = "CONTADOR", "Contador"
+    GERENTE = "GERENTE", "Gerente"
+
+
 class TipoPeriodo(models.TextChoices):
     SEMANAL = "SEMANAL", "Semanal"
     MENSUAL = "MENSUAL", "Mensual"
@@ -399,6 +405,12 @@ class DetalleProyeccion(models.Model):
         decimal_places=4,
     )
     unidades = models.PositiveIntegerField()
+    # HU-01 (TI-01.4): montos del Sprint 2. Quedan vacíos, no en 0, si falta un dato (sección 4).
+    ventas_brutas = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    descuento = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    ventas_netas = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    contado = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    credito = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
 
     class Meta:
         ordering = ["numero_periodo", "id"]
@@ -415,3 +427,94 @@ class DetalleProyeccion(models.Model):
     def __str__(self):
         destino = self.producto.nombre if self.producto else (self.categoria.nombre if self.categoria else "Total")
         return f"{destino} | X={self.numero_periodo}: {self.unidades}"
+
+
+class DescuentoLinea(models.Model):
+    presupuesto = models.ForeignKey(
+        Presupuesto,
+        on_delete=models.CASCADE,
+        related_name="descuentos",
+    )
+    categoria = models.ForeignKey(
+        Categoria,
+        on_delete=models.CASCADE,
+        related_name="descuentos",
+    )
+    producto = models.ForeignKey(
+        Producto,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="descuentos",
+    )
+    numero_periodo = models.PositiveIntegerField(validators=[MinValueValidator(1)])
+    porcentaje = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.00")), MaxValueValidator(Decimal("100.00"))],
+    )
+
+    class Meta:
+        ordering = ["numero_periodo", "id"]
+        verbose_name = "Descuento por línea"
+        verbose_name_plural = "Descuentos por línea"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["presupuesto", "producto", "numero_periodo"],
+                condition=Q(producto__isnull=False),
+                name="uniq_descuento_presupuesto_producto_periodo",
+            ),
+            models.UniqueConstraint(
+                fields=["presupuesto", "categoria", "numero_periodo"],
+                condition=Q(producto__isnull=True),
+                name="uniq_descuento_presupuesto_categoria_sin_producto_periodo",
+            ),
+        ]
+
+    def __str__(self):
+        destino = self.producto.nombre if self.producto else self.categoria.nombre
+        return f"{destino} | X={self.numero_periodo}: {self.porcentaje} %"
+
+
+class PerfilUsuario(models.Model):
+    usuario = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="perfil",
+    )
+    rol = models.CharField(max_length=20, choices=Rol.choices)
+    # Se activa cuando otra persona le pone la contraseña y se apaga cuando él la cambia (TI-01.6).
+    debe_cambiar_clave = models.BooleanField(default=False)
+
+    class Meta:
+        verbose_name = "Perfil de usuario"
+        verbose_name_plural = "Perfiles de usuario"
+
+    def __str__(self):
+        return f"{self.usuario.username} ({self.get_rol_display()})"
+
+
+class UsuarioEmpresa(models.Model):
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="empresas_asignadas",
+    )
+    empresa = models.ForeignKey(
+        Empresa,
+        on_delete=models.CASCADE,
+        related_name="usuarios_asignados",
+    )
+
+    class Meta:
+        verbose_name = "Empresa asignada"
+        verbose_name_plural = "Empresas asignadas"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["usuario", "empresa"],
+                name="uniq_usuario_empresa",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.usuario.username} - {self.empresa.nombre}"

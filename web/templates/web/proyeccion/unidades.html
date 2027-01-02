@@ -8,7 +8,7 @@
 
 <div class="encabezado-pagina">
     <div>
-        <span class="antetitulo">Presupuesto de ventas · Paso 2</span>
+        <span class="antetitulo">Presupuesto de ventas</span>
         <h1 class="titulo-pagina">Proyección de unidades de {{ empresa.nombre }}</h1>
         <p class="descripcion-pagina">Unidades = redondeo(a + b·X) para los periodos siguientes al historial.</p>
     </div>
@@ -84,6 +84,94 @@
             <span class="aviso-icono" aria-hidden="true">i</span>
             <div>{{ aviso_incertidumbre }}</div>
         </div>
+
+        {% if vigente %}
+            <h2>Distribución por línea</h2>
+            {% if motivo_sin_reparto %}
+                <div class="aviso aviso-advertencia" role="status">
+                    <span class="aviso-icono" aria-hidden="true">!</span>
+                    <div>
+                        <strong>No se pudieron repartir las unidades por línea.</strong>
+                        {{ motivo_sin_reparto }}
+                        <a class="boton boton-secundario boton-pequeno" href="{% url 'participacion' %}?empresa={{ empresa.pk }}">Ver la participación</a>
+                    </div>
+                </div>
+            {% else %}
+                <div class="tabla-contenedor">
+                    <table class="tabla">
+                        <thead>
+                            <tr>
+                                <th scope="col">Línea</th>
+                                {% for fila in filas %}<th scope="col">{{ fila.etiqueta }}</th>{% endfor %}
+                                <th scope="col">Total</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for linea in distribucion %}
+                                <tr>
+                                    <td>{% if linea.es_producto %}&nbsp;&nbsp;↳ {% endif %}{{ linea.nombre }}</td>
+                                    {% for valor in linea.unidades %}<td>{{ valor }}</td>{% endfor %}
+                                    <td>{{ linea.total }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                        <tfoot>
+                            <tr>
+                                <th scope="row">Total</th>
+                                {% for fila in filas %}<th>{{ fila.unidades }}</th>{% endfor %}
+                                <th>{{ total }}</th>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+
+                {# HU-14 (TI-14.2): ventas brutas = unidades de la línea × su precio. #}
+                <h2>Ventas brutas ({{ empresa.moneda }})</h2>
+                {% if faltan_precios %}
+                    <div class="aviso aviso-advertencia" role="status">
+                        <span class="aviso-icono" aria-hidden="true">!</span>
+                        <div>
+                            <strong>Falta el precio de {{ faltan_precios|join:", " }}.</strong>
+                            Sin todos los precios no se calcula ningún monto; las unidades sí se proyectan.
+                            <a class="boton boton-secundario boton-pequeno" href="{% url 'precio_lista' empresa.pk %}">Registrar los precios</a>
+                        </div>
+                    </div>
+                {% elif brutas_sin_calcular %}
+                    <div class="aviso aviso-info" role="status">
+                        <span class="aviso-icono" aria-hidden="true">i</span>
+                        <div>Esta proyección se guardó antes de calcular las ventas brutas. Guarda los precios o proyecta otra vez para verlas.</div>
+                    </div>
+                {% else %}
+                    <div class="tabla-contenedor">
+                        <table class="tabla">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Línea</th>
+                                    {% for fila in filas %}<th scope="col">{{ fila.etiqueta }}</th>{% endfor %}
+                                    <th scope="col">Total</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for linea in ventas_brutas %}
+                                    <tr>
+                                        <td>{% if linea.es_producto %}&nbsp;&nbsp;↳ {% endif %}{{ linea.nombre }}</td>
+                                        {% for monto in linea.montos %}<td>{{ monto }}</td>{% endfor %}
+                                        <td>{{ linea.total }}</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                            <tfoot>
+                                <tr>
+                                    <th scope="row">Total</th>
+                                    {% for monto in brutas_periodos %}<th>{{ monto }}</th>{% endfor %}
+                                    <th>{{ brutas_total }}</th>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                {% endif %}
+            {% endif %}
+        {% endif %}
     {% endif %}
 
 {% endif %}

@@ -1,0 +1,43 @@
+{% extends "web/base.html" %}
+
+{% block titulo %}Agregar gerente | Predicont{% endblock %}
+
+{% block ruta %}Gerentes{% endblock %}
+
+{% block contenido %}
+
+<div class="encabezado-pagina">
+    <div>
+        <span class="antetitulo">Gerentes</span>
+        <h1 class="titulo-pagina">Agregar gerente</h1>
+        <p class="descripcion-pagina">
+            Crea un gerente nuevo o, si ya existe, agrégale una de tus empresas. El gerente consulta sus empresas desde la app.
+        </p>
+    </div>
+</div>
+
+<div class="tarjeta">
+    <form method="post" novalidate>
+        {% csrf_token %}
+
+        {% if form.non_field_errors %}
+            <div class="aviso aviso-error" role="alert">
+                {% for error in form.non_field_errors %}{{ error }}{% endfor %}
+            </div>
+        {% endif %}
+
+        {% for campo in form %}
+            <div class="grupo-formulario">
+                <label for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+                {{ campo }}
+                {% if campo.help_text %}<small class="ayuda-campo">{{ campo.help_text }}</small>{% endif %}
+                {% for error in campo.errors %}<small class="error-campo">{{ error }}</small>{% endfor %}
+            </div>
+        {% endfor %}
+
+        <button type="submit" class="boton">Guardar</button>
+        <a href="{% url 'gerente_lista' %}" class="boton boton-secundario">Cancelar</a>
+    </form>
+</div>
+
+{% endblock %}

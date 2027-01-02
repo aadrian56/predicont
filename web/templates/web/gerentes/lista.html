@@ -1,0 +1,58 @@
+{% extends "web/base.html" %}
+
+{% block titulo %}Gerentes | Predicont{% endblock %}
+
+{% block ruta %}Gerentes{% endblock %}
+
+{% block contenido %}
+
+<div class="encabezado-pagina">
+    <div>
+        <span class="antetitulo">Gerentes</span>
+        <h1 class="titulo-pagina">Gerentes de tus empresas</h1>
+        <p class="descripcion-pagina">Gerentes que consultan tus empresas desde la app. Solo se muestran tus empresas.</p>
+    </div>
+    <a href="{% url 'gerente_crear' %}" class="boton">Agregar gerente</a>
+</div>
+
+{% if gerentes %}
+    <div class="tabla-contenedor">
+        <table class="tabla">
+            <thead>
+                <tr>
+                    <th scope="col">Usuario</th>
+                    <th scope="col">Nombre</th>
+                    <th scope="col">Empresas</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for gerente, empresas in gerentes %}
+                    <tr>
+                        <td>{{ gerente.username }}{% if not gerente.is_active %} (desactivado){% endif %}</td>
+                        <td>{{ gerente.get_full_name|default:"—" }}</td>
+                        <td>
+                            {% for empresa in empresas %}
+                                <form method="post" action="{% url 'gerente_quitar_empresa' gerente.pk empresa.pk %}"
+                                      onsubmit="return confirm('¿Quitar a {{ gerente.username|escapejs }} el acceso a {{ empresa.nombre|escapejs }}?');">
+                                    {% csrf_token %}
+                                    {{ empresa.nombre }}
+                                    <button type="submit" class="boton boton-secundario boton-pequeno">Quitar acceso</button>
+                                </form>
+                            {% endfor %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% else %}
+    <div class="aviso aviso-info">
+        <span class="aviso-icono" aria-hidden="true">i</span>
+        <div>
+            <strong>Todavía no hay gerentes en tus empresas.</strong>
+            Agrega el primero con el botón «Agregar gerente».
+        </div>
+    </div>
+{% endif %}
+
+{% endblock %}

@@ -1,0 +1,231 @@
+{% extends "web/base.html" %}
+
+{% block titulo %}Descuentos{% if empresa %} de {{ empresa.nombre }}{% endif %} | Predicont{% endblock %}
+
+{% block ruta %}Descuentos{% endblock %}
+
+{% block contenido %}
+
+{% if not empresa %}
+
+<div class="encabezado-pagina">
+    <div>
+        <span class="antetitulo">Presupuesto de ventas</span>
+        <h1 class="titulo-pagina">Descuentos</h1>
+        <p class="descripcion-pagina">Elige la empresa cuyos descuentos quieres registrar.</p>
+    </div>
+</div>
+
+{% if empresas %}
+    <div class="tabla-contenedor">
+        <table class="tabla">
+            <thead>
+                <tr>
+                    <th scope="col">Empresa</th>
+                    <th scope="col">Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in empresas %}
+                    <tr>
+                        <td>{{ item.nombre }}</td>
+                        <td><a href="{% url 'descuentos' %}?empresa={{ item.pk }}" class="boton boton-secundario boton-pequeno">Ver descuentos</a></td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% else %}
+    <div class="aviso aviso-info">
+        <span class="aviso-icono" aria-hidden="true">i</span>
+        <div>
+            <strong>Todavía no hay empresas registradas.</strong>
+            <a href="{% url 'empresa_crear' %}">Registra la primera empresa</a> para indicar sus descuentos.
+        </div>
+    </div>
+{% endif %}
+
+{% else %}
+
+<div class="encabezado-pagina">
+    <div>
+        <span class="antetitulo">Presupuesto de ventas</span>
+        <h1 class="titulo-pagina">Descuentos de {{ empresa.nombre }}</h1>
+        <p class="descripcion-pagina">Descuento = ventas brutas × porcentaje de la línea en ese periodo. Ventas netas = ventas brutas − descuentos.</p>
+    </div>
+    <a href="{% url 'descuentos' %}" class="boton boton-secundario">Cambiar de empresa</a>
+</div>
+
+{% if not vigente %}
+
+<div class="aviso aviso-info" role="status">
+    <span class="aviso-icono" aria-hidden="true">i</span>
+    <div>
+        <strong>Primero proyecta las unidades: los descuentos se registran por cada periodo proyectado.</strong>
+        <a class="boton boton-secundario boton-pequeno" href="{% url 'proyeccion_unidades' %}?empresa={{ empresa.pk }}">Proyectar las unidades</a>
+    </div>
+</div>
+
+{% else %}
+
+{# principal.js avisa mientras se escribe; el servidor valida siempre. #}
+<form method="post" novalidate data-porcentajes>
+    {% csrf_token %}
+    <div class="tarjeta">
+        <h2 class="titulo-seccion">Porcentaje de descuento por línea y periodo</h2>
+        <p class="descripcion-pagina">De 0 a 100. Una casilla vacía cuenta como 0 %.</p>
+        {% if form.non_field_errors %}
+            <div class="aviso aviso-error" role="alert">
+                <span class="aviso-icono" aria-hidden="true">!</span>
+                <div>{{ form.non_field_errors.0 }}</div>
+            </div>
+        {% endif %}
+        <div class="tabla-contenedor">
+            <table class="tabla">
+                <thead>
+                    <tr>
+                        <th scope="col">Línea</th>
+                        {% for periodo in periodos %}<th scope="col">{{ periodo.etiqueta }}</th>{% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for nombre, campos in form.filas %}
+                        <tr>
+                            <th scope="row">{{ nombre }}</th>
+                            {% for campo in campos %}
+                                <td>
+                                    <div class="grupo-formulario campo-porcentaje">
+                                        {{ campo }}
+                                        <span>%</span>
+                                        {% if campo.errors %}<small class="error-campo" id="{{ campo.id_for_label }}_error">{{ campo.errors.0 }}</small>{% endif %}
+                                    </div>
+                                </td>
+                            {% endfor %}
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div class="acciones-participacion">
+            <button type="submit" class="boton" data-guardar-porcentajes>Guardar descuentos</button>
+        </div>
+    </div>
+</form>
+
+<div class="seccion-participacion">
+    <h2 class="titulo-seccion">Ventas netas ({{ empresa.moneda }})</h2>
+
+    {% if faltan_precios %}
+        <div class="aviso aviso-advertencia" role="status">
+            <span class="aviso-icono" aria-hidden="true">!</span>
+            <div>
+                <strong>Falta el precio de {{ faltan_precios|join:", " }}.</strong>
+                Sin todos los precios no se calcula ningún monto; los descuentos sí se guardan.
+                <a class="boton boton-secundario boton-pequeno" href="{% url 'precio_lista' empresa.pk %}">Registrar los precios</a>
+            </div>
+        </div>
+    {% elif motivo_sin_reparto %}
+        <div class="aviso aviso-advertencia" role="status">
+            <span class="aviso-icono" aria-hidden="true">!</span>
+            <div>{{ motivo_sin_reparto }}</div>
+        </div>
+    {% elif netas_sin_calcular %}
+        <div class="aviso aviso-info" role="status">
+            <span class="aviso-icono" aria-hidden="true">i</span>
+            <div>Esta proyección se guardó antes de calcular las ventas netas. Guarda los descuentos o proyecta otra vez para verlas.</div>
+        </div>
+    {% else %}
+        <div class="tabla-contenedor">
+            <table class="tabla">
+                <thead>
+                    <tr>
+                        <th scope="col">Periodo</th>
+                        <th scope="col" class="celda-numero">Ventas brutas</th>
+                        <th scope="col" class="celda-numero">Descuentos</th>
+                        <th scope="col" class="celda-numero">Ventas netas</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for fila in resumen %}
+                        <tr>
+                            <td>{{ fila.etiqueta }}</td>
+                            <td class="celda-numero">{{ fila.brutas }}</td>
+                            <td class="celda-numero">{{ fila.descuento }}</td>
+                            <td class="celda-numero">{{ fila.netas }}</td>
+                        </tr>
+                    {% endfor %}
+                    <tr class="fila-total">
+                        <td>Total</td>
+                        <td class="celda-numero">{{ resumen_total.brutas }}</td>
+                        <td class="celda-numero">{{ resumen_total.descuento }}</td>
+                        <td class="celda-numero">{{ resumen_total.netas }}</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <h3>Descuentos por línea ({{ empresa.moneda }})</h3>
+        <div class="tabla-contenedor">
+            <table class="tabla">
+                <thead>
+                    <tr>
+                        <th scope="col">Línea</th>
+                        {% for periodo in periodos %}<th scope="col" class="celda-numero">{{ periodo.etiqueta }}</th>{% endfor %}
+                        <th scope="col" class="celda-numero">Total</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for linea in filas_descuentos %}
+                        <tr>
+                            <td>{% if linea.es_producto %}&nbsp;&nbsp;↳ {% endif %}{{ linea.nombre }}</td>
+                            {% for monto in linea.montos %}<td class="celda-numero">{{ monto }}</td>{% endfor %}
+                            <td class="celda-numero">{{ linea.total }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <th scope="row">Total</th>
+                        {% for monto in descuentos_periodos %}<th class="celda-numero">{{ monto }}</th>{% endfor %}
+                        <th class="celda-numero">{{ resumen_total.descuento }}</th>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+
+        <h3>Ventas netas por línea ({{ empresa.moneda }})</h3>
+        <div class="tabla-contenedor">
+            <table class="tabla">
+                <thead>
+                    <tr>
+                        <th scope="col">Línea</th>
+                        {% for periodo in periodos %}<th scope="col" class="celda-numero">{{ periodo.etiqueta }}</th>{% endfor %}
+                        <th scope="col" class="celda-numero">Total</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for linea in filas_netas %}
+                        <tr>
+                            <td>{% if linea.es_producto %}&nbsp;&nbsp;↳ {% endif %}{{ linea.nombre }}</td>
+                            {% for monto in linea.montos %}<td class="celda-numero">{{ monto }}</td>{% endfor %}
+                            <td class="celda-numero">{{ linea.total }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <th scope="row">Total</th>
+                        {% for monto in netas_periodos %}<th class="celda-numero">{{ monto }}</th>{% endfor %}
+                        <th class="celda-numero">{{ resumen_total.netas }}</th>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    {% endif %}
+</div>
+
+{% endif %}
+
+{% endif %}
+
+{% endblock %}

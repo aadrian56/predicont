@@ -1,0 +1,135 @@
+{% extends "web/base.html" %}
+
+{% block titulo %}Contado y crédito{% if empresa %} de {{ empresa.nombre }}{% endif %} | Predicont{% endblock %}
+
+{% block ruta %}Contado y crédito{% endblock %}
+
+{% block contenido %}
+
+{% if not empresa %}
+
+<div class="encabezado-pagina">
+    <div>
+        <span class="antetitulo">Presupuesto de ventas</span>
+        <h1 class="titulo-pagina">Contado y crédito</h1>
+        <p class="descripcion-pagina">Elige la empresa cuyo porcentaje de contado quieres registrar.</p>
+    </div>
+</div>
+
+{% if empresas %}
+    <div class="tabla-contenedor">
+        <table class="tabla">
+            <thead>
+                <tr>
+                    <th scope="col">Empresa</th>
+                    <th scope="col">Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in empresas %}
+                    <tr>
+                        <td>{{ item.nombre }}</td>
+                        <td><a href="{% url 'contado_credito' %}?empresa={{ item.pk }}" class="boton boton-secundario boton-pequeno">Ver contado y crédito</a></td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% else %}
+    <div class="aviso aviso-info">
+        <span class="aviso-icono" aria-hidden="true">i</span>
+        <div>
+            <strong>Todavía no hay empresas registradas.</strong>
+            <a href="{% url 'empresa_crear' %}">Registra la primera empresa</a> para indicar su porcentaje de contado.
+        </div>
+    </div>
+{% endif %}
+
+{% else %}
+
+<div class="encabezado-pagina">
+    <div>
+        <span class="antetitulo">Presupuesto de ventas</span>
+        <h1 class="titulo-pagina">Contado y crédito de {{ empresa.nombre }}</h1>
+        <p class="descripcion-pagina">Contado = ventas netas × porcentaje de contado. Crédito = ventas netas − contado.</p>
+    </div>
+    <a href="{% url 'contado_credito' %}" class="boton boton-secundario">Cambiar de empresa</a>
+</div>
+
+{# principal.js avisa mientras se escribe; el servidor valida siempre. #}
+<form method="post" novalidate data-porcentajes>
+    {% csrf_token %}
+    <div class="tarjeta">
+        <h2 class="titulo-seccion">Porcentaje de contado</h2>
+        <p class="descripcion-pagina">Qué parte de las ventas netas se cobra al contado, de 0 a 100. Déjalo vacío para quitarlo.</p>
+        <div class="acciones-participacion">
+            {% include "web/participacion/_campo_porcentaje.html" with campo=form.porcentaje %}
+        </div>
+        <div class="acciones-participacion">
+            <button type="submit" class="boton" data-guardar-porcentajes>Guardar porcentaje</button>
+        </div>
+    </div>
+</form>
+
+<div class="seccion-participacion">
+    <h2 class="titulo-seccion">Contado y crédito por periodo ({{ empresa.moneda }})</h2>
+
+    {# Un solo aviso, con todo lo que falta y nada más. #}
+    {% if falta_algo %}
+        <div class="aviso aviso-info" role="status">
+            <span class="aviso-icono" aria-hidden="true">i</span>
+            <div>
+                {% if not vigente %}
+                    <strong>Esta empresa todavía no tiene una proyección.</strong>
+                {% elif motivo_sin_reparto %}
+                    <strong>No se pudieron repartir las unidades por línea.</strong>
+                    {{ motivo_sin_reparto }}
+                {% elif faltan_precios %}
+                    <strong>Falta el precio de {{ faltan_precios|join:", " }}.</strong>
+                    Sin todos los precios no se calcula ningún monto.
+                {% elif sin_actualizar %}
+                    Esta proyección se guardó antes de calcular el contado y el crédito. Guarda el porcentaje o proyecta otra vez para verlos.
+                {% endif %}
+                {% if falta_porcentaje %}Falta registrar el porcentaje de contado.{% endif %}
+                {% if not vigente %}
+                    <a class="boton boton-secundario boton-pequeno" href="{% url 'proyeccion_unidades' %}?empresa={{ empresa.pk }}">Proyectar las unidades</a>
+                {% elif motivo_sin_reparto %}
+                    <a class="boton boton-secundario boton-pequeno" href="{% url 'participacion' %}?empresa={{ empresa.pk }}">Ver la participación</a>
+                {% elif faltan_precios %}
+                    <a class="boton boton-secundario boton-pequeno" href="{% url 'precio_lista' empresa.pk %}">Registrar los precios</a>
+                {% endif %}
+            </div>
+        </div>
+    {% endif %}
+
+    {% if vigente %}
+        <div class="tabla-contenedor">
+            <table class="tabla">
+                <thead>
+                    <tr>
+                        <th scope="col">Periodo</th>
+                        <th scope="col" class="celda-numero">Ventas netas</th>
+                        <th scope="col" class="celda-numero">Contado</th>
+                        <th scope="col" class="celda-numero">Crédito</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for fila in filas %}
+                        <tr>
+                            <td>{{ fila.etiqueta }}</td>
+                            {% for monto in fila.montos %}<td class="celda-numero">{{ monto }}</td>{% endfor %}
+                        </tr>
+                    {% endfor %}
+                    <tr class="fila-total">
+                        <td>Total</td>
+                        {% for monto in sumas %}<td class="celda-numero">{{ monto }}</td>{% endfor %}
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+</div>
+
+{% endif %}
+
+{% endblock %}

@@ -15,6 +15,12 @@ urlpatterns = [
     ),
     # LogoutView de Django 5 solo acepta POST.
     path('logout/', LogoutView.as_view(), name='logout'),
+    # HU-01, TI-01.6: cambiar la propia contraseña y gerentes del contador.
+    path('cambiar-clave/', views.CambiarClaveView.as_view(), name='cambiar_clave'),
+    path('gerentes/', views.gerente_lista, name='gerente_lista'),
+    path('gerentes/nuevo/', views.gerente_crear, name='gerente_crear'),
+    path('gerentes/<int:usuario_pk>/empresas/<int:empresa_pk>/quitar/', views.gerente_quitar_empresa,
+         name='gerente_quitar_empresa'),
     # HU-02: empresas
     path('empresas/', views.empresa_lista, name='empresa_lista'),
     path('empresas/nueva/', views.empresa_crear, name='empresa_crear'),
@@ -42,4 +48,10 @@ urlpatterns = [
     path('empresas/<int:empresa_pk>/precios/', views.precio_lista, name='precio_lista'),
     # HU-12: participacion
     path('participacion/', views.participacion, name='participacion'),
+    # HU-29: descuentos y ventas netas
+    path('descuentos/', views.descuentos, name='descuentos'),
+    # HU-30: contado y credito
+    path('contado-credito/', views.contado_credito, name='contado_credito'),
+    # HU-15: resumen del presupuesto
+    path('resumen/', views.resumen, name='resumen'),
 ]

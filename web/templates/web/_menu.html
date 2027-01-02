@@ -18,6 +18,8 @@ condición de "activa" con request.resolver_match.url_name.
             <span class="menu-icono" aria-hidden="true">⌂</span>Inicio
         </a>
 
+        {# HU-01 (TI-01.5): las pantallas de empresas son solo del contador y del superadministrador; un superusuario sin perfil cuenta como superadministrador (core.servicios.rol_usuario). #}
+        {% if user.is_superuser or user.perfil.rol == 'CONTADOR' or user.perfil.rol == 'SUPERADMIN' %}
         <p class="menu-titulo">Datos de la empresa</p>
         {# HU-02 #}
         {% if actual == 'empresa_lista' or actual == 'empresa_crear' or actual == 'empresa_editar' %}
@@ -54,7 +56,7 @@ condición de "activa" con request.resolver_match.url_name.
 
         <p class="menu-titulo">Presupuesto de ventas</p>
         {# HU-08 (TI-08.3); HU-09 enlaza su pantalla desde la de la recta; HU-12 tiene su propia opción (Participación) #}
-        <a href="{% url 'proyeccion' %}" class="menu-opcion{% if actual == 'proyeccion' %} activa{% endif %}"{% if actual == 'proyeccion' %} aria-current="page"{% endif %}>
+        <a href="{% url 'proyeccion' %}" class="menu-opcion{% if actual == 'proyeccion' or actual == 'proyeccion_unidades' %} activa{% endif %}"{% if actual == 'proyeccion' or actual == 'proyeccion_unidades' %} aria-current="page"{% endif %}>
             <span class="menu-icono" aria-hidden="true">↗</span>Proyección
         </a>
         {# HU-12 #}
@@ -65,13 +67,49 @@ condición de "activa" con request.resolver_match.url_name.
         {% endif %}
             <span class="menu-icono" aria-hidden="true">%</span>Participación
         </a>
+        {# HU-29 #}
+        {% if actual == 'descuentos' %}
+        <a href="{% url 'descuentos' %}" class="menu-opcion activa" aria-current="page">
+        {% else %}
+        <a href="{% url 'descuentos' %}" class="menu-opcion">
+        {% endif %}
+            <span class="menu-icono" aria-hidden="true">−</span>Descuentos
+        </a>
+        {# HU-30 #}
+        {% if actual == 'contado_credito' %}
+        <a href="{% url 'contado_credito' %}" class="menu-opcion activa" aria-current="page">
+        {% else %}
+        <a href="{% url 'contado_credito' %}" class="menu-opcion">
+        {% endif %}
+            <span class="menu-icono" aria-hidden="true">◐</span>Contado y crédito
+        </a>
+        {# HU-15 #}
+        {% if actual == 'resumen' %}
+        <a href="{% url 'resumen' %}" class="menu-opcion activa" aria-current="page">
+        {% else %}
+        <a href="{% url 'resumen' %}" class="menu-opcion">
+        {% endif %}
+            <span class="menu-icono" aria-hidden="true">Σ</span>Resumen
+        </a>
+        {% endif %}
+
+        {# HU-01 (TI-01.6): "Gerentes" solo para el contador; "Cambiar contraseña" para todos. #}
+        <p class="menu-titulo">Cuenta</p>
+        {% if user.perfil.rol == 'CONTADOR' %}
+        <a href="{% url 'gerente_lista' %}" class="menu-opcion{% if actual == 'gerente_lista' or actual == 'gerente_crear' %} activa{% endif %}"{% if actual == 'gerente_lista' or actual == 'gerente_crear' %} aria-current="page"{% endif %}>
+            <span class="menu-icono" aria-hidden="true">G</span>Gerentes
+        </a>
+        {% endif %}
+        <a href="{% url 'cambiar_clave' %}" class="menu-opcion{% if actual == 'cambiar_clave' %} activa{% endif %}"{% if actual == 'cambiar_clave' %} aria-current="page"{% endif %}>
+            <span class="menu-icono" aria-hidden="true">*</span>Cambiar contraseña
+        </a>
     </nav>
 
     <div class="menu-usuario">
         <span class="avatar">{{ user.get_full_name|default:user.get_username|first|upper }}</span>
         <div class="menu-usuario-datos">
             <strong>{{ user.get_full_name|default:user.get_username }}</strong>
-            <small>{% if user.is_superuser %}Administrador{% else %}Usuario del sistema{% endif %}</small>
+            <small>{% if user.perfil.rol %}{{ user.perfil.get_rol_display }}{% elif user.is_superuser %}Superadministrador{% else %}Sin rol{% endif %}</small>
         </div>
         <form method="post" action="{% url 'logout' %}" class="menu-salir">
             {% csrf_token %}

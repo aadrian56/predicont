@@ -4,25 +4,37 @@ La lógica que necesitan por igual la web y la futura API va aquí, para que
 no se copie. El cálculo no se hace aquí: se llama a calculos (regla 3.3).
 """
 
+from contextlib import contextmanager
 from decimal import ROUND_HALF_UP, Decimal
 
-from django.core.exceptions import ValidationError
+from django.contrib.auth import get_user_model
+from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.db import transaction
 from django.db.models import Max, Sum
 
 from calculos.servicios import (
     CUATRO_DECIMALES,
     MINIMO_PERIODOS,
+    MONTOS_PERIODO,
     HistorialInvalido,
+    LineaReparto,
     ParticipacionInvalida,
+    PrecioFaltante,
+    aplicar_descuentos,
     calcular_participacion,
+    contado_credito,
+    controles_cuadre,
+    distribuir,
+    indicadores,
     proyeccion_valida,
     validar_historial,
     validar_participacion_manual,
+    ventas_brutas,
 )
 
 from .models import (
     Categoria,
+    DescuentoLinea,
     DetalleProyeccion,
     Empresa,
     ParticipacionManual,
@@ -30,7 +42,10 @@ from .models import (
     PrecioLinea,
     Presupuesto,
     Producto,
+    PerfilUsuario,
     Proyeccion,
+    Rol,
+    UsuarioEmpresa,
     VentaHistorica,
 )
 
@@ -143,7 +158,8 @@ def guardar_participacion_manual(presupuesto, porcentajes):
     (0,4500 = 45 %). Debe haber una fracción por cada categoría y una por cada
     producto de la empresa, con 4 decimales como máximo; las categorías deben
     sumar 1 y los productos de cada categoría también. Si algo no cumple,
-    lanza ParticipacionInvalida y no cambia nada.
+    lanza ParticipacionInvalida y no cambia nada. Lo mismo pasa si hay una
+    proyección vigente y con estos porcentajes no se puede repartir (HU-13).
     """
     lineas = _lineas(presupuesto)
     esperadas = {}
@@ -186,7 +202,7 @@ def guardar_participacion_manual(presupuesto, porcentajes):
                     f"Productos de «{categoria.nombre}»: {error}"
                 ) from error
 
-    with transaction.atomic():
+    with _conservar_modo_si_falla(presupuesto), transaction.atomic():
         presupuesto.participaciones_manuales.all().delete()
         ParticipacionManual.objects.bulk_create(
             ParticipacionManual(
@@ -199,6 +215,34 @@ def guardar_participacion_manual(presupuesto, porcentajes):
         )
         presupuesto.modo_participacion = Presupuesto.ModoParticipacion.MANUAL
         presupuesto.save(update_fields=["modo_participacion", "actualizado_en"])
+        recalcular_presupuesto(presupuesto, repartir=True)
+
+
+@contextmanager
+def _conservar_modo_si_falla(presupuesto):
+    """Si algo falla, el objeto en memoria vuelve a su modo anterior.
+
+    transaction.atomic() solo deshace la base de datos, y la pantalla vuelve
+    a usar el mismo objeto para mostrar la participación.
+    """
+    modo_anterior = presupuesto.modo_participacion
+    try:
+        yield
+    except Exception:
+        presupuesto.modo_participacion = modo_anterior
+        raise
+
+
+def cambiar_modo_participacion(presupuesto, modo):
+    """Cambia entre CALCULADA y MANUAL y vuelve a repartir la proyección vigente.
+
+    Sin proyección vigente solo cambia el modo. Si con el modo nuevo no se
+    puede repartir, lanza ParticipacionInvalida con el motivo y no cambia nada.
+    """
+    with _conservar_modo_si_falla(presupuesto), transaction.atomic():
+        presupuesto.modo_participacion = modo
+        presupuesto.save(update_fields=["modo_participacion", "actualizado_en"])
+        recalcular_presupuesto(presupuesto, repartir=True)
 
 
 # Proyección (HU-09, TI-09.1).
@@ -227,9 +271,10 @@ def guardar_proyeccion(presupuesto, recta, valores, usuario):
     eso significa "confiabilidad pendiente": la web, la API y la app no
     deben mostrar "No aplica" en ese caso (acuerdo de HU-09).
 
-    Por ahora solo se guarda la fila del total de cada periodo (sin
-    categoría ni producto, participación 1.0000); el reparto por líneas es
-    de HU-13.
+    Guarda la fila del total de cada periodo (sin categoría ni producto,
+    participación 1.0000) y después las filas por línea (HU-13). Si no se
+    puede repartir, la proyección queda solo con los totales (D-A4);
+    motivo_sin_reparto dice por qué.
     """
     with transaction.atomic():
         if not valores or not proyeccion_valida(valores):
@@ -263,16 +308,339 @@ def guardar_proyeccion(presupuesto, recta, valores, usuario):
             )
             for valor in valores
         )
+        try:
+            recalcular_presupuesto(presupuesto, repartir=True)
+        except ParticipacionInvalida:
+            pass
     return proyeccion
+
+
+# Distribución por línea y recálculo (HU-13, TI-13.2).
+
+
+def proyeccion_vigente(presupuesto):
+    """La proyección vigente del presupuesto, o None si todavía no hay."""
+    return (
+        presupuesto.proyecciones.filter(vigente=True).order_by("-fecha_calculo", "-id").first()
+    )
+
+
+def _filas_totales(proyeccion):
+    return proyeccion.detalles.filter(categoria__isnull=True).order_by("numero_periodo")
+
+
+def _filas_por_linea(presupuesto, proyeccion):
+    """Filas de DetalleProyeccion de cada línea y periodo, sin guardarlas.
+
+    Reparte con distribuir el total guardado de cada periodo. Una categoría
+    con productos no tiene fila propia. Lanza ParticipacionInvalida con el
+    motivo si no se puede repartir.
+    """
+    participacion = obtener_participacion(presupuesto)
+    lineas = [
+        LineaReparto(
+            nombre=dato["categoria"].nombre,
+            participacion=dato["participacion"],
+            unidades_vendidas=dato["unidades"],
+            productos=[
+                LineaReparto(
+                    nombre=producto["producto"].nombre,
+                    participacion=producto["participacion"],
+                    unidades_vendidas=producto["unidades"],
+                )
+                for producto in dato["productos"]
+            ],
+        )
+        for dato in participacion
+    ]
+    calculada = presupuesto.modo_participacion == Presupuesto.ModoParticipacion.CALCULADA
+
+    filas = []
+    for total in _filas_totales(proyeccion):
+        reparto = distribuir(total.unidades, lineas, calculada)
+        for dato, (unidades, unidades_productos) in zip(participacion, reparto):
+            if dato["productos"]:
+                partes = [
+                    (producto["producto"], producto["participacion"], valor)
+                    for producto, valor in zip(dato["productos"], unidades_productos)
+                ]
+            else:
+                partes = [(None, dato["participacion"], unidades)]
+            filas.extend(
+                DetalleProyeccion(
+                    proyeccion=proyeccion,
+                    numero_periodo=total.numero_periodo,
+                    etiqueta=total.etiqueta,
+                    categoria=dato["categoria"],
+                    producto=producto,
+                    participacion=parte,
+                    unidades=valor,
+                )
+                for producto, parte, valor in partes
+            )
+    return filas
+
+
+def recalcular_presupuesto(presupuesto, repartir=False):
+    """Servicio único de recálculo de la proyección vigente (sección 5 del PLAN).
+
+    Sin proyección vigente no hace nada. Con repartir=True (cambió la
+    participación) reemplaza las filas por línea; si no, conserva las unidades
+    guardadas. Los totales por periodo no cambian nunca. Si no se puede
+    repartir, lanza ParticipacionInvalida y no cambia nada.
+    """
+    with transaction.atomic():
+        proyeccion = proyeccion_vigente(presupuesto)
+        if proyeccion is None:
+            return
+        if repartir:
+            filas = _filas_por_linea(presupuesto, proyeccion)
+            proyeccion.detalles.filter(categoria__isnull=False).delete()
+            DetalleProyeccion.objects.bulk_create(filas)
+        _calcular_ventas_brutas(presupuesto, proyeccion)
+        _calcular_descuentos(presupuesto, proyeccion)
+        _calcular_contado_credito(presupuesto, proyeccion)
+
+
+def _filas_por_linea_guardadas(proyeccion):
+    """Filas por línea de la proyección, en el orden de las categorías y los productos."""
+    return (
+        proyeccion.detalles.filter(categoria__isnull=False)
+        .select_related("categoria", "producto")
+        .order_by("categoria__orden", "categoria_id", "producto__orden", "producto_id", "numero_periodo")
+    )
+
+
+def _calcular_ventas_brutas(presupuesto, proyeccion):
+    """Paso 9 (HU-14, TI-14.2): ventas brutas de las filas guardadas de la proyección.
+
+    Usa las unidades por línea ya guardadas, sin repartir otra vez. Si falta el
+    precio de alguna línea de la proyección, o la proyección no tiene reparto,
+    ventas_brutas queda vacío (no en 0) en todas sus filas, incluidas las del
+    total (D-H6).
+    """
+    precios = {
+        (fila.categoria_id, fila.producto_id): fila.precio
+        for fila in presupuesto.precios.all()
+    }
+    filas = list(_filas_por_linea_guardadas(proyeccion))
+    totales = {total.numero_periodo: total for total in _filas_totales(proyeccion)}
+    por_periodo = {}
+    for fila in filas:
+        por_periodo.setdefault(fila.numero_periodo, []).append(fila)
+
+    calculadas = bool(filas)
+    if calculadas:
+        try:
+            for numero, lineas in por_periodo.items():
+                montos, total = ventas_brutas(
+                    [(fila.unidades, precios.get((fila.categoria_id, fila.producto_id))) for fila in lineas]
+                )
+                for fila, monto in zip(lineas, montos):
+                    fila.ventas_brutas = monto
+                totales[numero].ventas_brutas = total
+        except PrecioFaltante:
+            calculadas = False
+    if not calculadas:
+        # Sin reparto o sin algún precio: ningún monto, ni siquiera en los totales.
+        for fila in filas + list(totales.values()):
+            fila.ventas_brutas = None
+    DetalleProyeccion.objects.bulk_update(filas + list(totales.values()), ["ventas_brutas"])
+
+
+def _calcular_descuentos(presupuesto, proyeccion):
+    """Paso 10 (HU-29, TI-29.2): descuentos y ventas netas de las filas guardadas.
+
+    Usa las ventas brutas que acaba de guardar _calcular_ventas_brutas y el
+    porcentaje de DescuentoLinea de cada línea y periodo (0 si no hay fila). La
+    fila del total lleva la suma del periodo. Si las ventas brutas están vacías
+    (falta un precio o no hay reparto), descuento y ventas_netas también quedan
+    vacíos en todas las filas, incluidas las del total.
+    """
+    porcentajes = {
+        (fila.categoria_id, fila.producto_id, fila.numero_periodo): fila.porcentaje
+        for fila in presupuesto.descuentos.all()
+    }
+    filas = list(_filas_por_linea_guardadas(proyeccion))
+    totales = {total.numero_periodo: total for total in _filas_totales(proyeccion)}
+    por_periodo = {}
+    for fila in filas:
+        por_periodo.setdefault(fila.numero_periodo, []).append(fila)
+
+    calculadas = bool(filas) and all(fila.ventas_brutas is not None for fila in filas)
+    if calculadas:
+        for numero, lineas in por_periodo.items():
+            descuentos, netas, total_descuentos, total_netas = aplicar_descuentos(
+                [
+                    (
+                        fila.ventas_brutas,
+                        porcentajes.get((fila.categoria_id, fila.producto_id, numero), Decimal("0")),
+                    )
+                    for fila in lineas
+                ]
+            )
+            for fila, descuento, neta in zip(lineas, descuentos, netas):
+                fila.descuento = descuento
+                fila.ventas_netas = neta
+            totales[numero].descuento = total_descuentos
+            totales[numero].ventas_netas = total_netas
+    else:
+        for fila in filas + list(totales.values()):
+            fila.descuento = None
+            fila.ventas_netas = None
+    DetalleProyeccion.objects.bulk_update(
+        filas + list(totales.values()), ["descuento", "ventas_netas"]
+    )
+
+
+def _calcular_contado_credito(presupuesto, proyeccion):
+    """Paso 11 (HU-30, TI-30.1): contado y crédito de cada periodo de la proyección.
+
+    Se calculan sobre las ventas netas del periodo que acaba de guardar
+    _calcular_descuentos, solo en la fila del total: las filas por línea no los
+    llevan. Si faltan las ventas netas o el porcentaje, los dos quedan vacíos
+    (no en 0). Un 0 % es un dato y sí se calcula.
+    """
+    porcentaje = presupuesto.porcentaje_contado
+    totales = list(_filas_totales(proyeccion))
+    for total in totales:
+        if total.ventas_netas is None or porcentaje is None:
+            total.contado = total.credito = None
+        else:
+            total.contado, total.credito = contado_credito(total.ventas_netas, porcentaje)
+    DetalleProyeccion.objects.bulk_update(totales, ["contado", "credito"])
+
+
+def precios_faltantes(proyeccion):
+    """Nombres de las líneas de la proyección que no tienen precio, en orden.
+
+    Solo cuentan las líneas de las filas por línea guardadas: una línea creada
+    después de proyectar no entra. Lista vacía si no hay reparto.
+    """
+    con_precio = set(proyeccion.presupuesto.precios.values_list("categoria_id", "producto_id"))
+    nombres = []
+    vistas = set()
+    for fila in _filas_por_linea_guardadas(proyeccion):
+        clave = (fila.categoria_id, fila.producto_id)
+        if clave in vistas:
+            continue
+        vistas.add(clave)
+        if clave not in con_precio:
+            nombres.append(_nombre_linea(fila.categoria, fila.producto))
+    return nombres
+
+
+def obtener_distribucion(proyeccion):
+    """Periodos de la proyección, cada uno con su total y sus líneas.
+
+    Devuelve una lista de diccionarios con numero, etiqueta, total (la fila
+    del total) y lineas (las filas por línea, en el orden de las categorías y
+    los productos; vacía si no hay reparto).
+    """
+    lineas = {}
+    filas = (
+        proyeccion.detalles.filter(categoria__isnull=False)
+        .select_related("categoria", "producto")
+        .order_by("categoria__orden", "categoria_id", "producto__orden", "producto_id")
+    )
+    for fila in filas:
+        lineas.setdefault(fila.numero_periodo, []).append(fila)
+    return [
+        {
+            "numero": total.numero_periodo,
+            "etiqueta": total.etiqueta,
+            "total": total,
+            "lineas": lineas.get(total.numero_periodo, []),
+        }
+        for total in _filas_totales(proyeccion)
+    ]
+
+
+def motivo_sin_reparto(proyeccion):
+    """Por qué la proyección no tiene filas por línea; None si las tiene.
+
+    El motivo no se guarda: se vuelve a intentar el reparto, sin guardarlo,
+    con la participación actual.
+    """
+    if proyeccion.detalles.filter(categoria__isnull=False).exists():
+        return None
+    try:
+        _filas_por_linea(proyeccion.presupuesto, proyeccion)
+    except ParticipacionInvalida as error:
+        return str(error)
+    return "Esta proyección se guardó sin reparto; proyecta otra vez para verlo."
+
+
+def resumen_presupuesto(proyeccion):
+    """Resumen de una proyección guardada (HU-15, TI-15.2): lo usan la web y la API.
+
+    Solo lee: los montos son los que guardó recalcular_presupuesto. Devuelve un
+    diccionario con periodos (lo que devuelve obtener_distribucion), totales
+    (unidades y los cinco montos), indicadores y cuadre (paso 13, en calculos).
+    El total de un monto es la suma de los periodos ya redondeados, o None si
+    falta en alguno.
+    """
+    periodos = obtener_distribucion(proyeccion)
+    datos = [
+        {
+            "unidades": periodo["total"].unidades,
+            "unidades_lineas": [linea.unidades for linea in periodo["lineas"]],
+            **{campo: getattr(periodo["total"], campo) for campo in MONTOS_PERIODO},
+        }
+        for periodo in periodos
+    ]
+
+    totales = {"unidades": sum(dato["unidades"] for dato in datos)}
+    for campo in MONTOS_PERIODO:
+        montos = [dato[campo] for dato in datos]
+        totales[campo] = None if None in montos else sum(montos, Decimal("0.00"))
+
+    # Una categoría con productos suma los de todas sus líneas. Las líneas ya
+    # vienen en el orden de las categorías, que es el que resuelve un empate.
+    por_categoria = {}
+    if totales["ventas_brutas"] is not None:
+        for periodo in periodos:
+            for linea in periodo["lineas"]:
+                nombre = linea.categoria.nombre
+                por_categoria[nombre] = por_categoria.get(nombre, 0) + linea.ventas_brutas
+
+    return {
+        "periodos": periodos,
+        "totales": totales,
+        "indicadores": indicadores(datos, list(por_categoria.items())),
+        "cuadre": controles_cuadre(datos),
+    }
+
+
+def aviso_resumen(proyeccion, totales, falta_porcentaje):
+    """Qué dato falta en el resumen: un solo aviso, el primero que hay que resolver.
+
+    Lo usan la pantalla del resumen y la API (HU-19, TI-19.2); cada una pone su
+    texto. totales son los de resumen_presupuesto. Devuelve (tipo, detalle), o
+    (None, None) si no falta nada. Sin reparto no hay ventas brutas, y sin
+    ellas no hay contado: por eso van en ese orden.
+    """
+    motivo = motivo_sin_reparto(proyeccion)
+    if motivo:
+        return "sin_reparto", motivo
+    faltan = precios_faltantes(proyeccion)
+    if faltan:
+        return "sin_precio", ", ".join(faltan)
+    if totales["ventas_netas"] is None or (totales["contado"] is None and not falta_porcentaje):
+        return "sin_actualizar", None
+    if falta_porcentaje:
+        return "sin_porcentaje", None
+    return None, None
 
 
 # Empresas (HU-02, TI-02.1).
 
 
-def crear_empresa(nombre, unidad_medida, tipo_periodo):
+def crear_empresa(nombre, unidad_medida, tipo_periodo, usuario=None):
     """Crea la empresa (moneda USD) y su "Presupuesto principal" en una sola transaccion.
 
-    Si algo falla, no se guarda ni la empresa ni el presupuesto.
+    Si la crea un CONTADOR, se le asigna sola (HU-01). Si algo falla, no se
+    guarda ni la empresa ni el presupuesto ni la asignacion.
     """
     with transaction.atomic():
         empresa = Empresa.objects.create(
@@ -283,6 +651,8 @@ def crear_empresa(nombre, unidad_medida, tipo_periodo):
         )
         # El nombre por defecto del modelo es "Presupuesto principal".
         Presupuesto.objects.create(empresa=empresa)
+        if rol_usuario(usuario) == Rol.CONTADOR:
+            asignar_empresa(usuario, empresa)
     return empresa
 
 
@@ -474,6 +844,86 @@ def guardar_precios(presupuesto, precios):
                 PrecioLinea.objects.filter(**filtro).delete()
             else:
                 PrecioLinea.objects.update_or_create(**filtro, defaults={"precio": Decimal(valor)})
+        # HU-14 (TI-14.2): los montos se recalculan solos al guardar un precio.
+        recalcular_presupuesto(presupuesto)
+
+
+# Descuentos por línea y periodo (HU-29, TI-29.2).
+
+
+def obtener_descuentos(presupuesto):
+    """Descuentos guardados: (categoria_id, producto_id o None, numero_periodo) -> porcentaje."""
+    return {
+        (fila.categoria_id, fila.producto_id, fila.numero_periodo): fila.porcentaje
+        for fila in presupuesto.descuentos.all()
+    }
+
+
+def guardar_descuentos(presupuesto, descuentos):
+    """Guarda los descuentos por línea y periodo y recalcula los montos.
+
+    descuentos va de (categoria_id, producto_id o None, numero_periodo) al
+    porcentaje (Decimal de 0 a 100) o a None. Un 0 o None borra la fila: sin
+    fila el descuento es 0 %. Primero valida todo: si una línea no es de la
+    empresa, el periodo es menor que 1 o el porcentaje está fuera de 0 a 100 o
+    tiene más de 2 decimales, lanza ValidationError y no cambia nada. Funciona
+    aunque no haya proyección vigente.
+    """
+    lineas = {
+        (linea["categoria"].id, linea["producto"].id if linea["producto"] else None)
+        for linea in lineas_venta(presupuesto.empresa)
+    }
+    limpios = {}
+    for (categoria_id, producto_id, numero), valor in descuentos.items():
+        if (categoria_id, producto_id) not in lineas:
+            raise ValidationError("Hay descuentos de líneas que no son de esta empresa.")
+        if numero < 1:
+            raise ValidationError("El periodo del descuento debe ser 1 o mayor.")
+        if valor is not None:
+            valor = Decimal(valor)
+            if not 0 <= valor <= 100:
+                raise ValidationError("El descuento debe estar entre 0 % y 100 %.")
+            if valor != valor.quantize(DOS_DECIMALES):
+                raise ValidationError("El descuento admite como máximo 2 decimales.")
+        limpios[(categoria_id, producto_id, numero)] = valor
+
+    with transaction.atomic():
+        for (categoria_id, producto_id, numero), valor in limpios.items():
+            filtro = {
+                "presupuesto": presupuesto,
+                "categoria_id": categoria_id,
+                "producto_id": producto_id,
+                "numero_periodo": numero,
+            }
+            if not valor:
+                DescuentoLinea.objects.filter(**filtro).delete()
+            else:
+                DescuentoLinea.objects.update_or_create(**filtro, defaults={"porcentaje": valor})
+        recalcular_presupuesto(presupuesto)
+
+
+# Contado y crédito (HU-30, TI-30.1).
+
+
+def guardar_porcentaje_contado(presupuesto, porcentaje):
+    """Guarda qué parte de las ventas netas se cobra al contado y recalcula.
+
+    porcentaje va de 0 a 100, con 2 decimales como máximo. None deja la empresa
+    sin porcentaje; un 0 es un dato y se guarda como 0. Si el valor no es
+    válido, lanza ValidationError y no cambia nada. Las unidades proyectadas y
+    su reparto no cambian.
+    """
+    if porcentaje is not None:
+        porcentaje = Decimal(porcentaje)
+        if not 0 <= porcentaje <= 100:
+            raise ValidationError("El porcentaje debe estar entre 0 y 100.")
+        if porcentaje != porcentaje.quantize(DOS_DECIMALES):
+            raise ValidationError("El porcentaje admite como máximo 2 decimales.")
+
+    with transaction.atomic():
+        presupuesto.porcentaje_contado = porcentaje
+        presupuesto.save(update_fields=["porcentaje_contado", "actualizado_en"])
+        recalcular_presupuesto(presupuesto)
 
 
 # Historial de ventas (HU-04, TI-04.2).
@@ -617,3 +1067,126 @@ def periodos_con_ventas(presupuesto, lineas):
         guardadas = unidades_de_periodo(periodo)
         filas.append({"periodo": periodo, "valores": [guardadas.get(clave) for clave in claves]})
     return filas
+
+
+# Usuarios, roles y empresas visibles (HU-01, TI-01.4). Los usan la web y la API.
+
+
+def _perfil(usuario):
+    if not getattr(usuario, "is_authenticated", False):
+        return None
+    try:
+        return usuario.perfil
+    except ObjectDoesNotExist:
+        return None
+
+
+def rol_usuario(usuario):
+    """Rol del usuario según su perfil. Un superusuario sin perfil es SUPERADMIN.
+
+    Devuelve None si no tiene sesión, o si no tiene perfil y no es superusuario:
+    así un usuario creado a mano sin perfil no ve ninguna empresa.
+    """
+    perfil = _perfil(usuario)
+    if perfil is not None:
+        return Rol(perfil.rol)
+    if getattr(usuario, "is_authenticated", False) and usuario.is_superuser:
+        return Rol.SUPERADMIN
+    return None
+
+
+def empresas_visibles(usuario):
+    """QuerySet de las empresas que el usuario puede ver.
+
+    SUPERADMIN: todas. Contador y gerente: solo las asignadas. Ninguna si el
+    usuario no está activo o no tiene rol. Siempre es un QuerySet, para poder
+    usarlo con get_object_or_404.
+    """
+    rol = rol_usuario(usuario)
+    if rol is None or not usuario.is_active:
+        return Empresa.objects.none()
+    if rol == Rol.SUPERADMIN:
+        return Empresa.objects.all()
+    return Empresa.objects.filter(usuarios_asignados__usuario=usuario)
+
+
+def tiene_clave_temporal(usuario):
+    """True si otra persona le puso la contraseña y todavía no la cambia."""
+    perfil = _perfil(usuario)
+    return perfil is not None and perfil.debe_cambiar_clave
+
+
+def buscar_usuario(nombre):
+    """Usuario con ese nombre, sin distinguir mayusculas ni espacios al inicio o al final.
+
+    "Pedro" y "pedro" son el mismo (HU-01). Devuelve None si no existe.
+    """
+    nombre = (nombre or "").strip()
+    if not nombre:
+        return None
+    return get_user_model().objects.filter(username__iexact=nombre).first()
+
+
+def asignar_empresa(usuario, empresa):
+    """Asigna la empresa al usuario; si ya la tenia, no la duplica."""
+    asignacion, _ = UsuarioEmpresa.objects.get_or_create(usuario=usuario, empresa=empresa)
+    return asignacion
+
+
+def quitar_empresa(usuario, empresa):
+    """Le quita al usuario el acceso a la empresa; si no lo tenía, no hace nada."""
+    UsuarioEmpresa.objects.filter(usuario=usuario, empresa=empresa).delete()
+
+
+MENSAJE_NO_ES_GERENTE = "Ese usuario ya existe y no es un gerente activo; no se puede agregar."
+MENSAJE_FALTA_CLAVE = "Escribe una contraseña para el gerente nuevo."
+
+
+def agregar_gerente(nombre, clave, empresa):
+    """El contador agrega un gerente a una empresa suya (HU-01, TI-01.6).
+
+    Si el gerente ya existe (sin distinguir mayúsculas), solo se le asigna la
+    empresa: no se cambia su contraseña ni sus otras empresas. Si el usuario
+    existe pero no es un gerente activo, se rechaza sin cambiar nada (D-H7).
+    Si no existe, se crea con rol GERENTE y la contraseña queda temporal,
+    porque la puso otra persona. Devuelve (usuario, creado).
+    """
+    existente = buscar_usuario(nombre)
+    if existente is not None:
+        if not existente.is_active or rol_usuario(existente) != Rol.GERENTE:
+            raise ValidationError(MENSAJE_NO_ES_GERENTE)
+        asignar_empresa(existente, empresa)
+        return existente, False
+    if not clave:
+        raise ValidationError(MENSAJE_FALTA_CLAVE)
+    with transaction.atomic():
+        usuario = get_user_model().objects.create_user(username=nombre.strip(), password=clave)
+        PerfilUsuario.objects.create(usuario=usuario, rol=Rol.GERENTE, debe_cambiar_clave=True)
+        asignar_empresa(usuario, empresa)
+    return usuario, True
+
+
+def marcar_clave_temporal(usuario, temporal):
+    """Activa o apaga la marca de contraseña temporal del perfil del usuario."""
+    PerfilUsuario.objects.filter(usuario=usuario).update(debe_cambiar_clave=temporal)
+
+
+# Lo que la web y la API comparten para mostrar la proyección (HU-19, TI-19.1).
+
+PRESUPUESTO_PRINCIPAL = Presupuesto._meta.get_field("nombre").default
+
+
+def presupuesto_principal(empresa):
+    """El "Presupuesto principal" de la empresa, o None si no lo tiene."""
+    return empresa.presupuestos.filter(nombre=PRESUPUESTO_PRINCIPAL).first()
+
+
+def cuatro_decimales(valor):
+    """Solo presentación: 4 decimales, redondeo aritmético y coma decimal."""
+    return str(_redondear(Decimal(valor), CUATRO_DECIMALES)).replace(".", ",")
+
+
+def texto_ecuacion(recta):
+    """Texto de la ecuación. Recibe la recta o la proyección guardada (usa a y b)."""
+    signo = "−" if recta.b < 0 else "+"
+    return f"Y = {cuatro_decimales(recta.a)} {signo} {cuatro_decimales(abs(recta.b))}X"
