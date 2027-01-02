@@ -1,5 +1,5 @@
 """Pruebas de la API: sesión por token y permiso por empresa (HU-18), consultas (HU-19
-y HU-31) y contraseña propia en lugar de la temporal (HU-35).
+y HU-31), contraseña propia en lugar de la temporal (HU-35) y límite de intentos (IT-02).
 
 La protección de HU-18 se prueba con VistaProtegida y VistaDeEmpresa, que solo
 existen en este archivo y se publican cambiando ROOT_URLCONF. Los endpoints de
@@ -8,9 +8,11 @@ consulta usan los datos de _BaseConsultaTests.
 
 from datetime import timedelta
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.db import connection
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
@@ -21,6 +23,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
+from api.limites import LimiteSesion
 from api.permisos import AccesoEmpresa
 from calculos.servicios import (
     MONTOS_PERIODO,
@@ -118,6 +121,10 @@ class _BaseApiTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.usuario = crear_usuario()
+
+    def setUp(self):
+        # El límite de intentos se guarda en la memoria, que no se vacía entre pruebas.
+        cache.clear()
 
     def iniciar(self, username="gerente", password=CLAVE):
         return self.client.post(reverse("sesion"), {"username": username, "password": password})
@@ -389,6 +396,7 @@ class CrearClaveTests(_BaseApiTests):
     NUEVA = "Mi-propia-clave-2026"
 
     def setUp(self):
+        super().setUp()
         marcar_clave_temporal(self.usuario, True)
 
     def comprobar_rechazo(self, respuesta, codigo):
@@ -473,6 +481,137 @@ class CrearClaveTests(_BaseApiTests):
         self.assertEqual(self.crear_clave(password=temporal, nueva=nueva).status_code, 200)
         self.assertEqual(self.iniciar(password=self.NUEVA).status_code, 401)
         self.assertEqual(self.iniciar(password=nueva).status_code, 200)
+
+
+# IT-02 (TI-02.3): límite de intentos.
+
+
+# Un cifrado rápido: aquí se prueban muchos intentos, no cómo se guarda la contraseña.
+@override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
+class LimiteSesionTests(_BaseApiTests):
+    """CP-29: cinco intentos por minuto para cada usuario y dirección, en cada endpoint."""
+
+    RUTAS = ("sesion", "sesion_clave")
+
+    def setUp(self):
+        super().setUp()
+        # El reloj del límite se mueve a mano: ninguna prueba espera un minuto real.
+        parche = patch.object(LimiteSesion, "timer", return_value=1000.0)
+        self.reloj = parche.start()
+        self.addCleanup(parche.stop)
+
+    def intentar(self, ruta="sesion", username="gerente", password="incorrecta", **cabeceras):
+        datos = {"username": username, "password": password, "nueva": "Mi-propia-clave-2026"}
+        return self.client.post(
+            reverse(ruta), datos, content_type="application/json", headers=cabeceras
+        )
+
+    def agotar(self, ruta="sesion", **datos):
+        for numero in range(1, 6):
+            self.assertEqual(self.intentar(ruta, **datos).status_code, 401, f"intento {numero}")
+
+    def test_cp_29(self):
+        for ruta in self.RUTAS:
+            with self.subTest(ruta=ruta):
+                self.reloj.return_value = 1000.0
+                self.agotar(ruta)
+                self.reloj.return_value = 1018.0
+                sexto = self.intentar(ruta)
+                self.assertEqual(sexto.status_code, 429)
+                self.assertEqual(
+                    sexto.json(), {"detail": "Demasiados intentos. Vuelve a intentar en 42 segundos."}
+                )
+                self.assertEqual(sexto.headers["Retry-After"], "42")
+                # Los rechazados no alargan la espera.
+                self.reloj.return_value = 1059.0
+                ultimo = self.intentar(ruta)
+                self.assertEqual(ultimo.status_code, 429)
+                self.assertEqual(
+                    ultimo.json(), {"detail": "Demasiados intentos. Vuelve a intentar en 1 segundo."}
+                )
+                self.reloj.return_value = 1060.0
+                self.assertEqual(self.intentar(ruta).status_code, 401)
+
+    def test_con_la_contrasena_correcta_tampoco_entra_hasta_que_pase_el_minuto(self):
+        self.agotar()
+        respuesta = self.intentar(password=CLAVE)
+        self.assertEqual(respuesta.status_code, 429)
+        self.assertEqual(set(respuesta.json()), {"detail"})
+        self.reloj.return_value = 1060.0
+        self.assertEqual(self.intentar(password=CLAVE).status_code, 200)
+
+    def test_los_intentos_correctos_tambien_cuentan(self):
+        for _ in range(5):
+            self.assertEqual(self.intentar(password=CLAVE).status_code, 200)
+        self.assertEqual(self.intentar(password=CLAVE).status_code, 429)
+
+    def test_las_mayusculas_y_los_espacios_no_evitan_el_limite(self):
+        for nombre in ("gerente", "GERENTE", "Gerente", " gerente", "gerente  "):
+            self.assertEqual(self.intentar(username=nombre).status_code, 401)
+        self.assertEqual(self.intentar(username="gerentE ").status_code, 429)
+
+    def test_otro_usuario_otra_direccion_y_el_otro_endpoint_llevan_su_cuenta(self):
+        casa = {"CF-Connecting-IP": "203.0.113.5"}
+        self.agotar(**casa)
+        self.assertEqual(self.intentar(**casa).status_code, 429)
+        self.assertEqual(self.intentar(username="otro", **casa).status_code, 401)
+        self.assertEqual(self.intentar(**{"CF-Connecting-IP": "203.0.113.6"}).status_code, 401)
+        self.assertEqual(self.intentar("sesion_clave", **casa).status_code, 401)
+
+    def test_cambiar_x_forwarded_for_no_evita_el_limite(self):
+        """Ese encabezado lo puede escribir el cliente."""
+        for conocida in ({}, {"CF-Connecting-IP": "203.0.113.5"}):
+            with self.subTest(conocida=conocida):
+                codigos = [
+                    self.intentar(**conocida, **{"X-Forwarded-For": f"198.51.100.{n}"}).status_code
+                    for n in range(6)
+                ]
+                self.assertEqual(codigos, [401] * 5 + [429])
+
+    def test_sin_el_encabezado_usa_la_direccion_de_la_conexion(self):
+        datos = {"username": "gerente", "password": "incorrecta"}
+        codigos = [
+            self.client.post(reverse("sesion"), datos, REMOTE_ADDR=direccion).status_code
+            for direccion in ["192.0.2.1"] * 6 + ["192.0.2.2"]
+        ]
+        self.assertEqual(codigos, [401] * 5 + [429, 401])
+
+    def test_un_usuario_que_no_sirve_responde_400_en_ese_campo(self):
+        """Vacío, que no es texto o con caracteres que la base no acepta: nunca un 500."""
+        malos = ("", "   ", None, True, [], ["gerente"], {}, {"a": 1}, "ger\x00ente", "ger\ud800ente")
+        for ruta in self.RUTAS:
+            for malo in malos:
+                with self.subTest(ruta=ruta, malo=malo):
+                    respuesta = self.intentar(ruta, username=malo)
+                    self.assertEqual(respuesta.status_code, 400)
+                    self.assertEqual(set(respuesta.json()), {"username"})
+
+    def test_un_usuario_muy_largo_o_un_numero_responde_401_y_tiene_limite(self):
+        for ruta in self.RUTAS:
+            for nombre in ("a" * 151, "ñ" * 100_000, 12345, 1.5):
+                with self.subTest(ruta=ruta, nombre=str(nombre)[:10]):
+                    self.agotar(ruta, username=nombre)
+                    self.assertEqual(self.intentar(ruta, username=nombre).status_code, 429)
+
+    def test_un_cuerpo_que_no_es_un_objeto_responde_400(self):
+        for ruta in self.RUTAS:
+            for cuerpo in ("[]", '["gerente"]', '"gerente"', "5", "null", "{mal", ""):
+                with self.subTest(ruta=ruta, cuerpo=cuerpo):
+                    respuesta = self.client.post(
+                        reverse(ruta), cuerpo, content_type="application/json"
+                    )
+                    self.assertEqual(respuesta.status_code, 400)
+
+    def test_el_inicio_de_sesion_de_la_web_no_tiene_este_limite(self):
+        def entrar(clave):
+            return self.client.post(reverse("login"), {"username": "gerente", "password": clave})
+
+        for _ in range(6):
+            self.assertEqual(entrar("incorrecta").status_code, 200)
+        # Los fallos de la web no gastan los intentos de la API, ni al revés.
+        self.agotar()
+        self.assertEqual(self.intentar().status_code, 429)
+        self.assertEqual(entrar(CLAVE).status_code, 302)
 
 
 # HU-19 (TI-19.1): empresas, datos y proyección.
@@ -1397,6 +1536,13 @@ class DocumentacionTests(SimpleTestCase):
         recibe = {nombre for nombre, campo in campos.items() if not campo.get("readOnly")}
         self.assertEqual(recibe, {"username", "password", "nueva"})
         self.assertNotIn("security", operacion)
+
+    def test_los_dos_con_limite_lo_dicen_en_su_descripcion(self):
+        """IT-02 (TI-02.3)."""
+        rutas = self.esquema()["paths"]
+        for ruta in ("/api/sesion/", "/api/sesion/clave/"):
+            with self.subTest(ruta=ruta):
+                self.assertIn("429", rutas[ruta]["post"]["description"])
 
     def test_la_descripcion_general_nombra_lo_unico_que_se_puede_cambiar(self):
         descripcion = self.esquema()["info"]["description"]
